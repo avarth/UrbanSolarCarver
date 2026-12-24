@@ -19,7 +19,7 @@ import { cividis } from "../viewer/colour_scales";
 import { studyPaletteColour, valuePaletteOf } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
-import { barsChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type SpreadBin } from "./report_charts";
+import { barsChart, chainChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type ChainStep, type SpreadBin } from "./report_charts";
 import { facts, figure, frontHeading, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, withContents, type Cell } from "./report_html";
 import type { KeptPicture, SurfaceSetPicture } from "./report_pictures";
 import { pageStyle, REPORT_STYLE } from "./report_style";
@@ -197,6 +197,35 @@ function volumeFigure(run: { criterion: ReportCriterion; result: CriterionCarvin
   return figure(barsChart(text.volumeCaption, rows, { labelsAbove: true }), text.volumeCaption);
 }
 
+/** A view criterion has no performance: it has the view kept, as on its card. */
+const viewKeptOf = (criterion: ReportCriterion, carving: NonNullable<CriterionCarvingSummary["carving"]>) =>
+  (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
+
+/** The chain as a process, from the maximum volume down: before each criterion what is set for it (its carving rule, its test surfaces,
+ *  its period or setting), after it the volume it kept and what it keeps of its own measure. The envelope ends the chain when it is
+ *  built from this carving; an envelope out of date was built from another one. */
+function chainFigure(run: { criterion: ReportCriterion; result: CriterionCarvingSummary; carving: NonNullable<CriterionCarvingSummary["carving"]> }[], input: ProjectReportInput): string {
+  const start = volumeAtStart(run[0].result);
+  if (start === null) return "";
+  const words = text.chain;
+  const ofMaxVolume = (volume: number) => words.ofMaxVolume(percent(volume / start));
+  const steps: ChainStep[] = run.map(({ criterion, result, carving }) => {
+    const viewKept = viewKeptOf(criterion, carving), kept = result.volume_kept_m3;
+    return {
+      name: criterion.name, mode: criterion.mode, colour: criterion.colour,
+      inputs: [{ text: criterion.ruleLine },
+               ...(criterion.protects.length === 0 ? [] : [{ text: listed(criterion.protects), muted: true }]),
+               ...(criterion.settingsLine === null ? [] : [{ text: criterion.settingsLine, muted: true }])],
+      outputs: [{ text: cubic(kept), strong: true },
+                ...(kept == null ? [] : [{ text: ofMaxVolume(kept), muted: true }]),
+                ...(carving.performance != null ? [{ text: words.performance(reachedShareText(carving.performance)) }] : viewKept !== null ? [{ text: words.viewKept(percent(viewKept)) }] : [])],
+    };
+  });
+  const { envelope } = builtOf(input);
+  const end = envelope === null || input.stages.exporting !== "current" ? null : { title: text.envelope, lines: [cubic(envelope), ofMaxVolume(envelope)] };
+  return figure(chainChart(words.caption, { title: text.maxVolume, lines: [cubic(start)] }, steps, end, { inputs: words.inputs, outputs: words.outputs }), words.caption);
+}
+
 /** What a view criterion kept of the view: by feature or target, by height, and along its rule's value. */
 function viewFigures(criterion: ReportCriterion): string[] {
   const view = criterion.result?.carving?.view ?? null;
@@ -263,9 +292,7 @@ function envelopePart(input: ProjectReportInput): string[] {
   const { maxVolume, envelope, share } = builtOf(input);
   const on = input.criteria.filter((criterion) => criterion.on);
   const run = on.flatMap((criterion) => (criterion.result?.carving == null ? [] : [{ criterion, result: criterion.result, carving: criterion.result.carving }]));
-  // A view criterion has no performance: it has the view kept, as on its card
-  const viewKeptOf = ({ criterion, carving }: (typeof run)[number]) => (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
-  const performances = run.some(({ carving }) => carving.performance != null), views = run.some((each) => viewKeptOf(each) !== null);
+  const performances = run.some(({ carving }) => carving.performance != null), views = run.some(({ criterion, carving }) => viewKeptOf(criterion, carving) !== null);
   // The share required and the share reached; a carving at a cutoff from the config was asked none
   const performanceCells = ({ performance }: (typeof run)[number]["carving"]): Cell[] => (
     performance == null ? [NONE, NONE] : [performance.asked == null ? NONE : askedShareText(performance.asked), reachedShareText(performance)]);
@@ -279,9 +306,10 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
-      table([...text.stepColumns, ...(performances ? [text.performanceRequired, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map((each, index): Cell[] => { const { criterion, result, carving } = each; return [
+      chainFigure(run, input),
+      table([...text.stepColumns, ...(performances ? [text.performanceRequired, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map(({ criterion, result, carving }, index): Cell[] => [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
-        ...(performances ? performanceCells(carving) : []), ...(views ? [shareOrNone(viewKeptOf(each))] : [])]; }),
+        ...(performances ? performanceCells(carving) : []), ...(views ? [shareOrNone(viewKeptOf(criterion, carving))] : [])]),
         { caption: text.stepsTable }),
       volumeFigure(run),
     ]),

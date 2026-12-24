@@ -1,4 +1,4 @@
-// The charts of the project report as SVG text, drawn from the figures the panels show: volume after each criterion, a criterion's
+// The charts of the project report as SVG text, drawn from the figures the panels show: the chain of criteria as a process, volume after each criterion, a criterion's
 // scores with its cutoff, its sky dome, the view kept along its rule, the massing's storeys and its five options, and a
 // study's values by the way the surfaces face. Each takes numbers and words and reads nothing else. The colours are the app's light ones, written out, since the
 // report is read outside the app.
@@ -237,4 +237,130 @@ export function orientationChart(name: string, { up, around, compass }: { up: Or
 export interface OrientationCell {
   colour: string;
   figure: string;
+}
+
+/** A line of a box of the chain chart: *strong* for a name or a figure, *muted* for what goes with it. */
+export interface ChainLine {
+  text: string;
+  strong?: boolean;
+  muted?: boolean;
+}
+
+/** A criterion of the chain chart. */
+export interface ChainStep {
+  name: string;
+  /** The mode's name ("Sun hours"), written under the criterion's. */
+  mode: string;
+  colour: string;
+  /** What is set for the criterion, in the box before it, and what its carving gives, in the box after it: three lines each at most. */
+  inputs: ChainLine[];
+  outputs: ChainLine[];
+}
+
+/** The volume a chain starts with or ends in: its name, and its figures under it. */
+export interface ChainVolume {
+  title: string;
+  lines: string[];
+}
+
+// The chain chart: a box before and a box after each criterion's own, which is wider. A box holds three lines of text, and more when
+// the text beside a criterion needs them
+const CHAIN = { sideWidth: 210, centreWidth: 240, columnGap: 30, rowGap: 30, padding: 10, bandWidth: 6, linePitch: 17, fewestLines: 3, arrowHead: 7, arrowGap: 4 } as const;
+const CHAIN_FILLS = { set: "#f4f6f6", criterion: "#ffffff", volume: "#e6edf2" } as const;
+// A drawing cannot measure its text, so a line is broken by its count of letters: the widths of a letter of the report's 13 px text,
+// strong and plain, and of its muted 12 px text, taken a little wide
+const LETTER_WIDTH = { strong: 7.8, plain: 7.3, muted: 6.8 } as const;
+const lettersIn = (width: number, { strong, muted }: { strong?: boolean; muted?: boolean }) =>
+  Math.floor(width / (strong ? LETTER_WIDTH.strong : muted ? LETTER_WIDTH.muted : LETTER_WIDTH.plain));
+/** The height of a box of the chain chart that holds *lineCount* lines of text. */
+const chainBoxHeight = (lineCount: number) => 13 + CHAIN.linePitch * Math.max(CHAIN.fewestLines, lineCount);
+
+/** *words* on *lines* lines at most, of *letters* letters each, broken at its spaces; what does not fit ends in "…". */
+function wrapped(words: string, letters: number, lines: number): string[] {
+  const rows: string[] = [];
+  let rest = words.trim();
+  while (rest.length > letters && rows.length < lines - 1) {
+    const space = rest.lastIndexOf(" ", letters);
+    const cut = space > 0 ? space : letters;
+    rows.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  rows.push(rest.length > letters ? `${rest.slice(0, letters - 1).trimEnd()}…` : rest);
+  return rows;
+}
+
+/** A box of the chain chart, with the lines of its text as it is drawn and as it reads whole. */
+interface ChainBox {
+  x: number;
+  width: number;
+  fill: string;
+  /** A criterion's colour down the left side of its own box. */
+  band?: string;
+  lines: ChainLine[];
+  /** The box's whole text, shown when the box is pointed at. */
+  title: string;
+}
+
+/** The width left for the text of a box that is *width* wide. */
+const chainTextWidth = (width: number, banded: boolean) => width - 2 * CHAIN.padding - (banded ? CHAIN.bandWidth : 0);
+
+/** *lines* as a box draws them in *width*: each on two lines at most, broken at its spaces. */
+function chainLines(lines: ChainLine[], width: number): ChainLine[] {
+  return lines.flatMap((each) => wrapped(each.text, lettersIn(chainTextWidth(width, false), each), 2).map((text) => ({ ...each, text })));
+}
+
+/** A box at *y* and *height* high, its lines as a block at mid height. */
+function drawnChainBox({ x, width, fill, band, lines, title }: ChainBox, y: number, height: number): string[] {
+  const firstLine = y + (height - CHAIN.linePitch * lines.length) / 2 + 13;
+  const textX = x + CHAIN.padding + (band === undefined ? 0 : CHAIN.bandWidth);
+  return [
+    `<rect x="${place(x + 0.5)}" y="${place(y + 0.5)}" width="${place(width - 1)}" height="${place(height - 1)}" fill="${fill}" stroke="${REPORT_COLOURS.line}"><title>${escapeHtml(title)}</title></rect>`,
+    ...(band === undefined ? [] : [block(x, y, CHAIN.bandWidth, height, band)]),
+    ...lines.map((each, index) => label(textX, firstLine + index * CHAIN.linePitch, each.text, { strong: each.strong, muted: each.muted })),
+  ];
+}
+
+/** An arrow straight down or straight to the right, its head at its end. */
+function chainArrow(x1: number, y1: number, x2: number, y2: number): string[] {
+  const head = CHAIN.arrowHead, goesDown = y2 > y1;
+  const corners = goesDown ? [[x2, y2], [x2 - head / 2, y2 - head], [x2 + head / 2, y2 - head]] : [[x2, y2], [x2 - head, y2 - head / 2], [x2 - head, y2 + head / 2]];
+  return [line(x1, y1, goesDown ? x2 : x2 - head, goesDown ? y2 - head : y2, REPORT_COLOURS.muted, ` stroke-width="1.5"`),
+          `<polygon points="${corners.map(([x, y]) => `${place(x)},${place(y)}`).join(" ")}" fill="${REPORT_COLOURS.muted}"/>`];
+}
+
+/** The chain of criteria as a process, from the top down: the volume it starts with, then a row for each criterion, with what is set
+ *  for it in a box before its own and what its carving gives in a box after it, and at the end the volume it ends in (*end*; null
+ *  when there is none to show). An arrow leads the volume down from box to box. A line too long for its box takes a second line, and
+ *  the boxes of a row are as high as the one with the most lines; only a criterion's name is cut, after two lines. *headings*: the
+ *  names of the two columns beside the criteria, written over the first row. */
+export function chainChart(name: string, start: ChainVolume, steps: ChainStep[], end: ChainVolume | null, headings: { inputs: string; outputs: string }): string {
+  const centreX = CHAIN.sideWidth + CHAIN.columnGap, outputX = centreX + CHAIN.centreWidth + CHAIN.columnGap, middleX = centreX + CHAIN.centreWidth / 2;
+  const wholeText = (lines: ChainLine[]) => lines.map(({ text }) => text).join(", ");
+  const volumeBox = (volume: ChainVolume): ChainBox => {
+    const lines: ChainLine[] = [{ text: volume.title, strong: true }, ...volume.lines.map((text, index) => ({ text, muted: index > 0 }))];
+    return { x: centreX, width: CHAIN.centreWidth, fill: CHAIN_FILLS.volume, lines: chainLines(lines, CHAIN.centreWidth), title: wholeText(lines) };
+  };
+  const nameLetters = lettersIn(chainTextWidth(CHAIN.centreWidth, true), { strong: true });
+  const rowOf = (step: ChainStep): ChainBox[] => [
+    { x: 0, width: CHAIN.sideWidth, fill: CHAIN_FILLS.set, lines: chainLines(step.inputs, CHAIN.sideWidth), title: wholeText(step.inputs) },
+    { x: centreX, width: CHAIN.centreWidth, fill: CHAIN_FILLS.criterion, band: step.colour, title: `${step.name}, ${step.mode}`,
+      lines: [...wrapped(step.name, nameLetters, 2).map((text) => ({ text, strong: true })), { text: step.mode, muted: true }] },
+    { x: outputX, width: CHAIN.sideWidth, fill: CHAIN_FILLS.volume, lines: chainLines(step.outputs, CHAIN.sideWidth), title: wholeText(step.outputs) },
+  ];
+  // The rows from the top down: the volume at the start, a row of three boxes for each criterion, the volume at the end
+  const rows: ChainBox[][] = [[volumeBox(start)], ...steps.map(rowOf), ...(end === null ? [] : [[volumeBox(end)]])];
+  const parts: string[] = [];
+  let y = 0;
+  rows.forEach((boxes, index) => {
+    const height = chainBoxHeight(Math.max(...boxes.map(({ lines }) => lines.length))), midHeight = y + height / 2;
+    if (index > 0) parts.push(...chainArrow(middleX, y - CHAIN.rowGap + CHAIN.arrowGap, middleX, y - CHAIN.arrowGap));
+    if (index === 1 && steps.length > 0) parts.push(label(0, y - 8, headings.inputs, { muted: true }), label(outputX, y - 8, headings.outputs, { muted: true }));
+    parts.push(...boxes.flatMap((box) => drawnChainBox(box, y, height)));
+    if (boxes.length === 3) {
+      parts.push(...chainArrow(CHAIN.sideWidth + CHAIN.arrowGap, midHeight, centreX - CHAIN.arrowGap, midHeight),
+                 ...chainArrow(centreX + CHAIN.centreWidth + CHAIN.arrowGap, midHeight, outputX - CHAIN.arrowGap, midHeight));
+    }
+    y += height + CHAIN.rowGap;
+  });
+  return svg(WIDTH, y - CHAIN.rowGap, name, parts);
 }

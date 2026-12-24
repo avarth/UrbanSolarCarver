@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { barsChart, columnsChart, curvesChart, optionsChart, orientationChart, skyChart, tickStep } from "./report_charts";
+import { barsChart, chainChart, columnsChart, curvesChart, optionsChart, orientationChart, skyChart, tickStep, type ChainStep } from "./report_charts";
 
 const drawn = (svg: string) => new DOMParser().parseFromString(svg, "image/svg+xml");
 const textsOf = (svg: string) => [...drawn(svg).querySelectorAll("text")].map((each) => each.textContent);
@@ -44,4 +44,90 @@ test("an orientation chart has the flat surfaces in the centre and north on top,
 
 test("round steps on the axes", () => {
   expect(tickStep(1500, 4)).toBe(500);
+});
+
+const START = { title: "Maximum volume", lines: ["2 592 512 m³"] }, END = { title: "Carved envelope", lines: ["725 984 m³", "28 % of the maximum volume"] };
+const HEADINGS = { inputs: "Set for the criterion", outputs: "After the criterion" };
+const SUN: ChainStep = {
+  name: "Winter sun on the park", mode: "Sun hours", colour: "#8080e0",
+  inputs: [{ text: "Cutoff 0 m²·h" }, { text: "Park", muted: true }, { text: "21 Dec, 9 to 15 h", muted: true }],
+  outputs: [{ text: "1 811 560 m³", strong: true }, { text: "70 % of the maximum volume", muted: true }],
+};
+const DAYLIGHT: ChainStep = {
+  name: "Daylight of the facades around the block", mode: "Daylight", colour: "#d05030",
+  inputs: [{ text: "Performance to keep 70 %" }, { text: "facades_around_the_block", muted: true }],
+  outputs: [{ text: "725 984 m³", strong: true }, { text: "28 % of the maximum volume", muted: true }, { text: "Performance 78.9 %" }],
+};
+const placeOf = (chart: Document, words: string) => {
+  const found = [...chart.querySelectorAll("text")].find((each) => each.textContent === words);
+  if (found === undefined) throw new Error(`no text "${words}" in the chart`);
+  return { x: Number(found.getAttribute("x")), y: Number(found.getAttribute("y")) };
+};
+
+test("a chain chart is well formed, and the names in it are escaped", () => {
+  const chart = chainChart("a & b", START, [{ ...SUN, name: "<Park> & sun" }], END, HEADINGS);
+  expect(drawn(chart).querySelector("parsererror")).toBeNull();
+  expect(chart).not.toMatch(/NaN|Infinity|undefined/);
+  expect(textsOf(chart)).toContain("<Park> & sun");
+});
+
+test("a chain chart goes down from the maximum volume through each criterion to the envelope", () => {
+  const chart = drawn(chainChart("chain", START, [SUN, DAYLIGHT], END, HEADINGS));
+  const down = ["Maximum volume", "Winter sun on the park", "Daylight of the facades", "Carved envelope"].map((words) => placeOf(chart, words).y);
+  expect(down).toEqual([...down].sort((one, other) => one - other));
+  expect(new Set(down).size).toBe(4);
+  // One arrow into each criterion and into the envelope, and one from what is set and one to what it gives, for each criterion
+  expect(chart.querySelectorAll("polygon")).toHaveLength(3 + 4);
+});
+
+test("each criterion of a chain chart has what is set for it before it and what its carving gives after it, on its own row", () => {
+  const chart = drawn(chainChart("chain", START, [SUN, DAYLIGHT], END, HEADINGS));
+  const set = placeOf(chart, "Performance to keep 70 %"), criterion = placeOf(chart, "Daylight"), gives = placeOf(chart, "Performance 78.9 %");
+  expect(set.x).toBeLessThan(criterion.x);
+  expect(criterion.x).toBeLessThan(gives.x);
+  expect(Math.abs(set.y - gives.y)).toBeLessThan(40);
+  expect(placeOf(chart, "Cutoff 0 m²·h").y).toBeLessThan(set.y - 40);
+  // The two columns are named over the first criterion
+  expect(placeOf(chart, "Set for the criterion").x).toBe(placeOf(chart, "Cutoff 0 m²·h").x - 10);
+  expect(placeOf(chart, "After the criterion").y).toBeLessThan(placeOf(chart, "1 811 560 m³").y);
+  expect(textsOf(chainChart("chain", START, [SUN], END, HEADINGS)).filter((words) => words === "Set for the criterion")).toHaveLength(1);
+});
+
+test("a long name in a chain chart takes two lines; what does not fit is cut, and the box's title has it whole", () => {
+  const long = "Daylight of the facades around the block and of the school on the far side of the avenue";
+  const chart = drawn(chainChart("chain", START, [{ ...DAYLIGHT, name: long, mode: "Its mode" }], END, HEADINGS));
+  const lines = [...chart.querySelectorAll("text")].map((each) => each.textContent!).filter((words) => long.startsWith(words.replace(/…$/, "").slice(0, 12)) || words.endsWith("…"));
+  expect(lines).toHaveLength(2);
+  expect(lines[1].endsWith("…")).toBe(true);
+  expect(lines.every((words) => words.length <= 28)).toBe(true);
+  expect([...chart.querySelectorAll("title")].map((each) => each.textContent)).toContain(`${long}, Its mode`);
+  // A name that fits in two lines is whole
+  expect(textsOf(chainChart("chain", START, [DAYLIGHT], END, HEADINGS))).toEqual(expect.arrayContaining(["Daylight of the facades", "around the block"]));
+});
+
+test("a chain chart without an envelope ends at the last criterion", () => {
+  const chart = drawn(chainChart("chain", START, [SUN, DAYLIGHT], null, HEADINGS));
+  expect(textsOf(chainChart("chain", START, [SUN, DAYLIGHT], null, HEADINGS))).not.toContain("Carved envelope");
+  expect(chart.querySelectorAll("polygon")).toHaveLength(2 + 4);
+  const height = Number(chart.documentElement.getAttribute("viewBox")!.split(" ")[3]);
+  const withEnvelope = Number(drawn(chainChart("chain", START, [SUN, DAYLIGHT], END, HEADINGS)).documentElement.getAttribute("viewBox")!.split(" ")[3]);
+  expect(height).toBeLessThan(withEnvelope);
+});
+
+test("a long line beside a criterion takes a second line in place of being cut, and a row that needs more than three lines is taller", () => {
+  const angle: ChainStep = {
+    name: "Slant planes", mode: "Angle rule", colour: "#c04080",
+    inputs: [{ text: "Removes everything above the planes" }, { text: "far_sides_of_the_streets", muted: true }, { text: "56.31 °", muted: true }],
+    outputs: [{ text: "573 760 m³", strong: true }],
+  };
+  const chart = chainChart("chain", START, [angle], null, HEADINGS);
+  expect(textsOf(chart)).toEqual(expect.arrayContaining(["Removes everything above", "the planes"]));
+  expect(textsOf(chart).some((words) => words.endsWith("…"))).toBe(false);
+  const heightOf = (steps: ChainStep[]) => Number(drawn(chainChart("chain", START, steps, null, HEADINGS)).documentElement.getAttribute("viewBox")!.split(" ")[3]);
+  expect(heightOf([angle])).toBeGreaterThan(heightOf([SUN]));
+  // The three boxes of a row are of one height, and the next row starts under them
+  const boxes = [...drawn(chainChart("chain", START, [angle, SUN], null, HEADINGS)).querySelectorAll("rect[stroke]")];
+  const heights = boxes.slice(1, 4).map((box) => Number(box.getAttribute("height")));
+  expect(new Set(heights).size).toBe(1);
+  expect(Number(boxes[4].getAttribute("y"))).toBeGreaterThan(Number(boxes[1].getAttribute("y")) + heights[0]);
 });

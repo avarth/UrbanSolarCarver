@@ -315,3 +315,40 @@ test("the location is named after the listed city it is near, when the service n
   const nearCity = { ...base, location: { ...base.location, nearCity: { name: "Thessaloniki", country: "Greece" } } };
   expect(textOf(nearCity)).toContain("Thessaloniki, Greece · 40.6° N, 22.9° E");
 });
+
+const chainTexts = (input: ProjectReportInput) => {
+  const caption = [...documentOf(input).querySelectorAll("figcaption")].find((each) => withoutNumber(each) === messages.report.chain.caption);
+  return caption === undefined ? null : [...caption.parentElement!.querySelectorAll("svg text")].map((each) => each.textContent);
+};
+
+test("the chain of criteria is drawn as a process: what is set for each criterion, and the volume and performance after it", () => {
+  const texts = chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, FACADES] })!;
+  expect(texts.slice(0, 4)).toEqual(["Maximum volume", formatNumber(6338, "m³"), "Set for the criterion", "After the criterion"]);
+  // Before a criterion: its carving rule, its test surfaces and its period; then its name and mode
+  expect(texts.slice(4, 9)).toEqual([ROOFS.ruleLine, "roofs and windows", "1 Jan to 31 Dec", "Solar energy on roofs", "Solar energy"]);
+  // After it: the volume it kept, as a share of the maximum volume too, and the performance reached
+  expect(texts.slice(9, 12)).toEqual([formatNumber(4199, "m³"), "66\u00a0% of the maximum volume", "Performance 71.2\u00a0%"]);
+  // A criterion without a performance has its volume alone
+  expect(texts.slice(12, 19)).toEqual([FACADES.ruleLine, "roofs and windows", "1 Jan to 31 Dec", "Sun hours on facades", "Sun hours", formatNumber(3000, "m³"), "47\u00a0% of the maximum volume"]);
+});
+
+test("the chain drawing ends in the envelope when that is built from this carving, and stands before the table of the volumes", () => {
+  const input = { ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS] };
+  expect(chainTexts(input)!.slice(-3)).toEqual(["Carved envelope", formatNumber(4199, "m³"), "66\u00a0% of the maximum volume"]);
+  const outOfDate = { ...input, stages: { ...BUILT, exporting: "out_of_date" } } as ProjectReportInput;
+  expect(chainTexts(outOfDate)).not.toContain("Carved envelope");
+  expect(chainTexts({ ...input, stages: { ...BUILT, exporting: "missing" } } as ProjectReportInput)).not.toContain("Carved envelope");
+  const page = documentOf(input), captions = [...page.querySelectorAll("figcaption, caption")].map(withoutNumber);
+  expect(captions.indexOf(messages.report.chain.caption)).toBeLessThan(captions.indexOf(messages.report.stepsTable));
+  expect(captions.indexOf(messages.report.chain.caption)).toBeGreaterThan(-1);
+});
+
+test("the chain drawing gives a view criterion's view kept, a criterion without test surfaces or period has its rule alone, and no criterion run means no drawing", () => {
+  const view = { looks_at: "features", view_kept: 0.6, view_kept_start: 0.9, counted: null, regions: [], by_height: [], curve: null };
+  const views = { ...ROOFS, name: "Views", mode: "Views", modeKey: "view", scores: null, sky: null, protects: [], settingsLine: null, ruleLine: "Required view 60\u00a0%",
+                  result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, performance: null, view } } } as unknown as ReportCriterion;
+  const texts = chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] })!;
+  expect(texts.slice(4, 10)).toEqual(["Required view 60\u00a0%", "Views", "Views", formatNumber(4199, "m³"), "66\u00a0% of the maximum volume", "View kept 60\u00a0%"]);
+  expect(chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, result: null }] })).toBeNull();
+  expect(chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, on: false }] })).toBeNull();
+});
