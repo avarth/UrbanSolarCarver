@@ -89,41 +89,48 @@ def _share(value) -> str:
 
 def _reached_percent(block: dict) -> str:
     """The performance of a ``performance`` block as a percentage with one decimal; a share that was not reached has as many more as
-    it takes to read below the share asked."""
+    it takes to read below the share required."""
     if block.get("outcome") == "not_reached":
         return percent_below(block["performance"], float(asked_percent(block["asked"])))
     return f"{100 * block['performance']:.1f}"
 
 
-def _performance_text(block: dict) -> str:
-    """The performance of a carving, beside the share asked when the criterion asks for one, from the ``performance`` block."""
-    share = f"{_reached_percent(block)}%"
-    of_empty_site = "of what an empty site gives the test surfaces"
-    before = f"{_share(block['performance_before'])} before carving"
+def _performance_line(block: dict) -> str:
+    """The performance of a carving, from the ``performance`` block: what reaches the test surfaces after it, as a share of
+    what an empty site gives them, and the share before it. The same line whether or not the criterion requires a share."""
+    return (f"- **Performance:** {_reached_percent(block)}% of what an empty site gives the test surfaces; "
+            f"{_share(block['performance_before'])} before carving")
+
+
+def _performance_required_line(block: dict) -> str | None:
+    """The share a criterion requires (the block's ``asked``), written as the user set it, and how the carving met it. None
+    when the cutoff was given, so no share is required."""
     if block.get("asked") is None:
-        return f"{share} {of_empty_site}; {before}"
-    asked = f"{asked_percent(block['asked'])}% asked"
-    if block["outcome"] == "already_there":
-        return f"{asked}, {share} already there: no score is cut"
-    if block["outcome"] == "not_reached":
-        return f"{asked}, {share} is the most a cut gives"
-    return f"{asked}, {share} reached, {of_empty_site}; {before}"
+        return None
+    required = f"- **Performance required:** {asked_percent(block['asked'])}%"
+    outcome = block.get("outcome")
+    if outcome == "already_there":
+        return f"{required}, already reached: no score is cut"
+    if outcome == "not_reached":
+        return f"{required}, not reached: {_reached_percent(block)}% is the most a cut gives"
+    return f"{required}, reached"
 
 
 def _performance_lines(diag: dict) -> list:
-    """The performance and the volume of a weighted criterion's carving, from a thresholding diagnostic; empty without the
-    ``performance`` block. The volume line gives what the slope limit took, unless that rounds to 0.0%; a criterion after another
-    one also gives its volume as a share of what it received."""
+    """The performance, the share required of it and the volume of a weighted criterion's carving, from a thresholding
+    diagnostic; empty without the ``performance`` block. The volume line gives what the slope limit took, unless that rounds
+    to 0.0%; a criterion after another one also gives its volume as a share of what it received."""
     block = diag.get("performance")
     if not block:
         return []
+    required = _performance_required_line(block)
     volume = f"- **Volume:** {_share(block['volume'])} of the maximum volume"
     slope_limit_share = _share(block.get("slope_limit_volume") or 0.0)
     if slope_limit_share != _share(0.0):
         volume += f"; the slope limit took {slope_limit_share} of it"
     if diag.get("after_run_id") is not None:
         volume += f"; {_share(block['volume_of_received'])} of what the earlier criteria left"
-    return [f"- **Performance:** {_performance_text(block)}", volume]
+    return [_performance_line(block), *([] if required is None else [required]), volume]
 
 
 def _looks_at_targets(view: dict) -> bool:
@@ -168,14 +175,14 @@ def _view_lines(view: dict, method: str) -> list:
 
 def _rule_lines(view: dict, method: str) -> list:
     """The line of the view rule: under view_from_height the test points counted from the height and the view they keep,
-    under view_kept the share asked for (the chosen value of the curve) and the share reached."""
+    under view_kept the share required (the chosen value of the curve) and the share reached."""
     counted = view.get("counted")
     if method == "view_from_height" and counted:
         return [f"- **Test points counted, from {counted['from_m']:g} m up:** {counted.get('points', 0):,} that "
                 f"have a view on an empty site; they keep {_share(counted.get('view_kept'))} of it"]
     curve = view.get("curve")
     if method == "view_kept" and curve and curve.get("chosen") is not None:
-        return [f"- **View asked:** {100 * curve['chosen']:g}%, reached {_share(view.get('view_kept'))}"]
+        return [f"- **View required:** {100 * curve['chosen']:g}%, reached {_share(view.get('view_kept'))}"]
     return []
 
 
@@ -188,7 +195,7 @@ def _threshold_text(diag: dict, unit=None) -> str:
 def _chain_view_lines(rows: list) -> list:
     """A short view block for each view criterion of a chain: its regions and cells, or its targets, samples and rays (from
     its preprocessing), the view kept now and at the start, the test points with no view left, the line of its rule (the
-    test points counted under view_from_height, the share asked and reached under view_kept) and, with more than one
+    test points counted under view_from_height, the share required and reached under view_kept) and, with more than one
     region or target, the view kept toward each."""
     lines = []
     for position, row in enumerate(rows, start=1):
@@ -365,7 +372,7 @@ def _chain_lines(rows: list) -> list:
     """The "Chain" section: the volume after each criterion and its share of the maximum volume (the filled voxels the
     first criterion started with); the last row is what the chain kept. Empty for a single criterion (its Thresholding
     section gives the same numbers) and when a criterion has no kept voxels or no voxel size, as in the service's chain
-    summary. When a criterion reports its performance the table has two columns for it: the share asked, a dash where a
+    summary. When a criterion reports its performance the table has two columns for it: the share required, a dash where a
     cutoff was given, and the share reached, which is what reaches that criterion's test surfaces after its own carving, as
     a share of what an empty site gives them."""
     if len(rows) < 2 or any(row["diag"].get("voxels_kept") is None or not row["voxel_size"] for row in rows):
@@ -382,18 +389,18 @@ def _chain_lines(rows: list) -> list:
                      "what an empty site gives them")
     lines[-1] += "\n"
     lines += ["| # | Name | Volume kept (m³) | Share of the maximum volume (%) |"
-              + (" Performance asked (%) | Performance reached (%) |" if with_performance else ""),
+              + (" Performance required (%) | Performance reached (%) |" if with_performance else ""),
               "|---|------|----------------------|---------------------------------|"
-              + ("-----------------------|-------------------------|" if with_performance else "")]
+              + ("--------------------------|-------------------------|" if with_performance else "")]
     for position, row in enumerate(rows, start=1):
         volume = row["diag"]["voxels_kept"] * row["voxel_size"] ** 3
         share = f"{100 * volume / max_volume:.1f}" if max_volume else _DASH
         line = f"| {position} | {row['name']} | {volume:,.1f} | {share} |"
         if with_performance:
             block = row["diag"].get("performance") or {}
-            asked = _DASH if block.get("asked") is None else asked_percent(block["asked"])
+            required = _DASH if block.get("asked") is None else asked_percent(block["asked"])
             reached = _reached_percent(block) if block else _DASH
-            line += f" {asked} | {reached} |"
+            line += f" {required} | {reached} |"
         lines.append(line)
     lines.append("")
     return lines

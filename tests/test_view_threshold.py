@@ -148,10 +148,10 @@ def test_the_run_report_lists_the_view_kept(tmp_path):
     assert "0 to 6 m: 80.0%, 6 to 12 m: -" in report
     assert "- **Test points with no view left:** 4 of 169" in report
     assert "Carve fraction found" not in report
-    assert "View asked" not in report                    # no curve, so no share asked to report
+    assert "View required" not in report                 # no curve, so no share required to report
 
 
-def test_the_run_report_gives_the_share_asked_and_reached_under_the_share_rule(tmp_path):
+def test_the_run_report_gives_the_share_required_and_reached_under_the_share_rule(tmp_path):
     from urbansolarcarver.api_core._reporting import generate_run_report
     figures = dict(view_kept=0.754, view_kept_start=0.3, points_with_view=169, points_without_view_left=4)
     view = dict(figures, regions=[dict(figures, name="South")], by_height=[], counted=None,
@@ -161,7 +161,7 @@ def test_the_run_report_gives_the_share_asked_and_reached_under_the_share_rule(t
     (thr_dir / "diagnostics" / "diagnostic.json").write_text(
         json.dumps({"threshold_method": "view_kept", "threshold_value": 0.1, "view": view}), encoding="utf-8")
     report = generate_run_report(tmp_path, tmp_path / "preprocessing", thr_dir).read_text(encoding="utf-8")
-    assert "- **View asked:** 75%, reached 75.4%" in report
+    assert "- **View required:** 75%, reached 75.4%" in report
 
 
 def test_the_view_cells_line_says_when_the_cells_were_coarsened():
