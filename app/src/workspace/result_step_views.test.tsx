@@ -1719,3 +1719,13 @@ test("a weighted criterion's volume row is the engine's own measure of its carvi
     shown.unmount();
   }
 });
+
+test("a weighted criterion whose carving kept nothing has its Volume row from the carving's voxel counts", () => {
+  // With nothing kept the engine's shares cannot say what the criterion received (0 over 0); the counts can
+  const nothingKept = performanceCarving({ ...PERFORMANCE, asked: 1, performance: 1, volume: 0, volume_of_received: 0, slope_limit_volume: 0 });
+  const fromCounts = { volume: 0, volumeOfReceived: 0, parts: { kept: 0, removedByRule: 0.8, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.2 } };
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: nothingKept, volume: fromCounts })} />);
+  const rows = [...rendered.container.querySelectorAll(".performance-results .result-row")];
+  expect(rows.map((row) => row.querySelector(".result-row-name")!.textContent)).toEqual(["Performance", "Volume"]);
+  expect(rows[1].querySelector(".result-row-figure")!.textContent).toBe("0.0\u00a0%");
+});

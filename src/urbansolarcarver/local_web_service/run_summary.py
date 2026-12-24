@@ -137,12 +137,19 @@ def _target_files_of_record(record: StageRecord | None) -> list[str] | None:
 
 
 def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) -> ChainSummary | None:
-    """The volume each criterion kept and the share of the maximum volume the last one kept; None when a criterion lacks its volume."""
+    """The volume each criterion kept and the share of the maximum volume the last one kept; None when a criterion lacks its volume.
+
+    The maximum volume is the one the carvings report (CarvingSummary.voxels_max_volume): every criterion of a chain is carved on
+    the same grid, so the first listed one's figure is the chain's, also when that criterion was not the first when it was carved
+    (the one before it switched off since, or the list reordered). A carving of an earlier version reports none: the maximum
+    volume is then what the first listed criterion started with, which is right only while it was carved first.
+    """
     if not results or any(summary.volume_kept_m3 is None for summary, _voxel_size in results):
         return None
     volumes = [summary.volume_kept_m3 for summary, _voxel_size in results]
     first, first_voxel_size = results[0]
-    max_volume = first.voxels_at_start * first_voxel_size ** 3      # the filled voxels of the maximum volume
+    reported = first.carving.voxels_max_volume
+    max_volume = (first.voxels_at_start if reported is None else reported) * first_voxel_size ** 3
     return ChainSummary(volume_after_each_m3=volumes, share_of_max_volume_kept=volumes[-1] / max_volume if max_volume else None,
                         max_volume_m3=max_volume)
 
@@ -158,6 +165,7 @@ def _carving_summary(diagnostic: dict, performance_measure_missing: bool) -> Car
     return CarvingSummary(
         threshold_value=diagnostic["threshold_value"],
         voxels_occupied=diagnostic["voxels_occupied"],
+        voxels_max_volume=diagnostic.get("voxels_max_volume"),
         voxels_kept=diagnostic["voxels_kept"],
         voxels_removed=diagnostic["voxels_removed"],
         retention_pct=diagnostic["retention_pct"],

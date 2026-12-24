@@ -667,3 +667,46 @@ def test_sun_path_of_a_site_whose_clock_is_across_the_date_line_from_its_longitu
     day = sun_path_for_config(samoa).days[0]
     assert len(day.day_path) > 50 and all(vector[2] >= 0 for vector in day.day_path)
     assert [marker.hour for marker in day.markers] == [10, 12, 14]
+
+
+def report_the_maximum_volume(run, criterion_id, voxels):
+    """Add the filled voxels of the maximum volume to a criterion's thresholding diagnostic, as the engine reports them."""
+    path = run / "criteria" / criterion_id / "thresholding" / "diagnostics" / "diagnostic.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "voxels_max_volume": voxels}), encoding="utf-8")
+
+
+def write_chain_of_two_reporting_the_maximum_volume(store, name):
+    """write_chain_of_two_with_results (100 voxels, 60 kept, then 30 kept), each carving reporting the maximum volume's 100 voxels."""
+    run = write_chain_of_two_with_results(store, name)
+    for criterion_id in ("1", "2"):
+        report_the_maximum_volume(run, criterion_id, 100)
+    return run
+
+
+def test_a_carving_gives_the_maximum_volume_it_reports(project_with_inputs):
+    store, name = project_with_inputs
+    run = write_chain_of_two_with_results(store, name)
+    report_the_maximum_volume(run, "2", 100)
+    first, second = build_run_summary(store, name).criteria
+    assert second.carving.voxels_max_volume == 100
+    assert first.carving.voxels_max_volume is None          # a carving of a version that did not report it
+
+
+def test_the_chain_keeps_its_maximum_volume_when_the_first_criterion_is_switched_off(project_with_inputs):
+    """The second criterion is then the first one listed. It received 60 voxels; the maximum volume holds 100."""
+    store, name = project_with_inputs
+    write_chain_of_two_reporting_the_maximum_volume(store, name)
+    store.update_criterion(name, "1", bypassed=True)
+    chain = build_run_summary(store, name).chain
+    assert chain.max_volume_m3 == pytest.approx(100 * VOXEL_SIZE ** 3)
+    assert chain.share_of_max_volume_kept == pytest.approx(30 / 100)
+
+
+def test_the_chain_keeps_its_maximum_volume_when_the_criteria_are_reordered(project_with_inputs):
+    """The criterion that received 60 voxels is listed first; the last one listed kept 60 of the maximum volume's 100."""
+    store, name = project_with_inputs
+    write_chain_of_two_reporting_the_maximum_volume(store, name)
+    store.reorder_criteria(name, ["2", "1"])
+    chain = build_run_summary(store, name).chain
+    assert chain.max_volume_m3 == pytest.approx(100 * VOXEL_SIZE ** 3)
+    assert chain.share_of_max_volume_kept == pytest.approx(60 / 100)

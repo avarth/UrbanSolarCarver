@@ -352,3 +352,27 @@ test("the chain drawing gives a view criterion's view kept, a criterion without 
   expect(chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, result: null }] })).toBeNull();
   expect(chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, on: false }] })).toBeNull();
 });
+
+/** *result* as a carving reports it: the voxels it received and those of the maximum volume. */
+const carvedFrom = (result: NonNullable<ReportCriterion["result"]>, received: number, maximum: number) =>
+  ({ ...result, carving: { ...result.carving!, voxels_occupied: received, voxels_max_volume: maximum } }) as NonNullable<ReportCriterion["result"]>;
+
+test("the chain drawing keeps the maximum volume the carvings report when the first criterion is switched off or the criteria are reordered", () => {
+  // A maximum volume of 1,000 m³ at 1 m voxels: the first criterion carved it to 600, the second those 600 to 300
+  const first = { ...ROOFS, result: carvedFrom(resultOf("1", 600, 400), 1000, 1000) }, second = { ...FACADES, result: carvedFrom(resultOf("2", 300, 300), 600, 1000) };
+  const notCarvedAgain = { ...base, stages: { ...BUILT, thresholding: "out_of_date", exporting: "out_of_date" }, summary: SUMMARY } as ProjectReportInput;
+  const switchedOff = chainTexts({ ...notCarvedAgain, criteria: [{ ...first, on: false }, second] })!;
+  expect(switchedOff.slice(0, 2)).toEqual(["Maximum volume", formatNumber(1000, "m³")]);
+  expect(switchedOff).toContain("30\u00a0% of the maximum volume");
+  const reordered = chainTexts({ ...notCarvedAgain, criteria: [second, first] })!;
+  expect(reordered.slice(0, 2)).toEqual(["Maximum volume", formatNumber(1000, "m³")]);
+  expect(reordered).toContain("30\u00a0% of the maximum volume");
+  expect(reordered).toContain("60\u00a0% of the maximum volume");
+});
+
+test("a criterion that received nothing gives no chain drawing: no share of a volume of 0", () => {
+  // The criterion before it removed everything and is switched off since
+  const receivedNothing = { ...FACADES, result: carvedFrom(resultOf("2", 0, 0), 0, 1000) };
+  const texts = chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [receivedNothing] });
+  expect((texts ?? []).join(" ")).not.toContain("NaN");
+});

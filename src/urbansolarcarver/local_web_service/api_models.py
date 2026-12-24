@@ -797,7 +797,9 @@ class PerformanceSummary(BaseModel):
 class CarvingSummary(BaseModel):
     """The numbers thresholding reports for the run summary of the carving screen."""
     threshold_value: float
-    voxels_occupied: int
+    voxels_occupied: int                # the filled voxels the criterion received: what the previous criterion kept, the maximum volume's for the first
+    # The filled voxels of the maximum volume, which every criterion of a chain shares; None: not reported (a carving of an earlier version)
+    voxels_max_volume: int | None = None
     voxels_kept: int
     voxels_removed: int
     retention_pct: float
@@ -847,7 +849,9 @@ class ChainSummary(BaseModel):
     volume_after_each_m3: list[float]       # the volume each criterion kept, in chain order
     # the last criterion's kept volume over the filled volume of the maximum volume; None when that has no filled voxel
     share_of_max_volume_kept: float | None
-    max_volume_m3: float | None = None      # the filled volume of the maximum volume, the first criterion's voxels at start; None when unknown
+    # The filled volume of the maximum volume, as the carvings report it (for carvings of an earlier version, the first listed criterion's
+    # voxels at start); None when unknown
+    max_volume_m3: float | None = None
 
 
 class RunSummary(BaseModel):

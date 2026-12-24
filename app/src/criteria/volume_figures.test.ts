@@ -71,6 +71,6 @@ test("a performance block without the slope limit's part counts it as none", () 
   }
 });
 
-test("a performance block of a criterion that received nothing gives no figures", () => {
+test("a performance block of a carving that kept nothing gives no figures, since its shares cannot say what was received", () => {
   expect(volumeFiguresOfPerformance({ ...performanceOf(0, 100, 200, 0), volume_of_received: 0 })).toBeNull();
 });

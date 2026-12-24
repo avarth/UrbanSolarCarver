@@ -33,50 +33,48 @@ function sourceOf(overrides: Partial<CurveValiditySource> = {}): CurveValiditySo
 }
 
 function Probe({ source }: { source: CurveValiditySource }) {
-  const validity = useCurveValidity(source);
-  return <output data-curve-holds={String(validity.curveHolds)} data-earlier-as-carved={String(validity.earlierAsCarved)} />;
+  return <output data-curve-holds={String(useCurveValidity(source))} />;
 }
 
 function show(source: CurveValiditySource) {
   rendered = renderForTest(<Probe source={source} />);
   return rendered;
 }
-const earlierAsCarved = () => rendered!.container.querySelector("output")!.dataset.earlierAsCarved;
+const curveHolds = () => rendered!.container.querySelector("output")!.dataset.curveHolds;
 const OUT_OF_DATE = { stages: { preprocessing: "current", thresholding: "out_of_date" }, carvingDimmed: true } as const;
 
-test("a carving the service calls current was made after the criteria that are before it now", () => {
+test("the curve of a carving the service calls current holds", () => {
   show(sourceOf());
-  expect(earlierAsCarved()).toBe("true");
-  expect(rendered!.container.querySelector("output")!.dataset.curveHolds).toBe("true");
+  expect(curveHolds()).toBe("true");
 });
 
-test("once an earlier criterion is switched off, or another is moved before it, the carving was made after other criteria", () => {
+test("once an earlier criterion is switched off, or another is moved before it, the curve no longer holds", () => {
   const shown = show(sourceOf());
   shown.rerender(<Probe source={sourceOf({ ...OUT_OF_DATE, earlierCriteria: { ids: [], everyCarvingCurrent: true } })} />);
-  expect(earlierAsCarved()).toBe("false");
+  expect(curveHolds()).toBe("false");
   shown.rerender(<Probe source={sourceOf({ ...OUT_OF_DATE, earlierCriteria: { ids: ["3", "1"], everyCarvingCurrent: true } })} />);
-  expect(earlierAsCarved()).toBe("false");
+  expect(curveHolds()).toBe("false");
   // Put back as it was carved: the service calls the same carving current again
   shown.rerender(<Probe source={sourceOf()} />);
-  expect(earlierAsCarved()).toBe("true");
+  expect(curveHolds()).toBe("true");
 });
 
-test("it stays so while the criterion's own cutoff changed since the carving, and while its analysis is out of date", () => {
+test("it holds while only the criterion's own cutoff changed since the carving, and not while its analysis is out of date", () => {
   const shown = show(sourceOf());
   // The cutoff was changed and stored, and nothing has carved it yet: that explains the carving being out of date
   shown.rerender(<Probe source={sourceOf({ ...OUT_OF_DATE, form: formWith({ threshold: { method: "cutoff", value: 3 } }) })} />);
-  expect(earlierAsCarved()).toBe("true");
+  expect(curveHolds()).toBe("true");
   shown.rerender(<Probe source={sourceOf({ stages: { preprocessing: "out_of_date", thresholding: "out_of_date" }, carvingDimmed: true })} />);
-  expect(earlierAsCarved()).toBe("true");
+  expect(curveHolds()).toBe("false");
 });
 
-test("a project opened with its carving out of date does not know what the carving was made after", () => {
+test("a project opened with its carving out of date does not know why, so the curve does not hold", () => {
   show(sourceOf(OUT_OF_DATE));
-  expect(earlierAsCarved()).toBe("false");
+  expect(curveHolds()).toBe("false");
 });
 
-test("a carving out of date for a reason the page did not see is not known to follow the same criteria", () => {
+test("the curve of a carving out of date for a reason the page did not see does not hold", () => {
   const shown = show(sourceOf());
   shown.rerender(<Probe source={sourceOf(OUT_OF_DATE)} />);
-  expect(earlierAsCarved()).toBe("false");
+  expect(curveHolds()).toBe("false");
 });

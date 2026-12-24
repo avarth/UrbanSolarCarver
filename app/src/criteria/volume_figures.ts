@@ -1,7 +1,7 @@
 // The volume a criterion leaves: as a share of the maximum volume and of what the criterion received, and the parts of the maximum volume
-// the result block's bar shows (ResultBlock), so every kind of criterion shows its volume the same way. Two sources give the same figures:
-// the shares the engine reports with a weighted criterion's performance, which it measures against the maximum volume itself, and for the
-// other kinds the voxel counts of the run summary. Figures that do not fit each other are refused, never drawn.
+// the result block's bar shows (ResultBlock), so every kind of criterion shows its volume the same way. Two sources give the same figures,
+// both of the carving itself: the shares the engine reports with a weighted criterion's performance, and the carving's voxel counts (those
+// it received, those it kept, those of the maximum volume). Figures that do not fit each other are refused, never drawn.
 import type { PerformanceSummary, RunSummary } from "../api_client/client";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
@@ -29,7 +29,7 @@ export interface VolumeFigures {
 /**
  * The volume figures of a carving that received *voxelsAtStart* voxels of a maximum volume of *maximumVolumeVoxels*. Null while either
  * count is not known or not above 0, and for counts that do not fit each other (more received than the maximum volume holds, more kept
- * and taken by the slope limit than received): those are counts of different carvings, as after the criteria were reordered.
+ * and taken by the slope limit than received): those are not one carving's counts.
  */
 export function volumeFiguresOf(carving: Pick<CarvingSummary, "voxels_kept" | "slope_limit_extra_voxels_removed">, voxelsAtStart: number | null | undefined,
                                 maximumVolumeVoxels: number | null | undefined): VolumeFigures | null {
@@ -56,8 +56,9 @@ const ROUNDING = 1e-9;
 
 /**
  * The volume figures of a weighted criterion's carving, from the shares its performance block reports. The engine measures them against
- * the maximum volume itself, so they hold for the carving whatever the run summary lists now. Null when the criterion received nothing, and
- * for shares that do not fit each other.
+ * the maximum volume itself, so they hold for the carving whatever the run summary lists now. Null for a carving that kept nothing: its
+ * two shares are then both 0 and cannot say what it received (the carving's voxel counts can, volumeFiguresOf); and for shares that do
+ * not fit each other. A criterion that received nothing has no performance block at all.
  */
 export function volumeFiguresOfPerformance(performance: Pick<PerformanceSummary, "volume" | "volume_of_received" | "slope_limit_volume">): VolumeFigures | null {
   const kept = performance.volume;

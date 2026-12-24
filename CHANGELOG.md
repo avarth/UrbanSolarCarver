@@ -231,6 +231,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The maximum volume is the one the carvings report.** With the first criterion switched off, or the criteria reordered, and the carving not updated yet, the Combined result line, the envelope's share and the project report took the starting volume of the first criterion listed as the maximum volume: after a criterion that carves 1,000 m³ to 600 was switched off, the next one's 300 m³ read as 50 % of a maximum volume of 600 m³ in place of 30 % of 1,000. A chain whose first criterion received nothing printed "NaN %" in the report's chain drawing; it has no drawing now. Service: a carving in `GET /projects/{name}/run/summary` has `voxels_max_volume`.
+- **The Volume row of a criterion is read from its own carving.** A Daylight, Solar energy, Solar heating or Night cooling criterion whose carving removed every voxel had no Volume row; it reads 0.0 %. The row of a Sun hours, Views or Angle rule criterion was left out after the criteria before it changed and while its own analysis ran; it stays until the carving is updated.
 - A criterion never carved whose stored carving rule is refused showed 70 % in Performance to keep under its settings to fix, as if it were set. The field is empty until a share is typed.
 - With the analysis out of date and automatic updates on, a number typed in Shade allowed per voxel, in Required view or in the height of Whole view was lost. It is saved.
 - A number field cleared with Backspace and left kept the last digit deleted on the way (7 of 70). It keeps the value from before the editing.

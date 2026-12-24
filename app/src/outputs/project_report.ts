@@ -184,9 +184,21 @@ function inputPart(input: ProjectReportInput): string[] {
   ];
 }
 
-/** What is left of the maximum volume after each criterion, each bar ending in what that criterion removed, in its colour. */
-function volumeFigure(run: { criterion: ReportCriterion; result: CriterionCarvingSummary }[]): string {
-  const start = volumeAtStart(run[0].result);
+/**
+ * The maximum volume in m³, as a criterion's own carving gives it: the volume the carving started with, times the voxels of the maximum
+ * volume over the voxels it received. The first criterion listed need not have been carved first (the one before it switched off since,
+ * the list reordered), so what it started with is not the maximum volume by itself. A carving that does not report the two counts (one of
+ * an earlier version) gives what it started with. Null without the volumes, and for a criterion that received nothing or whose maximum
+ * volume is empty: there is nothing to give shares of.
+ */
+function maximumVolumeOf({ result, carving }: { result: CriterionCarvingSummary; carving: NonNullable<CriterionCarvingSummary["carving"]> }): number | null {
+  const start = volumeAtStart(result);
+  if (start === null || start <= 0) return null;
+  return carving.voxels_max_volume == null || carving.voxels_occupied <= 0 ? start : (start * carving.voxels_max_volume) / carving.voxels_occupied;
+}
+
+/** What is left of the maximum volume (*start*, in m³) after each criterion, each bar ending in what that criterion removed, in its colour. */
+function volumeFigure(run: { criterion: ReportCriterion; result: CriterionCarvingSummary }[], start: number | null): string {
   if (start === null) return "";
   const rows: BarRow[] = [{ label: text.maxVolume, parts: [{ value: start, colour: REPORT_COLOURS.accent }], figure: cubic(start) }];
   for (const { criterion, result } of run) {
@@ -201,11 +213,11 @@ function volumeFigure(run: { criterion: ReportCriterion; result: CriterionCarvin
 const viewKeptOf = (criterion: ReportCriterion, carving: NonNullable<CriterionCarvingSummary["carving"]>) =>
   (criterion.modeKey === "view" ? carving.view?.view_kept ?? null : null);
 
-/** The chain as a process, from the maximum volume down: before each criterion what is set for it (its carving rule, its test surfaces,
- *  its period or setting), after it the volume it kept and what it keeps of its own measure. The envelope ends the chain when it is
- *  built from this carving; an envelope out of date was built from another one. */
-function chainFigure(run: { criterion: ReportCriterion; result: CriterionCarvingSummary; carving: NonNullable<CriterionCarvingSummary["carving"]> }[], input: ProjectReportInput): string {
-  const start = volumeAtStart(run[0].result);
+/** The chain as a process, from the maximum volume (*start*, in m³) down: before each criterion what is set for it (its carving rule, its
+ *  test surfaces, its period or setting), after it the volume it kept and what it keeps of its own measure. The envelope ends the chain
+ *  when it is built from this carving; an envelope out of date was built from another one. */
+function chainFigure(run: { criterion: ReportCriterion; result: CriterionCarvingSummary; carving: NonNullable<CriterionCarvingSummary["carving"]> }[], start: number | null,
+                     input: ProjectReportInput): string {
   if (start === null) return "";
   const words = text.chain;
   const ofMaxVolume = (volume: number) => words.ofMaxVolume(percent(volume / start));
@@ -292,6 +304,8 @@ function envelopePart(input: ProjectReportInput): string[] {
   const { maxVolume, envelope, share } = builtOf(input);
   const on = input.criteria.filter((criterion) => criterion.on);
   const run = on.flatMap((criterion) => (criterion.result?.carving == null ? [] : [{ criterion, result: criterion.result, carving: criterion.result.carving }]));
+  // The maximum volume the chain drawing and the bars start from, as the first carving listed gives it
+  const maximumVolume = run.length === 0 ? null : maximumVolumeOf(run[0]);
   const performances = run.some(({ carving }) => carving.performance != null), views = run.some(({ criterion, carving }) => viewKeptOf(criterion, carving) !== null);
   // The share required and the share reached; a carving at a cutoff from the config was asked none
   const performanceCells = ({ performance }: (typeof run)[number]["carving"]): Cell[] => (
@@ -306,12 +320,12 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
-      chainFigure(run, input),
+      chainFigure(run, maximumVolume, input),
       table([...text.stepColumns, ...(performances ? [text.performanceRequired, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map(({ criterion, result, carving }, index): Cell[] => [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
         ...(performances ? performanceCells(carving) : []), ...(views ? [shareOrNone(viewKeptOf(criterion, carving))] : [])]),
         { caption: text.stepsTable }),
-      volumeFigure(run),
+      volumeFigure(run, maximumVolume),
     ]),
     picture(input.pictures.carvedByCriterion, text.carvedPicture, legend(on.map(({ colour, name }) => [colour, name]))),
     ...(on.length === 0 ? [] : [heading(2, text.byCriterionHeading), ...on.flatMap((criterion) => criterionPart(criterion, input.north))]),

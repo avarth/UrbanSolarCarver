@@ -34,25 +34,15 @@ function entryOfCriterion(summary: RunSummary | null, criterionId?: string) {
 }
 
 /**
- * The volume the selected criterion leaves (volumeFiguresOf), read against the maximum volume: the voxels the first listed criterion
- * started with. Null for a summary that lists no criteria, for a criterion it does not list or that has no carving, and while a count is
- * missing.
- * The summary lists the criteria that are on now, in today's order, each with the counts of its own last carving. Those are one chain only
- * when each criterion received what the one before it kept. After a reorder, or while an earlier criterion was carved again and this one
- * was not, they are not, and there are no figures: the first listed criterion's voxels would not be this carving's maximum volume. A first
- * criterion that was switched off leaves counts that still fit; the page knows of that one (useCurveValidity, earlierAsCarved).
+ * The volume the selected criterion leaves (volumeFiguresOf), from the counts of its own carving: the voxels it received, those it kept
+ * and those of the maximum volume. They are one carving's, so they fit each other whatever the summary lists now: the criteria that are
+ * on today, in today's order, which need not be the chain this carving was made in (one before it switched off or carved again since,
+ * the list reordered). Null for a summary that lists no criteria, for a criterion it does not list or that has no carving, and for a
+ * carving that does not report the maximum volume (one of an earlier version).
  */
 export function volumeFiguresOfCriterion(summary: RunSummary | null, criterionId?: string): VolumeFigures | null {
-  const entries = summary?.criteria ?? [];
-  const place = criterionId === undefined ? entries.length - 1 : entries.findIndex((candidate) => candidate.id === criterionId);
-  if (place < 0) return null;
-  const entry = entries[place];
-  if (entry.carving === null) return null;
-  for (let later = 1; later <= place; later += 1) {
-    const keptBefore = entries[later - 1].carving?.voxels_kept;
-    if (keptBefore === undefined || entries[later].voxels_at_start !== keptBefore) return null;
-  }
-  return volumeFiguresOf(entry.carving, entry.voxels_at_start, entries[0].voxels_at_start);
+  const carving = entryOfCriterion(summary, criterionId)?.carving ?? null;
+  return carving === null ? null : volumeFiguresOf(carving, carving.voxels_occupied, carving.voxels_max_volume);
 }
 
 /**

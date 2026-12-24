@@ -2039,6 +2039,8 @@ export interface components {
             threshold_value: number;
             /** Voxels Occupied */
             voxels_occupied: number;
+            /** Voxels Max Volume */
+            voxels_max_volume?: number | null;
             /** Voxels Kept */
             voxels_kept: number;
             /** Voxels Removed */
