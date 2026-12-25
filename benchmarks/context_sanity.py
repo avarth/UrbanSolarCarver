@@ -19,6 +19,11 @@ and compares them with independent references that share no code with the engine
     scoring       the scores against the CPU reference march of tests/oracle.py, fed the rays the engine
                   kept (so it checks the scoring of what is kept, not the ray test again)
 
+The rays of both are the ones the engine traces: rays_per_patch jittered sub-rays in each sky patch (4 unless a
+run says otherwise), of which a test point has those its surface faces. tests/oracle.sky_rays builds them from
+the NumPy definition in sky_patches. One ray per patch centre is another set of rays: the engine counts about
+four times as many, and its scores differ from a march of the centres.
+
 and checks the properties the method promises: at the same score cutoff nothing is lost; no score
 rises (except next to columns the context removed, where a sliver of the max volume can be left
 standing alone); a taller south neighbour keeps more only on the south side of the plot (daylight and
@@ -128,16 +133,18 @@ def first_hits(mesh, origins, normals, dirs, ray_length=RAY_LENGTH):
 
 
 def sky_rays(run):
+    """The sky sub-rays the engine traces for *run*: origins, normals, unit directions and weights, one row per sub-ray
+    a test point's surface faces."""
     dirs = fetch_tregenza_patch_directions(torch.device("cpu")).numpy().astype(float)
-    o, n, d, pi, di = oracle.pairs(run.points, run.normals, dirs)
-    return o, n, d / np.linalg.norm(d, axis=1, keepdims=True), pi, di
+    patch_weights = np.load(run.pre / "patch_weights.npy").astype(float)
+    o, n, d, w = oracle.sky_rays(run, dirs, patch_weights)
+    return o, n, d / np.linalg.norm(d, axis=1, keepdims=True), w
 
 
 def reference_scores(run, keep):
     """The CPU reference scores of the sky rays in *keep*."""
-    pw = np.load(run.pre / "patch_weights.npy").astype(float)
-    o, n, d, _pi, di = sky_rays(run)
-    scores, own = oracle.march(run, o[keep], n[keep], d[keep], weights=pw[di][keep], ray_length=RAY_LENGTH)
+    o, n, d, w = sky_rays(run)
+    scores, own = oracle.march(run, o[keep], n[keep], d[keep], weights=w[keep], ray_length=RAY_LENGTH)
     area = float(json.loads((run.pre / "manifest.json").read_text())["grid_step"]) ** 2
     return oracle.follow_own_skin(scores, own) * area
 
@@ -204,7 +211,7 @@ def check_scene(s, root, results):
 
     for name in ("neighbours", "full"):
         run, rep = runs[name], context_report(runs[name])
-        o, n, d, pi, di = sky_rays(run)
+        o, n, d, _w = sky_rays(run)
         hit = np.isfinite(first_hits(blockers[name], o, n, d))
         add(f"{name}: rays dropped vs trimesh", abs(rep["rays_dropped"] - int(hit.sum())) <= 0.001 * len(o),
             f"engine {rep['rays_dropped']}, trimesh {int(hit.sum())} of {len(o)} (differences: exact edge grazes)")
@@ -263,7 +270,7 @@ def check_scene(s, root, results):
 
     # A canopy 150 m up: it blocks exactly the rays steep enough to reach it within the 200 m ray length.
     canopy = s.run(root, "canopy", "daylight", context=box((-2000, -2000, 150), (2000, 2000, 151)), **KEEPING)
-    o, n, d, _pi, _di = sky_rays(canopy)
+    o, n, d, _w = sky_rays(canopy)
     reach = int(((150.0 - (o[:, 2] + 0.01 * n[:, 2])) / np.maximum(d[:, 2], 1e-12) <= RAY_LENGTH).sum())
     add("canopy within the ray length", context_report(canopy)["rays_dropped"] == reach,
         f"engine {context_report(canopy)['rays_dropped']}, rays that reach it {reach} of {len(o)}")
