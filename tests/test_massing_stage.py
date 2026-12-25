@@ -330,16 +330,6 @@ def test_the_top_floor_ends_at_or_below_the_highest_point_of_the_volume(tmp_path
     assert max(p["z_top"] for p in plates) == pytest.approx(17.0)
 
 
-def _remove_from_preprocessing_manifest(tmp_path, *field_names):
-    """The preprocessing manifest as preprocessing wrote it before it recorded *field_names*; returns the manifest."""
-    manifest_path = tmp_path / "out" / "preprocessing" / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    for field_name in field_names:
-        del manifest[field_name]
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    return manifest
-
-
 def _join_keeping_panels(mesh_paths, joined_path):
     """One PLY of several test surface files with vertex normals, so load_mesh keeps their panels apart."""
     meshes = [trimesh.load(path, force="mesh", process=False) for path in mesh_paths]

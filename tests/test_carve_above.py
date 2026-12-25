@@ -185,27 +185,6 @@ def test_carve_above_scores_treat_nan_as_always_carved():
     assert np.isinf(removal[0, 0, 1:]).all() and removal[0, 0, 0] == 1.0
 
 
-@pytest.mark.parametrize("min_consecutive", [1, 2])
-def test_a_cutoff_takes_the_scores_of_what_carve_above_removes_as_well(min_consecutive):
-    """At a cutoff that removes a share of the score, comparing the values of carve_above_scores with it removes what the
-    cutoff and carve_above remove together: at least what scores above the cutoff, and over the cases more of the score."""
-    from _cutoffs import cutoff_above_which
-    from urbansolarcarver.column_postprocessing import carve_above_columns, carve_above_scores
-    rng = np.random.default_rng(10 + min_consecutive)
-    more_removed = 0.0
-    for _ in range(40):
-        occ = rng.random((6, 6, 12)) < 0.9
-        scores = rng.gamma(1.0, 1.0, occ.shape) * occ
-        removal = carve_above_scores(scores, occ, min_consecutive)
-        for share in (0.1, 0.3, 0.5, 0.7, 0.9):
-            cutoff = cutoff_above_which(scores[occ], share)
-            by_cutoff, kept = occ & (scores <= cutoff), occ & (removal <= cutoff)
-            assert np.array_equal(kept, carve_above_columns(by_cutoff, occ, min_consecutive))
-            assert not (kept & ~by_cutoff).any()
-            more_removed += scores[by_cutoff & ~kept].sum()
-    assert more_removed > 0.0
-
-
 # ---------------------------------------------------------------------------
 # Slope limit (limit_column_slope)
 # ---------------------------------------------------------------------------

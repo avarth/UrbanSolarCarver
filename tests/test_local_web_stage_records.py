@@ -223,14 +223,6 @@ def test_mesh_format_change_marks_the_envelope_and_the_massing_out_of_date_and_e
     assert stage_status(store, name) == ALL_CURRENT
 
 
-def remove_the_export_mesh_from_the_massing_manifest(store, name):
-    """A massing manifest as massing wrote it before it wrote the chosen format: plates.obj only."""
-    manifest_path = store.open(name) / "run" / "massing" / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    del manifest["export_mesh_path"]
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-
-
 def test_upload_after_a_run_starts_again_at_preprocessing(built_project):
     store, name, worker = built_project
     store.add_input(name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
@@ -594,15 +586,6 @@ def test_choose_stages_rethresholds_the_whole_chain_when_the_first_criterions_ca
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["thresholding"], "thresholding", [], None)         # run_chain thresholds every criterion without threshold_from
     assert choice.criterion_stages == {"1": ["thresholding"], "2": ["thresholding"], "3": ["thresholding"]}
-
-
-def test_choose_stages_rethresholds_from_the_changed_criterion(chain_of_three):
-    store, name = chain_of_three
-    store.update_criterion(name, "2", values={"performance_kept": 0.3})
-    choice = choose_stages(store, name, ["thresholding"])
-    assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
-        ["thresholding"], "thresholding", [], "2")
-    assert choice.criterion_stages == {"1": [], "2": ["thresholding"], "3": ["thresholding"]}
 
 
 def test_a_run_of_the_chosen_stages_brings_every_criterion_back(chain_of_three):

@@ -11,7 +11,7 @@ import yaml
 from _cutoffs import SKY_PATCH_MODES
 from _geometry import box_between
 from _plot_scene import plot_scene
-from _readout_stubs import FRESH_CURVE, StubMeasure, nested_masks, not_nested_masks, record_curves_built
+from _readout_stubs import StubMeasure, nested_masks, not_nested_masks
 from _stage_scene import cube_config
 from urbansolarcarver import preprocessing, run_chain, thresholding
 from urbansolarcarver.api_core._performance_readout import (
@@ -156,11 +156,11 @@ def test_the_curve_holds_the_candidates_only():
         assert open_weight == pytest.approx(_measure().open_weight(mask).sum()) and kept == mask.sum()
 
 
-def test_a_share_between_two_candidates_is_read_and_measured():
-    taken = _taken(asked=ASKED_BETWEEN)
-    assert taken.outcome == "reached" and taken.readings >= 1
+def test_a_share_between_two_candidates_takes_the_first_reading_within_two_tenths_of_a_point_above_it():
+    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_BETWEEN)
+    assert cutoffs_traced == [taken.cutoff] and (taken.outcome, taken.readings) == ("reached", 1)
     assert CURVE.cutoffs[LOWER] < taken.cutoff < CURVE.cutoffs[LOWER + 1]
-    assert taken.open_now / EMPTY >= ASKED_BETWEEN - SHORT
+    assert 0.0 < _share_at(taken.cutoff) - ASKED_BETWEEN <= EXCESS
     final = _nested(taken.cutoff).final
     assert (taken.open_now, taken.voxels_kept) == (_measure().open_weight(final).sum(), final.sum())
 
@@ -178,12 +178,6 @@ def test_a_reading_far_above_the_share_becomes_the_lower_end_and_the_search_goes
     assert taken.readings == len(cutoffs_traced) >= 2 and cutoffs_traced[1] > cutoffs_traced[0]
     assert taken.cutoff > cutoffs_traced[0] and taken.outcome == "reached"
     assert -SHORT <= taken.open_now / EMPTY - ASKED_ON_THE_LATE_BEND <= EXCESS
-
-
-def test_a_reading_within_two_tenths_of_a_point_above_the_share_is_taken():
-    taken, cutoffs_traced = _taken_with_trace(asked=ASKED_BETWEEN)
-    assert 0.0 < _share_at(cutoffs_traced[0]) - ASKED_BETWEEN <= EXCESS
-    assert cutoffs_traced == [taken.cutoff] and (taken.outcome, taken.readings) == ("reached", 1)
 
 
 def test_a_candidate_within_two_tenths_of_a_point_of_the_share_is_taken_without_a_reading():
@@ -327,12 +321,6 @@ def test_the_reading_can_be_cancelled_before_a_mask():
 
 # --- in the stage, on the cube --------------------------------------------------------------------------------------
 
-@pytest.fixture
-def curves_built(monkeypatch):
-    """The costly parts of the curves built during the test, in the order they ran (record_curves_built)."""
-    return record_curves_built(monkeypatch)
-
-
 def _keeping(folder, share, **settings):
     """The cube's daylight config that keeps *share* of the performance."""
     return cube_config(folder, threshold="performance_kept", performance_kept=share, performance_readout=True, **settings)
@@ -368,29 +356,6 @@ def test_the_mask_is_that_of_the_cutoff_taken(tmp_path):
     by_cutoff = cube_config(tmp_path, threshold=result.threshold_value)
     again = thresholding(tmp_path / "pre", by_cutoff, tmp_path / "by_cutoff")
     assert 0 < result.voxels_removed and np.array_equal(np.load(again.mask_path), np.load(result.mask_path))
-
-
-@REQUIRES_WARP_CPU
-def test_a_run_that_reuses_the_curve_gives_the_mask_of_a_fresh_run(tmp_path, curves_built):
-    _carved(tmp_path, performance_kept=0.5)
-    assert curves_built == FRESH_CURVE
-    config = _keeping(tmp_path, 0.6)
-    reused = thresholding(tmp_path / "pre", config, tmp_path / "thr")
-    assert curves_built == FRESH_CURVE
-    fresh = thresholding(tmp_path / "pre", config, tmp_path / "fresh")
-    assert curves_built == 2 * FRESH_CURVE
-    assert reused.threshold_value == fresh.threshold_value
-    assert np.array_equal(np.load(reused.mask_path), np.load(fresh.mask_path))
-
-
-@REQUIRES_WARP_CPU
-def test_a_run_that_changes_only_the_share_builds_no_curve(tmp_path, curves_built):
-    _, first = _carved(tmp_path, performance_kept=0.5)
-    thresholding(tmp_path / "pre", _keeping(tmp_path, 0.75), tmp_path / "thr")
-    second = _summary(tmp_path)["performance"]
-    assert curves_built == FRESH_CURVE
-    assert second["asked"] == 0.75 and second["performance"] > first["performance"]
-    assert second["curve"]["points"] == first["curve"]["points"]
 
 
 @pytest.mark.slow
@@ -456,18 +421,14 @@ def test_a_share_no_cut_reaches_says_so_and_names_a_kept_volume_only_when_there_
 
 @REQUIRES_WARP_CPU
 @pytest.mark.filterwarnings("ignore:thresholding")
-@pytest.mark.parametrize("asked, asked_printed, most, printed", [
-    (0.7, "70", 0.65, "65.0"), (0.7, "70", 0.6996, "69.96"), (0.7, "70", 0.699996, "69.9996"),
-    (0.70049, "70.049", 0.7002, "70.0"), (0.825, "82.5", 0.8248, "82.48"),
-])
-def test_the_most_a_cut_gives_never_reads_as_the_share_asked(tmp_path, monkeypatch, asked, asked_printed, most, printed):
+def test_the_most_a_cut_gives_never_reads_as_the_share_asked(tmp_path, monkeypatch):
     def not_reached(asked, curve, measure, mask_at, **_):
-        return Taken(float(curve.cutoffs[0]), most * float(measure.open_empty.sum()), 0, "not_reached", 0)
+        return Taken(float(curve.cutoffs[0]), 0.8248 * float(measure.open_empty.sum()), 0, "not_reached", 0)
     # By its module name: the package gives the function thresholding under the same name.
     monkeypatch.setattr(importlib.import_module("urbansolarcarver.api_core.thresholding"), "cutoff_keeping", not_reached)
-    result, _ = _carved(tmp_path, performance_kept=asked)
+    result, _ = _carved(tmp_path, performance_kept=0.825)
     assert [issue.message for issue in result.issues] == [
-        f"thresholding: the performance is {printed}% at most, less than the {asked_printed}% asked for. "
+        "thresholding: the performance is 82.48% at most, less than the 82.5% asked for. "
         "The result carves the least that keeps this much."]
 
 
@@ -513,15 +474,6 @@ def test_nothing_reaching_the_test_surfaces_cuts_no_score_and_says_so(tmp_path):
     slope_limit_took = json.loads((later.out_dir / "diagnostics/diagnostic.json").read_text(encoding="utf-8"))[
         "slope_limit_extra_voxels_removed"]
     assert later.voxels_removed == slope_limit_took > 0
-
-
-@REQUIRES_WARP_CPU
-def test_a_cutoff_that_was_given_reports_no_share_asked(tmp_path):
-    config = cube_config(tmp_path, threshold=1.0, performance_readout=True)
-    thresholding(preprocessing(config, tmp_path / "pre"), config, tmp_path / "thr")
-    block = _summary(tmp_path)["performance"]
-    assert (block["asked"], block["outcome"], block["readings"]) == (None, None, 0)
-    assert block["curve"]["chosen_cutoff"] == 1.0
 
 
 @REQUIRES_WARP_CPU

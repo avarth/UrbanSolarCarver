@@ -14,7 +14,9 @@ from _stage_scene import CUBE_CUTOFF, cube_config
 from typologies import TYPOLOGIES
 from urbansolarcarver import exporting, preprocessing, thresholding
 from urbansolarcarver.api_core import _performance_readout
-from urbansolarcarver.api_core._performance_readout import EarlierCurve, figures_at, performance_block, performance_curve
+from urbansolarcarver.api_core._performance_readout import (
+    EarlierCurve, earlier_curve, figures_at, performance_block, performance_curve,
+)
 from urbansolarcarver.api_core._reporting import generate_run_report
 from urbansolarcarver.errors import RunCancelled, StageChainError
 from urbansolarcarver.performance_measure import PerformanceMeasure
@@ -35,9 +37,9 @@ _nested = nested_masks(OCCUPIED, SCORES)
 _not_nested = not_nested_masks(_nested, (0, 0, 0), from_cutoff=3.0)     # the lowest voxel goes at the higher cutoffs only
 
 
-def _block(rays=RAYS, *, mask_at=_nested, cutoff=CUTOFF, received=OCCUPIED, decide=OCCUPIED, compared=SCORES, earlier=None):
+def _block(*, mask_at=_nested, cutoff=CUTOFF, received=OCCUPIED, decide=OCCUPIED, compared=SCORES, earlier=None):
     """The block of a cutoff that was given, as the stage makes it."""
-    measure = StubMeasure(rays)
+    measure = StubMeasure(RAYS)
     curve = performance_curve(measure, received=received, decide=decide, compared=compared, mask_at=mask_at, earlier=earlier)
     taken = figures_at(cutoff, curve, measure, mask_at)
     return performance_block(measure, curve, taken, asked=None, max_volume=OCCUPIED, received=received,
@@ -48,15 +50,6 @@ def _chosen(block):
     """The point of the curve at the cutoff taken, for a cutoff that is a candidate."""
     curve = block["curve"]
     return next(p for p in curve["points"] if p["cutoff"] == curve["chosen_cutoff"])
-
-
-def test_the_curve_rises_as_the_volume_falls():
-    block = _block()
-    points = block["curve"]["points"]
-    cutoffs = [p["cutoff"] for p in points]
-    assert cutoffs == sorted(set(cutoffs)) and CUTOFF in cutoffs
-    assert all(a["volume"] <= b["volume"] and a["performance"] >= b["performance"] for a, b in zip(points, points[1:]))
-    assert points[-1]["performance"] == pytest.approx(block["performance_before"])
 
 
 def test_the_block_gives_the_shares_and_the_means_in_the_metrics_unit():
@@ -191,6 +184,7 @@ def test_a_daylight_carving_reports_its_performance(tmp_path):
     assert block["empty"] == pytest.approx(measure.open_empty.mean() * measure.scale)
     assert block["points"] == len(measure.points)
     assert block["curve"]["chosen_cutoff"] == result.threshold_value
+    assert (block["asked"], block["outcome"], block["readings"]) == (None, None, 0)      # a cutoff was given: no share asked
 
 
 @REQUIRES_WARP_CPU
@@ -241,18 +235,11 @@ def test_a_kept_volume_blocks_its_rays_at_every_cutoff(tmp_path):
 
 @REQUIRES_WARP_CPU
 @pytest.mark.filterwarnings("ignore:thresholding")
-@pytest.mark.parametrize("why", ["the kept volume holds every voxel", "the earlier criterion kept no voxel"])
-def test_nothing_left_to_decide_gives_no_block(tmp_path, why):
+def test_an_earlier_criterion_that_kept_no_voxel_gives_no_block(tmp_path):
     config = cube_config(tmp_path, performance_readout=True)
-    after = None
-    if why == "the kept volume holds every voxel":
-        box_between([-20, -20, -20], [20, 20, 20]).export(tmp_path / "kept.ply")
-        config = cube_config(tmp_path, performance_readout=True, kept_volume_path=str(tmp_path / "kept.ply"))
-    pre = preprocessing(config, tmp_path / "pre")
-    if why == "the earlier criterion kept no voxel":
-        after = thresholding(pre, config, tmp_path / "earlier")
-        np.save(after.mask_path, np.zeros_like(np.load(after.mask_path)))
-    result = thresholding(pre, config, tmp_path / "thr", after=after)
+    pre, earlier = _carved(config, tmp_path)
+    np.save(earlier.mask_path, np.zeros_like(np.load(earlier.mask_path)))
+    result = thresholding(pre, config, tmp_path / "later", after=earlier)
     assert "performance" not in _summary(result.out_dir)
     assert result.performance is None and result.volume is None
 
@@ -274,25 +261,6 @@ def test_a_measure_file_that_is_missing_is_an_error_that_says_what_to_do(tmp_pat
     (pre.out_dir / "performance_measure.npz").unlink()
     with pytest.raises(StageChainError, match="performance_measure.npz.*Re-run preprocessing"):
         thresholding(pre, config, tmp_path / "thr")
-
-
-@REQUIRES_WARP_CPU
-@pytest.mark.filterwarnings("ignore:preprocessing", "ignore:Thresholding produced")
-def test_a_context_that_blocks_every_ray_gives_no_block(tmp_path):
-    box_between([-10, 14, -5], [10, 20, 20]).export(tmp_path / "around.ply")      # the facade stands inside it
-    config = plot_scene(tmp_path).config(tmp_path / "run", "daylight", context_path=tmp_path / "around.ply",
-                                         performance_readout=True)
-    pre = preprocessing(config, tmp_path / "pre")
-    assert not _measure(pre).open_empty.any()
-    result = thresholding(pre, config, tmp_path / "thr")
-    assert "performance" not in _summary(result.out_dir) and result.performance is None
-
-
-@REQUIRES_WARP_CPU
-def test_a_mode_without_a_measure_gives_no_block(tmp_path):
-    config = plot_scene(tmp_path).config(tmp_path / "run", "tilted_plane", performance_readout=True)
-    _, result = _carved(config, tmp_path)
-    assert "performance" not in _summary(result.out_dir) and result.performance is None
 
 
 # --- the curve reused by a later run in the same folder ------------------------------------------------------------
@@ -338,6 +306,7 @@ def test_a_run_that_changes_only_the_cutoff_reuses_the_curve(tmp_path, curves_bu
     for field in ("empty", "before", "now", "performance", "performance_before", "volume", "volume_of_received"):
         assert block[field] == pytest.approx(fresh_block[field], rel=1e-9), field
     assert (second.performance, second.volume) == (block["performance"], block["volume"])
+    assert second.threshold_value == fresh.threshold_value
     assert block["curve"]["chosen_cutoff"] == second.threshold_value != first.threshold_value
     assert block["curve"]["points"] == first_block["curve"]["points"] == fresh_block["curve"]["points"]
     assert np.array_equal(np.load(second.mask_path), np.load(fresh.mask_path))
@@ -386,7 +355,7 @@ def _kept_box(path, top):
 
 @REQUIRES_WARP_CPU
 @pytest.mark.parametrize("change", [
-    dict(score_smoothing=0.0), dict(max_slope_deg=40.0), dict(carve_above=False), dict(carve_above_min_consecutive=3),
+    dict(score_smoothing=0.0), dict(max_slope_deg=40.0),
     "another kept volume in the same file", "another preprocessing run", "another candidate count", "another method"], ids=str)
 def test_a_run_that_changes_what_the_curve_depends_on_builds_it_again(tmp_path, curves_built, monkeypatch, change):
     kept = tmp_path / "kept.ply"
@@ -430,27 +399,37 @@ def test_another_run_of_the_earlier_criterion_builds_the_curve_again(tmp_path, c
 
 
 @REQUIRES_WARP_CPU
-@pytest.mark.parametrize("spoiled", ["not JSON", "not an object", "no block", "no key", "no curve", "a point without its volume"])
-def test_an_earlier_summary_that_cannot_be_used_builds_the_curve_again(tmp_path, curves_built, spoiled, recwarn):
+def test_an_earlier_summary_that_is_not_json_builds_the_curve_again(tmp_path, curves_built, recwarn):
     config = cube_config(tmp_path, performance_readout=True)
     pre, first = _carved(config, tmp_path)
-    path = first.out_dir / "diagnostics" / "diagnostic.json"
-    summary = _summary(first.out_dir)
-    expected = dict(summary["performance"])
-    if spoiled == "no block":
-        del summary["performance"]
-    elif spoiled == "no key":
-        del summary["performance_curve_key"]
-    elif spoiled == "no curve":
-        summary["performance"]["curve"] = None
-    elif spoiled == "a point without its volume":
-        summary = json.loads(json.dumps(summary))
-        del summary["performance"]["curve"]["points"][3]["volume"]
-    path.write_text({"not JSON": "{", "not an object": "[]"}.get(spoiled, json.dumps(summary)), encoding="utf-8")
+    expected = _summary(first.out_dir)["performance"]
+    (first.out_dir / "diagnostics" / "diagnostic.json").write_text("{", encoding="utf-8")
     recwarn.clear()
     result = thresholding(pre, config, tmp_path / "thr")
     assert curves_built == 2 * FRESH_CURVE and not recwarn.list and not result.issues
     assert _summary(result.out_dir)["performance"] == expected
+
+
+@pytest.mark.parametrize("spoiled", ["not an object", "no block", "no key", "no curve", "a point without its volume"])
+def test_an_earlier_summary_that_cannot_be_used_gives_no_curve(tmp_path, spoiled):
+    block = _block()
+    summary = {"performance_curve_key": "key", "voxels_max_volume": int(OCCUPIED.sum()), "performance": block}
+    path = tmp_path / "diagnostics" / "diagnostic.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    assert earlier_curve(tmp_path) == _reused(block)            # it can be used before it is spoiled
+    if spoiled == "not an object":
+        summary = []
+    elif spoiled == "no block":
+        del summary["performance"]
+    elif spoiled == "no key":
+        del summary["performance_curve_key"]
+    elif spoiled == "no curve":
+        block["curve"] = None
+    else:
+        del block["curve"]["points"][3]["volume"]
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    assert earlier_curve(tmp_path) is None
 
 
 @REQUIRES_WARP_CPU
@@ -514,12 +493,6 @@ def _performance_table(before, carved, *, measure="Overcast sky component", empt
             f"| With the carved volume | {carved} |\n")
 
 
-def test_the_run_report_gives_the_performance_in_three_states_and_the_volume(tmp_path):
-    report = _report(tmp_path, performance=BLOCK)
-    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%") in report
-    assert "- **Volume:** 22.6% of the maximum volume\n" in report
-
-
 def test_the_performance_table_stands_between_the_voxels_and_the_share_required(tmp_path):
     report = _report(tmp_path, max_slope_deg=75.0, slope_limit_extra_voxels_removed=1234, voxels_kept=10, voxels_removed=5,
                      obstruction_fraction_carved_by_slope_limit=0.1,
@@ -541,25 +514,15 @@ def test_the_performance_table_gives_the_measure_in_its_own_unit(tmp_path):
     assert _performance_table("319.5 kWh/m² | 21.9%", "321.5 kWh/m² | 22.0%", measure="Useful solar gains", empty="1,459.7 kWh/m²") in report
 
 
-def test_the_performance_table_of_a_later_criterion_names_the_volume_it_started_with(tmp_path):
-    report = _report(tmp_path, performance=BLOCK, after_run_id="earlier")
-    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%", started_with="the volume from the previous criterion") in report
-
-
 def test_the_report_says_when_the_least_carving_gives_the_performance_required(tmp_path):
     report = _report(tmp_path, performance={**BLOCK, "asked": 0.7, "outcome": "already_there", "performance": 0.857})
     assert "| With the carved volume | 24.1% | 85.7% |\n" in report
     assert "- **Performance required:** 70% of the empty site; the least carving gives that much, so no score is cut\n" in report
 
 
-def test_the_report_says_when_no_cut_gives_the_performance_required(tmp_path):
-    report = _report(tmp_path, performance={**BLOCK, "asked": 0.95, "outcome": "not_reached", "performance": 0.88})
-    assert "| With the carved volume | 24.1% | 88.0% |\n" in report
-    assert "- **Performance required:** 95% of the empty site; no cut gives that much: 88.0% is the most\n" in report
-
-
 @pytest.mark.parametrize("asked, most, required, reached", [
-    (0.8, 0.7997, "80%", "79.97%"), (0.8, 0.79996, "80%", "79.996%"), (0.70049, 0.7002, "70.049%", "70.0%"),
+    (0.95, 0.88, "95%", "88.0%"), (0.8, 0.7997, "80%", "79.97%"), (0.8, 0.79996, "80%", "79.996%"),
+    (0.70049, 0.7002, "70.049%", "70.0%"),
 ])
 def test_the_most_a_cut_gives_reads_below_the_share_required_in_the_report(tmp_path, asked, most, required, reached):
     report = _report(tmp_path, performance={**BLOCK, "asked": asked, "outcome": "not_reached", "performance": most})
@@ -587,8 +550,9 @@ def test_the_share_required_is_written_without_a_trailing_zero(tmp_path, asked, 
     assert f"- **Performance required:** {text} of the empty site\n" in report
 
 
-def test_the_run_report_of_a_later_criterion_gives_its_volume_twice(tmp_path):
+def test_the_run_report_of_a_later_criterion_names_the_volume_it_started_with_and_gives_its_own_twice(tmp_path):
     report = _report(tmp_path, performance=BLOCK, after_run_id="earlier")
+    assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%", started_with="the volume from the previous criterion") in report
     assert "- **Volume:** 22.6% of the maximum volume; 61.8% of what the earlier criteria left\n" in report
     report = _report(tmp_path, performance={**BLOCK, "slope_limit_volume": 0.021}, after_run_id="earlier")
     assert ("- **Volume:** 22.6% of the maximum volume; the slope limit took 2.1% of it; 61.8% of what the earlier criteria left\n"

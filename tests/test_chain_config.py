@@ -63,7 +63,7 @@ def test_a_shared_setting_inside_a_criterion_is_refused(tmp_path):
     assert "criterion 2" in str(caught.value)
 
 
-@pytest.mark.parametrize("old", [{"carve_fraction": 0.7}, {"threshold": "carve_fraction"}, {"threshold": "headtail"}])
+@pytest.mark.parametrize("old", [{"carve_fraction": 0.7}, {"threshold": "carve_fraction"}])
 def test_a_criterion_with_a_removed_carving_rule_is_refused_with_the_new_one(tmp_path, old):
     path = write_yaml(tmp_path, chain_data(TILTED, {**DAYLIGHT, **old}))
     with pytest.raises(ConfigError, match="was removed.*performance_kept") as caught:

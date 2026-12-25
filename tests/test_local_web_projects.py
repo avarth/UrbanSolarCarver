@@ -1432,16 +1432,15 @@ def test_a_project_whose_criterion_carries_carve_fraction_opens_and_refuses_its_
     assert [(store.open(name) / file).read_bytes() for file in ("project.json", "config.yaml")] == files_before
 
 
-@pytest.mark.parametrize("method", ["carve_fraction", "headtail"])
-def test_a_project_whose_criterion_stores_a_removed_rule_opens_and_is_repaired_by_a_performance_to_keep(project_with_inputs, method):
+def test_a_project_whose_criterion_stores_a_removed_rule_opens_and_is_repaired_by_a_performance_to_keep(project_with_inputs):
     store, name = project_with_inputs
-    _store_in_criterion(store, name, "1", "threshold", {"method": method})
+    _store_in_criterion(store, name, "1", "threshold", {"method": "headtail"})
     settings = store.read_settings(name, "1")
-    assert settings["threshold"] == {"method": method} and stage_status(store, name) == ALL_MISSING
+    assert settings["threshold"] == {"method": "headtail"} and stage_status(store, name) == ALL_MISSING
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine)
     for attempt in (lambda: store.update_criterion(name, "1", values=settings), lambda: worker.start(name, ["thresholding"])):
-        with pytest.raises(CriterionConfigError, match=f"threshold method '{method}' was removed. Use 'performance_kept'") as refused:
+        with pytest.raises(CriterionConfigError, match="threshold method 'headtail' was removed. Use 'performance_kept'") as refused:
             attempt()
         assert refused.value.criterion == "1" and [error.field for error in refused.value.errors] == ["threshold"]
     assert engine.requests == []

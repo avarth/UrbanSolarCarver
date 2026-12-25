@@ -103,18 +103,6 @@ def test_a_lower_cutoff_never_keeps_more(scene, tmp_path):
     assert masks[0].sum() > masks[1].sum() > masks[2].sum()
 
 
-def test_every_criterion_of_a_chain_keeps_the_base(scene, tmp_path):
-    path = _kept_box(tmp_path)
-    c1 = scene.config(tmp_path / "c1", kept_volume_path=path)
-    pre1 = preprocessing(c1, tmp_path / "c1/pre")
-    thr1 = thresholding(pre1, c1, tmp_path / "c1/thr")
-    c2 = scene.config(tmp_path / "c2", test_surface_path=scene.east, kept_volume_path=path)
-    pre2 = preprocessing(c2, tmp_path / "c2/pre")
-    mask2 = np.load(thresholding(pre2, c2, tmp_path / "c2/thr", after=thr1).mask_path)
-    kept, _ = _kept_cells(pre2)
-    assert not (kept & ~mask2).any()
-
-
 def test_a_kept_volume_over_everything_leaves_nothing_to_decide(scene, tmp_path):
     conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path, top=30.0))
     pre = preprocessing(conf, tmp_path / "a/pre")
@@ -180,3 +168,5 @@ def test_a_chain_config_gives_its_kept_volume_to_every_criterion_and_its_run_kee
     last = result.criteria[-1]
     diag = json.loads((last.thresholding.out_dir / "diagnostics/diagnostic.json").read_text())
     assert diag["kept_volume"]["voxels"] > 0
+    kept, _ = _kept_cells(last.preprocessing)
+    assert not (kept & ~np.load(last.thresholding.mask_path)).any()

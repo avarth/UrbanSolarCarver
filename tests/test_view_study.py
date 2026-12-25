@@ -16,7 +16,6 @@ REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("c
 UP, NORTH, EAST, WEST = [0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]
 EYE = 1.5
 SUN_AND_SKY = ["sky_component", "cooling_sky", "sky_view", "sky_exposure"]
-VIEWPOINTS = ["surface", "standing"]
 
 
 def _settings(metric, **values):

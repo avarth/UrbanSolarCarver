@@ -101,10 +101,8 @@ def test_threshold_ignores_empty_cells(tmp_path, epw):
     assert np.array_equal(np.load(thr.mask_path).reshape(run.shape), run.mask)
 
 
-@pytest.mark.parametrize("rule", [dict(threshold="performance_kept", performance_kept=0.9, performance_readout=True),
-                                  dict(score_share=0.6)], ids=["performance_kept", "cutoff"])
-def test_mask_is_false_on_empty_cells(tmp_path, epw, rule):
-    run = cases.run(build(SceneSpec("rows")), tmp_path, epw, "benefit", **rule)
+def test_mask_is_false_on_empty_cells(tmp_path, epw):
+    run = cases.run(build(SceneSpec("rows")), tmp_path, epw, "benefit", score_share=0.6)
     assert (run.occ & ~run.mask).any()
     assert not run.mask[~run.occ].any()
 

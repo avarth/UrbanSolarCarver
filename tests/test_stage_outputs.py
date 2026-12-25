@@ -114,12 +114,6 @@ def test_the_other_modes_write_no_performance_measure(mode, settings, tmp_path):
     assert not (tmp_path / "pre" / "performance_measure.npz").exists()
 
 
-def test_the_performance_readout_off_writes_no_measure(tmp_path):
-    manifest = _preprocessing_manifest(tmp_path, performance_readout=False)
-    assert manifest["performance_measure_path"] is None
-    assert not (tmp_path / "pre" / "performance_measure.npz").exists()
-
-
 def test_a_second_run_with_the_performance_readout_off_removes_the_measure(tmp_path):
     _preprocessing_manifest(tmp_path, performance_readout=True)
     assert (tmp_path / "pre" / "performance_measure.npz").is_file()

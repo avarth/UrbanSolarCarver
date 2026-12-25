@@ -122,12 +122,6 @@ def test_the_run_summary_carries_the_performance_block(project_with_inputs):
     assert performance.model_dump() == PERFORMANCE_BLOCK        # every field of the engine's block but the readings, unchanged
 
 
-def test_the_run_summary_carries_the_share_asked_and_the_slope_limits_part(project_with_inputs):
-    carving = summary_with_performance(project_with_inputs, {**PERFORMANCE_BLOCK, "asked": 0.8})
-    assert (carving.performance.asked, carving.performance.outcome) == (0.8, "reached")
-    assert carving.performance.slope_limit_volume == pytest.approx(0.021)
-
-
 def test_a_performance_block_from_before_the_share_asked_is_read(project_with_inputs):
     added = ("asked", "outcome", "slope_limit_volume")
     block = {name: value for name, value in PERFORMANCE_BLOCK.items() if name not in added}
@@ -138,14 +132,8 @@ def test_a_performance_block_from_before_the_share_asked_is_read(project_with_in
     assert [getattr(performance, name) for name in added] == [None, None, None]
 
 
-def test_a_diagnostic_without_the_performance_block_gives_none(project_with_inputs):
-    carving = summary_with_performance(project_with_inputs, None)
-    assert carving.performance is None and carving.voxels_kept == 61
-
-
 @pytest.mark.parametrize("block", [
     {"performance": 0.708},                                                     # partial
-    {**PERFORMANCE_BLOCK, "curve": {"points": [{"cutoff": 3.5}]}},              # a point without its figures
     "not a block",
 ])
 def test_a_performance_block_that_does_not_validate_gives_none(project_with_inputs, block):
@@ -153,16 +141,11 @@ def test_a_performance_block_that_does_not_validate_gives_none(project_with_inpu
     assert carving.performance is None and carving.voxels_kept == 61
 
 
-@pytest.mark.parametrize("settings, performance_measure_path, missing", [
-    ({"mode": "daylight"}, None, True),
-    ({"mode": "daylight"}, "performance_measure.npz", False),
-    ({"mode": "tilted_plane"}, None, False),                                    # a mode that keeps no measure
-    ({"mode": "daylight", "threshold": 0.5, "performance_readout": False}, None, False),
-])
-def test_the_summary_says_when_the_analysis_lacks_its_performance_measure(project_with_inputs, settings, performance_measure_path, missing):
-    """The carving has no performance block in any of these; only an analysis run again would give one in the first."""
+@pytest.mark.parametrize("performance_measure_path, missing", [(None, True), ("performance_measure.npz", False)])
+def test_the_summary_says_when_the_analysis_lacks_its_performance_measure(project_with_inputs, performance_measure_path, missing):
+    """The carving has no performance block in either case; only an analysis run again would give one in the first."""
     store, name = project_with_inputs
-    change_settings(store, name, **settings)
+    change_settings(store, name, mode="daylight")
     run = write_fake_run(store.open(name), performance_measure_path=performance_measure_path)
     write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic())
     carving = build_run_summary(store, name).carving

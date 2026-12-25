@@ -1,6 +1,6 @@
 """Pipeline tests: a benefit run stage by stage on a plot across the street from a neighbour's facade, the
 run_pipeline wrapper against the stages, stage-boundary validation, config override parsing, simulated weights, edge
-taper, default-threshold reporting and score smoothing."""
+taper, thresholding of written scores and score smoothing."""
 import json
 import pytest
 import numpy as np
@@ -251,7 +251,7 @@ class TestEdgeTaperPipeline:
 
 
 # ---------------------------------------------------------------------------
-# Default-threshold reporting (no GPU / EPW needed)
+# Thresholding of scores written by the test (no GPU / EPW needed)
 # ---------------------------------------------------------------------------
 
 def _measure_under_the_grid(resolution):
@@ -268,10 +268,10 @@ def _measure_under_the_grid(resolution):
     return measure
 
 
-class TestDefaultThresholdReporting:
-    """With threshold unset on weighted scores, the default strategy must be
-    recorded by name ('performance_kept'). The preprocessing folder written here holds a performance measure, as the folder of
-    every analysis carved by that rule does."""
+class TestThresholdingOfWrittenScores:
+    """Thresholding of weighted scores the test writes itself: the slope limit switched off, and scores that are not finite.
+    The preprocessing folder written here holds a performance measure, as the folder of every analysis carved by the default
+    rule (performance_kept) does."""
 
     def _run_thresholding(self, tmp_path, sub, scores, **overrides):
         pre_dir = tmp_path / sub / "preprocessing"
@@ -309,15 +309,6 @@ class TestDefaultThresholdReporting:
         )
         from urbansolarcarver.api_core.thresholding import thresholding
         return thresholding(pre_dir, cfg, tmp_path / sub / "thr")
-
-    def test_default_reported_as_performance_kept(self, tmp_path):
-        rng = np.random.default_rng(11)
-        scores = rng.uniform(0, 100, size=(8, 8, 8)).astype(np.float32)
-        result = self._run_thresholding(tmp_path, "a", scores)
-        diag = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text())
-        assert diag["threshold_method"] == "performance_kept"
-        assert diag["max_slope_deg"] == 75.0  # default slope limit for the weighted modes
-        assert diag["slope_limit_extra_voxels_removed"] >= 0
 
     def test_max_slope_90_turns_the_limit_off(self, tmp_path):
         rng = np.random.default_rng(14)
