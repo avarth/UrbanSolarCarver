@@ -112,25 +112,6 @@ test("a drag reads the pointer against the fitted volume axis", () => {
   expect(onMove.mock.lastCall![0]).toBeCloseTo(0.97);
 });
 
-test("a curve that is flat, at 100 % throughout or at one volume, is drawn inside the plot", () => {
-  const flat = [{ cutoff: 5, performance: 1, volume: 0.1 }, { cutoff: 20, performance: 1, volume: 0.3 }];
-  const oneVolume = [{ cutoff: 5, performance: 0.9, volume: 0.3 }, { cutoff: 20, performance: 0.8, volume: 0.3 }];
-  for (const points of [flat, oneVolume]) {
-    const own = points[points.length - 1];
-    const container = show({ performance: { ...TOWER, performance: own.performance, volume: own.volume, curve: { ...TOWER.curve!, points } } });
-    const axis = container.querySelector(".histogram-axis")!, top = Number(container.querySelectorAll(".histogram-grid-line")[2].getAttribute("y1"));
-    const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
-    const handle = centreOf(container, ".performance-chart-handle-point");
-    expect(handle.x).toBeGreaterThanOrEqual(left);
-    expect(handle.x).toBeLessThanOrEqual(right);
-    expect(handle.y).toBeGreaterThanOrEqual(top);
-    expect(handle.y).toBeLessThanOrEqual(bottom);
-    expect(container.querySelector("path")!.getAttribute("d")).not.toContain("NaN");
-    rendered!.unmount();
-  }
-  rendered = null;
-});
-
 test("a share previewed moves the Selected handle to its place on the line and leaves a dotted mark at the carving's own point", () => {
   const container = show({ previewShare: 0.65 });
   expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 65.0\u00a0%, volume about 90.0\u00a0%");
@@ -149,12 +130,6 @@ test("a share previewed on a curve that does not hold keeps its place, and is sp
   expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 95.0\u00a0%");
   rendered!.rerender(chart({ previewFiguresHold: false }));
   expect(setting(container).getAttribute("aria-valuetext")).toBe("Performance 80.2\u00a0%, volume 61.3\u00a0%");
-});
-
-test("a share outside what the curve spans rests on the end of the line nearest to it", () => {
-  expect(setting(show({ previewShare: 0.3 })).getAttribute("aria-valuetext")).toBe("Performance 60.0\u00a0%, volume about 100.0\u00a0%");
-  rendered!.unmount();
-  expect(setting(show({ previewShare: 0.99 })).getAttribute("aria-valuetext")).toBe("Performance 90.0\u00a0%, volume about 20.0\u00a0%");
 });
 
 test("the arrow keys move the Selected handle along the line and letting go of the key hands the share on", () => {

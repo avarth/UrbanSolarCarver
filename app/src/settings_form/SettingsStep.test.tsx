@@ -175,7 +175,7 @@ function withRemovedRule(): FormState {
   return formReducer(opened, { type: "save_rejected", reply: { field_errors: [{ field: "threshold", message: REMOVED_RULE }], grid_plan: null } });
 }
 
-test("a refused carving rule of a weighted criterion never carved is fixed in its performance to keep, which replaces the rule", () => {
+test("a refused carving rule of a weighted criterion never carved is fixed in its performance to keep, which is empty and replaces the rule", () => {
   const onChange = vi.fn();
   rendered = renderForTest(<SettingsToFix step="carving" form={withRemovedRule()} onChange={onChange} disabledReason={null} />);
   const fields = rendered.container.querySelectorAll<HTMLElement>(".setting-field");
@@ -183,16 +183,13 @@ test("a refused carving rule of a weighted criterion never carved is fixed in it
   expect(fields[0].querySelector(".setting-error")!.textContent).toBe(REMOVED_RULE_TEXT);
   const input = fields[0].querySelector<HTMLInputElement>("input[inputmode]")!;
   expect(input.disabled).toBe(false);
+  expect(input.value).toBe("");                    // the mode's 70 % is not what the criterion carves by
   type(input, "60");
   expect(onChange).toHaveBeenLastCalledWith({ threshold: null, performance_kept: 0.6 });
   expect(runAnalysisBlocker(conditions({ form: withRemovedRule() }))).toBe("Fix the performance to keep to run the analysis");
 });
 
-test("under the settings to fix, Performance to keep is empty while the criterion stores another rule: the mode's 70 % is not what it carves by", () => {
-  rendered = renderForTest(<SettingsToFix step="carving" form={withRemovedRule()} onChange={vi.fn()} disabledReason={null} />);
-  expect(rendered.container.querySelector<HTMLInputElement>('[data-setting="performance_kept"] input[inputmode]')!.value).toBe("");
-  rendered.unmount();
-  // A share of its own that the engine refused is shown as it was typed
+test("under the settings to fix, a performance to keep that the engine refused is shown as it was typed", () => {
   const opened = initialFormState({ schema: SCHEMA, modes: serviceModes("daylight"), settings: { mode: "daylight", performance_kept: 1.5 }, gridPlan: null });
   const refusedShare = formReducer(opened, { type: "save_rejected", reply: { field_errors: [{ field: "performance_kept", message: "Input should be less than or equal to 1" }], grid_plan: null } });
   rendered = renderForTest(<SettingsToFix step="carving" form={refusedShare} onChange={vi.fn()} disabledReason={null} />);

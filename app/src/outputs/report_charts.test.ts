@@ -14,12 +14,14 @@ test("each chart is a well-formed drawing with finite numbers, and its names are
     optionsChart("o", [{ name: "Vertical", figure: "900", footprintM2: 180, heightM: 15, storeys: 5, current: true }], "Built"),
     orientationChart("f", { up: { colour: "#fcfdbf", figure: "1" }, around: [{ colour: "#000004", figure: "2" }, ...Array(7).fill(null)], compass: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] }),
     skyChart("s", { directions: [[0, 0, 1], [0, 1, 0.2]], weights: [1, 0] }, 0, ["N", "E", "S", "W"]),
+    chainChart("a & b", START, [{ ...SUN, name: "<Park> & sun" }], END, HEADINGS),
   ];
   for (const chart of charts) {
     expect(drawn(chart).querySelector("parsererror")).toBeNull();
-    expect(chart).not.toMatch(/NaN|Infinity/);
+    expect(chart).not.toMatch(/NaN|Infinity|undefined/);
   }
   expect(textsOf(charts[0])).toContain("<Roofs>");
+  expect(textsOf(charts.at(-1)!)).toContain("<Park> & sun");
 });
 
 test("bars share one scale; long names go above their bar", () => {
@@ -63,13 +65,6 @@ const placeOf = (chart: Document, words: string) => {
   if (found === undefined) throw new Error(`no text "${words}" in the chart`);
   return { x: Number(found.getAttribute("x")), y: Number(found.getAttribute("y")) };
 };
-
-test("a chain chart is well formed, and the names in it are escaped", () => {
-  const chart = chainChart("a & b", START, [{ ...SUN, name: "<Park> & sun" }], END, HEADINGS);
-  expect(drawn(chart).querySelector("parsererror")).toBeNull();
-  expect(chart).not.toMatch(/NaN|Infinity|undefined/);
-  expect(textsOf(chart)).toContain("<Park> & sun");
-});
 
 test("a chain chart goes down from the maximum volume through each criterion to the envelope", () => {
   const chart = drawn(chainChart("chain", START, [SUN, DAYLIGHT], END, HEADINGS));

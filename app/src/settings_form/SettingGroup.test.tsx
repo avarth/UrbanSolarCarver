@@ -106,13 +106,10 @@ test("the shadow tolerated number sets a cutoff, and in the weighted modes the c
   type(rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!, "5");
   expect(onChange).toHaveBeenLastCalledWith({ threshold: { method: "cutoff", value: 5 } });
   rendered.unmount();
-  rendered = renderForTest(<SettingField view={viewOf("carving", "daylight", "threshold")} form={formFor("daylight")} onChange={onChange} />);
-  expect(rendered.container.textContent).toContain("Carving rule");
-  expect(rendered.container.querySelector("select")).toBeNull();
-  rendered.unmount();
   for (const [mode, threshold, shown] of [["daylight", null, "Performance to keep"], ["view", null, "Whole view"], ["view", { method: "view_kept" }, "Share of the view"],
                                           ["daylight", { method: "cutoff", value: 1.5 }, "Cutoff 1.5"]] as const) {
     rendered = renderForTest(<SettingField view={viewOf("carving", mode, "threshold")} form={{ ...formFor(mode), userValues: { threshold } }} onChange={onChange} />);
+    expect(rendered.container.textContent).toContain("Carving rule");
     expect(rendered.container.querySelector("output")!.textContent).toBe(shown);
     rendered.unmount();
   }

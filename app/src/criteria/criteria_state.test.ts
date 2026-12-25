@@ -131,15 +131,10 @@ function summary(carving: CriterionCarvingSummary["carving"], volumeRemoved: num
   return { id: "1", name: "Criterion 1", colour: "#336699", mode: "daylight", carving, voxels_at_start: 1000, volume_kept_m3: 5000, volume_removed_m3: volumeRemoved };
 }
 
-test("the card reads the performance first", () => {
+test("the card reads the performance first, and without a performance block gives the line the other modes get", () => {
   expect(cardResultLine(summary(WITH_PERFORMANCE, null), false)).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the remaining volume");
-  expect(cardResultLine(summary(WITH_PERFORMANCE, 18400))).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the volume");
   expect(cardResultLine(summary(WITH_PERFORMANCE, null))).toBe("Performance 71\u00a0%, keeps 61\u00a0% of the volume");
-});
-
-test("the result line of a weighted mode without a performance block is the line the other modes get", () => {
-  expect(cardResultLine(summary({ ...CARVING, performance: null }, null))).toBe("Keeps 61 % of the volume");
-  expect(cardResultLine(summary({ ...CARVING, performance: null }, null), false)).toBe("Keeps 61 % of the remaining volume");
+  expect(cardResultLine(summary({ ...CARVING, performance: null }, null))).toBe("Keeps 61\u00a0% of the volume");
 });
 
 test("the result line of an unweighted mode gives the share it kept of the volume that reached it, with no m³", () => {
@@ -148,19 +143,15 @@ test("the result line of an unweighted mode gives the share it kept of the volum
   expect(cardResultLine(summary({ ...CARVING, retention_pct: 60.5 }, null))).toBe("Keeps 61 % of the volume");     // a whole percent
 });
 
-test("the result line of a view criterion on Whole view gives the height above 0 and none at 0; the one with a share gives the share", () => {
+test("the result line of a view criterion says Whole view, with its height above 0, or gives the share kept; without a view block it is the line the other modes get", () => {
   const view = { looks_at: "features" as const, view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
-  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 12, points: 40, view_kept: 1 } } }, null))).toBe("Whole view kept from 12 m up, keeps 61\u00a0% of the volume");
+  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 12, points: 40, view_kept: 1 } } }, null))).toBe("Whole view kept from 12\u00a0m up, keeps 61\u00a0% of the volume");
   expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: { from_m: 0, points: 90, view_kept: 0.9 } } }, null))).toBe("Whole view kept, keeps 61\u00a0% of the volume");
-  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: null } }, null))).toBe("View kept 75 %, keeps 61\u00a0% of the volume");
-});
-
-test("the result line of a view criterion gives the view kept, and without a view block the line the other modes get", () => {
-  const view = { looks_at: "features" as const, view_kept: 0.752, view_kept_start: 0.02, points_with_view: 10, points_without_view_left: 2, regions: [], by_height: [] };
-  expect(cardResultLine(summary({ ...CARVING, view }, null))).toBe("View kept 75 %, keeps 61\u00a0% of the volume");
+  // Under Share of the view no test points are counted from a height
+  expect(cardResultLine(summary({ ...CARVING, view: { ...view, counted: null } }, null))).toBe("View kept 75\u00a0%, keeps 61\u00a0% of the volume");
   expect(cardResultLine(summary({ ...CARVING, view }, null), false)).toBe("View kept 75\u00a0%, keeps 61\u00a0% of the remaining volume");
-  expect(cardResultLine(summary({ ...CARVING, view: null }, null))).toBe("Keeps 61 % of the volume");
-  expect(cardResultLine(summary({ ...CARVING, view: { ...view, view_kept: null } }, null))).toBe("Keeps 61 % of the volume");
+  expect(cardResultLine(summary({ ...CARVING, view: null }, null))).toBe("Keeps 61\u00a0% of the volume");
+  expect(cardResultLine(summary({ ...CARVING, view: { ...view, view_kept: null } }, null))).toBe("Keeps 61\u00a0% of the volume");
 });
 
 test("the combined result gives the share of the maximum volume kept with two or more criteria, and the volume above a base height", () => {

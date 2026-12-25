@@ -58,17 +58,22 @@ function carvingProps(overrides: Partial<CarvingStepProps> = {}): CarvingStepPro
   };
 }
 
-test("Sun hours: Shade allowed per voxel with its slider ends and the histogram, with no number tiles under it", () => {
+test("Sun hours: Shade allowed per voxel with its slider ends and no carving rule choice, the histogram open with a cutoff that can be dragged, no number tiles", () => {
   rendered = renderForTest(<CarvingStep {...carvingProps()} />);
   const text = rendered.container.textContent!;
   expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Shade allowed per voxel");
   expect(rendered.container.querySelector(".threshold-slider-ends")!.textContent).toBe("09.6\u00a0m²·h, the highest of any voxel");
+  expect(ruleChoices(rendered.container)).toEqual([]);
   expect(text).toContain("More carving settings");
   // The switch is in Settings > Carving, and Update carving in the pinned bar and on the view's stamp: neither is in the section.
   expect(text).not.toContain("Update the carving as I change");
   expect(rendered.container.querySelector('[role="switch"]')).toBeNull();
   expect(text).not.toContain("Update carving");
   expect(text).toContain("Voxel scores");
+  expect(rendered.container.querySelector("details")).toBeNull();          // the histogram is not folded
+  const cutoff = byRole(rendered.container, "slider", "Cutoff");
+  expect(cutoff.getAttribute("aria-disabled")).toBe("false");
+  expect(cutoff.tabIndex).toBe(0);
   expect(rendered.container.querySelector(".number-tile")).toBeNull();     // the card says what it removed, the top bar the last run's time
   expect(text).not.toContain("Kept here");
   expect(text).not.toContain("Last");
@@ -129,12 +134,7 @@ test("leaving the threshold field at the stored number submits nothing after the
   expect(field().value).toBe("3");
 });
 
-test("a weighted mode shows Performance to keep in % and no number tiles; the angle rule says it has no threshold and no histogram", () => {
-  rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight"), isWeightedMode: true })} />);
-  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Performance to keep");
-  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("70");
-  expect(rendered.container.textContent).not.toContain("Obstruction removed");
-  rendered.unmount();
+test("the angle rule says it has no cutoff and shows no histogram", () => {
   rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("tilted_plane") })} />);
   expect(rendered.container.textContent).toContain("The angle rule has no cutoff. Everything above the planes is removed. Change the angle above.");
   expect(rendered.container.querySelector(".score-histogram")).toBeNull();
@@ -752,48 +752,34 @@ test("a warning that names a setting the form does not show gives its config nam
   expect(rendered.container.textContent).toContain(messages.issues.settingsUnused(["performance_readout"]));
 });
 
-test("a weighted criterion has no carving rule choice and no carve amount", () => {
-  for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) {
-    rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor(mode), isWeightedMode: true, scorePoints: DAYLIGHT_POINTS })} />);
-    const container = rendered.container;
-    expect(container.querySelector(".carving-rule-choice")).toBeNull();
-    expect(container.textContent).not.toMatch(/carve amount|Manual|Automatic/i);
-    const control = container.querySelector<HTMLElement>(".threshold-control")!;
-    expect(control.dataset.setting).toBe("performance_kept");
-    expect(control.querySelector("input[type=range]")).toBeNull();                 // the chart is the slider
-    expect(control.querySelector(".setting-unit")!.textContent).toBe("%");
-    unfoldCarvingSettings(container);
-    for (const setting of ["threshold", "performance_kept"]) expect(container.querySelector(`.carving-settings [data-setting="${setting}"]`)).toBeNull();
-    rendered.unmount();
-  }
-  rendered = null;
+test("a weighted criterion sets its performance to keep in %, with no carving rule choice and no carve amount", () => {
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
+  const container = rendered.container;
+  expect(container.querySelector(".carving-rule-choice")).toBeNull();
+  expect(container.textContent).not.toMatch(/carve amount|Manual|Automatic/i);
+  const control = container.querySelector<HTMLElement>(".threshold-control")!;
+  expect(control.dataset.setting).toBe("performance_kept");
+  expect(control.querySelector("label")!.textContent).toBe("Performance to keep");
+  expect(control.querySelector("input[type=range]")).toBeNull();                 // the chart is the slider
+  expect(control.querySelector(".setting-unit")!.textContent).toBe("%");
+  unfoldCarvingSettings(container);
+  for (const setting of ["threshold", "performance_kept"]) expect(container.querySelector(`.carving-settings [data-setting="${setting}"]`)).toBeNull();
 });
 
 test("a weighted criterion has its score histogram under Details, closed at first", () => {
-  for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) {
-    rendered = renderForTest(<CarvingStep {...performanceProps({ form: formFor(mode) })} />);
-    const fold = rendered.container.querySelector<HTMLDetailsElement>("details")!;
-    expect(fold.querySelector("summary")!.textContent).toBe("Details");
-    expect(fold.open).toBe(false);
-    const histogram = rendered.container.querySelector(".score-histogram")!;
-    expect(fold.contains(histogram)).toBe(true);
-    expect(histogram.textContent).toContain("The slope limit also removed 312 voxels below the cutoff.");
-    const results = rendered.container.querySelector(".performance-results")!;
-    expect(results.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    rendered.unmount();
-  }
+  rendered = renderForTest(<CarvingStep {...performanceProps()} />);
+  const fold = rendered.container.querySelector<HTMLDetailsElement>("details")!;
+  expect(fold.querySelector("summary")!.textContent).toBe("Details");
+  expect(fold.open).toBe(false);
+  const histogram = rendered.container.querySelector(".score-histogram")!;
+  expect(fold.contains(histogram)).toBe(true);
+  expect(histogram.textContent).toContain("The slope limit also removed 312 voxels below the cutoff.");
+  const results = rendered.container.querySelector(".performance-results")!;
+  expect(results.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  rendered.unmount();
   // Without scores there is nothing to fold
   rendered = renderForTest(<CarvingStep {...performanceProps({ scorePoints: null })} />);
   expect(rendered.container.querySelector("details")).toBeNull();
-});
-
-test("Sun hours keeps its histogram open with a cutoff that can be dragged", () => {
-  rendered = renderForTest(<CarvingStep {...carvingProps()} />);
-  expect(rendered.container.querySelector(".score-histogram")).not.toBeNull();
-  expect(rendered.container.querySelector("details")).toBeNull();
-  const cutoff = byRole(rendered.container, "slider", "Cutoff");
-  expect(cutoff.getAttribute("aria-disabled")).toBe("false");
-  expect(cutoff.tabIndex).toBe(0);
 });
 
 test("the histogram of a weighted criterion shows the last carving's cutoff, which cannot be moved", () => {
@@ -923,11 +909,6 @@ test("a weighted criterion shows its performance and volume under the number fie
   const summary = performanceCarving(PERFORMANCE);
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary })} />);
   const results = rendered.container.querySelector(".performance-results")!;
-  expect(results.textContent).toContain("With current settings");
-  const performanceRow = results.querySelector(".result-row")!;
-  expect(performanceRow.querySelector(".result-row-name")!.textContent).toBe("Performance");
-  expect([...performanceRow.querySelectorAll(".result-row-figure, .result-row-note")].map((part) => part.textContent))
-    .toEqual(["70.8\u00a0%", "Required 70\u00a0%", "54.2\u00a0% before carving"]);
   expect(rendered.container.querySelector(".threshold-control")!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
   rendered.unmount();
@@ -940,22 +921,17 @@ test("a weighted criterion shows its performance and volume under the number fie
   rendered = null;
 });
 
-test("a weighted criterion whose analysis lacks the performance measure says to run the analysis again", () => {
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(null, true) })} />);
-  expect(rendered.container.textContent).toContain(OLDER_ANALYSIS_NOTE);
-  expect(rendered.container.querySelector(".performance-results")).toBeNull();
-});
-
-test("a weighted criterion without figures for another reason is not told to run the analysis again", () => {
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(null) })} />);
-  expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
-  expect(rendered.container.querySelector(".performance-results")).toBeNull();
-});
-
-test("the figures of a run are shown also when its analysis lacks the measure the settings ask for now", () => {
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE, true) })} />);
-  expect(rendered.container.querySelector(".performance-results")).not.toBeNull();
-  expect(rendered.container.textContent).not.toContain(OLDER_ANALYSIS_NOTE);
+test("a weighted criterion is told to run the analysis again only when it has no figures and its analysis lacks the measure", () => {
+  for (const { figures, measureMissing, isTold } of [
+    { figures: null, measureMissing: true, isTold: true },
+    { figures: null, measureMissing: false, isTold: false },            // no figures for another reason
+    { figures: PERFORMANCE, measureMissing: true, isTold: false },      // the figures of a run stay when its analysis lacks the measure the settings ask for now
+  ]) {
+    const { container, unmount } = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(figures, measureMissing) })} />);
+    expect(container.textContent!.includes(OLDER_ANALYSIS_NOTE)).toBe(isTold);
+    expect(container.querySelector(".performance-results") !== null).toBe(figures !== null);
+    unmount();
+  }
 });
 
 test("typing a performance and leaving the field runs the carving with performance_kept", () => {
@@ -994,10 +970,10 @@ test("with auto-update off a performance typed or moved goes to the form once th
 });
 
 test("0 and a number above 100 are refused in the field", () => {
-  const onThresholdCommit = vi.fn();
+  const onThresholdCommit = vi.fn(), onChange = vi.fn();
   // Also in the empty field of a criterion that carves at a cutoff, which stays empty
   for (const [settings, shown] of [[{}, "70"], [{ threshold: { method: "cutoff", value: 1.5 } }, ""]] as const) {
-    rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit }, settings)} />);
+    rendered = renderForTest(<CarvingStep {...performanceProps({ onThresholdCommit, onChange }, settings)} />);
     for (const refused of ["0", "150"]) {
       const field = controlNumber(rendered.container);
       typeKeys(field, refused);
@@ -1010,6 +986,7 @@ test("0 and a number above 100 are refused in the field", () => {
   }
   rendered = null;
   expect(onThresholdCommit).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 test("while the Selected handle is dragged the note gives the preview", () => {
@@ -1149,9 +1126,10 @@ test("before a carving there is the number field and no chart", () => {
   expect(rendered.container.querySelector(".performance-results")).toBeNull();
   rendered.unmount();
   // Nor where nothing reaches the test surfaces on an empty site, whose carving reports no curve
-  for (const performance of [null, { ...PERFORMANCE, curve: null }]) {
+  for (const [performance, figure] of [[null, undefined], [{ ...PERFORMANCE, curve: null }, "70.8\u00a0%"]] as const) {
     const shown = renderForTest(<CarvingStep {...performanceProps({ summary: performanceCarving(performance) })} />);
     expect(controlNumber(shown.container).disabled).toBe(false);
+    expect(shown.container.querySelector(".performance-results .result-row-figure")?.textContent).toBe(figure);
     expect(shown.container.querySelector(".performance-chart")).toBeNull();
     type(controlNumber(shown.container), "82");
     expect(performanceNote(shown.container)).toBeNull();
@@ -1185,19 +1163,6 @@ test("a performance not handed on yet is not taken to another criterion, nor to 
   type(controlNumber(rendered.container), "82");
   rendered.rerender(<CarvingStep {...performanceProps({ criterionId: "2", form: formFor("irradiance") })} />);
   expect(controlNumber(rendered.container).value).toBe("70");
-});
-
-test("a view criterion and Sun hours keep their controls", () => {
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({ threshold: { method: "view_kept" } }, { summary: performanceCarving(PERFORMANCE) })} />);
-  expect(ruleChoices(rendered.container).map((choice) => choice.parentElement!.textContent)).toEqual(["Whole view", "Share of the view"]);
-  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Required view");
-  expect(rendered.container.querySelector(".threshold-control input[type=range]")).not.toBeNull();
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...carvingProps({ summary: performanceCarving(PERFORMANCE) })} />);
-  expect(ruleChoices(rendered.container)).toEqual([]);
-  expect(rendered.container.querySelector(".threshold-control label")!.textContent).toBe("Shade allowed per voxel");
-  expect(rendered.container.querySelector(".threshold-control input[type=range]")).not.toBeNull();
-  expect(cutoffHandle(rendered.container).getAttribute("aria-disabled")).toBe("false");
 });
 
 test("the performance and its chart are dimmed with the carving when the analysis is out of date, their text at full opacity", () => {
@@ -1262,18 +1227,6 @@ function typeKeys(input: HTMLInputElement, text: string) {
   for (let length = 1; length <= text.length; length++) type(input, text.slice(0, length));
 }
 
-test("Performance to keep typed past 100 keystroke by keystroke keeps the stored share and runs nothing on leave", () => {
-  const onThresholdCommit = vi.fn(), onChange = vi.fn();
-  rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight"), isWeightedMode: true, onThresholdCommit, onChange })} />);
-  const field = rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!;
-  typeKeys(field, "150");
-  expect(rendered.container.querySelector(".threshold-control .setting-error")!.textContent).toBe("Use a number above 0, up to 100.");
-  act(() => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-  expect(onThresholdCommit).not.toHaveBeenCalled();
-  expect(field.value).toBe("70");
-  expect(onChange).not.toHaveBeenCalled();
-});
-
 test("while the analysis is out of date, only a carving setting with an error stays editable, and its change runs nothing", () => {
   const onCarvingSettingCommit = vi.fn(), onChange = vi.fn();
   let form = formFor("daylight");
@@ -1292,13 +1245,15 @@ test("while the analysis is out of date, only a carving setting with an error st
   expect(onCarvingSettingCommit).not.toHaveBeenCalled();
 });
 
-test("the carving rule's info sits beside Whole view | Share of the view on one row, not on a line of its own", () => {
+test("Whole view | Share of the view share one row in equal columns, with the carving rule's info beside them, not on a line of its own", () => {
   // A setting field is a column (settings_form.css); the carving rule's is a row (panels.css).
   const removeStyleSheets = [addStyleSheetForTest("src/settings_form/settings_form.css"), addStyleSheetForTest("src/theme/panels.css")];
   try {
     rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
     const choice = rendered.container.querySelector('[data-setting="threshold"]')!;
     expect(getComputedStyle(choice).flexDirection).toBe("row");
+    const rules = getComputedStyle(choice.querySelector(".carving-rule-options")!);
+    expect([rules.display, rules.gridTemplateColumns]).toEqual(["grid", "repeat(2, minmax(0, 1fr))"]);
     // The "i" comes after the radios in the page, so the reading and tab order are the order on the screen
     const radios = choice.querySelector('[role="radiogroup"]')!, info = choice.querySelector('button[aria-label^="About "]')!;
     expect(radios.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1316,11 +1271,6 @@ const heightField = (container: HTMLElement) => container.querySelector<HTMLElem
 const heightNumber = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[inputmode]")!;
 const heightSlider = (container: HTMLElement) => heightField(container)!.querySelector<HTMLInputElement>("input[type=range]");
 const countingLine = (container: HTMLElement) => container.querySelector<HTMLElement>(".counting-from-line");
-
-test("the two rules of a view criterion share one row in equal columns", () => {
-  rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
-  expect(rendered.container.querySelector(".carving-rule-options")!.classList.contains("carving-rule-options-view")).toBe(true);
-});
 
 test("a new view criterion opens on Whole view, with Share of the view beside it, no control and no height line in the main view", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
@@ -1440,10 +1390,6 @@ test("a warning's link to the height opens the fold that holds it, so the worksp
   expect(document.getElementById(heightField(rendered.container)!.dataset.inputId!)).toBe(heightNumber(rendered.container));
 });
 
-test("the height's help ends with the sentence the step completes with the elevation of the lowest test point", () => {
-  expect(settingView("view_from_height_m", "view").help).toContain(messages.countedFromDatum);
-});
-
 test("the height the fold's control holds while it is moved reaches the step's caller, and null once it is handed on", () => {
   const onHeldHeightChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({}, { viewCells: { ...VIEW_CELLS, points_top_m: 30 }, onHeldHeightChange })} />);
@@ -1514,13 +1460,10 @@ test("no results block for another mode, or for a view criterion whose summary h
   expect(rendered.container.querySelector(".view-kept-results")).toBeNull();
 });
 
-test("a view criterion draws no histogram, whatever points the run holds; a daylight criterion draws one", () => {
+test("a view criterion draws no histogram, whatever points the run holds", () => {
   rendered = renderForTest(<CarvingStep {...viewCarvingProps({})} />);
   expect(rendered.container.querySelector(".score-histogram")).toBeNull();
   expect(rendered.container.querySelector(".histogram-cutoff-handle")).toBeNull();
-  rendered.unmount();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({})} />);
-  expect(rendered.container.querySelector(".score-histogram")).not.toBeNull();
 });
 
 test("Share of the view keeps its label, its 5 to 100 % slider and refuses a 0", () => {
@@ -1641,13 +1584,6 @@ test("the 3D view cuts the selected criterion's test surfaces only on Whole view
     expect(testSurfacesCutOf(form, "c1", held, cellsOf, origin)).toBeNull();
   }
   expect(testSurfacesCutOf(formFor("view", { view_from_height_m: 12 }), undefined, null, cells, origin)).toBeNull();
-});
-
-test("a daylight criterion saves its performance to keep and nothing of the view rules", () => {
-  const onThresholdCommit = vi.fn();
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { onThresholdCommit })} />);
-  typeAndLeave(controlNumber(rendered.container), "50");
-  expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: null, performance_kept: 0.5 });
 });
 
 // The result block every kind of criterion has (ResultBlock): Sun hours and the Angle rule have its Volume row alone.

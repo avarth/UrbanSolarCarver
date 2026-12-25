@@ -692,7 +692,7 @@ export function project(stages: Record<PipelineStage, StageState>, settings: Rec
     joined_bounds: [[0, 0, 0], [1, 1, 0]], weather_location: "Golden, CO, USA", weather_latitude: 39.74, stage_status: { stages }, grid_plan: null,
     site_location: GOLDEN_LOCATION, weather_distance_km: null, weather_time_zone: GOLDEN_LOCATION.time_zone,
     criteria: [criterionEntry(criterionSettings)], criterion_status: { 1: stages }, mode_to_choose: false, carving_updates_itself: true,
-    inspect_prompt_answered: true,   // the prompt after the first test surface file: ProjectWorkspace.inspect_prompt.test.tsx
+    inspect_prompt_answered: true,   // the prompt after the first test surface file: ProjectWorkspace.inspect.test.tsx
   };
 }
 
@@ -868,7 +868,7 @@ export function showCriterionEditor() {
 }
 
 /** The header of the criterion panel's section titled *title* ("Test surfaces", "Mode", "Settings", "Carving rule"). */
-export function panelSectionHeader(title: string): HTMLButtonElement {
+function panelSectionHeader(title: string): HTMLButtonElement {
   showCriterionEditor();
   return [...container().querySelectorAll<HTMLButtonElement>(".panel-section-header")]
     .find((header) => header.querySelector(".panel-section-title")!.textContent === title)!;

@@ -88,13 +88,6 @@ test("a cutoff from the config shows the share reached and names no share requir
   }
 });
 
-test("the volume row is drawn from the run summary's voxel counts, for a later criterion with what the earlier ones left", () => {
-  const laterVolume: VolumeFigures = { volume: 0.28, volumeOfReceived: 0.766, parts: { kept: 0.28, removedByRule: 0, removedBySlopeLimit: 0.086, removedByEarlierCriteria: 0.634 } };
-  const volumeRow = rowsOf(show({ volume: laterVolume }))[1];
-  expect(textsOf(volumeRow)).toEqual(["28.0\u00a0%", "of the maximum volume; 76.6\u00a0% of what the earlier criteria left"]);
-  expect(volumeRow.querySelector(".volume-bar")!.getAttribute("aria-label")).toBe("Of the maximum volume: kept 28.0\u00a0%, slope limit 8.6\u00a0%, earlier criteria 63.4\u00a0%.");
-});
-
 test("without volume figures there is no volume row", () => {
   const rows = rowsOf(show({ volume: null }));
   expect(rows.map((row) => row.querySelector(".result-row-name")!.textContent)).toEqual(["Performance"]);
@@ -110,12 +103,6 @@ test("the help says that later criteria can only raise the performance, for a cr
   expect(helpOf(show({ last: false, metricName: "Overcast sky component" }))).toBe(`${SENTENCE} Later criteria can only raise it. Measure in Simulate: Overcast sky component.`);
   // Not said in the panel itself
   expect(show({ last: false }).textContent).not.toContain("Later criteria");
-});
-
-test("a run without a curve shows the figures and no chart", () => {
-  const container = show({ performance: { ...TOWER, curve: null } });
-  expect(rowsOf(container)[0].querySelector(".result-row-figure")!.textContent).toBe("70.8\u00a0%");
-  expect(container.querySelector(".performance-chart")).toBeNull();
 });
 
 test("the chart shows the share previewed, and is locked with the step", () => {

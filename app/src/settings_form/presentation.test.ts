@@ -80,12 +80,14 @@ test("time-based carving folds the cut-above and slope settings", () => {
   expect(group.foldLabel).toBe("More carving settings");
 });
 
-test("weighted carving shows the performance to keep and folds the carving rule", () => {
-  const [group] = settingsForStep("carving", "daylight");
-  expect(names(group.essential)).toEqual(["performance_kept"]);
-  expect(group.essential[0]).toMatchObject({ label: "Performance to keep", unit: "%", display: "percent" });
-  expect(names(group.folded)).toEqual(["threshold", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
-  expect(group.folded[0]).toMatchObject({ label: "Carving rule", unit: "choice" });
+test("weighted carving shows the performance to keep and folds the carving rule, in each of the four weighted modes", () => {
+  for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) {
+    const [group] = settingsForStep("carving", mode);
+    expect(names(group.essential), mode).toEqual(["performance_kept"]);
+    expect(group.essential[0]).toMatchObject({ label: "Performance to keep", unit: "%", display: "percent" });
+    expect(names(group.folded), mode).toEqual(["threshold", "score_smoothing", "carve_above", "carve_above_min_consecutive", "max_slope_deg"]);
+    expect(group.folded[0]).toMatchObject({ label: "Carving rule", unit: "choice" });
+  }
   expect(names(settingsForStep("carving", "tilted_plane")[0].essential)).toEqual([]);
 });
 

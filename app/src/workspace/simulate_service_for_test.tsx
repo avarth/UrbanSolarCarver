@@ -30,7 +30,7 @@ const METRIC_OF_MODE: Record<string, string> = { "time-based": "sun_hours", dayl
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** The name the service gives a study until the user names it: the metric's label, then the period when the metric has one. */
-export function defaultStudyName(metric: string, settings: Record<string, unknown>): string {
+function defaultStudyName(metric: string, settings: Record<string, unknown>): string {
   const label = METRICS.find((info) => info.name === metric)!.label;
   if (settings.start_month === undefined) return label;
   const start = `${String(settings.start_day)} ${MONTHS[Number(settings.start_month) - 1]}`;

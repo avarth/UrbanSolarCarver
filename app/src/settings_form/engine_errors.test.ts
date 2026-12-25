@@ -32,27 +32,20 @@ test("each of those messages, as the engine renders it, gets the interface's sen
     .toEqual({ settings: ["latitude", "longitude", "time_zone"], message: "Enter the latitude, the longitude and the time zone." });
 });
 
-test("a removed carving rule in a weighted criterion is said in the interface's sentence", () => {
-  const message = "Value error, threshold method 'headtail' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
+test("a removed carving rule is said in the interface's sentence, with what replaces it in the criterion's mode", () => {
+  const messageOf = (method: string) => `Value error, threshold method '${method}' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), `
     + "or in the view mode 'view_kept' or 'view_from_height'.";
-  for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) {
-    expect(shownConfigErrorOf("threshold", message, mode)).toEqual({
-      settings: ["threshold"], message: "The carving rule stored for this criterion no longer exists. Set a performance to keep to replace it.",
-    });
+  for (const [mode, whatToDo] of [
+    ["daylight", "Set a performance to keep to replace it."],
+    ["time-based", "Set Shade allowed per voxel to replace it."],
+    ["view", "Choose Whole view or Share of the view to replace it."],
+  ]) {
+    for (const method of ["headtail", "carve_fraction"]) {
+      expect(shownConfigErrorOf("threshold", messageOf(method), mode)).toEqual({
+        settings: ["threshold"], message: `The carving rule stored for this criterion no longer exists. ${whatToDo}`,
+      });
+    }
   }
-  // The other modes have no performance to keep to set
-  expect(shownConfigErrorOf("threshold", message, "time-based").message).not.toContain("Set a performance to keep");
-});
-
-test("a removed carving rule in a Sun hours or a Views criterion is said in the interface's sentence too, with what replaces it there", () => {
-  const message = "Value error, threshold method 'carve_fraction' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
-    + "or in the view mode 'view_kept' or 'view_from_height'.";
-  expect(shownConfigErrorOf("threshold", message, "time-based")).toEqual({
-    settings: ["threshold"], message: "The carving rule stored for this criterion no longer exists. Set Shade allowed per voxel to replace it.",
-  });
-  expect(shownConfigErrorOf("threshold", message, "view")).toEqual({
-    settings: ["threshold"], message: "The carving rule stored for this criterion no longer exists. Choose Whole view or Share of the view to replace it.",
-  });
 });
 
 test("the refusal of a stored carve amount says how to take it out, with the section of the help as it is written there", () => {

@@ -270,6 +270,9 @@ test("the terms at the end are those the report uses, and no others", () => {
   for (const words of ["Cutoff", "Cube of 1\u00a0m", "Performance", "What reaches the test surfaces, as a percentage of what they would receive with the site empty.",
                        messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
   for (const words of ["FAR", "View kept", "Without neighbors", "Balance temperature"]) expect(solar).not.toContain(words);
+  // A report without studies has the terms of its criteria alone
+  const terms = [...documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS] }).querySelectorAll("table")].at(-1)!;
+  expect(rowsOf(terms).map(([term]) => term)).toEqual(["Term", "Voxel", "Cutoff", "Performance"]);
   const heating = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, changedSettings: [["Balance temperature", "12 °C"]] }] });
   expect(heating).toContain("Balance temperature");
   expect(termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [FACADES] })).not.toContain("Performance");
@@ -278,11 +281,6 @@ test("the terms at the end are those the report uses, and no others", () => {
   expect(views).not.toContain("Self-shading");
   expect(headings(viewReport(VIEWS), "h2").at(-1)).toBe("Terms");
   expect(headings(base, "h2")).not.toContain("Terms");
-});
-
-test("the terms of the report have no carve amount", () => {
-  const terms = [...documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, ruleLine: "Performance to keep 70 %" }] }).querySelectorAll("table")].at(-1)!;
-  expect(rowsOf(terms).map(([term]) => term)).toEqual(["Term", "Voxel", "Cutoff", "Performance"]);
 });
 
 test("printed, each page has the project's name and its number, and a name cannot end the style", () => {

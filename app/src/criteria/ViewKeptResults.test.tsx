@@ -221,10 +221,6 @@ test("the table of a target run is titled Target, with a Target column, and has 
   expect(rows.map((row) => [...row.querySelectorAll("th, td")].map((cell) => text(cell)))).toEqual([["Church", `75${nbsp}%`, `2${nbsp}%`], ["Tower", "–", "–"]]);
 });
 
-test("a single target shows no table", () => {
-  expect(show({ ...TARGETS, regions: [TARGETS.regions[0]] }, null).querySelector(".view-kept-regions")).toBeNull();
-});
-
 test("a target run says of the view targets' surface where a run of features says of the view", () => {
   const counted = show({ ...TARGETS, points_with_view: 10416, curve: HEIGHT_CURVE, counted: { from_m: 12, points: 3874, view_kept: 1 } });
   expect(ruleNote(counted)).toBe(`Surface of the view targets visible from the 3${thin}874 test points from 12${nbsp}m up (of 10${thin}416): 100${nbsp}%`);

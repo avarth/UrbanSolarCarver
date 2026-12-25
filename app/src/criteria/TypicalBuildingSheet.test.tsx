@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TypicalBuildingLibraryEntry, TypicalBuildingReply } from "../api_client/client";
 import { addStyleSheetForTest, click, holdReply, press, renderForTest, settle, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { buildingGroupSummary, effectColour, libraryGroupsOf, libraryLineOf, SUN_DOWN_COLOUR, SUN_DOWN_COLOUR_DARK, TypicalBuildingSheet, withRoom } from "./TypicalBuildingSheet";
-import { PROGRESS_MILLISECONDS, useTypicalBuilding, type TypicalBuildingValues } from "./use_typical_building";
+import { PROGRESS_MILLISECONDS, useTypicalBuilding, type TypicalBuildingHook, type TypicalBuildingValues } from "./use_typical_building";
 import { inProjectSession } from "../api_client/project_session_for_test";
 
 const NBSP = " ";
@@ -646,4 +646,37 @@ test("the window is a modal frame no taller than the window less 64 px, not a sh
   } finally {
     removeStyles();
   }
+});
+
+// The hook alone (useTypicalBuilding): what it tells the workspace after a save.
+const VALUES: TypicalBuildingValues = { floor_area_m2: 100 };
+let latest: TypicalBuildingHook | null = null;
+
+function Probe({ onSaved }: { onSaved: () => void }) {
+  latest = useTypicalBuilding({ active: false, runActive: false, weatherRevision: 0, onSaved });
+  return null;
+}
+
+/** A service that answers every request with *status* and a stored building. */
+function serviceAnswering(status: number) {
+  const reply = status === 200 ? { state: "out_of_date", values: VALUES } : { detail: "No." };
+  vi.stubGlobal("fetch", vi.fn(async () => json(reply, status)));
+}
+
+test("a saved building tells the workspace, which reads the stage status again: the analysis is then out of date", async () => {
+  serviceAnswering(200);
+  const onSaved = vi.fn();
+  rendered = renderForTest(inProjectSession(<Probe onSaved={onSaved} />));
+  act(() => latest!.change(VALUES));
+  await settle();
+  expect(onSaved).toHaveBeenCalledTimes(1);
+});
+
+test("a save the service refuses changes nothing, so nothing is read again", async () => {
+  serviceAnswering(500);
+  const onSaved = vi.fn();
+  rendered = renderForTest(inProjectSession(<Probe onSaved={onSaved} />));
+  act(() => latest!.change(VALUES));
+  await settle();
+  expect(onSaved).not.toHaveBeenCalled();
 });
