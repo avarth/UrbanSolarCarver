@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { BufferGeometry } from "three";
 import type { InputFileInfo, ViewTargetsResult } from "../api_client/client";

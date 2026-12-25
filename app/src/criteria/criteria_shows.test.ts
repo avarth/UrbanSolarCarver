@@ -1,3 +1,4 @@
+// @vitest-environment node
 // What the Criteria step shows when it opens for the first time.
 import { expect, test } from "vitest";
 import { firstCriteriaShows } from "./criteria_shows";

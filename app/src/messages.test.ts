@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { dayAndMonth, inSentence, listedWithAnd, messages, plainText } from "./messages";
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { ENGINE_SETTINGS_OF_MODE, engineIgnoresIn } from "./engine_modes";

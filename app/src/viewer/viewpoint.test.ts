@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { decodeStudyValues } from "./study_values_decoder";
 import { studyValuesOf, viewStudyValuesOf } from "./study_values_for_test";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { gridLineCoordinates, groundGridSpacing } from "./ground_grid";
 

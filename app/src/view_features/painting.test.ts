@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   boxSquares, groundDistanceM, heldByOthers, history, restoreSquares, squaresBetween, squaresChanged, squaresOfFeatures, strokeApplied,

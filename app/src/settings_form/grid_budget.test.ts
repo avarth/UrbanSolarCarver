@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { gridIsOverBudget, smallestVoxelSizeWithinBudget } from "./grid_budget";
 

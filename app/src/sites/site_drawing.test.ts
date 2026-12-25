@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Rectangles drawn with the site editor: the outline from the clicks, and where each click goes with snapping.
 import { describe, expect, test } from "vitest";
 import { longEnoughSide, placeShapePoint, shapeOutline, type ToScreen } from "./site_drawing";

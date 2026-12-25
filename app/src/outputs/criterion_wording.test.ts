@@ -1,7 +1,8 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { initialFormState } from "../settings_form/form_state";
 import { settingView } from "../settings_form/presentation";
-import { CRITERION_KEYS, MODES, SCHEMA } from "../workspace/project_workspace_for_test";
+import { SERVICE_CRITERION_KEYS as CRITERION_KEYS, SERVICE_MODES as MODES, SERVICE_SCHEMA as SCHEMA } from "../api_client/service_data_for_test";
 import { criterionWording, settingsInWords } from "./criterion_wording";
 
 const form = initialFormState({ schema: SCHEMA, modes: MODES, settings: { mode: "time-based" }, gridPlan: null });

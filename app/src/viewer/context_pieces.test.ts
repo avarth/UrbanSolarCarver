@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The flat pieces of the surroundings the picker draws (design/test-surfaces-on-context.md, section 3): the clicked triangle and its
 // neighbours across shared edges that lie in its plane, within 1° and 1 cm; and the face nearest a point kept from before.
 import * as THREE from "three";

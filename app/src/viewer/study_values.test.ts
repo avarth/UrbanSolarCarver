@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { facingGroups, highestOf, noBuildTolerance, percentile, statisticsOf, valuesAt } from "./study_values";
 

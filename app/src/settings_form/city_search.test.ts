@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { CityRow } from "../api_client/client";
 import { citiesFromRows, distanceKm, findCities, foldedText, nearestCity, timeZoneOfMapPoint } from "./city_search";

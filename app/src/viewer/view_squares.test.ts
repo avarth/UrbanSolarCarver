@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { extentOf, GRID, squareAt, squareRanges, squaresOfRectangle, stillSeenBandOf, withoutSquares, withSquares, type Square } from "./view_squares";
 

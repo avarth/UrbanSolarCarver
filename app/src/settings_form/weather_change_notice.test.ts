@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { ColdPeriodState, Period } from "./analysis_period";
 import { weatherChangeSuggestion, type WeatherFileChange, type WeatherChangeSituation } from "./weather_change_notice";

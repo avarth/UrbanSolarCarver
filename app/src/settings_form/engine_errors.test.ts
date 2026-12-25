@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The engine's wording that engine_errors.ts turns into the interface's sentences, pinned to pydantic_schemas.py: when the
 // engine rewords one of these messages this test fails, instead of the form quietly falling back to the generic words.
 import { readFileSync } from "node:fs";

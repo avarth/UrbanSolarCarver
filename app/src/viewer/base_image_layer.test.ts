@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import * as THREE from "three";
 import { placeBaseImage, planeSizeFromBitmap } from "./base_image_layer";

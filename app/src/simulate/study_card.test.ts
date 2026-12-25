@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { StudyValues } from "../viewer/study_values_decoder";
 import { studyCardOf, type StudyCard } from "./study_card";

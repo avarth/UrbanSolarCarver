@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   estimatedTimeZone, isFarWeatherFile, isTimeZoneFarFromLongitude, parsedLatitudeLongitude, timeZoneForLongitude, utcOffsetText, weatherFileLine,

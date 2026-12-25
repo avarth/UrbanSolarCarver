@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { cutoffStep, keptShareAt, rankScorePoints, roundedToStep } from "./cutoff_preview";
 

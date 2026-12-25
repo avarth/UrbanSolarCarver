@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { STUDY_STANDS } from "../viewer/study_values";
 import { standOf } from "./use_study_view";

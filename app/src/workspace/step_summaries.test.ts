@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   inputsSectionMark, inputsSectionSummary, projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary, type InputsExtras, type ProjectViewState,

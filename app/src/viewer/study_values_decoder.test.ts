@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { decodeStudyValues, MissingPatchesError, patchCorners } from "./study_values_decoder";
 import { packedStudyValues, studyValuesOf } from "./study_values_for_test";

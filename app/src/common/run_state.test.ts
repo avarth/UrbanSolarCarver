@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   criterionProgressOf, initialRunState, progressKey, runningCriterion, runProgressShare, runReducer, runStages, stageDisplayName, stageRunState, stagesDone,

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   fieldSettingOf, fromDisplayValue, presentedSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, settingsForStep, settingsOfField, settingView,

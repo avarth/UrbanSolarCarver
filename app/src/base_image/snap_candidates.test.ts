@@ -1,3 +1,4 @@
+// @vitest-environment node
 import * as THREE from "three";
 import { expect, test } from "vitest";
 import type { Point3 } from "../viewer/local_origin";

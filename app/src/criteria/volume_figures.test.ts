@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { PerformanceSummary } from "../api_client/client";
 import { volumeFiguresOf, volumeFiguresOfPerformance } from "./volume_figures";

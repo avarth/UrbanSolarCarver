@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Develop's rules per site are stored by site name (site_rules): they follow a renamed site and leave with a deleted one.
 import { expect, test } from "vitest";
 import { siteRulesAfterSitesChange } from "./site_rules_following";

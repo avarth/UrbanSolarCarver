@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { Point3 } from "./local_origin";
 import { GRID, squareAt, squareRanges } from "./view_squares";

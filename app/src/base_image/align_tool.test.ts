@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { alignToolReducer, nextClick, promptOf, resultOf, startTool, type AlignToolEvent, type AlignToolState } from "./align_tool";
 import { twoPointMatch, type Alignment } from "./alignment";

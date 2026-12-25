@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   coordinatesAt, draggedBy, isInView, LEAST_SCALE, locationAt, MAP_HEIGHT, MAP_WIDTH, MOST_SCALE, openingView, outlinePath, positionOf,

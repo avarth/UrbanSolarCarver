@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { carvedVoxelsByCriterion, decodeCarvedByCriterion } from "./carved_by_criterion_decoder";
 import { packCarvedByCriterion } from "./packed_results_for_test";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { Square } from "../viewer/view_squares";
 import { obstacleNote } from "./obstacle_note";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { issueTextOf, viewFeatureFailureOf } from "./issue_text";
 import { groupedDigits } from "../format_numbers";

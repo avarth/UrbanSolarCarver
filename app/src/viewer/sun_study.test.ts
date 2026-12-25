@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { sunAt, sunStudyObjects } from "./sun_study";
 

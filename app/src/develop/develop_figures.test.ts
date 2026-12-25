@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { developReport, developReportOfSettings, emptySitesNote, floorAreaUnit, type Development, type DevelopReport } from "./develop_figures";
 

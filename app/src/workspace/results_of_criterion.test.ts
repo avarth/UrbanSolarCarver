@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import type { CriterionCarvingSummary, RunSummary } from "../api_client/client";
 import { volumeFiguresOfCriterion } from "./results_of_criterion";

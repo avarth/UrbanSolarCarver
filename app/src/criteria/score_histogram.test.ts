@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { histogramBins, logAxisDecades, logAxisHeight, stackedBarHeights } from "./score_histogram";
 

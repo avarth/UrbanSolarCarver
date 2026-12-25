@@ -1,6 +1,7 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { initialFormState, type FormState } from "../settings_form/form_state";
-import { CRITERION_KEYS, MODES, SCHEMA } from "../workspace/project_workspace_for_test";
+import { SERVICE_CRITERION_KEYS as CRITERION_KEYS, SERVICE_MODES as MODES, SERVICE_SCHEMA as SCHEMA } from "../api_client/service_data_for_test";
 import { settingsToFixByPlace } from "../settings_form/SettingsStep";
 import {
   carvingRuleSummary, criterionSettingsSummary, DEFAULT_OPEN_SECTIONS, sectionOfSetting, settingsToFixBySection, testSurfacesSummary,

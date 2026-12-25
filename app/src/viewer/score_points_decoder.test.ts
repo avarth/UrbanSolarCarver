@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { decodeScorePoints, voxelCentres, type ScorePointsHeader } from "./score_points_decoder";
 

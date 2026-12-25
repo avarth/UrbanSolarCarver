@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import {
   movedTo, normalisedTurn, northFromImage, pixelToModel, modelToPixel, scaledAbout, shownTurn, startingAlignment,

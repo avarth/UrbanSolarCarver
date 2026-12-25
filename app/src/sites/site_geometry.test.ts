@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, test } from "vitest";
 import { constrainedToAngle, drawingLevel, placePoint, type ToScreen } from "./site_drawing";
 import {

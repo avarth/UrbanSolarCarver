@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { axisScreenDirections, northNeedleScreenAngle } from "./compass";
 import { compassRingMarks } from "./compass_ring";

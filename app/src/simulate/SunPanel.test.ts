@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The time strip of the sun tool: the time under the pointer and the time a key moves to.
 import { expect, test } from "vitest";
 import { minuteAfterKey, minuteAt } from "./SunPanel";

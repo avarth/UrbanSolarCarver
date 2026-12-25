@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { initialFormState } from "../settings_form/form_state";
 import { click, renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
-import { CRITERION_KEYS, MODES, SCHEMA } from "./project_workspace_for_test";
+import { SERVICE_CRITERION_KEYS as CRITERION_KEYS, SERVICE_MODES as MODES, SERVICE_SCHEMA as SCHEMA } from "../api_client/service_data_for_test";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
 
 let rendered: RenderedOverlay | null = null;
