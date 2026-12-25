@@ -389,9 +389,20 @@ export function CarvingStep(props: CarvingStepProps) {
   const fieldsWithErrorEditable = analysisOutOfDate && props.settingsDisabledReason === null;
   // The angle rule has no threshold, so nothing updates on its own there: Update carving runs it.
   const autoUpdating = autoUpdate && thresholdView !== null;
+  // The threshold settings last handed on, as a key: the form's own once the form holds settings, however it got them. While the two
+  // differ, settings handed on earlier are still on their way to the form (they may wait behind a run in progress).
+  const settingsKey = thresholdSettingsKey(form.userValues);
+  const lastSettingsKeyHandedOn = useRef(settingsKey);
+  useEffect(() => {
+    lastSettingsKeyHandedOn.current = settingsKey;
+  }, [settingsKey]);
   // With the analysis out of date nothing runs, and the queue of carving updates drops a value: the form saves it (a refused rule replaced,
   // a refused cutoff, height or share fixed). Every control of the rule hands its number on through here.
-  const applyThreshold = (values: Record<string, unknown>) => (autoUpdating && !analysisOutOfDate ? props.onThresholdCommit(values) : props.onChange(values));
+  const applyThreshold = (values: Record<string, unknown>) => {
+    lastSettingsKeyHandedOn.current = thresholdSettingsKey({ ...form.userValues, ...values });
+    if (autoUpdating && !analysisOutOfDate) props.onThresholdCommit(values);
+    else props.onChange(values);
+  };
   // Every change goes to the form at once; with auto-update on the run follows when the user is done with the field, so typing
   // "45" saves and runs 45, not 4 (a run disables the settings and would take the focus away mid-number).
   const changeCarvingSetting = (values: Record<string, unknown>) => {
@@ -424,7 +435,6 @@ export function CarvingStep(props: CarvingStepProps) {
   // the other modes it is the last carving's.
   const cutoffIsSet = thresholdView?.name === "threshold";
   const heldCutoff = cutoffIsSet ? heldControlNumber : null;
-  const settingsKey = thresholdSettingsKey(form.userValues);
   const formDiffersFromCarving = props.carvingDimmed || settingsKey !== thresholdSettingsKey(form.stored.values);
   const releasedCutoff = released !== null && released.settingsKeys.includes(settingsKey) ? released.cutoff : null;
   const formCutoff = cutoffIsSet && formDiffersFromCarving ? cutoffTheFormSets(form) : null;
@@ -452,7 +462,10 @@ export function CarvingStep(props: CarvingStepProps) {
     if (ranked === null) return;
     const values = cutoffSettings(cutoff, highestScore ?? 0);
     const settingsKeyAfter = thresholdSettingsKey({ ...form.userValues, ...values });
-    if (settingsKeyAfter === settingsKey) return;          // let go where it started: nothing to run
+    // Let go at the form's cutoff: nothing to run, unless another cutoff is on its way to the form. Then this one is handed on too, so
+    // that it replaces the one that waits and the carving ends where the line stands (as a number typed back does, useHeldNumber).
+    const earlierSettingsOnTheirWay = lastSettingsKeyHandedOn.current !== settingsKey;
+    if (settingsKeyAfter === settingsKey && !earlierSettingsOnTheirWay) return;
     setReleased({ cutoff, settingsKeys: [settingsKey, settingsKeyAfter] });
     applyThreshold(values);
   };

@@ -871,6 +871,33 @@ test("the line follows the pointer while it is dragged and is set when the point
   expect(onThresholdCommit).toHaveBeenCalledExactlyOnceWith({ threshold: { method: "cutoff", value: 4.8 } });
 });
 
+test("the cutoff line moved back to the form's cutoff while another cutoff waits behind a run replaces that cutoff", async () => {
+  // The step and the queue as result_steps joins them: the queue applies a cutoff to the form, then runs it until told to end.
+  const appliedCutoffs: number[] = [];
+  const endRuns: (() => void)[] = [];
+  function CarvingWithQueue() {
+    const [form, dispatch] = useReducer(formReducer, carvingProps().form);
+    const queue = useMemo(() => createThresholdUpdateQueue<Record<string, unknown>>((values) => {
+      appliedCutoffs.push((values.threshold as { value: number }).value);
+      dispatch({ type: "values_changed", values });
+      return new Promise<boolean>((resolve) => { endRuns.push(() => resolve(true)); });
+    }, vi.fn()), []);
+    return <CarvingStep {...carvingProps({ form, onThresholdCommit: (values) => queue.submit(values) })} />;
+  }
+  rendered = renderForTest(<CarvingWithQueue />);
+  const container = rendered.container;
+  const moveLine = (key: string) => { pressHandleKey(container, key); releaseHandleKey(container, key); };
+  // The cut is at 1.5 m²·h, and Page Up or Page Down moves the line by 0.96
+  moveLine("PageUp");            // run A, for 2.46: the form holds 2.46
+  moveLine("PageUp");            // 3.42 waits behind A
+  moveLine("PageDown");          // back to the form's cutoff: 2.46 waits in place of 3.42
+  expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
+  await act(async () => { endRuns.shift()!(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(appliedCutoffs).toEqual([2.46, 2.46]);
+  expect(container.querySelector(".histogram-cutoff-label")!.textContent).toBe("2.46");
+  expect(controlNumber(container).value).toBe("2.46");
+});
+
 test("with auto-update off, a cutoff let go changes the form and stays on the histogram as a preview until a carving update runs it", () => {
   const onChange = vi.fn(), onThresholdCommit = vi.fn();
   const props = carvingProps({ autoUpdate: false, onChange, onThresholdCommit });
