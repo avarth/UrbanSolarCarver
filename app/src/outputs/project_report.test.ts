@@ -374,3 +374,23 @@ test("a criterion that received nothing gives no chain drawing: no share of a vo
   const texts = chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [receivedNothing] });
   expect((texts ?? []).join(" ")).not.toContain("NaN");
 });
+
+test("a chain of many criteria is drawn in several drawings, none higher than a page holds, each with its own caption", () => {
+  // Twelve criteria, each carving 100 m³ of what the one before it kept
+  const criteria = Array.from({ length: 12 }, (_, index) => (
+    { ...FACADES, id: String(index + 1), name: `Criterion ${index + 1}`, result: resultOf(String(index + 1), 6238 - 100 * index, 100) }));
+  const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria });
+  const captionsOfChain = [messages.report.chain.caption, messages.report.chain.captionContinued];
+  const figures = [...page.querySelectorAll("figure")].filter((each) => captionsOfChain.includes(withoutNumber(each.querySelector("figcaption")!)));
+  // A drawing is 720 wide and fills the width of the text. Beside its heading and its caption a page of the Word file (A4, margins of 2 cm)
+  // holds one about 830 high, a printed page about 910
+  const heights = figures.map((each) => Number(each.querySelector("svg")!.getAttribute("viewBox")!.split(" ")[3]));
+  expect(Math.max(...heights)).toBeLessThanOrEqual(800);
+  expect(figures.length).toBeGreaterThan(1);
+  expect(figures.map((each) => withoutNumber(each.querySelector("figcaption")!))).toEqual([captionsOfChain[0], ...figures.slice(1).map(() => captionsOfChain[1])]);
+  // Every criterion is drawn once, in the chain's order, and the envelope ends the last drawing
+  const texts = figures.flatMap((each) => [...each.querySelectorAll("svg text")].map((text) => text.textContent!));
+  expect(texts.filter((words) => /^Criterion \d+$/.test(words))).toEqual(criteria.map(({ name }) => name));
+  expect(texts.filter((words) => words === "Carved envelope")).toHaveLength(1);
+  expect([...figures.at(-1)!.querySelectorAll("svg text")].map((text) => text.textContent)).toContain("Carved envelope");
+});

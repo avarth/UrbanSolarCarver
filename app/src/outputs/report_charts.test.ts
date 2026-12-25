@@ -1,8 +1,15 @@
 import { expect, test } from "vitest";
-import { barsChart, chainChart, columnsChart, curvesChart, optionsChart, orientationChart, skyChart, tickStep, type ChainStep } from "./report_charts";
+import { barsChart, chainCharts, columnsChart, curvesChart, optionsChart, orientationChart, skyChart, tickStep, type ChainStep, type ChainVolume } from "./report_charts";
 
 const drawn = (svg: string) => new DOMParser().parseFromString(svg, "image/svg+xml");
 const textsOf = (svg: string) => [...drawn(svg).querySelectorAll("text")].map((each) => each.textContent);
+const heightOfDrawing = (svg: string) => Number(drawn(svg).documentElement.getAttribute("viewBox")!.split(" ")[3]);
+/** The drawing of a chain short enough for one drawing. */
+function chainChart(name: string, start: ChainVolume, steps: ChainStep[], end: ChainVolume | null, headings: { inputs: string; outputs: string }): string {
+  const drawings = chainCharts({ first: name, continued: `${name}, continued` }, start, steps, end, headings);
+  expect(drawings).toHaveLength(1);
+  return drawings[0];
+}
 
 test("each chart is a well-formed drawing with finite numbers, and its names are escaped", () => {
   const charts = [
@@ -146,6 +153,42 @@ test("a long list of test surfaces beside a criterion takes the lines it needs: 
   expect(lines.join(" ")).toBe(listed);
   expect(lines.length).toBeGreaterThan(2);
   // The row is as high as its lines need
-  const heightOf = (steps: ChainStep[]) => Number(drawn(chainChart("chain", START, steps, null, HEADINGS)).documentElement.getAttribute("viewBox")!.split(" ")[3]);
+  const heightOf = (steps: ChainStep[]) => heightOfDrawing(chainChart("chain", START, steps, null, HEADINGS));
   expect(heightOf([withSurfaces])).toBeGreaterThan(heightOf([SUN]));
+});
+
+const NAMES = { first: "chain", continued: "chain, continued" };
+const criteriaNamed = (count: number): ChainStep[] => Array.from({ length: count }, (_, index) => ({ ...SUN, name: `Criterion ${index + 1}` }));
+const criteriaIn = (svg: string) => textsOf(svg).filter((words) => /^Criterion \d+$/.test(words!));
+
+test("a chain too long for one page goes on in a further drawing, with an arrow out of one and into the next", () => {
+  const drawings = chainCharts(NAMES, START, criteriaNamed(12), END, HEADINGS);
+  expect(drawings.map((each) => drawn(each).documentElement.getAttribute("aria-label"))).toEqual(["chain", "chain, continued"]);
+  // A drawing is 720 wide: 800 high is what a page of the Word file holds beside the heading and the caption
+  expect(drawings.map(heightOfDrawing).every((height) => height <= 800)).toBe(true);
+  // Every criterion once, in order: seven after the maximum volume, five before the envelope
+  expect(drawings.map((each) => criteriaIn(each).length)).toEqual([7, 5]);
+  expect(drawings.flatMap(criteriaIn)).toEqual(criteriaNamed(12).map(({ name }) => name));
+  expect(textsOf(drawings[0])).toContain("Maximum volume");
+  expect(textsOf(drawings[0])).not.toContain("Carved envelope");
+  expect(textsOf(drawings[1])).toContain("Carved envelope");
+  // The two columns are named in each drawing
+  for (const each of drawings) expect(textsOf(each).filter((words) => words === "Set for the criterion")).toHaveLength(1);
+  // Arrows of the first drawing: into each criterion, from what is set and to what it gives for each, and one that leads on at the foot.
+  // Of the second: one that leads in at the top, between its criteria, into the envelope, and the two beside each criterion
+  expect(drawn(drawings[0]).querySelectorAll("polygon")).toHaveLength(7 + 2 * 7 + 1);
+  expect(drawn(drawings[1]).querySelectorAll("polygon")).toHaveLength(1 + 4 + 1 + 2 * 5);
+  // The arrow that leads on ends at the foot of the first drawing, and the first box of the second leaves room for the one that leads in
+  const lowestArrowTip = Math.max(...[...drawn(drawings[0]).querySelectorAll("polygon")].map((arrow) => Number(arrow.getAttribute("points")!.split(" ")[0].split(",")[1])));
+  expect(heightOfDrawing(drawings[0]) - lowestArrowTip).toBeLessThan(10);
+  expect(Number(drawn(drawings[1]).querySelector("rect[stroke]")!.getAttribute("y"))).toBeGreaterThan(25);
+});
+
+test("the volume at the end of a chain is not left alone in a drawing: the last criterion comes with it", () => {
+  // Seven criteria fill a drawing after the maximum volume, and the envelope would stand alone in the next
+  const drawings = chainCharts(NAMES, START, criteriaNamed(7), END, HEADINGS);
+  expect(drawings.map(criteriaIn)).toEqual([criteriaNamed(6).map(({ name }) => name), ["Criterion 7"]]);
+  expect(textsOf(drawings[1])).toContain("Carved envelope");
+  // Without an envelope the seven are one drawing
+  expect(chainCharts(NAMES, START, criteriaNamed(7), null, HEADINGS)).toHaveLength(1);
 });

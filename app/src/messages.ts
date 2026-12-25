@@ -370,10 +370,12 @@ export const messages = {
     performanceReached: "Performance reached",
     after: (criterion: string) => `After ${criterion}`,
     volumeCaption: "Volume remaining after each criterion. The colored end of each bar is the volume removed by that criterion.",
-    // The chain of criteria drawn as a process (report_charts.chainChart): its caption, the names of the column before the criteria
+    // The chain of criteria drawn as a process (report_charts.chainCharts): its caption, the names of the column before the criteria
     // and of the one after them, and the lines of what a criterion's carving gives
     chain: {
       caption: "The criteria in order of application. Before each criterion: its carving rule, test surfaces and period or setting. After it: the volume kept and what the criterion keeps.",
+      // A chain too long for one page goes on in a further drawing, under this caption
+      captionContinued: "The criteria in order of application, continued.",
       inputs: "Set for the criterion",
       outputs: "After the criterion",
       ofMaxVolume: (share: string) => `${share} of the maximum volume`,

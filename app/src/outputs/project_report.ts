@@ -19,7 +19,7 @@ import { cividis } from "../viewer/colour_scales";
 import { studyPaletteColour, valuePaletteOf } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
 import { COMPASS_ORIENTATIONS, type OrientationRow } from "./orientations";
-import { barsChart, chainChart, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type ChainStep, type SpreadBin } from "./report_charts";
+import { barsChart, chainCharts, columnsChart, curvesChart, escapeHtml, optionsChart, orientationChart, REPORT_COLOURS, shareColour, skyChart, skyColour, type BarRow, type ChainStep, type SpreadBin } from "./report_charts";
 import { facts, figure, frontHeading, heading, keyFigures, legend, notice, numbered, pair, paragraph, pictureGrid, picture, scale, swatch, table, withContents, type Cell } from "./report_html";
 import type { KeptPicture, SurfaceSetPicture } from "./report_pictures";
 import { pageStyle, REPORT_STYLE } from "./report_style";
@@ -215,7 +215,7 @@ const viewKeptOf = (criterion: ReportCriterion, carving: NonNullable<CriterionCa
 
 /** The chain as a process, from the maximum volume (*start*, in m³) down: before each criterion what is set for it (its carving rule, its
  *  test surfaces, its period or setting), after it the volume it kept and what it keeps of its own measure. The envelope ends the chain
- *  when it is built from this carving; an envelope out of date was built from another one. */
+ *  when it is built from this carving; an envelope out of date was built from another one. A long chain is several figures (chainCharts). */
 function chainFigure(run: { criterion: ReportCriterion; result: CriterionCarvingSummary; carving: NonNullable<CriterionCarvingSummary["carving"]> }[], start: number | null,
                      input: ProjectReportInput): string {
   if (start === null) return "";
@@ -235,7 +235,10 @@ function chainFigure(run: { criterion: ReportCriterion; result: CriterionCarving
   });
   const { envelope } = builtOf(input);
   const end = envelope === null || input.stages.exporting !== "current" ? null : { title: text.envelope, lines: [cubic(envelope), ofMaxVolume(envelope)] };
-  return figure(chainChart(words.caption, { title: text.maxVolume, lines: [cubic(start)] }, steps, end, { inputs: words.inputs, outputs: words.outputs }), words.caption);
+  // A chain too long for a page goes on in a further drawing, each a figure with its caption
+  const captions = { first: words.caption, continued: words.captionContinued };
+  const drawings = chainCharts(captions, { title: text.maxVolume, lines: [cubic(start)] }, steps, end, { inputs: words.inputs, outputs: words.outputs });
+  return drawings.map((drawing, index) => figure(drawing, index === 0 ? captions.first : captions.continued)).join("");
 }
 
 /** What a view criterion kept of the view: by feature or target, by height, and along its rule's value. */

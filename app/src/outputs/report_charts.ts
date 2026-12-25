@@ -266,6 +266,10 @@ export interface ChainVolume {
 // The chain chart: a box before and a box after each criterion's own, which is wider. A box holds three lines of text, and more when
 // the text beside a criterion needs them
 const CHAIN = { sideWidth: 210, centreWidth: 240, columnGap: 30, rowGap: 30, padding: 10, bandWidth: 6, linePitch: 17, fewestLines: 3, arrowHead: 7, arrowGap: 4 } as const;
+// The most a drawing of the chain is high. A drawing fills the width of the text, so its height on the page follows: beside its heading
+// and its caption a page of the Word file (A4 with margins of 2 cm, the line of a picture a tenth higher than the picture) holds a drawing
+// about 830 high, and a printed page about 910. A chain that needs more goes on in a further drawing.
+const CHAIN_MOST_HEIGHT = 800;
 const CHAIN_FILLS = { set: "#f4f6f6", criterion: "#ffffff", volume: "#e6edf2" } as const;
 // A drawing cannot measure its text, so a line is broken by its count of letters: the widths of a letter of the report's 13 px text,
 // strong and plain, and of its muted 12 px text, taken a little wide
@@ -344,13 +348,46 @@ function chainArrow(x1: number, y1: number, x2: number, y2: number): string[] {
           `<polygon points="${corners.map(([x, y]) => `${place(x)},${place(y)}`).join(" ")}" fill="${REPORT_COLOURS.muted}"/>`];
 }
 
-/** The chain of criteria as a process, from the top down: the volume it starts with, then a row for each criterion, with what is set
- *  for it in a box before its own and what its carving gives in a box after it, and at the end the volume it ends in (*end*; null
- *  when there is none to show). An arrow leads the volume down from box to box. A line too long for its box goes on in the lines
- *  under it, and the boxes of a row are as high as the one with the most lines. A criterion's name alone is cut, after two lines, where it
- *  ends in "…"; the box's title holds it whole. *headings*: the names of the two columns
- *  beside the criteria, written over the first row. */
-export function chainChart(name: string, start: ChainVolume, steps: ChainStep[], end: ChainVolume | null, headings: { inputs: string; outputs: string }): string {
+/**
+ * The rows of a chain in the drawings that hold them, in order: one drawing where they all fit in CHAIN_MOST_HEIGHT with the gaps between
+ * them. Otherwise a drawing takes rows while they fit with room for an arrow that leads in at the top and one that leads on at the foot.
+ * It always holds one row at least: a row higher than a drawing may be stands alone. The volume at the end (*endsInVolume*) is not left
+ * alone in the last drawing where the criterion before it can come with it.
+ */
+function rowsByDrawing<Row>(rows: Row[], heightOf: (row: Row) => number, endsInVolume: boolean): Row[][] {
+  // One drawing has no arrow that leads in or on, so the whole of its height is for the rows
+  const heightOfAll = rows.reduce((sum, row) => sum + heightOf(row), 0) + CHAIN.rowGap * (rows.length - 1);
+  if (heightOfAll <= CHAIN_MOST_HEIGHT) return [rows];
+  const room = CHAIN_MOST_HEIGHT - 2 * CHAIN.rowGap;
+  const drawings: Row[][] = [];
+  let heightSoFar = 0;
+  for (const row of rows) {
+    const heightWithRow = heightSoFar + CHAIN.rowGap + heightOf(row);
+    if (drawings.length === 0 || heightWithRow > room) {
+      drawings.push([row]);
+      heightSoFar = heightOf(row);
+    } else {
+      drawings[drawings.length - 1].push(row);
+      heightSoFar = heightWithRow;
+    }
+  }
+  const last = drawings[drawings.length - 1], before = drawings[drawings.length - 2];
+  if (endsInVolume && last.length === 1 && before !== undefined && before.length > 1) last.unshift(before.pop()!);
+  return drawings;
+}
+
+/**
+ * The chain of criteria as a process, from the top down: the volume it starts with, then a row for each criterion, with what is set
+ * for it in a box before its own and what its carving gives in a box after it, and at the end the volume it ends in (*end*; null
+ * when there is none to show). An arrow leads the volume down from box to box. A line too long for its box goes on in the lines
+ * under it, and the boxes of a row are as high as the one with the most lines. A criterion's name alone is cut, after two lines, where it
+ * ends in "…"; the box's title holds it whole. *headings*: the names of the two columns beside the criteria, written over the first row
+ * of criteria of each drawing.
+ * A chain too long for one page is drawn in several drawings (rowsByDrawing), returned in order: the first is named *names.first*, each
+ * further one *names.continued*, and an arrow at the foot of one and at the top of the next says that the chain goes on.
+ */
+export function chainCharts(names: { first: string; continued: string }, start: ChainVolume, steps: ChainStep[], end: ChainVolume | null,
+                            headings: { inputs: string; outputs: string }): string[] {
   const centreX = CHAIN.sideWidth + CHAIN.columnGap, outputX = centreX + CHAIN.centreWidth + CHAIN.columnGap, middleX = centreX + CHAIN.centreWidth / 2;
   const wholeText = (lines: ChainLine[]) => lines.map(({ text }) => text).join(", ");
   const volumeBox = (volume: ChainVolume): ChainBox => {
@@ -366,18 +403,30 @@ export function chainChart(name: string, start: ChainVolume, steps: ChainStep[],
   ];
   // The rows from the top down: the volume at the start, a row of three boxes for each criterion, the volume at the end
   const rows: ChainBox[][] = [[volumeBox(start)], ...steps.map(rowOf), ...(end === null ? [] : [[volumeBox(end)]])];
-  const parts: string[] = [];
-  let y = 0;
-  rows.forEach((boxes, index) => {
-    const height = chainBoxHeight(Math.max(...boxes.map(({ lines }) => lines.length))), midHeight = y + height / 2;
-    if (index > 0) parts.push(...chainArrow(middleX, y - CHAIN.rowGap + CHAIN.arrowGap, middleX, y - CHAIN.arrowGap));
-    if (index === 1 && steps.length > 0) parts.push(label(0, y - 8, headings.inputs, { muted: true }), label(outputX, y - 8, headings.outputs, { muted: true }));
-    parts.push(...boxes.flatMap((box) => drawnChainBox(box, y, height)));
-    if (boxes.length === 3) {
-      parts.push(...chainArrow(CHAIN.sideWidth + CHAIN.arrowGap, midHeight, centreX - CHAIN.arrowGap, midHeight),
-                 ...chainArrow(centreX + CHAIN.centreWidth + CHAIN.arrowGap, midHeight, outputX - CHAIN.arrowGap, midHeight));
-    }
-    y += height + CHAIN.rowGap;
+  const heightOfRow = (boxes: ChainBox[]) => chainBoxHeight(Math.max(...boxes.map(({ lines }) => lines.length)));
+  const isOfCriterion = (boxes: ChainBox[]) => boxes.length === 3;
+  const arrowDownTo = (y: number) => chainArrow(middleX, y - CHAIN.rowGap + CHAIN.arrowGap, middleX, y - CHAIN.arrowGap);
+
+  const drawings = rowsByDrawing(rows, heightOfRow, end !== null);
+  return drawings.map((rowsOfDrawing, drawing) => {
+    const comesFromAbove = drawing > 0, goesOnBelow = drawing < drawings.length - 1;
+    const firstOfCriteria = rowsOfDrawing.findIndex(isOfCriterion);
+    const parts: string[] = [];
+    // A drawing that goes on from the one before it starts with the arrow that leads in
+    let y = comesFromAbove ? CHAIN.rowGap : 0;
+    rowsOfDrawing.forEach((boxes, index) => {
+      const height = heightOfRow(boxes), midHeight = y + height / 2;
+      if (index > 0 || comesFromAbove) parts.push(...arrowDownTo(y));
+      if (index === firstOfCriteria) parts.push(label(0, y - 8, headings.inputs, { muted: true }), label(outputX, y - 8, headings.outputs, { muted: true }));
+      parts.push(...boxes.flatMap((box) => drawnChainBox(box, y, height)));
+      if (isOfCriterion(boxes)) {
+        parts.push(...chainArrow(CHAIN.sideWidth + CHAIN.arrowGap, midHeight, centreX - CHAIN.arrowGap, midHeight),
+                   ...chainArrow(centreX + CHAIN.centreWidth + CHAIN.arrowGap, midHeight, outputX - CHAIN.arrowGap, midHeight));
+      }
+      y += height + CHAIN.rowGap;
+    });
+    // After the last row *y* is one gap under it: the room of the arrow that leads on, or nothing
+    if (goesOnBelow) parts.push(...arrowDownTo(y));
+    return svg(WIDTH, goesOnBelow ? y : y - CHAIN.rowGap, comesFromAbove ? names.continued : names.first, parts);
   });
-  return svg(WIDTH, y - CHAIN.rowGap, name, parts);
 }
