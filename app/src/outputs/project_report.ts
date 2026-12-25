@@ -252,7 +252,8 @@ function viewFigures(criterion: ReportCriterion): string[] {
   const several = view.regions.length > 1;
   const curve = view.curve ?? null, byHeight = curve?.against === "height_m";
   const along = (value: number) => (byHeight ? value : value * 100);
-  const selected = curve === null ? "" : byHeight ? withUnit(formattedNumber(curve.chosen), units.metres) : percent(curve.chosen);
+  // The share selected is the share required, written as it was typed ("82.5 %")
+  const selected = curve === null ? "" : byHeight ? withUnit(formattedNumber(curve.chosen), units.metres) : askedShareText(curve.chosen);
   return [
     table([targets ? messages.viewKeptResultsOfTargets.regionColumn : words.regionColumn, text.viewBefore, text.viewKept],
           [...view.regions.map((region) => [region.name, share(region.view_kept_start), share(region.view_kept)]),

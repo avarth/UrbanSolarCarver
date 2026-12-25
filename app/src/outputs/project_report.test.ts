@@ -401,6 +401,16 @@ test("the view kept of a Views criterion has one decimal, so a share short of th
   expect(rowsOf(captioned(input, messages.report.stepsTable)).map((row) => row.slice(5))).toEqual([["View kept"], ["74.6\u00a0%"]]);
 });
 
+test("the share selected on a Views criterion's curve is written as it was typed, not rounded to a whole percent", () => {
+  const view = { looks_at: "features", view_kept: 0.83, view_kept_start: 0.9, counted: null, regions: [], by_height: [],
+                 curve: { against: "view_kept", chosen: 0.825, points: [{ value: 0, view_kept: 0.2, volume_kept: 1 }, { value: 1, view_kept: 0.9, volume_kept: 0.1 }] } };
+  const views = { ...ROOFS, name: "Views", mode: "Views", modeKey: "view", scores: null, sky: null,
+                  result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, performance: null, view } } } as unknown as ReportCriterion;
+  const page = documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] });
+  expect([...page.querySelectorAll("figcaption")].map(withoutNumber)).toContain(messages.report.viewCurve("82.5\u00a0%"));
+  expect([...page.querySelectorAll("svg text")].map((each) => each.textContent)).toContain("Selected: 82.5\u00a0%");
+});
+
 test("a chain of many criteria is drawn in several drawings, none higher than a page holds, each with its own caption", () => {
   // Twelve criteria, each carving 100 m³ of what the one before it kept
   const criteria = Array.from({ length: 12 }, (_, index) => (

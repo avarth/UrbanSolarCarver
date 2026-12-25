@@ -53,6 +53,13 @@ test("a curve against the view kept draws one line, for the volume, and a mark a
   expect(text(container.querySelector(".view-curve-axis-title"))).toContain("Required share of the view");
 });
 
+test("the share selected is written as it was typed, not rounded to a whole percent", () => {
+  // The note over the chart says "Required 82.5 %" (ViewKeptResults): the mark of the same share reads the same
+  expect(text(show({ ...SHARE_CURVE, chosen: 0.825 }).querySelector(".view-curve-chosen-label"))).toBe("Selected: 82.5\u00a0%");
+  rendered!.unmount();
+  expect(text(show(SHARE_CURVE).querySelector(".view-curve-chosen-label"))).toBe("Selected: 75\u00a0%");
+});
+
 test("the caption about the slope limit shows only when the curve is from before it", () => {
   expect(text(show(HEIGHT_CURVE))).not.toContain("Before the slope limit");
   rendered!.unmount();

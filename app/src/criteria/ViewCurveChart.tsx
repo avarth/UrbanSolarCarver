@@ -6,6 +6,7 @@ import { formatPercent, formattedNumber, withUnit } from "../format_numbers";
 import { messages } from "../messages";
 import { Subheading } from "../settings_form/Subheading";
 import type { ViewCurve } from "../api_client/client";
+import { askedShareText } from "./performance_curve";
 import "../theme/panels.css";
 
 const viewWords = messages.viewCurve;
@@ -67,7 +68,8 @@ export function ViewCurveChart({ curve, ofTargets = false }: { curve: ViewCurve;
     ? (end.view_kept <= end.volume_kept ? spreadApart(yOfShare(end.volume_kept), yOfShare(end.view_kept)).reverse() : spreadApart(yOfShare(end.view_kept), yOfShare(end.volume_kept)))
     : [0, yOfShare(end.volume_kept)];
   const chosenX = xOf(Math.min(last, Math.max(first, curve.chosen)));
-  const chosenText = words.chosenAt(againstHeight ? withUnit(formattedNumber(curve.chosen), messages.viewKeptResults.metres) : formatPercent(curve.chosen * 100));
+  // The share selected is the share required, written as the note over the chart writes it ("82.5 %"), not rounded to a whole percent
+  const chosenText = words.chosenAt(againstHeight ? withUnit(formattedNumber(curve.chosen), messages.viewKeptResults.metres) : askedShareText(curve.chosen));
   const chosenOnRight = chosenX > PLOT_LEFT + PLOT_WIDTH / 2;
   const against = againstHeight ? words.againstHeight : words.againstShare;
 
