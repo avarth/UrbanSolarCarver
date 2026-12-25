@@ -41,7 +41,7 @@ import { cutoffTheFormSets, thresholdSettingsKey, viewRuleSettings, type ViewRul
 import { useCutoffOnHistogram } from "./use_cutoff_on_histogram";
 import { useViewRuleMemory } from "./use_view_rule_memory";
 import { ViewKeptResults } from "./ViewKeptResults";
-import { volumeFiguresOfPerformance, type VolumeFigures } from "./volume_figures";
+import type { VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
@@ -249,7 +249,7 @@ export interface CarvingStepProps {
   summary: CarvingSummary | null;
   /**
    * The volume the carving of *summary* leaves, from that carving's voxel counts (volumeFiguresOfCriterion); null or absent for a carving that
-   * does not report them. A criterion without a performance shows its Volume row from these, and a weighted one whose carving kept nothing.
+   * does not report them. Every kind of criterion shows its Volume row from these.
    */
   volume?: VolumeFigures | null;
   /** How the criterion's regions were cut into cells in the last run (a view criterion); null or absent without one. */
@@ -402,11 +402,9 @@ export function CarvingStep(props: CarvingStepProps) {
 
   // The weighted modes but Views: the performance the carving reports, drawn with its volume by PerformanceToKeep.
   const performance = performanceControl === null ? null : summary?.performance ?? null;
-  // The volume figures are of the carving shown: without one there is no row. A weighted criterion's are the shares its performance block
-  // reports; the carving's voxel counts (*props.volume*) give those of the other kinds, and of a weighted carving that kept nothing, whose
-  // shares cannot say what it received (0 over 0).
-  const sharesOfPerformance = performance === null ? null : volumeFiguresOfPerformance(performance);
-  const volume = summary === null ? null : sharesOfPerformance ?? props.volume ?? null;
+  // The volume figures are of the carving shown, from its own voxel counts (*props.volume*), for every kind of criterion: without a
+  // carving there is no row.
+  const volume = summary === null ? null : props.volume ?? null;
   // What a view criterion kept, drawn with its volume by ViewKeptResults; the performance of a weighted one, by PerformanceToKeep. Every
   // other carving (Sun hours, the Angle rule, a run that reported neither) has the result block with the Volume row alone.
   const viewKept = form.mode === VIEW_MODE ? summary?.view ?? null : null;

@@ -21,7 +21,7 @@ afterEach(endWorkspaceTest);
 const THRESHOLD_OUT_OF_DATE: CriterionStages = { preprocessing: "current", thresholding: "out_of_date" };
 const PERFORMANCE: PerformanceSummary = {
   metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 24.05,
-  performance: 0.708, performance_before: 0.542, asked: 0.7, outcome: "reached", volume: 0.694, volume_of_received: 0.618, points: 40,
+  performance: 0.708, performance_before: 0.542, asked: 0.7, outcome: "reached", volume: 0.694, volume_of_received: 0.694, points: 40,
   curve: {
     chosen_cutoff: 1.5, includes_slope_limit: true,
     points: [

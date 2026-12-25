@@ -13,7 +13,7 @@ afterEach(() => {
 
 const TOWER: PerformanceSummary = {
   metric: "sky_component", unit: "%", empty: 33.97, before: 18.42, now: 24.05,
-  performance: 0.708, performance_before: 0.542, volume: 0.694, volume_of_received: 0.618, points: 32329, asked: 0.7, outcome: "reached",
+  performance: 0.708, performance_before: 0.542, volume: 0.694, volume_of_received: 0.694, points: 32329, asked: 0.7, outcome: "reached",
   curve: {
     chosen_cutoff: 20, includes_slope_limit: true,
     points: [
@@ -23,8 +23,8 @@ const TOWER: PerformanceSummary = {
     ],
   },
 };
-// The volume of the same carving, from the voxel counts of the run summary
-const TOWER_VOLUME: VolumeFigures = { volume: 0.694, volumeOfReceived: 0.618, parts: { kept: 0.694, removedByRule: 0.306, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
+// The volume of the same carving, from its voxel counts: the first criterion of its chain, which received the whole maximum volume
+const TOWER_VOLUME: VolumeFigures = { volume: 0.694, volumeOfReceived: 0.694, parts: { kept: 0.694, removedByRule: 0.306, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
 const SENTENCE = "What reaches the test surfaces, as a share of what they would receive with the site empty.";
 
 function show(props: Partial<Parameters<typeof PerformanceResults>[0]> = {}) {

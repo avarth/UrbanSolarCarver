@@ -1,8 +1,8 @@
 // The volume a criterion leaves: as a share of the maximum volume and of what the criterion received, and the parts of the maximum volume
-// the result block's bar shows (ResultBlock), so every kind of criterion shows its volume the same way. Two sources give the same figures,
-// both of the carving itself: the shares the engine reports with a weighted criterion's performance, and the carving's voxel counts (those
-// it received, those it kept, those of the maximum volume). Figures that do not fit each other are refused, never drawn.
-import type { PerformanceSummary, RunSummary } from "../api_client/client";
+// the result block's bar shows (ResultBlock), so every kind of criterion shows its volume the same way. The figures are worked out from
+// the voxel counts of the carving itself (those it received, those it kept, those of the maximum volume). Counts that do not fit each
+// other are refused, never drawn.
+import type { RunSummary } from "../api_client/client";
 
 type CarvingSummary = NonNullable<RunSummary["carving"]>;
 
@@ -48,31 +48,5 @@ export function volumeFiguresOf(carving: Pick<CarvingSummary, "voxels_kept" | "s
       removedBySlopeLimit: removedBySlopeLimit / maximumVolumeVoxels,
       removedByEarlierCriteria: removedByEarlierCriteria / maximumVolumeVoxels,
     },
-  };
-}
-
-// A share that is 0 but for the rounding of the engine's divisions
-const ROUNDING = 1e-9;
-
-/**
- * The volume figures of a weighted criterion's carving, from the shares its performance block reports. The engine measures them against
- * the maximum volume itself, so they hold for the carving whatever the run summary lists now. Null for a carving that kept nothing: its
- * two shares are then both 0 and cannot say what it received (the carving's voxel counts can, volumeFiguresOf); and for shares that do
- * not fit each other. A criterion that received nothing has no performance block at all.
- */
-export function volumeFiguresOfPerformance(performance: Pick<PerformanceSummary, "volume" | "volume_of_received" | "slope_limit_volume">): VolumeFigures | null {
-  const kept = performance.volume;
-  const keptOfReceived = performance.volume_of_received;
-  if (keptOfReceived <= 0) return null;
-  // What the criterion received, as a share of the maximum volume
-  const received = kept / keptOfReceived;
-  const removedBySlopeLimit = performance.slope_limit_volume ?? 0;
-  const removedByRule = received - kept - removedBySlopeLimit;
-  const removedByEarlierCriteria = 1 - received;
-  if (removedByRule < -ROUNDING || removedByEarlierCriteria < -ROUNDING) return null;
-  return {
-    volume: kept,
-    volumeOfReceived: keptOfReceived,
-    parts: { kept, removedByRule: Math.max(0, removedByRule), removedBySlopeLimit, removedByEarlierCriteria: Math.max(0, removedByEarlierCriteria) },
   };
 }

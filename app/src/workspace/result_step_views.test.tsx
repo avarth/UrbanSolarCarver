@@ -952,6 +952,8 @@ const PERFORMANCE: PerformanceSummary = {
     ],
   },
 };
+/** The volume the same carving leaves, as its voxel counts give it: 694 voxels kept of the 800 it received, of a maximum volume of 1,000. */
+const VOLUME_OF_PERFORMANCE = { volume: 0.694, volumeOfReceived: 0.8675, parts: { kept: 0.694, removedByRule: 0.106, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.2 } };
 const OLDER_ANALYSIS_NOTE = "Run the analysis again to see what this setting gives.";
 const performanceCarving = (performance: PerformanceSummary | null, measureMissing = false) =>
   ({ ...CARVING, performance, performance_measure_missing: measureMissing });
@@ -1247,7 +1249,7 @@ test("a criterion's place in the chain comes from the run summary, and says what
   expect(isLastInChain(summary)).toBe(true);              // the carving shown is then the last criterion's
   expect(isLastInChain({ ...summary, criteria: [] }, "1")).toBe(true);
   expect(isLastInChain(null, "1")).toBe(true);
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), lastInChain: false })} />);
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), volume: VOLUME_OF_PERFORMANCE, lastInChain: false })} />);
   // What the earlier criteria left is read from the carving's own figures, not from its place in the list
   expect(rendered.container.textContent).toContain("86.8\u00a0% of what the earlier criteria left");
   click(rendered.container.querySelector('button[aria-label="About performance"]')!);
@@ -1704,20 +1706,20 @@ test("the block is dimmed with a carving that is out of date or being replaced, 
   expect(dimmedBlock(carvingProps({ volume: VOLUME_OF_CARVING }))).toBe(false);
 });
 
-test("a weighted criterion's volume row is the engine's own measure of its carving, whatever the run summary lists now", () => {
-  // The figures from the list of criteria are withheld (the criteria were reordered since) or are another carving's: the row keeps the engine's
-  const otherFigures = { volume: 0.2, volumeOfReceived: 0.2, parts: { kept: 0.2, removedByRule: 0.8, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
-  for (const volume of [null, otherFigures]) {
+test("a weighted criterion's Volume row is read from its carving's voxel counts, as every kind's is: without them it has its performance alone", () => {
+  const rowsWith = (volume: CarvingStepProps["volume"]) => {
     const shown = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), volume })} />);
-    const volumeRow = shown.container.querySelectorAll(".performance-results .result-row")[1];
-    expect(volumeRow.querySelector(".result-row-name")!.textContent).toBe("Volume");
-    expect(volumeRow.querySelector(".result-row-figure")!.textContent).toBe("69.4\u00a0%");
+    const rows = [...shown.container.querySelectorAll(".performance-results .result-row")].map((row) => [...row.querySelectorAll(".result-row-name, .result-row-figure")].map((part) => part.textContent));
     shown.unmount();
-  }
+    return rows;
+  };
+  expect(rowsWith(VOLUME_OF_PERFORMANCE)).toEqual([["Performance", "70.8\u00a0%"], ["Volume", "69.4\u00a0%"]]);
+  // A carving that does not report its counts (one made before the engine gave the maximum volume's) has no Volume row until it is carved again
+  expect(rowsWith(null)).toEqual([["Performance", "70.8\u00a0%"]]);
 });
 
 test("a weighted criterion whose carving kept nothing has its Volume row from the carving's voxel counts", () => {
-  // With nothing kept the engine's shares cannot say what the criterion received (0 over 0); the counts can
+  // With nothing kept the counts still say what the criterion received, and so what the earlier criteria removed
   const nothingKept = performanceCarving({ ...PERFORMANCE, asked: 1, performance: 1, volume: 0, volume_of_received: 0, slope_limit_volume: 0 });
   const fromCounts = { volume: 0, volumeOfReceived: 0, parts: { kept: 0, removedByRule: 0.8, removedBySlopeLimit: 0, removedByEarlierCriteria: 0.2 } };
   rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: nothingKept, volume: fromCounts })} />);
