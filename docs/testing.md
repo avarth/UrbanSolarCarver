@@ -1,6 +1,6 @@
 # Running the tests
 
-The Python suite (about 3,340 tests in `tests/`) and the front-end suite (about 2,160 vitest tests in `app/`) run locally:
+The Python suite (about 3,340 tests in `tests/`) and the front-end suite (about 2,220 vitest tests in `app/`) run locally:
 there is no CI, because the engine runs on the GPU and hosted runners have none. Tests marked `gpu` are skipped
 automatically without CUDA.
 
@@ -11,17 +11,19 @@ git worktree that has no environment of its own, put the worktree's sources firs
 
 ## Four tiers
 
-Times are wall times on an 8-core / 16-thread AMD Zen 2 with an RTX 3060, measured 2026-12-23.
+Times are wall times on an 8-core / 16-thread AMD Zen 2 with an RTX 3060, measured 2026-12-25, each tier twice.
 
-| Tier | When | Command | Time |
-|---|---|---|---|
-| 0 | While editing | `python -m pytest tests/test_floor_plates.py -m "not slow"` | seconds |
-| 1 | After every change | `python -m pytest -m "not slow" -n 8` | about 100 s |
-| 2 | Before each commit | `python -m pytest -m "not sweep" -n 8` | about 3 min |
-| 3 | Before merging | `python -m pytest -n 8` | about 4 min |
+| Tier | When | Command | Tests | Time |
+|---|---|---|---|---|
+| 0 | While editing | `python -m pytest tests/test_floor_plates.py -m "not slow"` | | seconds |
+| 1 | After every change | `python -m pytest -m "not slow" -n 8` | 3,029 | 100 s (99 and 105) |
+| 2 | Before each commit | `python -m pytest -m "not sweep" -n 8` | 3,315 | 3 min (178 and 177 s) |
+| 3 | Before merging | `python -m pytest -n 8` | 3,337 | 3 min 50 s (228 s) |
 
-When `app/` changed, also run the front-end checks of the same tier (see below): `npm test`, `npm run typecheck` and
-`npm run build` take about 95 s together.
+The whole suite without `-n` takes about 15 min (926 s on 2026-12-24).
+
+When `app/` changed, also run the front-end checks of the same tier (see below): `npm test` takes about 60 s (vitest 37 s for
+2,217 tests in 182 files, the dependency rules 4 s, ESLint 21 s) and `npm run build` about 20 s.
 
 Every tier also checks the import rules of the [Project Map](project-map.md): `tests/test_architecture.py` for the
 Python package (with `npm test`'s `deps` script for the app). `npm test` also runs ESLint (`npm run lint`,
@@ -63,9 +65,11 @@ npm test && npm run typecheck
 python -m pytest -m "not sweep" -n 8
 ```
 
-Everything except the tests marked `sweep` (the 0.5 m floor-plate sweep and the Monte Carlo seeds). When `app/`
-changed, rebuild the front end first: the pytest run includes the test that compares `ui_static/build_info.json` with
-the sources.
+Everything except the tests marked `sweep`: the Monte Carlo seeds, the floor-plate sweep of angles and shapes, half of the
+table of weighted scores against the reference (each mode still runs on two typologies before a commit), the example chains at
+five shares each, and the year's simulation of each typical building example. When `app/` changed, rebuild the front end first:
+the pytest run includes the test that compares `ui_static/build_info.json` with the sources. That hash covers every file under
+`app/src`, the test files included, so a change to a test file alone also needs the rebuild.
 
 ```bash
 cd app
@@ -101,7 +105,9 @@ Mark a new test `slow` when it takes more than about a second, and `sweep` when 
 parameter values that other tests already cover at a few chosen ones. `pyproject.toml` runs pytest with
 `--strict-markers` (a misspelt marker is an error). Add `--durations=15` to a run to list its 15 slowest tests.
 After the run, `tests/conftest.py` lists each test outside `slow` that took over 1 s; mark it `slow` or make it
-faster. Times grow by about half under `-n 8`, so a test listed only in a parallel run may be fine on its own.
+faster. Under `-n 8` a test takes 1.6 to 1.9 times as long as on its own (measured 2026-12-24 over the whole suite), so a test
+listed only in a parallel run may be fine on its own. One case of a parametrized test may stay in the fast tier on purpose, so the
+check still runs after every change (the 101 m courtyard block of `tests/test_floor_plates.py`, 1.3 s).
 
 An exact count in a test (panels, sample points, kept voxels of a packaged example) carries a comment on how to take
 the new value after a deliberate change of the example files or of the code that produces it.
@@ -112,6 +118,21 @@ name a page gives must exist in the service or the code. Run the script itself t
 `tests/test_architecture.py` runs Ruff with the rules in `pyproject.toml`: unused imports and variables, undefined names, syntax
 errors, mutable defaults and comparisons whose result is thrown away. It finds mistakes and leaves style alone, and it does not
 format. `ruff check . --fix` clears what it can fix itself.
+
+## The environment of a front-end test file
+
+`app/vite.config.ts` gives a test file a jsdom document, which costs vitest about two seconds a file, and runs the files on its
+`threads` pool. A test file that needs no document says so in its first line:
+
+```ts
+// @vitest-environment node
+```
+
+72 of the 182 test files have it: pure functions, decoders, geometry. Give a new test file of that kind the line. A file that has it
+fails at once with "document is not defined" when a later test needs the DOM: remove the line then. A test that needs only the
+service's schema, modes and criterion keys takes them from `app/src/api_client/service_data_for_test.ts`;
+`app/src/workspace/project_workspace_for_test.tsx` exports the same three but loads the whole workspace, which listens on `document`
+as it is imported.
 
 ## Keeping out of the user's folders
 
@@ -152,8 +173,11 @@ Before writing a scene or a fake of your own, use these.
 
 ## Running in parallel
 
-`-n 8` starts 8 worker processes and hands out tests to them; each worker pays about 10 s of imports and collection
-once. `pyproject.toml` adds `--dist worksteal`: a worker that runs out of tests takes some from another's queue. With
+`-n 8` starts 8 worker processes and hands out tests to them; each worker pays 12 to 15 s of imports and collection
+once (torch alone is 2.6 s). Eight workers give about four times the speed of one, not eight: the tests slow each other, whatever
+they do. One torch thread per worker, 12 workers and 16 workers were measured on 2026-12-24 and none is faster. The first run after
+the computer restarts reads torch and the CUDA libraries from a cold disk and takes about two and a half times as long (253 s for
+tier 1): time a tier on its second run. `pyproject.toml` adds `--dist worksteal`: a worker that runs out of tests takes some from another's queue. With
 the default scheduling, tests given out in a block (the eight Monte Carlo cases, 15 to 38 s each) kept one worker
 busy for 210 s while the others had stopped at about 110 to 160 s; the whole suite took 235 s, with worksteal 188 s.
 A test that runs over about 40 s still ends up alone at the end of the run: split it with `parametrize` so two workers
