@@ -563,6 +563,7 @@ def _weighted_blocks(run_folder, chain):
 
 
 @pytest.mark.slow
+@pytest.mark.sweep      # five shares on each of two examples; before a commit the cube pins the share reached (the tests above)
 @pytest.mark.gpu
 @pytest.mark.filterwarnings("ignore::UserWarning")
 @pytest.mark.parametrize("example, weighted_criteria", [("tower_by_a_park", 1), ("townhouse_gap_plot", 3)])

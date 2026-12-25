@@ -40,12 +40,13 @@ def test_output_without_a_radiance_header_is_refused():
         sky_patches._with_ladybug_header(b"gendaymtx: cannot open sky.wea\n")
 
 
-@pytest.mark.parametrize("mode", ["irradiance", "benefit"])
+@pytest.mark.parametrize("mode", [pytest.param("irradiance", marks=pytest.mark.slow), "benefit"])
 def test_solar_energy_and_solar_heating_weights_need_no_radiance_of_this_computer(example_epw_path, mode):
     weights = sky_patches.compute_EPW_based_weights(mode, str(example_epw_path), list(range(8760)), torch.device("cpu"))
     assert weights.shape == (145,) and float(weights.sum()) > 0
 
 
+@pytest.mark.slow
 def test_the_yearly_sky_of_the_example_weather_file_keeps_its_values(example_epw_path):
     """Values of Ladybug Tools' Radiance before 0.12.2, equal to the last digit with pyradiance's (checked 2026-11-16 for both
     modes, three north angles and two periods). A patch shift, as from a header line read as data, keeps the total but moves

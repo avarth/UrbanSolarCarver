@@ -638,6 +638,7 @@ class TestUiCommand:
         assert result.exit_code == 0, result.output
         assert urls_opened_before_listening == [] and len(opened_urls) == 1
 
+    @pytest.mark.slow
     def test_stopping_does_not_wait_for_a_browser_that_is_still_opening(self, monkeypatch, tmp_path, built_front_end):
         import threading
         import uvicorn

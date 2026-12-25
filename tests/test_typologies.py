@@ -50,9 +50,14 @@ def test_binary_modes_match_reference(tmp_path, epw, typology, mode):
     assert unexplained == 0
 
 
-@pytest.mark.parametrize("typology", ["courtyard", "freeform", "passage", "irregular"])
-@pytest.mark.parametrize("mode", ["benefit", "daylight"])
-def test_weighted_scores_match_reference(tmp_path, epw, typology, mode):
+# Before a commit each of the two modes runs on two typologies and each typology under one mode; the other half of the table
+# (marked sweep) runs before a merge. The reference marcher takes 4 to 9 s a case.
+@pytest.mark.parametrize("mode, typology", [
+    ("benefit", "courtyard"), ("benefit", "irregular"), ("daylight", "freeform"), ("daylight", "passage"),
+    pytest.param("benefit", "freeform", marks=pytest.mark.sweep), pytest.param("benefit", "passage", marks=pytest.mark.sweep),
+    pytest.param("daylight", "courtyard", marks=pytest.mark.sweep), pytest.param("daylight", "irregular", marks=pytest.mark.sweep),
+])
+def test_weighted_scores_match_reference(tmp_path, epw, mode, typology):
     """Raw scores on occupied voxels agree with the independent marcher.
 
     The marcher misses corner clips, so it may only under-count: USC must

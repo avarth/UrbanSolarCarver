@@ -90,6 +90,7 @@ def test_a_site_turned_a_quarter_by_north_deg_loses_about_the_same_voxels(tmp_pa
 # --- Benefit weight semantics (documented Heaviside formula) ---
 
 class TestBenefitWeights:
+    @pytest.mark.slow
     def test_benefit_equals_irradiance_over_cold_hours(self, example_epw_path):
         """The benefit weights must equal a plain irradiance matrix computed
         over exactly the hours below balance_temperature - balance_offset

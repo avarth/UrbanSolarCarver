@@ -3,6 +3,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 
 def test_every_public_name_resolves():
     import urbansolarcarver
@@ -39,6 +41,7 @@ for name, code, unwanted in json.loads(sys.argv[1]):
 """
 
 
+@pytest.mark.slow
 def test_light_entry_points_do_not_load_torch_matplotlib_or_the_web_service(tmp_path):
     from _daemon_home import isolated_home_env
     result = subprocess.run([sys.executable, "-c", _RUN_EACH_ENTRY_POINT, json.dumps(LIGHT_ENTRY_POINTS)],

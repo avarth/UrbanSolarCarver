@@ -115,6 +115,7 @@ def test_a_partly_typed_location_is_refused(store_with_golden):
     assert "latitude" not in read_config_yaml(store_with_golden)
 
 
+@pytest.mark.slow
 def test_where_the_time_zone_came_from_is_kept_in_project_json_not_in_config_yaml(store_with_golden):
     store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
     assert store_with_golden.read_project_json(NAME).time_zone_origin == "estimated"

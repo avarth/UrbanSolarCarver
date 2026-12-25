@@ -871,9 +871,11 @@ def test_a_module_over_the_tolerance_leaves_a_hole_even_when_built_modules_enclo
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("vs", [pytest.param(0.5, marks=pytest.mark.sweep), 1.0])
+@pytest.mark.sweep
+@pytest.mark.parametrize("vs", [0.5, 1.0])
 def test_sweep_of_angles_and_shapes(vs):
-    """The conditions above over more angles, shears and both voxel sizes."""
+    """The conditions above over more angles, shears and both voxel sizes. Before a commit they are checked at the angles the tests
+    above choose (test_a_slab_set_back_on_both_long_sides_..., test_a_floor_near_the_tolerance_..., test_plates_of_neighbouring_modules_...)."""
     from shapely import affinity
     for angle in range(0, 90, 7):
         _, _, plates, _ = _floor_on(box(0, 0, 60, 14), angle, _setbacks_on_both_long_sides, floor=5, vs=vs)

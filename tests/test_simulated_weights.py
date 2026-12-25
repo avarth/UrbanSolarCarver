@@ -106,6 +106,7 @@ class TestPhysicsInvariants:
         assert result.demand_w[-1] == pytest.approx(expected, rel=1e-6)
         assert result.t_air[-1] == pytest.approx(p.t_set_heating, abs=1e-9)
 
+    @pytest.mark.slow
     def test_heavier_mass_flattens_temperature(self):
         """With identical driving, the heavy zone's mass temperature must
         vary less hour-to-hour than the light zone's."""

@@ -318,6 +318,7 @@ def test_example_project_joins_two_test_surface_files(client):
     assert [row["name"] for row in client.get("/api/projects").json()] == ["nb"]
 
 
+@pytest.mark.slow
 def test_every_example_creates_a_project_with_the_files_it_lists(client):
     examples = {example.name: example for example in read_examples()}
     listed = [example["name"] for example in client.get("/api/examples").json()]
@@ -1122,6 +1123,7 @@ def test_rename_delete_and_reset_are_409_and_open_folder_is_not_during_a_run_of_
         worker.run_state(run_id).wait_for_events(10 ** 9, 10)
 
 
+@pytest.mark.slow
 def test_two_renames_in_opposite_directions_at_the_same_time_both_finish(projects_folder):
     """Each rename waits, right after the checks of its own project, for the other: they would deadlock if each held only its own lock then."""
     client, worker = build_client(projects_folder)
@@ -1200,6 +1202,7 @@ def test_the_project_list_and_the_opened_project_name_the_example_they_came_from
     assert reset.status_code == 200 and reset.json()["example"] == "new_building"
 
 
+@pytest.mark.slow
 def test_the_openapi_document_describes_the_project_management_routes():
     paths = openapi_document()["paths"]
     assert {"post"} <= set(paths["/api/projects/{name}/rename"]) and "delete" in paths["/api/projects/{name}"]
@@ -1618,6 +1621,7 @@ def test_criterion_settings_read_does_not_digest_test_surfaces(client_with_two_c
     assert client.get("/api/projects/missing/criteria/1/settings").status_code == 404
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not BUNDLED_EPW.is_file(), reason="the bundled weather file is missing")
 def test_sun_path_of_a_chosen_criterion(client_with_two_criteria):
     client = client_with_two_criteria

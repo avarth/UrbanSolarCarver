@@ -186,6 +186,7 @@ def test_quick_is_a_setting_of_sun_hours_only():
         _settings("sky_view", quick=True)
 
 
+@pytest.mark.slow
 def test_solar_energy_on_an_unobstructed_horizontal_surface_is_the_sky_matrix_cosine_sum(example_epw_path):
     from urbansolarcarver.sky_patches import compute_EPW_based_weights
     from urbansolarcarver.sun import sample_period
@@ -788,6 +789,7 @@ def test_sample_triangles_spreads_points_by_area_and_repeats():
     assert np.allclose(sides, 0.5, atol=1e-6)
 
 
+@pytest.mark.slow
 def test_a_mesh_of_small_triangles_is_sampled_triangle_by_triangle():
     from urbansolarcarver.solar_check import sample_geometry_faces
     sphere = trimesh.creation.icosphere(subdivisions=4, radius=5.0)

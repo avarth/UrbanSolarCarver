@@ -482,7 +482,7 @@ def example_project_to_read(tmp_path_factory, example_project_templates):
     return example_and_joined_panels
 
 
-@pytest.mark.parametrize("example_name", ["basic_perimeter_block", "new_building",
+@pytest.mark.parametrize("example_name", ["basic_perimeter_block", pytest.param("new_building", marks=pytest.mark.slow),
                                           pytest.param("multiple_buildings", marks=pytest.mark.slow)])
 def test_the_joined_test_surfaces_of_an_example_sample_as_its_uploaded_files(example_project_to_read, example_name):
     """The engine finds in the joined test surface file the panels and sample points of the uploaded files.

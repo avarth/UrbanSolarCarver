@@ -42,6 +42,7 @@ def test_a_zone_without_gains_floats_at_the_outdoor_temperature():
     assert not result.window_share.any()
 
 
+@pytest.mark.slow
 def test_opened_windows_hold_the_air_at_their_opening_temperature():
     """Gains that would bring the closed room far above the band, outdoors 15 °C: opening the windows holds the air at 25 °C, so
     nothing lies above the band; with the windows closed it overheats."""

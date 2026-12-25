@@ -661,6 +661,7 @@ def test_calculate_with_the_engine_gives_the_numbers_of_its_file(client, project
 
 
 @pytest.mark.slow
+@pytest.mark.sweep      # a year's simulation of each example; before a commit test_calculate_with_the_engine_gives_the_numbers_of_its_file runs one
 @pytest.mark.parametrize("use", ["apartment", "office"])      # two tests of four examples, so two workers share them
 def test_every_example_calculates_on_the_bundled_weather_file(tmp_path, use):
     """Each example's weights on the Golden weather file (about 5 s each); the numbers are printed (-s) for the docs."""
