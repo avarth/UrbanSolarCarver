@@ -165,7 +165,7 @@ test("a Views criterion has what it kept of the view by region, by height and al
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.viewTable)).slice(1)).toEqual([["Sea", "80\u00a0%", "50\u00a0%"], ["Hills", "–", "70\u00a0%"], ["All", "90\u00a0%", "60\u00a0%"]]);
   // Beside a criterion of the sun: the view kept has a column of its own, and is not called performance
   expect(rowsOf(captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS, views] }, messages.report.stepsTable)).map((row) => row.slice(5))).toEqual([
-    ["Performance required", "Performance reached", "View kept"], ["70\u00a0%", "71.2\u00a0%", "–"], ["–", "–", "60\u00a0%"]]);
+    ["Performance required", "Performance reached", "View kept"], ["70\u00a0%", "71.2\u00a0%", "–"], ["–", "–", "60.0\u00a0%"]]);
   const alone = captioned({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] }, messages.report.stepsTable);
   expect(rowsOf(alone)[0].slice(5)).toEqual(["View kept"]);
   const captions = [...page.querySelectorAll("figcaption")].map(withoutNumber);
@@ -346,7 +346,7 @@ test("the chain drawing gives a view criterion's view kept, a criterion without 
   const views = { ...ROOFS, name: "Views", mode: "Views", modeKey: "view", scores: null, sky: null, protects: [], settingsLine: null, ruleLine: "Required view 60\u00a0%",
                   result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, performance: null, view } } } as unknown as ReportCriterion;
   const texts = chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [views] })!;
-  expect(texts.slice(4, 10)).toEqual(["Required view 60\u00a0%", "Views", "Views", formatNumber(4199, "m³"), "66\u00a0% of the maximum volume", "View kept 60\u00a0%"]);
+  expect(texts.slice(4, 10)).toEqual(["Required view 60\u00a0%", "Views", "Views", formatNumber(4199, "m³"), "66\u00a0% of the maximum volume", "View kept 60.0\u00a0%"]);
   expect(chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, result: null }] })).toBeNull();
   expect(chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [{ ...ROOFS, on: false }] })).toBeNull();
 });
@@ -373,6 +373,32 @@ test("a criterion that received nothing gives no chain drawing: no share of a vo
   const receivedNothing = { ...FACADES, result: carvedFrom(resultOf("2", 0, 0), 0, 1000) };
   const texts = chainTexts({ ...base, stages: BUILT, summary: SUMMARY, criteria: [receivedNothing] });
   expect((texts ?? []).join(" ")).not.toContain("NaN");
+});
+
+test("the chain of a carving out of date has the out-of-date notice over it, also when no envelope is built", () => {
+  // The drawing puts today's setting before the criterion and the last carving's result after it: 90 % to keep beside 71.2 % reached
+  const changed = { ...ROOFS, ruleLine: "Performance to keep 90\u00a0%", outOfDate: true };
+  const beforeChainOf = (input: ProjectReportInput) => {
+    const caption = [...documentOf(input).querySelectorAll("figcaption")].find((each) => withoutNumber(each) === messages.report.chain.caption)!;
+    return caption.parentElement!.previousElementSibling!;
+  };
+  const noEnvelope = { ...base, stages: { ...BUILT, thresholding: "out_of_date", exporting: "missing" }, summary: SUMMARY, criteria: [changed] } as ProjectReportInput;
+  expect(chainTexts(noEnvelope)).toEqual(expect.arrayContaining(["Performance to keep 90\u00a0%", "Performance 71.2\u00a0%"]));
+  expect(beforeChainOf(noEnvelope).className).toBe("notice");
+  expect(beforeChainOf(noEnvelope).textContent).toBe(messages.report.outOfDate);
+  // A carving in date has its heading alone over the drawing
+  expect(beforeChainOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS] }).localName).toBe("h3");
+});
+
+test("the view kept of a Views criterion has one decimal, so a share short of the share required does not read as it", () => {
+  // Required 75 %, reached 74.6 %
+  const view = { looks_at: "features", view_kept: 0.746, view_kept_start: 0.9, counted: null, regions: [], by_height: [], curve: null };
+  const views = { ...ROOFS, name: "Views", mode: "Views", modeKey: "view", scores: null, sky: null, protects: [], settingsLine: null, ruleLine: "Required view 75\u00a0%",
+                  result: { ...ROOFS.result!, carving: { ...ROOFS.result!.carving!, performance: null, view } } } as unknown as ReportCriterion;
+  const input = { ...base, stages: BUILT, summary: SUMMARY, criteria: [views] };
+  expect(chainTexts(input)).toContain("View kept 74.6\u00a0%");
+  expect(chainTexts(input)).not.toContain("View kept 75\u00a0%");
+  expect(rowsOf(captioned(input, messages.report.stepsTable)).map((row) => row.slice(5))).toEqual([["View kept"], ["74.6\u00a0%"]]);
 });
 
 test("a chain of many criteria is drawn in several drawings, none higher than a page holds, each with its own caption", () => {

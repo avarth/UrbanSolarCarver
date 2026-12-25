@@ -124,6 +124,8 @@ const listed = (items: string[]) =>
 const cubic = (value: number | null | undefined) => (value == null ? NONE : formatNumber(value, units.cubicMetres));
 const square = (value: number) => formatNumber(value, units.squareMetres);
 const percent = (share: number) => formatPercent(share * 100);
+/** A share a criterion reached, with one decimal as its panel writes it ("74.6 %"): whole, 74.6 % of 75 % required would read as reached. */
+const reachedPercent = (share: number) => formatNumber(share * 100, units.percent, 1);
 /** *row* when *shown*, as a list to spread into rows. */
 const rowIf = (shown: boolean, name: string, value: () => string): [string, string][] => (shown ? [[name, value()]] : []);
 
@@ -230,7 +232,7 @@ function chainFigure(run: { criterion: ReportCriterion; result: CriterionCarving
                ...(criterion.settingsLine === null ? [] : [{ text: criterion.settingsLine, muted: true }])],
       outputs: [{ text: cubic(kept), strong: true },
                 ...(kept == null ? [] : [{ text: ofMaxVolume(kept), muted: true }]),
-                ...(carving.performance != null ? [{ text: words.performance(reachedShareText(carving.performance)) }] : viewKept !== null ? [{ text: words.viewKept(percent(viewKept)) }] : [])],
+                ...(carving.performance != null ? [{ text: words.performance(reachedShareText(carving.performance)) }] : viewKept !== null ? [{ text: words.viewKept(reachedPercent(viewKept)) }] : [])],
     };
   });
   const { envelope } = builtOf(input);
@@ -313,7 +315,7 @@ function envelopePart(input: ProjectReportInput): string[] {
   // The share required and the share reached; a carving at a cutoff from the config was asked none
   const performanceCells = ({ performance }: (typeof run)[number]["carving"]): Cell[] => (
     performance == null ? [NONE, NONE] : [performance.asked == null ? NONE : askedShareText(performance.asked), reachedShareText(performance)]);
-  const shareOrNone = (share: number | null) => (share === null ? NONE : percent(share));
+  const viewKeptCell = (share: number | null) => (share === null ? NONE : reachedPercent(share));
   const figures = [...rowIf(maxVolume !== null, cubic(maxVolume), () => text.maxVolume),
                    ...rowIf(envelope !== null, cubic(envelope), () => (share === null ? text.envelope : text.envelopeShare(percent(share))))];
   return [
@@ -323,10 +325,13 @@ function envelopePart(input: ProjectReportInput): string[] {
     picture(input.pictures.envelope, text.envelopePicture),
     ...(run.length === 0 ? [] : [
       heading(3, text.stepsHeading),
+      // The drawing puts the settings of today beside the results of the last carving, and the table and the bars are that carving's too.
+      // Said here, since the notice at the top of the section is the envelope's and a project without an envelope has none
+      run.some(({ criterion }) => criterion.outOfDate) ? notice(text.outOfDate) : "",
       chainFigure(run, maximumVolume, input),
       table([...text.stepColumns, ...(performances ? [text.performanceRequired, text.performanceReached] : []), ...(views ? [text.viewKept] : [])], run.map(({ criterion, result, carving }, index): Cell[] => [
         swatch(criterion.colour, `${index + 1}. ${criterion.name}`), cubic(volumeAtStart(result)), cubic(result.volume_removed_m3), cubic(result.volume_kept_m3), formatPercent(carving.retention_pct),
-        ...(performances ? performanceCells(carving) : []), ...(views ? [shareOrNone(viewKeptOf(criterion, carving))] : [])]),
+        ...(performances ? performanceCells(carving) : []), ...(views ? [viewKeptCell(viewKeptOf(criterion, carving))] : [])]),
         { caption: text.stepsTable }),
       volumeFigure(run, maximumVolume),
     ]),
