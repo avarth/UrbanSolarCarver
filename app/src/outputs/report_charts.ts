@@ -285,10 +285,11 @@ function cutBetweenLetters(text: string, index: number): number {
 }
 
 /**
- * *words* on *lines* lines at most, of *letters* letters each, broken at its spaces; what does not fit ends in "…". A letter of two
- * units counts as two letters, which is about the room an emoji takes, and is never cut in half (cutBetweenLetters).
+ * *words* on lines of *letters* letters each, broken at its spaces: as many lines as it needs, or with *lines* that many at most, and
+ * what does not fit then ends in "…". A letter of two units counts as two letters, which is about the room an emoji takes, and is never
+ * cut in half (cutBetweenLetters).
  */
-function wrapped(words: string, letters: number, lines: number): string[] {
+function wrapped(words: string, letters: number, lines = Number.POSITIVE_INFINITY): string[] {
   const rows: string[] = [];
   let rest = words.trim();
   while (rest.length > letters && rows.length < lines - 1) {
@@ -316,9 +317,12 @@ interface ChainBox {
 /** The width left for the text of a box that is *width* wide. */
 const chainTextWidth = (width: number, banded: boolean) => width - 2 * CHAIN.padding - (banded ? CHAIN.bandWidth : 0);
 
-/** *lines* as a box draws them in *width*: each on two lines at most, broken at its spaces. */
+/**
+ * *lines* as a box draws them in *width*: each broken at its spaces into the lines it needs, and none cut. A report that is printed or
+ * read in Word does not show a box's title, so a text cut here would be lost there.
+ */
 function chainLines(lines: ChainLine[], width: number): ChainLine[] {
-  return lines.flatMap((each) => wrapped(each.text, lettersIn(chainTextWidth(width, false), each), 2).map((text) => ({ ...each, text })));
+  return lines.flatMap((each) => wrapped(each.text, lettersIn(chainTextWidth(width, false), each)).map((text) => ({ ...each, text })));
 }
 
 /** A box at *y* and *height* high, its lines as a block at mid height. */
@@ -342,9 +346,9 @@ function chainArrow(x1: number, y1: number, x2: number, y2: number): string[] {
 
 /** The chain of criteria as a process, from the top down: the volume it starts with, then a row for each criterion, with what is set
  *  for it in a box before its own and what its carving gives in a box after it, and at the end the volume it ends in (*end*; null
- *  when there is none to show). An arrow leads the volume down from box to box. A line too long for its box takes a second line, and
- *  the boxes of a row are as high as the one with the most lines. A text that needs more than two lines (a criterion's name, a long
- *  list of test surfaces) is cut there and ends in "…"; the box's title holds it whole. *headings*: the names of the two columns
+ *  when there is none to show). An arrow leads the volume down from box to box. A line too long for its box goes on in the lines
+ *  under it, and the boxes of a row are as high as the one with the most lines. A criterion's name alone is cut, after two lines, where it
+ *  ends in "…"; the box's title holds it whole. *headings*: the names of the two columns
  *  beside the criteria, written over the first row. */
 export function chainChart(name: string, start: ChainVolume, steps: ChainStep[], end: ChainVolume | null, headings: { inputs: string; outputs: string }): string {
   const centreX = CHAIN.sideWidth + CHAIN.columnGap, outputX = centreX + CHAIN.centreWidth + CHAIN.columnGap, middleX = centreX + CHAIN.centreWidth / 2;

@@ -134,3 +134,18 @@ test("a text cut for its box is cut between letters, never inside an emoji, so t
   // Each of its two lines holds 13 whole emoji: one counts as two letters, about the room it takes
   expect(textsOf(chart)).toEqual(expect.arrayContaining(["🌞".repeat(13), `${"🌞".repeat(13)}…`]));
 });
+
+test("a long list of test surfaces beside a criterion takes the lines it needs: only a criterion's name is cut", () => {
+  // A printed report and the Word file do not show a box's title, so what is cut there is lost
+  const names = ["surface_a", "surface_b", "surface_c", "surface_d", "surface_e", "surface_f", "surface_g"];
+  const listed = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const withSurfaces: ChainStep = { ...SUN, inputs: [{ text: "Cutoff 0 m²·h" }, { text: listed, muted: true }, { text: "21 Dec, 9 to 15 h", muted: true }] };
+  const chart = chainChart("chain", START, [withSurfaces], null, HEADINGS);
+  expect(textsOf(chart).some((words) => words!.endsWith("…"))).toBe(false);
+  const lines = [...drawn(chart).querySelectorAll("text.muted")].map((each) => each.textContent!).filter((words) => words.includes("surface_"));
+  expect(lines.join(" ")).toBe(listed);
+  expect(lines.length).toBeGreaterThan(2);
+  // The row is as high as its lines need
+  const heightOf = (steps: ChainStep[]) => Number(drawn(chainChart("chain", START, steps, null, HEADINGS)).documentElement.getAttribute("viewBox")!.split(" ")[3]);
+  expect(heightOf([withSurfaces])).toBeGreaterThan(heightOf([SUN]));
+});
