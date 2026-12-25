@@ -336,6 +336,29 @@ test("a number outside the engine's range is refused in the field, with a messag
   expect(onChange).toHaveBeenCalledTimes(2);
 });
 
+test("a share shown in percent keeps the engine's bounds: 0 is refused where the share must be above 0", () => {
+  // Develop, Site coverage: the engine takes a share above 0, up to 1 (pydantic_schemas.py, site_coverage)
+  const onChange = vi.fn();
+  rendered = renderForTest(<SettingField view={viewOf("develop", "daylight", "site_coverage")} form={formFor("daylight")} onChange={onChange} />);
+  const field = rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!;
+  const message = () => rendered!.container.querySelector(".setting-error")?.textContent ?? null;
+  type(field, "0");
+  expect(onChange).not.toHaveBeenCalled();
+  expect(message()).toBe("Use a number above 0, up to 100.");
+  type(field, "101");
+  expect(onChange).not.toHaveBeenCalled();
+  type(field, "60");
+  expect(onChange).toHaveBeenLastCalledWith({ site_coverage: 0.6 });
+  expect(message()).toBeNull();
+  type(field, "100");
+  expect(onChange).toHaveBeenLastCalledWith({ site_coverage: 1 });
+  rendered.unmount();
+  // A share that may be 0 takes it: Overhang allowed per module
+  rendered = renderForTest(<SettingField view={viewOf("develop", "daylight", "plate_tolerance")} form={formFor("daylight", { plate_tolerance: 0.2 })} onChange={onChange} />);
+  type(rendered.container.querySelector<HTMLInputElement>("input[inputmode]")!, "0");
+  expect(onChange).toHaveBeenLastCalledWith({ plate_tolerance: 0 });
+});
+
 test("a setting whose empty value is automatic shows 'automatic' in the empty field, 'off' where empty means off, and says in its tooltip what empty does in the mode", () => {
   const tooltipOf = (mode: string, placeholder = "automatic") => {
     rendered?.unmount();

@@ -86,6 +86,20 @@ export function rangeOf(property: SchemaProperty | undefined): NumberRange {
 }
 
 /**
+ * The bounds of a share (0 to 1) as bounds of the percent the form shows: each times 100, and an exclusive one still exclusive, so 0 % is
+ * refused where the engine wants a share above 0. A side the engine does not bound is held to 0 or to 100.
+ */
+function percentRangeOf(shareRange: NumberRange): NumberRange {
+  const inPercent = (bound: number | undefined) => (bound === undefined ? undefined : bound * 100);
+  const exclusiveMinimum = inPercent(shareRange.exclusiveMinimum), exclusiveMaximum = inPercent(shareRange.exclusiveMaximum);
+  return {
+    exclusiveMinimum, exclusiveMaximum,
+    minimum: exclusiveMinimum === undefined ? inPercent(shareRange.minimum) ?? 0 : undefined,
+    maximum: exclusiveMaximum === undefined ? inPercent(shareRange.maximum) ?? 100 : undefined,
+  };
+}
+
+/**
  * The grid line of Voxel size (under the field and in its tooltip): the grid last planned. A refused save plans none, so while
  * the voxel size shown is not the one planned the line says it is the grid of the saved one. Null without a plan. After a run,
  * the time its scoring took on this machine, and a rough time at this size (scoringEstimateOf).
@@ -333,8 +347,8 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
           </select>
         );
       } else {
-        // The engine's bounds, from GET schema; a share shown in percent is held to 0 to 100.
-        const engineRange = view.display === "percent" ? { minimum: 0, maximum: 100 } : rangeOf(property);
+        // The engine's bounds, from GET schema; those of a share shown in percent, in percent.
+        const engineRange = view.display === "percent" ? percentRangeOf(rangeOf(property)) : rangeOf(property);
         const value = typeof shown === "number" ? shown : null;
         const mayBeEmpty = types.includes("null");
         const placeholder = !mayBeEmpty || defaultValue(form, view.name) !== null ? undefined
