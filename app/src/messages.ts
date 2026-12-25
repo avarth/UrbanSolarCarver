@@ -1088,7 +1088,9 @@ export const messages = {
   viewerStampUpdatingNote: "A new result is being calculated.",
   stageStates: { waiting: "waiting", running: "running", done: "done" },
   rayBatches: (done: number, total: number) => `${groupedDigits(done)} of ${groupedDigits(total)} batches`,
-  carvingPercentDone: (share: number) => formatPercent(Math.floor(share * 100)),
+  // The carving's progress as a whole percent, rounded down so that it reads 100 % only when done. From the two counts, multiplied before
+  // they are divided: 290 / 1000 * 100 is 28.999999999999996, which rounded down would read 28 %.
+  carvingPercentDone: (done: number, total: number) => formatPercent(Math.floor((done * 100) / total)),
   elapsedTime: (secondsText: string) => `Elapsed ${secondsText}`,
   cancelRun: "Cancel",
   runFailed: "The run failed.",

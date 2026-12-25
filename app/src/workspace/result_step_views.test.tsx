@@ -467,6 +467,22 @@ test("the carving stage shows its progress as a whole percentage, not as batches
   expect([bar.value, bar.max]).toEqual([181, 1000]);
 });
 
+test("the carving's percentage is never one too low: 290 of 1,000 is 29 %", () => {
+  // 290 / 1000 * 100 is 28.999999999999996 in a computer's numbers, and rounded down that reads 28
+  const shownAt = (done: number) => {
+    const state = runReducer(initialRunState(["thresholding"]), { type: "stage_progress", stage: "thresholding", criterion: null, done, total: 1000 });
+    const loop = runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null });
+    rendered?.unmount();
+    rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="daylight" onGoToSetting={vi.fn()} />);
+    return rendered.container.querySelector(".run-stage")!.textContent;
+  };
+  expect([290, 570, 580].map(shownAt)).toEqual(["Carving29\u00a0%", "Carving57\u00a0%", "Carving58\u00a0%"]);
+  // Still rounded down: 99.9 % done does not read as done
+  expect([289, 999].map(shownAt)).toEqual(["Carving28\u00a0%", "Carving99\u00a0%"]);
+  // Every count of thousandths reads as its whole percent
+  expect(Array.from({ length: 1001 }, (_, done) => messages.carvingPercentDone(done, 1000))).toEqual(Array.from({ length: 1001 }, (_, done) => `${Math.trunc(done / 10)}\u00a0%`));
+});
+
 test("a stage that counts its parts draws a bar: the massing through the steps of height or spread it compares", () => {
   let state = initialRunState(["massing"]);
   state = runReducer(state, { type: "stage_progress", stage: "massing", criterion: null, done: 2, total: 6 });

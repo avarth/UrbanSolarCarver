@@ -79,7 +79,7 @@ function StageList({ state, onCancel, criterionNameOf, studyNameOf }: StageListP
           return (
             <li key={key} className={`run-stage run-stage-${progress.state}`}>
               <span className="run-stage-name">{stageOfKey(key) === SIMULATE_STAGE && studyName !== null ? studyName : stageLabel(key, criterionNameOf)}</span>
-              <span className="run-stage-state">{isShare ? messages.carvingPercentDone(progress.done / progress.total) : isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
+              <span className="run-stage-state">{isShare ? messages.carvingPercentDone(progress.done, progress.total) : isRayTracing ? messages.rayBatches(progress.done, progress.total) : messages.stageStates[progress.state]}</span>
               {counted && <progress className="run-stage-bar" value={progress.done} max={progress.total} aria-label={stageLabel(key, criterionNameOf)} />}
             </li>
           );
