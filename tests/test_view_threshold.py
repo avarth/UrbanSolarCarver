@@ -2,6 +2,7 @@
 carving whose view kept reaches the share asked for, view_from_height keeps every view from a height up, both report
 their curve, and every method reports the view kept."""
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 import trimesh
 import yaml
 
-from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, VIEW_CUTOFF, VIEW_CUTOFF_CARVING_LESS, plot_scene
+from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, VIEW_CUTOFF, plot_scene
 from test_view_mode import EAST, NORTH, SOUTH
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.load_config import build_config
@@ -19,9 +20,49 @@ DAYLIGHT = dict(max_volume_path="volume.ply", test_surface_path="facade.ply", co
                 out_dir="run", mode="daylight", **SCENE_SETTINGS)
 
 
+# ---- the analysis most tests here threshold: the plot scene, mode view, the SOUTH region ----
+
+@pytest.fixture(scope="module")
+def south_preprocessed(tmp_path_factory):
+    """The plot scene preprocessed once in mode view with the SOUTH region: (scene, folder, preprocessing result). Tests read
+    its folder and never change it; a test that has to change a file in it takes copy_of_south_preprocessed."""
+    from urbansolarcarver import preprocessing
+    folder = tmp_path_factory.mktemp("south")
+    scene = plot_scene(folder)
+    pre = preprocessing(scene.config(folder / "run", "view", view_regions=[SOUTH]), folder / "run" / "preprocessing")
+    return scene, folder, pre
+
+
+@pytest.fixture
+def thresholding_summary(south_preprocessed, tmp_path):
+    """A function that thresholds the preprocessed plot scene with the settings given and returns its diagnostics,
+    with the run's issues under "issues" and its mask under "mask"."""
+    from urbansolarcarver import thresholding
+    scene, folder, pre = south_preprocessed
+
+    def run(**values):
+        result = thresholding(pre, scene.config(folder / "run", "view", view_regions=[SOUTH], **values),
+                              tmp_path / f"thresholding_{len(list(tmp_path.iterdir()))}")
+        summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
+        return dict(summary, issues=[issue.code for issue in result.issues], mask=np.load(result.mask_path),
+                    messages={issue.code: issue.message for issue in result.issues})
+    return run
+
+
+@pytest.fixture
+def copy_of_south_preprocessed(south_preprocessed, tmp_path):
+    """The preprocessing folder of south_preprocessed copied for one test, which may remove or rewrite its files:
+    (scene, the config's run folder, the copy)."""
+    scene, folder, pre = south_preprocessed
+    copy = tmp_path / "preprocessing"
+    shutil.copytree(pre.out_dir, copy)
+    return scene, folder / "run", copy
+
+
 def _view(folder, **values):
-    """Run the plot scene in mode view with the SOUTH region and, unless *values* name another, the threshold method
-    view_kept; return (kept voxel count, the summary's "view" dict, issues)."""
+    """For a test whose analysis is not the shared one (other regions, another test surface): run the plot scene in mode view
+    with the SOUTH region and, unless *values* name another, the threshold method view_kept; return (kept voxel count, the
+    summary's "view" dict, issues)."""
     from urbansolarcarver import run_pipeline
     folder = Path(folder)
     scene = plot_scene(folder)
@@ -55,12 +96,12 @@ def _chain_issues(folder):
 
 
 @pytest.mark.slow
-def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher_and_is_reached(tmp_path):
+def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher_and_is_reached(tmp_path, thresholding_summary):
     """A chain on the plot scene: daylight at a light cutoff, then view at view_kept 0.6. The daylight carving opens
     part of the view, so the view criterion starts from more of it than alone, and its search still reaches 0.6."""
     from urbansolarcarver import run_chain
     from urbansolarcarver.chain_config import load_chain
-    _, alone, _ = _view(tmp_path / "alone", view_kept=0.6)
+    alone = thresholding_summary(threshold={"method": "view_kept", "value": 0.6})["view"]
     folder = tmp_path / "chain"
     scene = plot_scene(folder)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(folder / "run"),
@@ -80,24 +121,17 @@ def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher
 
 
 @pytest.mark.slow
-def test_the_view_asked_for_is_reached_with_the_least_carving(tmp_path):
-    kept_half, view_half, _ = _view(tmp_path / "a", view_kept=0.5)
-    kept_most, view_most, _ = _view(tmp_path / "b", view_kept=0.9)
-    assert view_half["view_kept"] >= 0.5 and view_most["view_kept"] >= 0.9
-    assert kept_most < kept_half
+def test_the_view_asked_for_is_reached_with_the_least_carving(thresholding_summary):
+    half = thresholding_summary(threshold={"method": "view_kept", "value": 0.5})
+    most = thresholding_summary(threshold={"method": "view_kept", "value": 0.9})
+    assert half["view"]["view_kept"] >= 0.5 and most["view"]["view_kept"] >= 0.9
+    assert most["voxels_kept"] < half["voxels_kept"]
 
 
 @pytest.mark.slow
-def test_the_whole_view_takes_every_blocking_voxel(tmp_path):
-    _, view, _ = _view(tmp_path, view_kept=1.0)
+def test_the_whole_view_takes_every_blocking_voxel(thresholding_summary):
+    view = thresholding_summary(threshold={"method": "view_kept", "value": 1.0})["view"]
     assert view["view_kept"] == pytest.approx(1.0, abs=1e-6) and view["points_without_view_left"] == 0
-
-
-@pytest.mark.slow
-def test_the_other_methods_still_report_the_view(tmp_path):
-    _, view, _ = _view(tmp_path, threshold=VIEW_CUTOFF)
-    assert 0.0 < view["view_kept"] <= 1.0
-    assert view["view_kept"] > view["view_kept_start"]
 
 
 @pytest.mark.slow
@@ -238,81 +272,31 @@ def _kept_north_half(folder):
 
 
 @pytest.mark.slow
-def test_thresholding_in_the_view_mode_without_the_measure_file_raises(tmp_path):
-    from urbansolarcarver import preprocessing, thresholding
+def test_thresholding_in_the_view_mode_without_the_measure_file_raises(copy_of_south_preprocessed, tmp_path):
+    from urbansolarcarver import thresholding
     from urbansolarcarver.errors import StageChainError
-    scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH])
-    pre = preprocessing(config, tmp_path / "run" / "preprocessing")
-    manifest = json.loads((pre.out_dir / "manifest.json").read_text(encoding="utf-8"))
-    (pre.out_dir / manifest["view_measure_path"]).unlink()
+    scene, run_folder, preprocessing_folder = copy_of_south_preprocessed
+    manifest = json.loads((preprocessing_folder / "manifest.json").read_text(encoding="utf-8"))
+    (preprocessing_folder / manifest["view_measure_path"]).unlink()
     with pytest.raises(StageChainError, match="view measure file"):
-        thresholding(pre, config, tmp_path / "run" / "thresholding")
-
-
-@pytest.mark.slow
-def test_a_cutoff_also_writes_the_view_block(tmp_path):
-    _, view, _ = _view(tmp_path, threshold=0.5)
-    assert view["view_kept"] is not None and [region["name"] for region in view["regions"]] == ["South"]
-    assert view["by_height"]
+        thresholding(preprocessing_folder, scene.config(run_folder, "view", view_regions=[SOUTH]), tmp_path / "thresholding")
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("threshold", [{"method": "view_kept", "value": 0.6}, {"method": "view_from_height", "value": 6.0}])
-def test_a_run_of_either_rule_reports_one_rising_progress(tmp_path, threshold):
+def test_a_run_of_either_rule_reports_one_rising_progress(south_preprocessed, tmp_path, threshold):
     """The progress events of the thresholding stage never fall and end at 1.0; the curve trace ends at half."""
-    from urbansolarcarver import run_pipeline
-    from urbansolarcarver.run_context import RunContext
+    from urbansolarcarver import thresholding
+    from urbansolarcarver.run_context import RunContext, run_context
+    scene, folder, pre = south_preprocessed
     events = []
     context = RunContext(on_progress=lambda stage, done, total: events.append((stage, done / total)))
-    scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=threshold)
-    run_pipeline(config, tmp_path / "run", produce=("thresholding",), context=context)
+    with run_context(context):
+        thresholding(pre, scene.config(folder / "run", "view", view_regions=[SOUTH], threshold=threshold), tmp_path / "thresholding")
     shares = [share for stage, share in events if stage == "thresholding"]
     assert len(shares) > 3 and shares[-1] == 1.0
     assert all(a <= b for a, b in zip(shares, shares[1:]))
     assert 0.5 in shares and any(0.0 < share < 0.5 for share in shares) and any(0.5 < share < 1.0 for share in shares)
-
-
-@pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:Thresholding produced an all-True mask")
-@pytest.mark.filterwarnings("ignore:The view asked for is already kept")
-def test_a_view_the_volume_already_keeps_says_so_in_its_own_words(tmp_path):
-    _, start, _ = _view(tmp_path / "a", threshold=100.0)
-    _, view, issues = _view(tmp_path / "b", view_kept=max(start["view_kept_start"] / 2, 1e-3))
-    message = next(issue.message for issue in issues if issue.code == "nothing_carved")
-    assert message == (f"The view asked for is already kept without carving: "
-                       f"{100 * view['view_kept']:.0f}% of the view is kept.")
-    assert view["view_kept"] == view["view_kept_start"]
-
-
-# ---- the curve: one trace gives the view kept at every cutoff ----
-
-@pytest.fixture(scope="module")
-def south_preprocessed(tmp_path_factory):
-    """The plot scene preprocessed once in mode view with the SOUTH region: (scene, folder, preprocessing result)."""
-    from urbansolarcarver import preprocessing
-    folder = tmp_path_factory.mktemp("south")
-    scene = plot_scene(folder)
-    pre = preprocessing(scene.config(folder / "run", "view", view_regions=[SOUTH]), folder / "run" / "preprocessing")
-    return scene, folder, pre
-
-
-@pytest.fixture
-def thresholding_summary(south_preprocessed, tmp_path):
-    """A function that thresholds the preprocessed plot scene with the settings given and returns its diagnostics,
-    with the run's issues under "issues" and its mask under "mask"."""
-    from urbansolarcarver import thresholding
-    scene, folder, pre = south_preprocessed
-
-    def run(**values):
-        result = thresholding(pre, scene.config(folder / "run", "view", view_regions=[SOUTH], **values),
-                              tmp_path / f"thresholding_{len(list(tmp_path.iterdir()))}")
-        summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
-        return dict(summary, issues=[issue.code for issue in result.issues], mask=np.load(result.mask_path),
-                    messages={issue.code: issue.message for issue in result.issues})
-    return run
-
 
 
 # ---- the open view per direction cell, beside the mask ----
@@ -360,14 +344,11 @@ def recorded_figures(south_preprocessed, monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def view_run_with_old_measure(south_preprocessed, tmp_path):
+def view_run_with_old_measure(south_preprocessed, copy_of_south_preprocessed, tmp_path):
     """The preprocessing folder copied, its measure saved without the cell sums and north (as written before them),
     and thresholded: (manifest, diagnostics, thresholding folder)."""
-    import shutil
     from urbansolarcarver.view_measure import ViewMeasure
-    pre = south_preprocessed[2]
-    copy = tmp_path / "preprocessing"
-    shutil.copytree(pre.out_dir, copy)
+    copy = copy_of_south_preprocessed[2]
     measure_path = copy / json.loads((copy / "manifest.json").read_text(encoding="utf-8"))["view_measure_path"]
     measure = ViewMeasure.load(measure_path)
     measure.open_empty_of_cell, measure.north_deg = None, None
@@ -445,6 +426,9 @@ def test_no_cell_file_from_an_older_measure(view_run_with_old_measure, view_run)
     assert summary["voxels_kept"] == view_run.summary["voxels_kept"]
     _assert_same_figures(summary["view"], view_run.summary["view"])
 
+
+# ---- the curve: one trace gives the view kept at every cutoff ----
+
 @pytest.mark.slow
 @pytest.mark.parametrize("asked", [0.5, 0.75, 0.9])
 def test_with_a_slope_limit_the_share_asked_is_reached(asked, thresholding_summary):
@@ -509,12 +493,14 @@ def test_the_share_rule_traces_twice(monkeypatch, thresholding_summary):
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:The view asked for is already kept")
-def test_a_share_already_kept_carves_nothing(monkeypatch, thresholding_summary):
+def test_a_share_already_kept_carves_nothing_and_says_so_in_its_own_words(monkeypatch, thresholding_summary):
     start = thresholding_summary(threshold={"method": "view_kept", "value": 0.5})["view"]["view_kept_start"]
     curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_by_cell")
     summary = thresholding_summary(threshold={"method": "view_kept", "value": start / 2})
-    assert summary["mask"].sum() == summary["voxels_occupied"] and "nothing_carved" in summary["issues"]
+    assert summary["mask"].sum() == summary["voxels_occupied"]
     assert summary["view"]["view_kept"] == summary["view"]["view_kept_start"]
+    assert summary["messages"]["nothing_carved"] == (f"The view asked for is already kept without carving: "
+                                                     f"{100 * summary['view']['view_kept']:.0f}% of the view is kept.")
     # The curve once; the final mask, the whole occupied volume, once more only for the open weight of each view cell.
     assert (len(curves), len(measures)) == (1, 1)
 
@@ -573,10 +559,13 @@ def test_the_curve_point_at_the_chosen_value_matches_the_result_without_a_slope_
 
 
 @pytest.mark.slow
-def test_a_cutoff_reports_no_curve(monkeypatch, thresholding_summary):
+def test_a_cutoff_still_reports_the_view_with_its_regions_and_heights_and_no_curve(monkeypatch, thresholding_summary):
+    """The view rules are not the only ones that report the view: a score cutoff writes the same block, without a curve."""
     curves, measures = _call_counter(monkeypatch, "open_curve"), _call_counter(monkeypatch, "open_weight")
     by_cell = _call_counter(monkeypatch, "open_by_cell")
-    view = thresholding_summary(threshold=VIEW_CUTOFF_CARVING_LESS)["view"]
+    view = thresholding_summary(threshold=VIEW_CUTOFF)["view"]
+    assert 0.0 < view["view_kept"] <= 1.0 and view["view_kept"] > view["view_kept_start"]
+    assert [region["name"] for region in view["regions"]] == ["South"] and view["by_height"]
     assert view["curve"] is None
     # The start through open_weight, the final mask through open_by_cell.
     assert (len(curves), len(measures), len(by_cell)) == (0, 1, 1)
@@ -616,43 +605,32 @@ def test_a_chain_step_skips_the_voxels_carved_before(tmp_path, monkeypatch):
 HEIGHT_RULE = {"method": "view_from_height"}
 
 
-def _height_runs(folder, heights, **values):
-    """Preprocess the plot scene in mode view with the SOUTH region once, then threshold it under view_from_height at
-    each of *heights*; return [(mask, the summary's "view" dict, issues) per height]."""
-    from urbansolarcarver import preprocessing, thresholding
-    folder = Path(folder)
-    scene = plot_scene(folder)
-    values.setdefault("view_regions", [SOUTH])
-    pre = preprocessing(scene.config(folder / "run", "view", threshold=HEIGHT_RULE, **values),
-                        folder / "run" / "preprocessing")
-    runs = []
-    for index, height in enumerate(heights):
-        config = scene.config(folder / "run", "view", threshold={**HEIGHT_RULE, "value": height}, **values)
-        result = thresholding(pre, config, folder / "run" / f"thresholding_{index}")
-        summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
-        runs.append((np.load(result.mask_path), summary["view"], result.issues))
-    return runs
+def _from_height(height):
+    """The threshold setting that keeps every view from *height* metres up."""
+    return {**HEIGHT_RULE, "value": height}
 
 
 @pytest.mark.slow
-def test_counted_points_keep_their_whole_view(tmp_path):
+def test_counted_points_keep_their_whole_view(thresholding_summary):
     """From 6 m up (the facade's rows at 6 to 12 m, 13 points each) the counted points keep all of their view; the
     points below, whose sight lines cross the foot of the plot that stays, keep less."""
-    kept, view, issues = _view(tmp_path, threshold={**HEIGHT_RULE, "value": 6.0})
+    summary = thresholding_summary(threshold=_from_height(6.0))
+    view = summary["view"]
     assert view["counted"]["view_kept"] == pytest.approx(1.0, abs=1e-6)
     assert view["counted"]["from_m"] == 6.0 and view["counted"]["points"] == 7 * 13
-    assert 0 < kept < _occupied(tmp_path) and view["view_kept"] < 1.0
-    assert not any(issue.code == "view_counted_points_lose_view" for issue in issues)
+    assert 0 < summary["voxels_kept"] < summary["voxels_occupied"] and view["view_kept"] < 1.0
+    assert "view_counted_points_lose_view" not in summary["issues"]
 
 
 @pytest.mark.slow
-def test_the_cut_matches_a_run_with_only_the_counted_points(tmp_path):
+def test_the_cut_matches_a_run_with_only_the_counted_points(tmp_path, thresholding_summary):
     """The height 5.5 m lies between the facade's rows at 5 and 6 m. A second run whose test surface is the facade from
     6 m up alone, carved at a score cutoff of 0 with no smoothing and no slope limit, carves every voxel those points'
     sight lines cross. The sub-rays are jittered by point number, which differs between the two runs, so the masks agree
     closely, not voxel for voxel."""
     from urbansolarcarver import run_pipeline
-    [(mask_from_height, view, _)] = _height_runs(tmp_path / "height", [5.5])
+    from_height = thresholding_summary(threshold=_from_height(5.5))
+    mask_from_height, view, occupied = from_height["mask"], from_height["view"], from_height["voxels_occupied"]
     folder = tmp_path / "upper"
     scene = plot_scene(folder)
     upper = trimesh.Trimesh([[-6.0, 16.0, 6.0], [6.0, 16.0, 6.0], [6.0, 16.0, 12.0], [-6.0, 16.0, 12.0]],
@@ -662,7 +640,6 @@ def test_the_cut_matches_a_run_with_only_the_counted_points(tmp_path):
                           threshold=0.0, score_smoothing=0.0, max_slope_deg=90.0)
     result = run_pipeline(config, folder / "run", produce=("thresholding",))
     mask_of_upper_points_only = np.load(result.thresholding.mask_path)
-    occupied = _occupied(tmp_path / "height")
     assert view["counted"]["points"] == 7 * 13           # the rows at 6 to 12 m, 13 points each
     assert 0 < mask_from_height.sum() < occupied
     assert (mask_from_height != mask_of_upper_points_only).sum() <= 0.01 * occupied
@@ -670,16 +647,16 @@ def test_the_cut_matches_a_run_with_only_the_counted_points(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:thresholding. views are to be kept from")
-def test_raising_the_height_never_carves_more(tmp_path):
-    runs = _height_runs(tmp_path, [0.0, 6.0, 12.0, 13.0])
-    (mask_at_0, _, _), (mask_at_6, _, _), (mask_at_12, _, _), (mask_at_13, view_at_13, issues) = runs
+def test_raising_the_height_never_carves_more(thresholding_summary):
+    mask_at_0, mask_at_6, mask_at_12 = (thresholding_summary(threshold=_from_height(height))["mask"] for height in (0.0, 6.0, 12.0))
     assert mask_at_0.sum() <= mask_at_6.sum() <= mask_at_12.sum()
     assert not (mask_at_0 & ~mask_at_6).any() and not (mask_at_6 & ~mask_at_12).any()
     assert mask_at_0.sum() < mask_at_12.sum()
     # A height above every point (the top row is 12 m above the lowest) counts no point, carves nothing and says so.
-    assert mask_at_13.sum() == _occupied(tmp_path)
-    assert "view_height_above_points" in [issue.code for issue in issues]
-    assert view_at_13["counted"] == {"from_m": 13.0, "points": 0, "view_kept": None}
+    at_13 = thresholding_summary(threshold=_from_height(13.0))
+    assert at_13["mask"].sum() == at_13["voxels_occupied"]
+    assert "view_height_above_points" in at_13["issues"]
+    assert at_13["view"]["counted"] == {"from_m": 13.0, "points": 0, "view_kept": None}
 
 
 @pytest.mark.slow
@@ -735,7 +712,7 @@ def test_nothing_carved_beside_a_kept_volume_on_the_sight_lines_does_not_say_no_
     low = {"name": "Low", "outline": [[160, -20], [200, -20], [200, 0], [160, 0]]}
     (tmp_path / "kept").mkdir()
     trimesh.creation.box(bounds=[[-8.0, -8.0, -1.0], [8.0, 8.0, 13.5]]).export(tmp_path / "kept" / "kept.ply")
-    _, _, issues = _view(tmp_path, view_regions=[low], threshold={**HEIGHT_RULE, "value": 0.0}, kept_volume_path=tmp_path / "kept" / "kept.ply")
+    _, _, issues = _view(tmp_path, view_regions=[low], threshold=_from_height(0.0), kept_volume_path=tmp_path / "kept" / "kept.ply")
     messages = {issue.code: issue.message for issue in issues}
     assert "view_counted_points_lose_view" in messages
     assert "No voxel stands on a sight line" not in messages["nothing_carved"]
@@ -747,7 +724,7 @@ def test_nothing_carved_beside_a_kept_volume_on_the_sight_lines_does_not_say_no_
 def test_a_kept_volume_on_a_sight_line_is_kept_and_reported(tmp_path):
     from urbansolarcarver import run_pipeline
     scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold={**HEIGHT_RULE, "value": 6.0},
+    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=_from_height(6.0),
                           kept_volume_path=_kept_north_half(tmp_path))
     result = run_pipeline(config, tmp_path / "run", produce=("thresholding",))
     view = json.loads((result.thresholding.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))["view"]
@@ -759,20 +736,18 @@ def test_a_kept_volume_on_a_sight_line_is_kept_and_reported(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("how", ["file removed", "not named"])
-def test_a_folder_without_the_height_field_asks_for_preprocessing_again(tmp_path, how):
-    from urbansolarcarver import preprocessing, thresholding
+def test_a_folder_without_the_height_field_asks_for_preprocessing_again(copy_of_south_preprocessed, tmp_path, how):
+    from urbansolarcarver import thresholding
     from urbansolarcarver.errors import StageChainError
-    scene = plot_scene(tmp_path)
-    config = scene.config(tmp_path / "run", "view", view_regions=[SOUTH])
-    pre = preprocessing(config, tmp_path / "run" / "preprocessing")
-    manifest_path = pre.out_dir / "manifest.json"
+    scene, run_folder, preprocessing_folder = copy_of_south_preprocessed
+    manifest_path = preprocessing_folder / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if how == "file removed":
-        (pre.out_dir / manifest["view_heights_path"]).unlink()
+        (preprocessing_folder / manifest["view_heights_path"]).unlink()
     else:
         manifest_path.write_text(json.dumps({**manifest, "view_heights_path": None}), encoding="utf-8")
     with pytest.raises(StageChainError, match="Re-run preprocessing"):
-        thresholding(pre.out_dir, config, tmp_path / "run" / "thresholding")
+        thresholding(preprocessing_folder, scene.config(run_folder, "view", view_regions=[SOUTH]), tmp_path / "thresholding")
 
 
 @pytest.mark.slow
@@ -847,18 +822,15 @@ def test_the_criteria_table_gives_a_height_in_metres():
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Keeping every view from")
-def test_the_height_rule_reports_the_height_asked_for_as_its_threshold_value(tmp_path):
+def test_the_height_rule_reports_the_height_asked_for_as_its_threshold_value(south_preprocessed, tmp_path):
     """The comparison uses the float32 just below the height (below 0 at 0 m); the summary, the result and the run
     report give the height itself, in metres."""
-    from urbansolarcarver import preprocessing, thresholding
+    from urbansolarcarver import thresholding
     from urbansolarcarver.api_core._reporting import generate_run_report
-    scene = plot_scene(tmp_path)
-
-    def config(height):
-        return scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold={**HEIGHT_RULE, "value": height})
-    pre = preprocessing(config(0.0), tmp_path / "run" / "preprocessing")
+    scene, folder, pre = south_preprocessed
     for height in (0.0, 6.0):
-        result = thresholding(pre, config(height), tmp_path / "run" / f"thresholding_{height:g}")
+        config = scene.config(folder / "run", "view", view_regions=[SOUTH], threshold=_from_height(height))
+        result = thresholding(pre, config, tmp_path / f"thresholding_{height:g}")
         summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
         assert result.threshold_value == summary["threshold_value"] == height
         report = generate_run_report(result.out_dir, pre.out_dir, result.out_dir).read_text(encoding="utf-8")
@@ -884,34 +856,32 @@ def test_a_share_short_of_all_never_reads_100_percent():
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Keeping every view from")
 @pytest.mark.filterwarnings("ignore:thresholding. the test points from")
-def test_the_height_rule_says_in_its_own_words_when_everything_is_carved(tmp_path):
+def test_the_height_rule_says_in_its_own_words_when_everything_is_carved(tmp_path, thresholding_summary):
     """From 0 m every test point counts and the envelope that is left, after carve-above and the slope limit, is empty:
     the issue reads the final mask, not the cut of the cutoff. From 6 m, with a kept volume, voxels survive and it is not raised."""
-    [(mask, _, issues)] = _height_runs(tmp_path / "plain", [0.0])
-    message = next(issue.message for issue in issues if issue.code == "everything_carved")
-    assert message == ("Keeping every view from 0 m up removes the whole volume. Every voxel is carved. "
-                       "A greater height counts fewer test points and keeps more.")
-    assert not mask.any()
-    [(kept_mask, _, kept_issues)] = _height_runs(tmp_path / "kept", [6.0], kept_volume_path=_kept_north_half(tmp_path / "kept_volume"))
-    assert kept_mask.any() and "everything_carved" not in [issue.code for issue in kept_issues]
+    from_the_ground = thresholding_summary(threshold=_from_height(0.0))
+    assert from_the_ground["messages"]["everything_carved"] == (
+        "Keeping every view from 0 m up removes the whole volume. Every voxel is carved. "
+        "A greater height counts fewer test points and keeps more.")
+    assert not from_the_ground["mask"].any()
+    with_kept_volume = thresholding_summary(threshold=_from_height(6.0), kept_volume_path=_kept_north_half(tmp_path / "kept_volume"))
+    assert with_kept_volume["mask"].any() and "everything_carved" not in with_kept_volume["issues"]
 
 
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:No voxel stands on a sight line")
 @pytest.mark.filterwarnings("ignore:thresholding. the test points from")
-def test_the_height_rule_says_in_its_own_words_when_nothing_is_carved(tmp_path):
+def test_the_height_rule_says_in_its_own_words_when_nothing_is_carved(copy_of_south_preprocessed, tmp_path):
     """Every voxel's height is lowered to 5 m in the preprocessing folder, so a height of 6 m (below the highest test
     point, 12 m) leaves every voxel on the kept side."""
-    from urbansolarcarver import preprocessing, thresholding
-    scene = plot_scene(tmp_path)
-    pre = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH], threshold=HEIGHT_RULE),
-                        tmp_path / "run" / "preprocessing")
+    from urbansolarcarver import thresholding
+    scene, run_folder, preprocessing_folder = copy_of_south_preprocessed
     # The file is edited on purpose. The case needs test points that see a region while no voxel stands on their sight
     # lines, and none of the test scenes has one; a region no test point faces gives view_no_open_rays instead.
-    path = Path(pre.out_dir) / "view_heights.npy"
+    path = preprocessing_folder / "view_heights.npy"
     np.save(path, np.minimum(np.load(path), np.float32(5.0)), allow_pickle=False)
-    result = thresholding(pre, scene.config(tmp_path / "run", "view", view_regions=[SOUTH],
-                                            threshold={**HEIGHT_RULE, "value": 6.0}), tmp_path / "run" / "thresholding")
+    result = thresholding(preprocessing_folder, scene.config(run_folder, "view", view_regions=[SOUTH], threshold=_from_height(6.0)),
+                          tmp_path / "thresholding")
     message = next(issue.message for issue in result.issues if issue.code == "nothing_carved")
     assert message == "No voxel stands on a sight line of the test points from 6 m up, so nothing is carved."
     assert "view_height_above_points" not in [issue.code for issue in result.issues]
