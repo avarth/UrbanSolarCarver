@@ -16,7 +16,7 @@ import { RunReportPanel } from "../steps/RunReportPanel";
 import { initialRunState, runReducer, type RunLoop, type RunRecord, type RunState } from "../common/run_state";
 import { ScoreHistogram } from "../criteria/ScoreHistogram";
 import { createThresholdUpdateQueue } from "./threshold_queue";
-import { placeInChainOf, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
+import { isLastInChain, testSurfacesCutOf, viewCellsOfCriterion, viewTargetsOfCriterion } from "./results_of_criterion";
 import { SettingToFocusContext } from "../settings_form/setting_to_focus";
 import { messages } from "../messages";
 import { inProjectSession } from "../api_client/project_session_for_test";
@@ -1241,13 +1241,13 @@ test("the performance and its chart are dimmed with the carving when the analysi
 test("a criterion's place in the chain comes from the run summary, and says what the earlier criteria left and the later can raise", () => {
   const entry = (id: string) => ({ id, name: id, colour: "#000000", mode: "daylight", carving: null, voxels_at_start: null, volume_kept_m3: null });
   const summary: RunSummary = { carving: null, envelope: null, massing: null, criteria: [entry("1"), entry("2"), entry("3")] };
-  expect(placeInChainOf(summary, "1")).toEqual({ first: true, last: false });
-  expect(placeInChainOf(summary, "2")).toEqual({ first: false, last: false });
-  expect(placeInChainOf(summary, "3")).toEqual({ first: false, last: true });
-  expect(placeInChainOf(summary)).toEqual({ first: false, last: true });              // the carving shown is then the last criterion's
-  expect(placeInChainOf({ ...summary, criteria: [] }, "1")).toEqual({ first: true, last: true });
-  expect(placeInChainOf(null, "1")).toEqual({ first: true, last: true });
-  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), placeInChain: { first: false, last: false } })} />);
+  expect(isLastInChain(summary, "1")).toBe(false);
+  expect(isLastInChain(summary, "2")).toBe(false);
+  expect(isLastInChain(summary, "3")).toBe(true);
+  expect(isLastInChain(summary)).toBe(true);              // the carving shown is then the last criterion's
+  expect(isLastInChain({ ...summary, criteria: [] }, "1")).toBe(true);
+  expect(isLastInChain(null, "1")).toBe(true);
+  rendered = renderForTest(<CarvingStep {...weightedCarvingProps({}, { summary: performanceCarving(PERFORMANCE), lastInChain: false })} />);
   // What the earlier criteria left is read from the carving's own figures, not from its place in the list
   expect(rendered.container.textContent).toContain("86.8\u00a0% of what the earlier criteria left");
   click(rendered.container.querySelector('button[aria-label="About performance"]')!);

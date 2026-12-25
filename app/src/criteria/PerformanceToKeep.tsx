@@ -55,7 +55,8 @@ interface PerformanceToKeepProps {
   disabled: boolean;
   analysisOutOfDate: boolean;
   resultsClassName: string;
-  placeInChain: { first: boolean; last: boolean };
+  /** The criterion is the last of the chain: no later one removes more volume. */
+  lastInChain: boolean;
   metricName: string | null | undefined;
   /** The settings of a performance the user is done with: typed and the field left, or moved on the chart and let go. */
   onCommit: (values: Record<string, unknown>) => void;
@@ -66,7 +67,7 @@ interface PerformanceToKeepProps {
  * show the share moved or typed, held until the form has it, else the form's. While that is not the carving's the chart shows it on the
  * curve, and a line gives the performance and the volume there where the curve still holds.
  */
-export function PerformanceToKeep({ view, form, performance, volume, curveHolds, formDiffersFromCarving, disabled, analysisOutOfDate, resultsClassName, placeInChain, metricName,
+export function PerformanceToKeep({ view, form, performance, volume, curveHolds, formDiffersFromCarving, disabled, analysisOutOfDate, resultsClassName, lastInChain, metricName,
                                     onCommit }: PerformanceToKeepProps) {
   const formShare = performanceToKeepOf(form);
   const stored = formShare === null ? null : percentOf(formShare);
@@ -107,7 +108,7 @@ export function PerformanceToKeep({ view, form, performance, volume, curveHolds,
       </div>
       {performance !== null && (
         <div className={resultsClassName}>
-          <PerformanceResults performance={performance} volume={volume} last={placeInChain.last} metricName={metricName}
+          <PerformanceResults performance={performance} volume={volume} last={lastInChain} metricName={metricName}
                               previewShare={previewShare} previewFiguresHold={previewFiguresHold} chartDisabled={disabled || analysisOutOfDate}
                               onMove={(share) => held.hold(percentOnChart(share))} onRelease={(share) => held.handOn(percentOnChart(share))} />
           {preview !== null && previewShare !== null && (

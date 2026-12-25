@@ -258,8 +258,8 @@ export interface CarvingStepProps {
   viewTargets?: ViewTargetsSummary | null;
   /** The project's view features, whose colours the run's regions (named by them) are drawn in; absent: none. */
   viewFeatures?: readonly { name: string; colour: string }[];
-  /** Whether the criterion is the first and the last of the chain of criteria that are on; absent: it is the only one. */
-  placeInChain?: { first: boolean; last: boolean };
+  /** Whether the criterion is the last of the chain of criteria that are on (isLastInChain); absent: it is the only one. */
+  lastInChain?: boolean;
   /** The name Simulate gives a check metric, null while the names are not read yet; absent: no names. */
   metricNameOf?: (metric: string) => string | null;
   scorePoints: ScorePoints | null;
@@ -407,7 +407,6 @@ export function CarvingStep(props: CarvingStepProps) {
   // shares cannot say what it received (0 over 0).
   const sharesOfPerformance = performance === null ? null : volumeFiguresOfPerformance(performance);
   const volume = summary === null ? null : sharesOfPerformance ?? props.volume ?? null;
-  const placeInChain = props.placeInChain ?? { first: true, last: true };
   // What a view criterion kept, drawn with its volume by ViewKeptResults; the performance of a weighted one, by PerformanceToKeep. Every
   // other carving (Sun hours, the Angle rule, a run that reported neither) has the result block with the Volume row alone.
   const viewKept = form.mode === VIEW_MODE ? summary?.view ?? null : null;
@@ -467,7 +466,7 @@ export function CarvingStep(props: CarvingStepProps) {
       {performanceControl !== null ? (
         <PerformanceToKeep key={`${props.criterionId ?? ""}/${form.mode}`} view={performanceControl} form={form} performance={performance} volume={volume} curveHolds={props.curveHolds && !analysisOutOfDate}
                            formDiffersFromCarving={formDiffersFromCarving} disabled={thresholdDisabled} analysisOutOfDate={analysisOutOfDate}
-                           resultsClassName={resultsClassName} placeInChain={placeInChain}
+                           resultsClassName={resultsClassName} lastInChain={props.lastInChain ?? true}
                            metricName={performance === null ? null : props.metricNameOf?.(performance.metric)} onCommit={applyThreshold} />
       ) : (
         <div className="carving-content">

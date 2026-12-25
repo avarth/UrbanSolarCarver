@@ -1,4 +1,4 @@
-// What the result steps read for the selected criterion from a run summary of the whole chain: its carving, its place in the chain, the volume it leaves, how its view regions were
+// What the result steps read for the selected criterion from a run summary of the whole chain: its carving, whether it is the last of the chain, the volume it leaves, how its view regions were
 // cut into cells or its targets sampled, and from those where the 3D view cuts its test surfaces (a Views criterion that counts its
 // points from a height).
 import type { RunSummary, ViewCellsSummary, ViewTargetsSummary } from "../api_client/client";
@@ -8,29 +8,32 @@ import type { FormState } from "../settings_form/form_state";
 import type { Point3 } from "../viewer/local_origin";
 
 /**
- * The carving of the selected criterion in the run summary (its entry of the chain's criteria); without a criterion, or from a
- * summary that lists none, the carving of the last criterion that is on.
+ * The selected criterion's entry in the run summary, which lists the criteria that are on in chain order; without a criterion, the last
+ * one listed. Undefined for a criterion the summary does not list, and for a summary that lists none. Everything below is read from it.
  */
-export function carvingOfCriterion(summary: RunSummary | null, criterionId?: string): RunSummary["carving"] {
-  const entries = summary?.criteria ?? [];
-  if (criterionId === undefined || entries.length === 0) return summary?.carving ?? null;
-  return entries.find((entry) => entry.id === criterionId)?.carving ?? null;
-}
-
-/**
- * Whether the criterion whose carving is shown (carvingOfCriterion) is the first and the last of the criteria that are on, which the run
- * summary lists in chain order; both for a criterion it does not list.
- */
-export function placeInChainOf(summary: RunSummary | null, criterionId?: string): { first: boolean; last: boolean } {
-  const entries = summary?.criteria ?? [];
-  const place = criterionId === undefined ? entries.length - 1 : entries.findIndex((entry) => entry.id === criterionId);
-  return place === -1 ? { first: true, last: true } : { first: place === 0, last: place === entries.length - 1 };
-}
-
-/** The selected criterion's entry in the run summary; without a criterion, the last one listed. */
 function entryOfCriterion(summary: RunSummary | null, criterionId?: string) {
   const entries = summary?.criteria ?? [];
   return criterionId === undefined ? entries[entries.length - 1] : entries.find((candidate) => candidate.id === criterionId);
+}
+
+/**
+ * The carving of the selected criterion in the run summary (its entry of the chain's criteria); without a criterion, or from a
+ * summary that lists none, the carving of the last criterion that is on, which such a summary still carries.
+ */
+export function carvingOfCriterion(summary: RunSummary | null, criterionId?: string): RunSummary["carving"] {
+  const listsCriteria = (summary?.criteria ?? []).length > 0;
+  if (criterionId === undefined || !listsCriteria) return summary?.carving ?? null;
+  return entryOfCriterion(summary, criterionId)?.carving ?? null;
+}
+
+/**
+ * Whether the criterion whose carving is shown (carvingOfCriterion) is the last of the criteria that are on, so that no later one removes
+ * more volume; true as well for a criterion the summary does not list.
+ */
+export function isLastInChain(summary: RunSummary | null, criterionId?: string): boolean {
+  const entries = summary?.criteria ?? [];
+  const entry = entryOfCriterion(summary, criterionId);
+  return entry === undefined || entry === entries[entries.length - 1];
 }
 
 /**
