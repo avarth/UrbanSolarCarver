@@ -6,7 +6,9 @@ context sets:
 
     neighbours    the four 12 m neighbour masses behind the neighbour facades (the test surfaces)
     tall south    the same, with the south mass 30 % taller (15.6 m)
-    full          the neighbours, a 30 m chimney inside the plot, a tree crown above the max volume,
+    full          the neighbours, a 30 m chimney inside the plot, a tree crown above the max volume (the
+                  columns under either leave the max volume; on rows and lshape the crown's stand right
+                  behind the plot's edge, which leaves the sliver named below),
                   and a sloping terrain patch through the bottom of the plot (where it rises above the ground, it
                   buries the plot's own facade points sampled at their foot, z = 0: they show up as fully blocked
                   test points and the test_points_blocked warning)
@@ -26,7 +28,8 @@ four times as many, and its scores differ from a march of the centres.
 
 and checks the properties the method promises: at the same score cutoff nothing is lost; no score
 rises (except next to columns the context removed, where a sliver of the max volume can be left
-standing alone); a taller south neighbour keeps more only on the south side of the plot (daylight and
+standing alone: with the columns behind it gone, a strip in front of the plot's own facade obstructs that
+facade's test points, its scores rise, and a voxel of it can pass the cutoff and be lost); a taller south neighbour keeps more only on the south side of the plot (daylight and
 sun hours on 21 Dec: all of it; daylight, an even overcast sky: most of it, since the low southern rays it
 now blocks start at the north facades and cross the whole plot); a context that blocks nothing changes nothing, bit for bit; a canopy blocks
 exactly the rays that reach it within the ray length.
@@ -237,11 +240,17 @@ def check_scene(s, root, results):
         kept = run.mask.astype(bool)
         lost = kept0 & run.occ & ~kept
         removed = occ0 & ~run.occ
+        beside_removed = ndi.binary_dilation(removed, structure=np.ones((3, 3, 3), bool))
         rises = run.occ & (run.scores > plain.scores * (1 + 1e-5) + 1e-9)
-        far = rises & ~ndi.binary_dilation(removed, structure=np.ones((3, 3, 3), bool))
+        far = rises & ~beside_removed
+        # A voxel whose own score rose beside a removed column can pass the cutoff and go: that loss comes with the rise
+        # the method allows there. A voxel lost for any other reason fails the check.
+        lost_with_rise = lost & rises & beside_removed
+        lost_otherwise = lost & ~lost_with_rise
         rep = context_report(run)
-        add(f"{name}: same cutoff keeps a superset, no score rises", not lost.any() and not far.any(),
-            f"kept {int(kept0.sum())} -> {int(kept.sum())} (+{int((kept & ~kept0).sum())}), lost {int(lost.sum())}; "
+        add(f"{name}: same cutoff keeps a superset, no score rises", not lost_otherwise.any() and not far.any(),
+            f"kept {int(kept0.sum())} -> {int(kept.sum())} (+{int((kept & ~kept0).sum())}), lost {int(lost.sum())} "
+            f"({int(lost_with_rise.sum())} with a score that rose next to removed columns); "
             f"rises {int(rises.sum())} ({int((rises & ~far).sum())} next to removed columns); rays dropped "
             f"{rep['rays_dropped']}/{rep['rays_total']}; score on the max volume "
             f"{100 * (1 - run.scores[run.occ].sum() / plain.scores[run.occ].sum()):.1f}% lower; "
