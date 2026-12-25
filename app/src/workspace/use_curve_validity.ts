@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import type { RunSummary } from "../api_client/client";
 import { criterionOfKey, stageOfKey, stageRunState, type RunRecord } from "../common/run_state";
-import { THRESHOLD_SETTINGS } from "../criteria/CarvingStep";
+import { THRESHOLD_SETTINGS } from "../criteria/threshold_settings";
 import type { EarlierCriteria } from "../criteria/criteria_state";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { inKeyOrder, shownValue, type FormState } from "../settings_form/form_state";
