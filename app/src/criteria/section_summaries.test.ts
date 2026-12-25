@@ -57,6 +57,20 @@ test("the carving rule in one line: the performance to keep, a fixed cutoff, a v
   expect(carvingRuleSummary(formFor({ mode: "view", threshold: { method: "performance_kept" } }))).toBe("Set in the config file");       // no rule of its own
 });
 
+test("a carving rule stored as a bare number or as a name alone reads as the same rule written out", () => {
+  // The spellings the engine accepts in a config written by hand (pydantic_schemas.py, _normalize_threshold): a number is a score cutoff,
+  // a name is that rule with the value of its own setting
+  const written = (mode: string, threshold: unknown, settings: Record<string, unknown> = {}) => carvingRuleSummary(formFor({ mode, threshold, ...settings }), "lx");
+  expect(written("time-based", 5)).toBe(written("time-based", { method: "cutoff", value: 5 }));
+  expect(written("time-based", 5)).toContain("Cutoff 5");
+  expect(written("daylight", 0.42)).toBe("Cutoff 0.42\u00a0lx");
+  expect(written("daylight", "performance_kept", { performance_kept: 0.8 })).toBe("Performance to keep 80\u00a0%");
+  expect(written("view", "view_kept", { view_kept: 0.6 })).toBe("Required view 60\u00a0%");
+  expect(written("view", "view_from_height", { view_from_height_m: 12 })).toBe("Whole view kept from 12\u00a0m up");
+  // As the engine reads a name: whatever its case, spaces around it left out
+  expect(written("view", " View_Kept ", { view_kept: 0.6 })).toBe("Required view 60\u00a0%");
+});
+
 test("the section that holds a setting: Carving rule for a carving setting, Settings for the others", () => {
   expect(sectionOfSetting("mode")).toBe("settings");
   expect(sectionOfSetting("max_slope_deg")).toBe("carving");

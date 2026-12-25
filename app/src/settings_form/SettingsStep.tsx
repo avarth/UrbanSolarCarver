@@ -18,7 +18,7 @@ import {
 } from "./presentation";
 import { fieldErrorOf, gridLineOf, SettingField, WarningIcon, type SettingFieldExtras } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
-import { storedRuleMethodOf } from "./widgets/ThresholdRule";
+import { storedThresholdOf } from "./stored_threshold";
 import { gridIsOverBudget, smallestVoxelSizeWithinBudget } from "./grid_budget";
 import type { SettingPlace, StepName } from "../stages";
 import type { WeatherChangeSuggestion } from "./weather_change_notice";
@@ -252,8 +252,8 @@ export function SettingsToFix({ step, form, onChange, disabledReason }: Settings
   const views = settingsForStep(step, form.mode).flatMap((group) => [...group.essential, ...group.folded])
     .filter((view) => fieldSettingOf(view.name, form.mode) === view.name && fieldErrorOf(form, view) !== undefined);
   const changeOf = (view: SettingView) => (view.name === PERFORMANCE_SETTING ? (values: Record<string, unknown>) => onChange({ threshold: null, ...values }) : onChange);
-  const storedRule = storedRuleMethodOf(shownValue(form, "threshold"));
-  const storesAnotherRule = storedRule !== null && storedRule !== PERFORMANCE_SETTING;
+  const storedRule = storedThresholdOf(shownValue(form, "threshold"));
+  const storesAnotherRule = storedRule !== null && storedRule.method !== PERFORMANCE_SETTING;
   const extrasOf = (view: SettingView): SettingFieldExtras | undefined => (view.name === PERFORMANCE_SETTING && storesAnotherRule ? { shownValue: null } : undefined);
   if (views.length === 0) return null;
   return (

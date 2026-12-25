@@ -79,6 +79,23 @@ test("Sun hours: Shade allowed per voxel with its slider ends and no carving rul
   expect(text).not.toContain("Last");
 });
 
+test("a rule stored as a bare number or as a name alone, as a config written by hand may hold it, shows as the rule written out", () => {
+  // Sun hours with threshold: 1.5, a score cutoff: the field and the line on the histogram stand at 1.5, not at 0
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("time-based", { threshold: 1.5 }) })} />);
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("1.5");
+  expect(rendered.container.querySelector(".score-histogram-preview-note")).toBeNull();          // the form's cutoff is the carving's
+  rendered.unmount();
+  // A view criterion with threshold: view_kept is on Share of the view
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("view", { threshold: "view_kept", view_kept: 0.6 }), isWeightedMode: true, summary: null, scorePoints: null })} />);
+  expect(ruleChoices(rendered.container).map((choice) => choice.checked)).toEqual([false, true]);
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("60");
+  rendered.unmount();
+  // Daylight with threshold: performance_kept carves by its performance to keep
+  rendered = renderForTest(<CarvingStep {...carvingProps({ form: formFor("daylight", { threshold: "performance_kept", performance_kept: 0.8 }), isWeightedMode: true, summary: null, scorePoints: null })} />);
+  expect(rendered.container.querySelector<HTMLInputElement>(".threshold-control input[inputmode]")!.value).toBe("80");
+  expect(rendered.container.textContent).not.toContain(messages.ruleNotUsable);
+});
+
 test("with auto-update on the threshold runs when the user leaves the field; off, it only changes the form and the section has no Update carving", () => {
   const onThresholdCommit = vi.fn(), onChange = vi.fn();
   rendered = renderForTest(<CarvingStep {...carvingProps({ onThresholdCommit, onChange })} />);

@@ -4,7 +4,7 @@ import { messages } from "../messages";
 import { periodFromSettings, periodInWords, type AnalysisPeriodField } from "../settings_form/analysis_period";
 import { defaultValue, sameValue, settingIsRead, shownValue, type FormState } from "../settings_form/form_state";
 import { ANALYSIS_PERIOD_FIELDS, fieldSettingOf, presentedSettingOf, SETTING_PRESENTATIONS, settingIsShownIn, settingView, unitBesideValue } from "../settings_form/presentation";
-import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
+import { storedThresholdOf } from "../settings_form/stored_threshold";
 import { thresholdControlOf, viewRuleOf } from "./CarvingStep";
 import { askedShareText } from "./performance_curve";
 import { performanceToKeepOf } from "./PerformanceToKeep";
@@ -65,10 +65,10 @@ export function criterionSettingsSummary(form: FormState, criterionKeys: Readonl
 export function carvingRuleSummary(form: FormState, scoreUnit = ""): string {
   const control = thresholdControlOf(form.mode);
   if (control === null) return messages.angleRuleSummary;
-  const spec = shownValue(form, "threshold") as ThresholdSpec | null;
-  if (control.name === "threshold" || spec?.method === "cutoff") {
+  const storedRule = storedThresholdOf(shownValue(form, "threshold"));
+  if (control.name === "threshold" || storedRule?.method === "cutoff") {
     // Shade allowed per voxel unset is a cutoff at 0, as the engine applies it.
-    const cutoff = spec?.method === "cutoff" && typeof spec.value === "number" ? spec.value : 0;
+    const cutoff = storedRule?.method === "cutoff" && storedRule.value !== null ? storedRule.value : 0;
     return messages.cutoffSummary(withUnit(formattedNumber(cutoff), control.name === "threshold" ? unitBesideValue(control) : scoreUnit));
   }
   const rule = viewRuleOf(form);

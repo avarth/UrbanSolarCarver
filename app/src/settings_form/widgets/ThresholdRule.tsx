@@ -2,28 +2,12 @@
 // Carving rule, which is not chosen here: the field names it, or gives the cutoff a config holds.
 import { messages } from "../../messages";
 import { formattedNumber, withUnit } from "../../format_numbers";
+import type { StoredThreshold, ThresholdSpec } from "../stored_threshold";
 import { NumberInput, type ControlProps } from "./NumberInput";
 
-/** The engine's ThresholdSpec as the config stores it. */
-export interface ThresholdSpec {
-  method: "performance_kept" | "cutoff" | "view_kept" | "view_from_height";
-  value?: number | null;
-}
-
-/**
- * The method of a carving rule as a config holds it: the rule's object, its name alone, or a number, which is a score cutoff. Null when
- * no rule is stored, so the criterion carves by its mode's own setting.
- */
-export function storedRuleMethodOf(stored: unknown): string | null {
-  if (stored === null || stored === undefined) return null;
-  if (typeof stored === "number") return "cutoff";
-  if (typeof stored === "string") return stored;
-  const method = (stored as { method?: unknown }).method;
-  return typeof method === "string" ? method : null;
-}
-
 interface ThresholdRuleProps extends ControlProps {
-  value: ThresholdSpec | null;
+  /** The rule the setting stores, read whatever its spelling (storedThresholdOf); null without one. */
+  value: StoredThreshold | null;
   /** The rule of the mode when the threshold is unset, as the form names it. */
   defaultRule: string;
   /** Time-based: the threshold is the shading a voxel may cause, so only the cutoff value is asked for. */
@@ -33,7 +17,7 @@ interface ThresholdRuleProps extends ControlProps {
 }
 
 export function ThresholdRule({ value, defaultRule, isShadowTolerated, unit, onThreshold, inputId, invalid, describedBy, disabled, onRefusedInput }: ThresholdRuleProps) {
-  const cutoffValue = value?.method === "cutoff" ? (value.value ?? null) : null;
+  const cutoffValue = value?.method === "cutoff" ? value.value : null;
   if (isShadowTolerated) {
     // Unset, the engine applies a cutoff of 0 to time-based scores.
     return (

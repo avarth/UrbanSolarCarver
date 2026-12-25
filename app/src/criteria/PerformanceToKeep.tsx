@@ -6,7 +6,7 @@ import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { fromDisplayValue, PERFORMANCE_SETTING, type SettingView } from "../settings_form/presentation";
-import { storedRuleMethodOf, type ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
+import { storedThresholdOf } from "../settings_form/stored_threshold";
 import { roundedToStep } from "./cutoff_preview";
 import { formatPercent } from "../format_numbers";
 import { figuresAtPerformance, PERCENT_STEP, percentOf, performanceRange, pointsByVolume, previewShareText } from "./performance_curve";
@@ -16,13 +16,13 @@ import type { VolumeFigures } from "./volume_figures";
 import "../theme/panels.css";
 
 /**
- * The performance to keep (0 to 1) that a weighted criterion's form asks for: the setting, or a share the threshold itself gives. Null for
- * a cutoff its config holds.
+ * The performance to keep (0 to 1) that a weighted criterion's form asks for: the setting, or a share the stored rule itself gives. Null for
+ * another rule its config holds (a cutoff, or one the engine refuses).
  */
 export function performanceToKeepOf(form: FormState): number | null {
-  const spec = shownValue(form, "threshold") as ThresholdSpec | null;
-  if (spec !== null && spec.method !== PERFORMANCE_SETTING) return null;
-  const share = spec?.value ?? shownValue(form, PERFORMANCE_SETTING);
+  const storedRule = storedThresholdOf(shownValue(form, "threshold"));
+  if (storedRule !== null && storedRule.method !== PERFORMANCE_SETTING) return null;
+  const share = storedRule?.value ?? shownValue(form, PERFORMANCE_SETTING);
   return typeof share === "number" ? share : null;
 }
 
@@ -31,9 +31,9 @@ export function performanceToKeepOf(form: FormState): number | null {
  * or a rule the engine refuses. Null without one.
  */
 function noteOnStoredRule(form: FormState): string | null {
-  const method = storedRuleMethodOf(shownValue(form, "threshold"));
-  if (method === null || method === PERFORMANCE_SETTING) return null;
-  return method === "cutoff" ? messages.cutoffFromConfig : messages.ruleNotUsable;
+  const storedRule = storedThresholdOf(shownValue(form, "threshold"));
+  if (storedRule === null || storedRule.method === PERFORMANCE_SETTING) return null;
+  return storedRule.method === "cutoff" ? messages.cutoffFromConfig : messages.ruleNotUsable;
 }
 
 /** The settings of a performance to keep, given in %: the threshold unset, so the engine carves by it. */

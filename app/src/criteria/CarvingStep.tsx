@@ -28,7 +28,7 @@ import { fromDisplayValue, settingsForStep, settingView, toDisplayValue, type Se
 import { fieldErrorOf } from "../settings_form/SettingField";
 import { SettingGroup } from "../settings_form/SettingGroup";
 import { SettingTooltip } from "../settings_form/SettingTooltip";
-import type { ThresholdSpec } from "../settings_form/widgets/ThresholdRule";
+import { storedThresholdOf } from "../settings_form/stored_threshold";
 import type { ScorePoints } from "../viewer/score_points_decoder";
 import { cutoffStep, keptShareAt, rankScorePoints, roundedToStep } from "./cutoff_preview";
 import { formatNumber, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
@@ -106,7 +106,7 @@ export function thresholdControlOf(mode: string): SettingView | null {
  */
 export function viewRuleOf(form: FormState): ViewRule | null {
   if (form.mode !== VIEW_MODE) return null;
-  const method = (shownValue(form, "threshold") as ThresholdSpec | null)?.method ?? "view_from_height";
+  const method = storedThresholdOf(shownValue(form, "threshold"))?.method ?? "view_from_height";
   return method === "view_from_height" || method === "view_kept" ? method : null;
 }
 
@@ -179,8 +179,8 @@ function thresholdControlValues(view: SettingView, shownNumber: number): Record<
 
 /** The cutoff the form sets in Sun hours: Shade allowed per voxel, 0 when unset, as the engine applies it. */
 function cutoffTheFormSets(form: FormState): number {
-  const spec = shownValue(form, "threshold") as ThresholdSpec | null;
-  return spec?.method === "cutoff" && typeof spec.value === "number" ? spec.value : 0;
+  const storedRule = storedThresholdOf(shownValue(form, "threshold"));
+  return storedRule?.method === "cutoff" && storedRule.value !== null ? storedRule.value : 0;
 }
 
 /** The settings of a cutoff let go on the histogram: the cutoff rounded as the slider rounds it. */

@@ -18,7 +18,8 @@ import { MeshFormat } from "./widgets/MeshFormat";
 import { NumberInput, type ControlProps, type NumberRange } from "./widgets/NumberInput";
 import { RangeSlider, spokenValue, type AutomaticValue } from "./widgets/RangeSlider";
 import { SunStepsPerHour } from "./widgets/SunStepsPerHour";
-import { ThresholdRule, type ThresholdSpec } from "./widgets/ThresholdRule";
+import { storedThresholdOf } from "./stored_threshold";
+import { ThresholdRule } from "./widgets/ThresholdRule";
 import { TiltedPlaneAngles } from "./widgets/TiltedPlaneAngles";
 import "./settings_form.css";
 
@@ -246,7 +247,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       );
       break;
     case "threshold":
-      controlElement = <ThresholdRule {...control} value={shown as ThresholdSpec | null} defaultRule={defaultRuleOf(form)} isShadowTolerated={isShadowTolerated} unit={unit} onThreshold={changeTo} />;
+      controlElement = <ThresholdRule {...control} value={storedThresholdOf(shown)} defaultRule={defaultRuleOf(form)} isShadowTolerated={isShadowTolerated} unit={unit} onThreshold={changeTo} />;
       break;
     case "tilted_plane_angles":
       controlElement = (
