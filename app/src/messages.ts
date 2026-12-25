@@ -1548,8 +1548,9 @@ export const messages = {
   // The same in a Sun hours criterion, whose rule is a cutoff, and in a view criterion, which has two rules to choose from
   removedCarvingRuleOfCutoff: "The carving rule stored for this criterion no longer exists. Set Shade allowed per voxel to replace it.",
   removedCarvingRuleOfView: "The carving rule stored for this criterion no longer exists. Choose Whole view or Share of the view to replace it.",
-  removedCarveAmount: "This criterion still has a carve amount from an earlier version, which no longer exists. Reset the project to its example, or see "
-    + "Earlier projects in the help for how to take the old setting out.",
+  // The reset is for a project made from an example alone, as the help says, by the name of its command (resetProjectToExample)
+  removedCarveAmount: "This criterion still has a carve amount from an earlier version, which no longer exists. If the project was made from an example, "
+    + "Reset to the example in its menu replaces it by a fresh copy. Otherwise see Earlier projects in the help for how to take the old setting out.",
   // The results of a view criterion (criteria/ViewKeptResults.tsx)
   viewKeptResults: {
     viewKept: "View kept",

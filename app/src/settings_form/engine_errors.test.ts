@@ -3,6 +3,7 @@
 // engine rewords one of these messages this test fails, instead of the form quietly falling back to the generic words.
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { messages } from "../messages";
 import { errorOfHiddenSetting, shownConfigErrorOf } from "./engine_errors";
 
 const SCHEMAS = readFileSync("../src/urbansolarcarver/pydantic_schemas.py", "utf8").replaceAll("\r\n", "\n");
@@ -51,11 +52,13 @@ test("a removed carving rule is said in the interface's sentence, with what repl
 test("the refusal of a stored carve amount says how to take it out, with the section of the help as it is written there", () => {
   const message = "Value error, carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept (above 0, at most 1), "
     + "or a number as threshold for a score cutoff.";
-  const text = "This criterion still has a carve amount from an earlier version, which no longer exists. Reset the project to its example, or see "
-    + "Earlier projects in the help for how to take the old setting out.";
+  // The reset is offered for a project made from an example alone (any other has no example to go back to), by the name of its command
+  const text = "This criterion still has a carve amount from an earlier version, which no longer exists. If the project was made from an example, "
+    + "Reset to the example in its menu replaces it by a fresh copy. Otherwise see Earlier projects in the help for how to take the old setting out.";
   for (const engineMessage of [message, `${message} Take out threshold: carve_fraction as well.`]) {
     expect(shownConfigErrorOf(null, engineMessage, "daylight")).toEqual({ settings: ["performance_kept"], message: text });
   }
+  expect(text).toContain(`made from an example, ${messages.resetProjectToExample} in its menu`);
   expect(readFileSync("../docs/ui.md", "utf8")).toMatch(/^### Earlier projects\r?$/m);
 });
 
