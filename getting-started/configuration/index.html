@@ -1472,7 +1472,7 @@
 
 <h1 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h1>
 <p>USC uses YAML configuration files. Mode-specific templates are in <code>configs/</code>. Relative paths inside a config file (meshes, including <code>context_path</code>, <code>terrain_path</code> and <code>kept_volume_path</code>, EPW, <code>out_dir</code>, <code>simulated_weights_path</code>) are resolved against the folder that contains the YAML file.</p>
-<p>From Python, <code>load_config(path, overrides)</code> reads a file and <code>build_config(values)</code> validates values you already hold; both raise <code>ConfigError</code>, which lists the field and message of every problem. A client with no YAML file (the Grasshopper components, through the daemon) starts from the starting values of the chosen mode and applies its overrides. The starting values are the analysis period for <code>time-based</code> (21 Dec, 10:00 to 14:00), <code>irradiance</code> (the full year) and <code>benefit</code> (15 Oct 07:00 to 15 Apr 19:00), <code>tilted_plane_angle_deg: 45</code> for <code>tilted_plane</code> and <code>carve_fraction: 0.35</code> for <code>radiative_cooling</code>; the templates in <code>configs/</code> repeat them. They do not change the schema defaults.</p>
+<p>From Python, <code>load_config(path, overrides)</code> reads a file and <code>build_config(values)</code> validates values you already hold; both raise <code>ConfigError</code>, which lists the field and message of every problem. A client with no YAML file (the Grasshopper components, through the daemon) starts from the starting values of the chosen mode and applies its overrides. The starting values are the analysis period for <code>time-based</code> (21 Dec, 10:00 to 14:00), <code>irradiance</code> (the full year) and <code>benefit</code> (15 Oct 07:00 to 15 Apr 19:00), and <code>tilted_plane_angle_deg: 45</code> for <code>tilted_plane</code>; the templates in <code>configs/</code> repeat them. They do not change the schema defaults.</p>
 <h2 id="minimal-configs-by-mode">Minimal configs by mode<a class="headerlink" href="#minimal-configs-by-mode" title="Permanent link">&para;</a></h2>
 <p>Required parameters vary by mode. Every config needs <code>max_volume_path</code>, <code>test_surface_path</code>, and <code>out_dir</code>; <code>mode</code> defaults to <code>time-based</code>. The weather-dependent modes (<code>time-based</code>, <code>irradiance</code>, <code>benefit</code>) also require <code>epw_path</code> and an analysis period. <code>daylight</code>, <code>tilted_plane</code>, <code>radiative_cooling</code> and <code>view</code> need neither, and USC warns if you set settings the chosen mode does not use.</p>
 <p>Two optional meshes describe what is around (or inside) the site and stays, in every mode: <code>context_path</code> (existing buildings and large trees) and <code>terrain_path</code> (the ground, an open sheet is fine). Leave them out and the run is the same as without them. See <a href="../../modes/#context-and-terrain">Context and terrain</a>.</p>
@@ -1518,8 +1518,7 @@
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="nt">end_month</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">12</span>
 <a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="nt">end_day</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">31</span>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="nt">end_hour</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">18</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="nt">threshold</span><span class="p">:</span><span class="w"> </span><span class="s">"carve_fraction"</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="nt">carve_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="nt">performance_kept</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span><span class="w">   </span><span class="c1"># share of what an empty site gives the test surfaces (above 0 to 1)</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -1537,8 +1536,7 @@
 <a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="nt">end_hour</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
 <a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="nt">balance_temperature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">18.0</span>
 <a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="nt">balance_offset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2.0</span>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="nt">threshold</span><span class="p">:</span><span class="w"> </span><span class="s">"carve_fraction"</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="nt">carve_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="nt">performance_kept</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span><span class="w">   </span><span class="c1"># share of what an empty site gives the test surfaces (above 0 to 1)</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -1547,8 +1545,7 @@
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">out_dir</span><span class="p">:</span><span class="w"> </span><span class="s">"outputs"</span>
 <a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="s">"daylight"</span>
 <a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="nt">voxel_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="nt">threshold</span><span class="p">:</span><span class="w"> </span><span class="s">"carve_fraction"</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="nt">carve_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="nt">performance_kept</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span><span class="w">   </span><span class="c1"># share of what an empty site gives the test surfaces (above 0 to 1)</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -1559,8 +1556,7 @@
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="nt">voxel_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
 <a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="nt">dew_point_celsius</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">14.0</span>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="nt">bliss_k</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.8</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="nt">threshold</span><span class="p">:</span><span class="w"> </span><span class="s">"carve_fraction"</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="nt">carve_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.35</span><span class="w">   </span><span class="c1"># cooling scores are diffuse; 0.7 over-carves</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="nt">performance_kept</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span><span class="w">   </span><span class="c1"># share of what an empty site gives the test surfaces (above 0 to 1)</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -1617,12 +1613,12 @@
 <tr>
 <td><code>kept_volume_path</code></td>
 <td><code>null</code></td>
-<td>Optional closed mesh of a volume that is never carved, for example everything below a base height. The occupied voxels whose centres lie inside it are kept by every criterion, and the threshold (and <code>carve_fraction</code>) is taken over the other voxels only. Read by thresholding, so a change re-runs thresholding and not the analysis. Each closed body counts on its own, so overlapping bodies are fine</td>
+<td>Optional closed mesh of a volume that is never carved, for example everything below a base height. The occupied voxels whose centres lie inside it are kept by every criterion, and the threshold decides among the other voxels only. The performance is measured with the kept volume in place, so a high <code>performance_kept</code> can be out of reach. Read by thresholding, so a change re-runs thresholding and not the analysis. Each closed body counts on its own, so overlapping bodies are fine</td>
 </tr>
 <tr>
 <td><code>context_blocks_rays</code></td>
 <td>true</td>
-<td>With context or terrain, in the ray-based modes: drop the rays that hit them before scoring. <code>false</code> keeps the voxels they remove and their solid mass, but drops no ray, to compare with the carving that ignores them</td>
+<td>With context or terrain, in the ray-based modes: drop the rays that hit them before scoring. <code>false</code> keeps the voxels they remove and their solid mass, but drops no ray, to compare with the carving that ignores them. The performance is measured with the context and the terrain blocking, as in Simulate, whatever this switch says</td>
 </tr>
 <tr>
 <td><code>voxel_size</code></td>
@@ -1642,12 +1638,12 @@
 <tr>
 <td><code>threshold</code></td>
 <td>mode default</td>
-<td><code>carve_fraction</code> for weighted modes, <code>view_from_height</code> for <code>view</code>, <code>0</code> for <code>time-based</code>, unset for <code>tilted_plane</code>. See <a href="#thresholding-strategies">Thresholding strategies</a> below</td>
+<td><code>performance_kept</code> for the weighted modes, <code>view_from_height</code> for <code>view</code>, <code>0</code> for <code>time-based</code>, unset for <code>tilted_plane</code>. See <a href="#thresholding-strategies">Thresholding strategies</a> below</td>
 </tr>
 <tr>
-<td><code>carve_fraction</code></td>
+<td><code>performance_kept</code></td>
 <td>0.7</td>
-<td>Solar protection slider: 0.7 = aggressive (remove 70% of the obstruction weight, including what <code>carve_above</code> removes), 0.3 = conservative</td>
+<td><code>daylight</code>, <code>irradiance</code>, <code>benefit</code> and <code>radiative_cooling</code>: the performance to keep, above 0 and at most 1. It is what reaches the test surfaces after the carving, as a share of what an empty site gives them; thresholding removes the least volume that keeps it. A higher value removes more. Needs <code>performance_readout</code></td>
 </tr>
 <tr>
 <td><code>score_smoothing</code></td>
@@ -1692,7 +1688,7 @@
 <tr>
 <td><code>max_slope_deg</code></td>
 <td>75 (weighted modes except <code>view</code>), off otherwise</td>
-<td>Steepest rise (degrees) allowed between neighbouring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. <code>90</code> = off. The extra score it removes is reported, not counted in <code>carve_fraction</code></td>
+<td>Steepest rise (degrees) allowed between neighboring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. <code>90</code> = off. It acts whatever the threshold is, and the volume it took is reported. Under <code>performance_kept</code> the performance is measured after it, so it can leave more than the share asked</td>
 </tr>
 <tr>
 <td><code>apply_smoothing</code></td>
@@ -1713,6 +1709,11 @@
 <td><code>device</code></td>
 <td><code>"auto"</code></td>
 <td><code>"auto"</code>, <code>"cpu"</code>, or <code>"cuda"</code></td>
+</tr>
+<tr>
+<td><code>performance_readout</code></td>
+<td>true</td>
+<td>Write what thresholding needs to carve by <code>performance_kept</code> and to report the performance and the volume of a carving: preprocessing saves <code>performance_measure.npz</code> for <code>daylight</code>, <code>irradiance</code>, <code>benefit</code> and <code>radiative_cooling</code>. A config of these modes with <code>false</code> and no numeric <code>threshold</code> is refused when it is loaded, and <code>performance_kept</code> over an analysis without the file stops with a message to run preprocessing again. At a numeric threshold it changes no voxel. The setting acts at preprocessing (<code>false</code> = not written, which also saves one trace of the rays there); thresholding reports the performance whenever the analysis has the file. On the District of many buildings example (RTX 3060) thresholding takes 9.5 s for a first carving at <code>performance_kept: 0.9</code>, 2.6 s when only the share changed in the same output folder, 9.35 s for a first carving at a numeric cutoff with the readout on, and 0.93 s at a cutoff with <code>false</code>. For a sweep over cutoffs, run preprocessing with <code>false</code></td>
 </tr>
 <tr>
 <td><code>diagnostics</code></td>
@@ -1846,10 +1847,8 @@
 <p><strong><code>tilted_plane</code></strong> is strictly binary: a voxel either protrudes above the cut plane (removed) or it does not (kept). Do not set <code>threshold</code>; leave it unset (<code>None</code>). Setting a string method or a value &gt; 0 raises a validation error.</p>
 <p><strong><code>time-based</code></strong> scores are <strong>shaded area x duration in m²·h</strong> (how much protected surface the voxel shades, and for how long, during the period). Use a non-negative number: <code>threshold: 0</code> removes any voxel that shadows at any sampled moment (strict, default); <code>threshold: 5</code> tolerates up to 5 m²·h; and so on. See <a href="../../modes/#for-violation-count-modes-time-based-tilted_plane">Modes: violation-count thresholds</a> for details.</p>
 </div>
-<p><strong><code>carve_fraction</code></strong> (recommended for weighted modes)
-:   Removes a fraction of the total obstruction weight of the building's voxels, counting what <code>carve_above</code> removes. Set <code>carve_fraction: 0.7</code> to remove 70% of the obstruction (aggressive: taller, slimmer result with better solar access). Set <code>carve_fraction: 0.3</code> for a conservative result (bulkier volume, more floor area). It works as a <strong>solar protection slider</strong>.</p>
-<p><strong><code>headtail</code></strong>
-:   Jiang (2013) head/tail breaks: splits the scores at their mean and keeps splitting the upper part while it holds at most 40% of the values. Designed for heavy-tailed score distributions where most voxels have low scores and a few have very high scores. Biased toward removing only the worst obstructors.</p>
+<p><strong><code>performance_kept</code></strong> (the default of the weighted modes)
+:   Removes the least volume that leaves the test surfaces a given share of what an empty site gives them. You set the performance, and the volume is the result. <code>performance_kept: 0.9</code> keeps 90% of what an empty site gives and removes more than <code>performance_kept: 0.7</code>. The share can also be written with the rule, <code>threshold: {method: performance_kept, value: 0.9}</code>. The share reached is at most 0.1 point below the share asked, except where no cut reaches it (the issue <code>performance_kept_not_reached</code>). When the least carving already gives the share asked, no score is cut. See <a href="../../modes/#performance-and-volume-of-a-carving">Performance and volume of a carving</a>.</p>
 <p><strong>Numeric value</strong> (e.g., <code>threshold: 0.35</code>)
 :   Manual cutoff on the scores, in the mode's score unit: kWh for <code>irradiance</code> and <code>benefit</code>, m² of fully hidden sky for <code>daylight</code> and <code>radiative_cooling</code>, m²·h for <code>time-based</code> (see <a href="../../modes/">Modes</a>). Carves all voxels scoring above this value. Set <code>diagnostic_plots: true</code> to get the score histogram and pick a value from it.</p>
 <div class="admonition tip">
@@ -1858,7 +1857,7 @@
 </div>
 <h2 id="cli-overrides">CLI overrides<a class="headerlink" href="#cli-overrides" title="Permanent link">&para;</a></h2>
 <p>Any config value can be overridden from the command line:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>urbansolarcarver<span class="w"> </span>preprocessing<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w">     </span>-o<span class="w"> </span><span class="nv">voxel_size</span><span class="o">=</span><span class="m">0</span>.5<span class="w">     </span>-o<span class="w"> </span><span class="nv">mode</span><span class="o">=</span>irradiance<span class="w">     </span>-o<span class="w"> </span><span class="nv">threshold</span><span class="o">=</span>carve_fraction
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>urbansolarcarver<span class="w"> </span>preprocessing<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w">     </span>-o<span class="w"> </span><span class="nv">voxel_size</span><span class="o">=</span><span class="m">0</span>.5<span class="w">     </span>-o<span class="w"> </span><span class="nv">mode</span><span class="o">=</span>irradiance<span class="w">     </span>-o<span class="w"> </span><span class="nv">performance_kept</span><span class="o">=</span><span class="m">0</span>.8
 </code></pre></div>
 <p>Relative paths given in overrides are resolved against the current directory, not the YAML's folder.</p>
 <h2 id="output-structure">Output structure<a class="headerlink" href="#output-structure" title="Permanent link">&para;</a></h2>
@@ -1875,7 +1874,7 @@
 <a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>  run_report.md
 </code></pre></div>
 <p>Every manifest carries a <code>run_id</code>, new on each run of its stage, and the manifests after preprocessing record the <code>run_id</code> they were built from. A stage refuses an upstream that was re-run since (<code>StageChainError</code>, naming the stage to re-run), so re-run preprocessing once for a run folder written by an earlier version.</p>
-<p>Weighted modes also write <code>preprocessing/patch_weights.npy</code>.</p>
+<p>Weighted modes also write <code>preprocessing/patch_weights.npy</code>. With <code>performance_readout</code> on, <code>daylight</code>, <code>irradiance</code>, <code>benefit</code> and <code>radiative_cooling</code> also write <code>preprocessing/performance_measure.npz</code>: the test points, the value of each sky patch, the rays the surroundings block and what reaches each test point on an empty site, so that thresholding can measure the performance without a mesh.</p>
 <p>A chain (<code>criteria:</code>) writes each criterion's <code>preprocessing</code> and <code>thresholding</code> folders to
 <code>&lt;out_dir&gt;/criteria/&lt;id&gt;/</code>, with <code>criteria/chain.json</code> beside them; <code>exporting</code>, <code>massing</code> and <code>run_report.md</code> stay
 in <code>&lt;out_dir&gt;</code> (<a href="../../criteria/#output-folders">details</a>).</p>

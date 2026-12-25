@@ -732,6 +732,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#example-a-gap-plot-in-a-row-of-townhouses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a gap plot in a row of townhouses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-a-tower-beside-a-park" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a tower beside a park
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#in-grasshopper" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1508,6 +1530,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#example-a-gap-plot-in-a-row-of-townhouses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a gap plot in a row of townhouses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-a-tower-beside-a-park" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a tower beside a park
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#in-grasshopper" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1539,7 +1583,7 @@
 
 
 <h1 id="criteria-chained-carvings">Criteria: chained carvings<a class="headerlink" href="#criteria-chained-carvings" title="Permanent link">&para;</a></h1>
-<p>A designer often protects different things with different criteria: the daylight of the neighbours' windows, the
+<p>A designer often protects different things with different criteria: the daylight of the neighbors' windows, the
 winter sun on a school yard, the PV potential of roofs. Each has its own test surfaces, its own sky or sun model and its
 own threshold. A <strong>chain</strong> carves them one after the other on one voxel grid, from a single config file.</p>
 <div class="admonition note">
@@ -1552,14 +1596,16 @@ switch, a menu and a panel (see <a href="../ui/#several-criteria">Several criter
 </div>
 <h2 id="what-a-chain-is">What a chain is<a class="headerlink" href="#what-a-chain-is" title="Permanent link">&para;</a></h2>
 <p>A chain is an ordered list of <strong>criteria</strong>. Each criterion is one carving pass with its own mode, test surfaces,
-mode settings and carving rule (<code>carve_fraction</code>, <code>threshold</code>, smoothing, <code>carve_above</code>, <code>max_slope_deg</code>).</p>
+mode settings and carving rule (<code>performance_kept</code>, <code>threshold</code>, smoothing, <code>carve_above</code>, <code>max_slope_deg</code>).</p>
 <ul>
 <li><strong>The maximum volume stays as drawn.</strong> Every criterion traces its rays over the same voxel grid, built once from the
   maximum volume, context and terrain. No mesh is made between criteria, so nothing is voxelized twice.</li>
-<li><strong>Each criterion decides among what the one before it kept.</strong> Its carve amount refers to the voxels still there when
-  it starts: <code>carve_fraction: 0.8</code> in the second criterion removes 80 % of the score over the voxels the first one
-  kept, not 80 % of the whole volume. Its histogram, <code>carve_above</code> and slope limit act on those voxels too, and it
-  never brings back a voxel an earlier criterion removed. The order therefore matters.</li>
+<li><strong>Each criterion decides among what the one before it kept.</strong> Its cutoff, <code>carve_above</code> and slope limit act on the
+  voxels still there when it starts, and it never brings back a voxel an earlier criterion removed. The order therefore
+  matters. The performance to keep is always a share of what an empty site gives: <code>performance_kept: 0.8</code> in the second
+  criterion asks that its own test surfaces keep 80 % of that, whatever the first one removed. When the first one left
+  enough open already, the second cuts no score, and only its slope limit can still remove voxels. Later criteria can
+  only raise a criterion's performance.</li>
 <li><strong>Exporting and massing build once, from the last criterion.</strong> Massing measures its floor plates against the
   maximum volume as drawn and its saved footprint, so the facades follow the drawn outline instead of the voxel
   staircase of the envelope.</li>
@@ -1578,10 +1624,10 @@ depends on the criterion before it.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nt">criteria</span><span class="p">:</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">daylight</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Daylight on neighbours' windows</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Daylight on neighbors' windows</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">daylight</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="nt">test_surface_path</span><span class="p">:</span><span class="w"> </span><span class="s">"protect/windows.ply"</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="nt">carve_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="nt">performance_kept</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">winter-sun</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Winter sun on the yard</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">benefit</span>
@@ -1592,7 +1638,7 @@ depends on the criterion before it.</p>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">    </span><span class="nt">end_month</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">    </span><span class="nt">end_day</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">28</span>
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">    </span><span class="nt">end_hour</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">    </span><span class="nt">carve_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.8</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">    </span><span class="nt">performance_kept</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.8</span>
 </code></pre></div>
 <p>Relative paths are resolved against the folder of the YAML file, as in any config. A file with a <code>criteria:</code> list
 is a chain file, and <code>load_config</code> refuses it: use <code>load_chain</code>, or let <code>usc run</code> choose.</p>
@@ -1607,11 +1653,11 @@ is a chain file, and <code>load_config</code> refuses it: use <code>load_chain</
 <tbody>
 <tr>
 <td><strong>Each criterion</strong></td>
-<td><code>id</code>, <code>name</code>, <code>mode</code>, <code>test_surface_path</code>; the carving rule (<code>threshold</code>, <code>carve_fraction</code>, <code>score_smoothing</code>, <code>carve_above</code>, <code>carve_above_min_consecutive</code>, <code>max_slope_deg</code>); the mode's own settings (the analysis period <code>start_month</code> .. <code>end_hour</code> or an <code>analysis_period:</code> mapping, <code>sun_steps_per_hour</code>, <code>min_altitude</code>, <code>time_basis</code>, <code>balance_temperature</code>, <code>balance_offset</code>, <code>simulated_weights_path</code>, <code>include_harm</code>, <code>tilted_plane_angle_deg</code>, <code>dew_point_celsius</code>, <code>bliss_k</code>, <code>min_sky_elevation_deg</code>, <code>view_regions</code>, <code>view_from_height_m</code>, <code>view_kept</code>); <code>edge_taper</code></td>
+<td><code>id</code>, <code>name</code>, <code>mode</code>, <code>test_surface_path</code>; the carving rule (<code>threshold</code>, <code>performance_kept</code>, <code>score_smoothing</code>, <code>carve_above</code>, <code>carve_above_min_consecutive</code>, <code>max_slope_deg</code>); the mode's own settings (the analysis period <code>start_month</code> .. <code>end_hour</code> or an <code>analysis_period:</code> mapping, <code>sun_steps_per_hour</code>, <code>min_altitude</code>, <code>time_basis</code>, <code>balance_temperature</code>, <code>balance_offset</code>, <code>simulated_weights_path</code>, <code>include_harm</code>, <code>tilted_plane_angle_deg</code>, <code>dew_point_celsius</code>, <code>bliss_k</code>, <code>min_sky_elevation_deg</code>, <code>view_regions</code>, <code>view_from_height_m</code>, <code>view_kept</code>); <code>edge_taper</code></td>
 </tr>
 <tr>
 <td><strong>Shared by the chain</strong></td>
-<td><code>max_volume_path</code>, <code>context_path</code>, <code>terrain_path</code>, <code>context_blocks_rays</code>, <code>voxel_size</code>, <code>grid_step</code>, <code>ray_length</code>, <code>rays_per_patch</code> (a criterion's own setting until 2026-11-09; a criterion whose mode does not trace the sky is given none), <code>device</code>, <code>epw_path</code>, <code>out_dir</code>, <code>north_deg</code>, <code>margin_frac</code>, and the exporting and massing settings (<code>min_voxels</code>, <code>apply_smoothing</code>, <code>final_mesh_format</code>, <code>ground_floor_height</code>, <code>floor_height</code>, <code>min_plate_dimension</code>, <code>plate_tolerance</code>, <code>plate_stacking</code>, <code>diagnostics</code>, <code>diagnostic_plots</code>)</td>
+<td><code>max_volume_path</code>, <code>context_path</code>, <code>terrain_path</code>, <code>context_blocks_rays</code>, <code>voxel_size</code>, <code>grid_step</code>, <code>ray_length</code>, <code>rays_per_patch</code> (a criterion's own setting until 2026-11-09; a criterion whose mode does not trace the sky is given none), <code>person_height_m</code> and <code>standing_max_slope_deg</code> (read by the mode <code>view</code>), <code>device</code>, <code>epw_path</code>, <code>out_dir</code>, <code>north_deg</code>, <code>margin_frac</code>, <code>performance_readout</code>, and the exporting and massing settings (<code>min_voxels</code>, <code>apply_smoothing</code>, <code>final_mesh_format</code>, <code>ground_floor_height</code>, <code>floor_height</code>, <code>min_plate_dimension</code>, <code>plate_tolerance</code>, <code>plate_stacking</code>, <code>diagnostics</code>, <code>diagnostic_plots</code>)</td>
 </tr>
 </tbody>
 </table>
@@ -1675,8 +1721,9 @@ behaviour without them: every criterion traces and thresholds.</p>
 </code></pre></div>
 <p>The run report has a "Criteria" section with one row per criterion (name, mode, rule, cutoff with its unit, voxels at
 start, voxels kept). With two or more criteria a "Chain" section follows: the maximum volume (the filled voxels the
-first criterion started with), the volume left after each criterion in m³ and its share of the maximum volume, and the
-total time covers every criterion's analysis and carving. Its Configuration, Preprocessing and Thresholding sections
+first criterion started with), the volume left after each criterion in m³, its share of the maximum volume and, when a
+criterion reports it, the performance required and the performance reached after that criterion's carving. The
+total time covers every criterion's analysis and carving. Its Settings, Analysis and Carving sections
 describe the last criterion.</p>
 <h2 id="one-step-of-a-chain">One step of a chain<a class="headerlink" href="#one-step-of-a-chain" title="Permanent link">&para;</a></h2>
 <p><code>thresholding</code> takes the previous criterion's result as an optional input, <code>after</code>:</p>
@@ -1707,12 +1754,215 @@ function also takes its result). The mask of this run is never True where the pr
 <h2 id="changing-a-criterion-is-cheap">Changing a criterion is cheap<a class="headerlink" href="#changing-a-criterion-is-cheap" title="Permanent link">&para;</a></h2>
 <p>Scores do not depend on the other criteria, so an earlier criterion's settings change only the thresholding of the
 criteria after it, which takes seconds. Only a change to a criterion's own mode settings or test surfaces, or to a
-shared setting such as the voxel size, needs its rays traced again. To change the carve amount of the first criterion
+shared setting such as the voxel size, needs its rays traced again. To change the performance to keep of the first criterion
 and see the effect on the whole chain, edit it and run <code>usc run -c chain.yaml --start-from thresholding</code>.</p>
 <h2 id="in-the-browser-apps-service">In the browser app's service<a class="headerlink" href="#in-the-browser-apps-service" title="Permanent link">&para;</a></h2>
 <p>The local service behind <code>usc ui</code> keeps the criteria of a project in <code>project.json</code> and writes the project's <code>config.yaml</code> as a chain file from them, so a project folder also runs with <code>usc run -c &lt;folder&gt;/config.yaml</code>. Each criterion has its own test surface files: a file is stored once in the project, several criteria can use it, and the engine reads one joined file per criterion. A criterion's id is a number the service assigns (<code>1</code>, <code>2</code>, ...); it names the criterion's output folder and stays the same when the criteria are reordered.</p>
 <p>A run does only what changed. The service compares each criterion's settings and test surfaces with the ones its results were made from, and asks the engine to trace only the criteria whose rays changed (<code>trace_criteria</code>), then to threshold the chain from the first traced criterion on. When a criterion earlier in the chain needs thresholding again while a later one is traced, it also sends <code>threshold_from_criterion</code>; when no criterion needs tracing, it thresholds the chain from the first criterion whose thresholding is out of date on (<code>threshold_from_criterion</code>), so the ones before it keep their results. The result of each criterion, the volume each one kept and the criterion that removed each voxel are served per criterion.</p>
-<p>On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060), the first analysis took 2.4 s and kept 187,743 m³. After adding the Daylight criterion, the next analysis traced only that criterion and took 2.7 s; the chain then kept 187,743 m³ after the first criterion and 119,848 m³ after the second. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see <a href="../ui/#several-criteria">Several criteria</a>). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in <a href="../ui/#criteria-in-a-project">Criteria in a project</a>.</p>
+<!-- figures from before the performance setting; to update once the examples' performances are set -->
+
+<p>On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060; measured before Daylight was set by the performance to keep), the first analysis took 2.4 s and kept 187,743 m³. After adding the Daylight criterion, the next analysis traced only that criterion and took 2.7 s; the chain then kept 187,743 m³ after the first criterion and 119,848 m³ after the second. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see <a href="../ui/#several-criteria">Several criteria</a>). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in <a href="../ui/#criteria-in-a-project">Criteria in a project</a>.</p>
+<h2 id="example-a-gap-plot-in-a-row-of-townhouses">Example: a gap plot in a row of townhouses<a class="headerlink" href="#example-a-gap-plot-in-a-row-of-townhouses" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>Gap plot in a row of townhouses</em> is a chain of three criteria. A developer wants to fill a gap of four houses in a row of three and four storey townhouses (about 10 to 14 m to the ridge) and build six storeys (19.2 m). The question is how much of that volume can be built while the neighbors keep their daylight, their winter sun and the sun on their roofs.</p>
+<p>The buildings are real: 173 buildings of curved rows of townhouses in the Netherlands, with their roof shapes, rear extensions and sheds, from the <a href="https://3dbag.nl">3DBAG</a> (level of detail 2.2). The scene holds about 250 m of one block (its two rows, back to back across the backyards) and the row across the street on each side. The example names no place. Changed from the 3DBAG data: the buildings are turned so the rows run east to west and moved to the origin, each is set on level ground and drawn 2 cm smaller so that houses sharing a wall stay separate closed bodies, four houses and a shed are removed for the plot, and identifiers and attributes are dropped.</p>
+<p>Buildings: © 3DBAG by tudelft3d and 3DGI, licensed under CC BY 4.0 (<a href="https://docs.3dbag.nl/en/copyright/">copyright and license</a>).</p>
+<p><strong>The example brings no weather file.</strong> The second and third criterion need one, so add an EPW file in Inputs, under Location, before running. The figures below are with the typical year of Rotterdam The Hague Airport (<code>NLD_ZH_Rotterdam.The.Hague.AP.063440_TMYx</code>, a free download from <a href="https://climate.onebuilding.org">climate.onebuilding.org</a> under Europe, Netherlands, Zuid-Holland); that site states no terms for passing its files on, so the file is not packaged. Another weather file gives other figures.</p>
+<p>The plot is 316 m², in the south row of the block. The 3DBAG has no windows, so the facades stand for them.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Period</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Daylight of the neighbors' facades</td>
+<td>Daylight</td>
+<td>the facades that face the plot, of the houses across the backyards (they face south) and across the street (they face north)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Winter sun on the facades across the backyards</td>
+<td>Solar heating</td>
+<td>the facades across the backyards</td>
+<td>1 October to 30 April</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Solar energy on the roofs</td>
+<td>Solar energy</td>
+<td>the roofs of the houses across the backyards and of the houses on each side of the plot</td>
+<td>the whole year</td>
+</tr>
+</tbody>
+</table>
+<p>The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. The facades across the backyards are one file that the first two criteria share. Each criterion is set by the performance to keep (<code>performance_kept</code>) and starts at 70 %: it removes the least volume that leaves its test surfaces 70 % of what an empty site gives them.</p>
+<p>The figures below were measured before this setting existed, with another carving rule, so a run of the example as it starts gives others.</p>
+<!-- figures from before the performance setting; to update once the examples' performances are set -->
+
+<p>At 0.5 m voxels the chain kept:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Volume kept</th>
+<th>Share of the maximum volume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Daylight</td>
+<td>3,964 m³</td>
+<td>61 %</td>
+</tr>
+<tr>
+<td>Winter sun</td>
+<td>3,166 m³</td>
+<td>49 %</td>
+</tr>
+<tr>
+<td>Roofs</td>
+<td>3,088 m³</td>
+<td>48 %</td>
+</tr>
+</tbody>
+</table>
+<p>What each criterion's carving gave its own test surfaces (see <a href="../modes/#performance-and-volume-of-a-carving">Performance and volume of a carving</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>Performance, of what an empty site gives the test surfaces</th>
+<th>Before carving</th>
+<th>Volume, of the maximum volume</th>
+<th>Volume, of what the earlier criteria left</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Daylight</td>
+<td>95.5 %</td>
+<td>85.7 %</td>
+<td>61.3 %</td>
+<td>(first criterion)</td>
+</tr>
+<tr>
+<td>Winter sun</td>
+<td>93.6 %</td>
+<td>87.9 %</td>
+<td>49.0 %</td>
+<td>79.9 %</td>
+</tr>
+<tr>
+<td>Roofs</td>
+<td>99.95 %</td>
+<td>99.1 %</td>
+<td>47.8 %</td>
+<td>97.6 %</td>
+</tr>
+</tbody>
+</table>
+<p>The roofs already received 99.1 % of what an empty site gives them when their criterion started, so its carving removed little volume and added less than one point.</p>
+<p>With those carvings the envelope is 11 to 11.5 m high over most of the plot, about the height of the row, and falls to 8.5 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So at those performances the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The performance to keep is a choice: a lower one protects less and keeps more volume. About 0.3 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.</p>
+<p><strong>Develop</strong> starts with a 4 m ground floor, a 6 m module and 20 % of a module's volume allowed outside the envelope (<code>plate_tolerance: 0.2</code>): in that envelope it builds 790 m² of floor area in three storeys (316, 316 and 158 m²).</p>
+<p><strong>Simulate</strong> starts with three studies, one like each criterion, each with the envelope standing on the plot: the overcast sky component on the facades, the useful solar gains from 1 October to 30 April on the facades across the backyards, and the solar energy of the year on the roofs. They are not run yet; Run computes them, each beside its value with nothing built on the plot.</p>
+<p><code>tools/make_townhouse_gap_plot.py</code> fetches the buildings and writes the files; it is given the place, which it does not name.</p>
+<h2 id="example-a-tower-beside-a-park">Example: a tower beside a park<a class="headerlink" href="#example-a-tower-beside-a-park" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>Tower beside a park</em> is a chain of four criteria of different kinds: Sun hours on open ground, Views of a distant feature, Daylight on the neighbors' facades and the Angle rule from the streets. A vacant block of 104 by 164 m stands among towers of 85 to 150 m. The whole block is the site, with a maximum volume of 150 m, and a park of 50 by 80 m is drawn in its south-west corner. The question is where on the block a tower can stand, and how wide, while the park keeps its winter midday sun, two neighboring towers keep most of their view of the sea, and the buildings around the block keep their daylight.</p>
+<p><strong>The park is drawn in the app, so it can be moved.</strong> It is a test surface drawn on flat ground, not a file: in Inputs, under Test surfaces, <strong>Edit outline</strong> in the park's row opens it: drag the square handle in its middle to move the whole park, or a corner to reshape it, and the next run shows what the new layout allows. The park lies inside the maximum volume. The sun rule removes what stands above it, since that shades it, so a park drawn anywhere on the block clears its own ground. An entry of <code>examples.json</code> gives such a surface in <code>drawn_test_surfaces</code>, with its outline, its elevation and the criteria that use it.</p>
+<p>The buildings are real: 199 buildings of a waterfront high-rise district in Japan, from <a href="https://www.mlit.go.jp/plateau/">PLATEAU</a>, the open 3D city models of the Ministry of Land, Infrastructure, Transport and Tourism (2024 data), 90 of them with their roof shapes (level of detail 2) and the others as blocks (level of detail 1). The scene holds the buildings within 330 m of the block. The example names no place. Changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, two sheds on the vacant block are removed, buildings both smaller than 60 m² and lower than 4 m are left out, and identifiers and attributes are dropped. The site, the park, the sea horizon and the far sides of the streets are drawn for the example and are not PLATEAU data; the block is vacant in the data and enclosed by its streets, and the site lies 6 m inside its outline.</p>
+<p>Buildings: created by the Urban Solar Carver project by processing the 3D city model of PLATEAU (Ministry of Land, Infrastructure, Transport and Tourism, <a href="https://www.mlit.go.jp/plateau/">mlit.go.jp/plateau</a>). Source: the PLATEAU website, under its <a href="https://www.mlit.go.jp/plateau/site-policy/">site policy</a> and the <a href="https://www.digital.go.jp/resources/open_data/public_data_license_v1.0">Public Data License 1.0</a>, which is compatible with CC BY 4.0. The ministry did not make or check the changed files.</p>
+<p><strong>The example needs no weather file.</strong> Sun hours reads the sun's positions from the location (latitude 35.5, longitude 139.6, time zone +9), and Views, Daylight and the Angle rule read neither.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Winter sun on the park</td>
+<td>Sun hours</td>
+<td>the park, drawn on the ground</td>
+<td>no shade on the park from 11:00 to 14:00, 1 November to 28 February (<code>threshold: 0</code>, the starting rule of the mode)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>View of the sea</td>
+<td>Views</td>
+<td>the facades that face the block of two towers of 100 m, one north of the block and one east of it</td>
+<td>80 % of the view kept (<code>threshold: view_kept</code>, <code>view_kept: 0.8</code>)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Daylight of the facades around the block</td>
+<td>Daylight</td>
+<td>the facades that face the block, of the buildings within 90 m of it</td>
+<td>the performance to keep, which starts at 70 % of what an empty site gives the facades (<code>performance_kept: 0.7</code>)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Slant planes from the streets</td>
+<td>Angle rule</td>
+<td>the far side of each street, as an upright strip that faces the block</td>
+<td>everything above a plane that rises 1.5 m per meter from the far side of the street (<code>tilted_plane_angle_deg: 56.31</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The sea horizon is a distant feature: a band from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. Its direction is chosen for the example, not taken from the place. The example stores it in the project (Inputs, Distant features), where its squares can be painted anew, and the second criterion picks it. An entry of <code>examples.json</code> gives such features in <code>distant_features</code>, each with its bearings, its altitudes and the criteria that keep it in view.</p>
+<p>The figures below from the Daylight criterion on were measured before the performance setting existed, with another carving rule, so a run of the example as it starts gives others.</p>
+<!-- figures from before the performance setting; to update once the examples' performances are set -->
+
+<p>With voxels of 2 m:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Volume kept</th>
+<th>Share of the maximum volume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Winter sun on the park</td>
+<td>1,811,560 m³</td>
+<td>70 %</td>
+</tr>
+<tr>
+<td>View of the sea</td>
+<td>947,952 m³</td>
+<td>37 %</td>
+</tr>
+<tr>
+<td>Daylight of the facades around the block</td>
+<td>586,104 m³</td>
+<td>23 %</td>
+</tr>
+<tr>
+<td>Slant planes from the streets</td>
+<td>558,200 m³</td>
+<td>22 %</td>
+</tr>
+</tbody>
+</table>
+<p>With the park on the south side the sun rule costs little beyond the park's own ground: the sun stands south of the block at midday, so the volume north of the park casts no shadow on it, and only a wedge east of the park is cut, to 14 m beside it and rising with the distance. The view rule then does most of the shaping. What the sun rule kept leaves the two facades 24 % of their view of the sea horizon; the second criterion removes the least volume that brings it to 80 %, which leaves the full 150 m on about a third of the block, in its north and middle, and 15 to 55 m elsewhere.</p>
+<p>The layout decides the result. An earlier layout had the park in the north-east corner, north of most of the volume: the sun rule then left the full height only on a triangle of about 50 by 55 m in the north-west corner and a wedge of 16 to 50 m elsewhere, and the two criteria kept 350,080 m³. Moving the park to the south, as a designer would after seeing that, keeps 947,952 m³. Moving it in the app shows the same.</p>
+<p><strong>The Daylight criterion protects the facades around the block</strong>: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It is set by the performance to keep and starts at 70 %. The carving of the table took off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street. Its performance was 88.1 % of what an empty site gives the test surfaces, against 73.4 % before carving, and the volume left was 22.6 % of the maximum volume, 61.8 % of what the earlier criteria left (see <a href="../modes/#performance-and-volume-of-a-carving">Performance and volume of a carving</a>). It is the only criterion of this example that reports a performance.</p>
+<p><strong>The Angle rule follows the slant planes of the Japanese Building Standards Act</strong> (article 56), which limits a building by planes that rise from the far side of each street it fronts: 1.5 m up per meter of distance in a commercial zone. The streets here are 19 m (north), 40 m (east), 31 m (south) and 33 m (west) from the block's outline to their far side, measured on the road polygons of the same data, so the planes stand 28.5, 60, 46.5 and 49.5 m high at the block's outline. They remove 27,904 m³, mostly along the north side, where the street is the narrowest. Two things differ from the Act. In the Act a plane applies only within 20 to 50 m of the far side of the street, by the zone's floor area ratio, and a building further back is free of it; the Angle rule has no such limit, so the planes here cover the whole block. And the east street is drawn 40 m wide, 2 m less than measured, because a building of 16 m reaches up to 1.6 m over the measured line. The example is an illustration, not a check against the Act.</p>
+<p><strong>Develop</strong>, with its starting values (a 5 m ground floor, 3 m floors, a 10 m module), fills that envelope with 154,980 m² of floor area in 36 floors, 110 m high, a floor area ratio of about 9.1 on the block. After the first two criteria alone it was 269,640 m² in 49 floors.</p>
+<p><strong>Simulate</strong> starts with four studies, one like each criterion, with the envelope standing on the site. They are not run yet.</p>
+<p><code>tools/make_tower_by_a_park.py</code> fetches the building tiles and writes the files, with the far sides of the streets drawn from the street widths it holds; it is given the place, which it does not name.</p>
 <h2 id="in-grasshopper">In Grasshopper<a class="headerlink" href="#in-grasshopper" title="Permanent link">&para;</a></h2>
 <p><strong>USC_ThresholdStage</strong> has an <code>after</code> input, the last one: the <code>thr_result</code> of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different <code>out_dir</code>), Preprocess and ThresholdStage, and connect the first ThresholdStage's <code>thr_result</code> to the second one's <code>after</code>. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See <a href="../grasshopper/#components">Grasshopper</a>.</p>
 <p>The daemon request behind it is a <code>run</code> that starts at <code>thresholding</code> with the <code>after</code> key (<code>RunRequest.after</code>; <code>run_pipeline(..., after=...)</code> in Python). A request with <code>after</code> and a chain file, or with <code>after</code> and a <code>start_from</code> other than <code>thresholding</code>, gets a <code>ConfigError</code> reply: a chain file links its criteria itself, and a stage that does not run thresholding would ignore <code>after</code> without a message. An engine older than this feature would ignore the key and run the second criterion on its own, so the ping reply lists the engine's <code>features</code>, and <code>usc_gh.run_stages</code> pings first when <code>after</code> is given. For an engine without <code>run_after</code> it raises "The UrbanSolarCarver engine running now is older than this definition and cannot chain criteria. Restart it from USC_Session." and sends no run request.</p>

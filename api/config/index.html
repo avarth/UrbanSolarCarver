@@ -1514,17 +1514,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#urbansolarcarver.pydantic_schemas.threshold_reads_carve_fraction" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        threshold_reads_carve_fraction
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#urbansolarcarver.pydantic_schemas.resolve_threshold" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2092,17 +2081,6 @@
     <span class="md-ellipsis">
       
         schema_to_json
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.pydantic_schemas.threshold_reads_carve_fraction" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        threshold_reads_carve_fraction
       
     </span>
   </a>
@@ -2981,7 +2959,7 @@ file; loading it reports the problem.</p>
     </div>
 
 </div><h2 id="mode-starting-values">Mode starting values<a class="headerlink" href="#mode-starting-values" title="Permanent link">&para;</a></h2>
-<p><code>mode_registry.MODES</code> holds one <code>ModeSpec</code> per carving mode. Its <code>starting_values</code> are the settings that differ from the schema defaults and fill a new config for the mode: the analysis period of <code>time-based</code>, <code>irradiance</code> and <code>benefit</code>, <code>tilted_plane_angle_deg: 45</code> for <code>tilted_plane</code> and <code>carve_fraction: 0.35</code> for <code>radiative_cooling</code>. A client with no YAML file (Grasshopper through the daemon's <code>run</code> command) gets its config from these values plus its overrides. The schema defaults and validation rules are unchanged, so a CLI config without <code>carve_fraction</code> keeps 0.7 in every mode and <code>time-based</code> still requires an analysis period. The files in <code>configs/</code> repeat the starting values as commented examples. <code>ModeSpec.description</code> is the text the Grasshopper mode component shows, <code>MODE_ALIASES</code> lists the accepted spellings (<code>time_based</code>, <code>tilted-plane</code>, ...) and <code>canonical_mode_name(name)</code> maps a name to the canonical one.</p>
+<p><code>mode_registry.MODES</code> holds one <code>ModeSpec</code> per carving mode. Its <code>starting_values</code> are the settings that differ from the schema defaults and fill a new config for the mode: the analysis period of <code>time-based</code>, <code>irradiance</code> and <code>benefit</code>, <code>tilted_plane_angle_deg: 45</code> for <code>tilted_plane</code> and one region for <code>view</code>. A client with no YAML file (Grasshopper through the daemon's <code>run</code> command) gets its config from these values plus its overrides. The schema defaults and validation rules are unchanged, so a CLI config of <code>time-based</code> still requires an analysis period. <code>performance_kept</code> is 0.7 in the schema and has no starting value of its own in any mode. The files in <code>configs/</code> repeat the starting values as commented examples. <code>ModeSpec.description</code> is the text the Grasshopper mode component shows, <code>MODE_ALIASES</code> lists the accepted spellings (<code>time_based</code>, <code>tilted-plane</code>, ...) and <code>canonical_mode_name(name)</code> maps a name to the canonical one.</p>
 <h2 id="schemas">Schemas<a class="headerlink" href="#schemas" title="Permanent link">&para;</a></h2>
 
 
@@ -3060,18 +3038,12 @@ time, so downstream stages never re-interpret raw user input.</p>
       </thead>
       <tbody>
             <tr class="doc-section-item">
-              <td><code><span title="urbansolarcarver.pydantic_schemas.ThresholdSpec.* ``carve_fraction``: carve the highest-scoring voxels that together">* ``carve_fraction``: carve the highest-scoring voxels that together</span></code></td>
+              <td><code><span title="urbansolarcarver.pydantic_schemas.ThresholdSpec.* ``performance_kept``">* ``performance_kept``</span></code></td>
               <td>
                 <div class="doc-md-description">
-                  <p>hold <code>value</code> (0-1) of the total score mass.</p>
-                </div>
-              </td>
-            </tr>
-            <tr class="doc-section-item">
-              <td><code><span title="urbansolarcarver.pydantic_schemas.ThresholdSpec.* ``headtail``: head/tail breaks">* ``headtail``: head/tail breaks</span></code></td>
-              <td>
-                <div class="doc-md-description">
-                  
+                  <p>carving after which the test surfaces keep <code>value</code> (above 0, at most
+1) of what reaches them on an empty site; it needs the performance
+measure that preprocessing writes under <code>performance_readout</code>.</p>
                 </div>
               </td>
             </tr>
@@ -3673,29 +3645,8 @@ altitude (degrees). It blocks sun and sky for every test point.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="urbansolarcarver.pydantic_schemas.threshold_reads_carve_fraction" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">threshold_reads_carve_fraction</span><span class="p">(</span><span class="n">threshold</span><span class="p">)</span></code>
-
-<a href="#urbansolarcarver.pydantic_schemas.threshold_reads_carve_fraction" class="headerlink" title="Permanent link">&para;</a></h3>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Whether a <code>threshold</code>, in any spelling the config accepts, takes its value from <code>carve_fraction</code>.</p>
-<p>It does when unset (in a weighted mode) or when it names the carve_fraction
-method without a value. A spelling the schema refuses reads nothing here;
-validation reports it.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
 <h3 id="urbansolarcarver.pydantic_schemas.resolve_threshold" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">resolve_threshold</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="n">threshold</span><span class="p">,</span> <span class="n">carve_fraction</span><span class="p">,</span> <span class="n">view_kept</span><span class="o">=</span><span class="mf">0.75</span><span class="p">,</span> <span class="n">view_from_height_m</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">resolve_threshold</span><span class="p">(</span><span class="n">mode</span><span class="p">,</span> <span class="n">threshold</span><span class="p">,</span> <span class="n">view_kept</span><span class="o">=</span><span class="mf">0.75</span><span class="p">,</span> <span class="n">view_from_height_m</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">performance_kept</span><span class="o">=</span><span class="mf">0.7</span><span class="p">)</span></code>
 
 <a href="#urbansolarcarver.pydantic_schemas.resolve_threshold" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -3705,12 +3656,13 @@ validation reports it.</p>
         <p>The complete thresholding strategy for <em>mode</em>.</p>
 <p><em>threshold</em> is the config's field as written: None takes the mode
 default (view_from_height with the <em>view_from_height_m</em> value for the
-view mode, carve_fraction with the <em>carve_fraction</em> value for the other
-weighted modes, cutoff 0 for the violation-count modes); a method
-without a value takes its setting (<code>carve_fraction</code>, <code>view_kept</code>,
-<code>view_from_height_m</code>).  Raises ValueError for a method the mode
-cannot use: violation-count scores take only a cutoff, tilted_plane
-only cutoff 0, and view_kept and view_from_height only the view mode.</p>
+view mode, performance_kept with the <em>performance_kept</em> value for the
+other weighted modes, cutoff 0 for the violation-count modes); a method
+without a value takes its setting (<code>performance_kept</code>,
+<code>view_kept</code>, <code>view_from_height_m</code>).  Raises ValueError for a method
+the mode cannot use: violation-count scores take only a cutoff,
+tilted_plane only cutoff 0, view_kept and view_from_height only the view
+mode, and performance_kept every weighted mode but that one.</p>
 
 
     </div>

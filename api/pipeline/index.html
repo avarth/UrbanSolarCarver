@@ -2573,7 +2573,7 @@
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">exporting</span><span class="o">.</span><span class="n">export_path</span><span class="p">,</span> <span class="n">result</span><span class="o">.</span><span class="n">massing</span><span class="o">.</span><span class="n">plates_path</span><span class="p">)</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># Change a threshold setting and reuse the scores already in outputs/preprocessing</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">cfg</span> <span class="o">=</span> <span class="n">load_config</span><span class="p">(</span><span class="s2">"config.yaml"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"carve_fraction=0.5"</span><span class="p">])</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">cfg</span> <span class="o">=</span> <span class="n">load_config</span><span class="p">(</span><span class="s2">"config.yaml"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"performance_kept=0.8"</span><span class="p">])</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">run_pipeline</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="s2">"outputs"</span><span class="p">,</span> <span class="n">start_from</span><span class="o">=</span><span class="s2">"thresholding"</span><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="k">assert</span> <span class="n">result</span><span class="o">.</span><span class="n">preprocessing</span> <span class="ow">is</span> <span class="kc">None</span>   <span class="c1"># it did not run in this call</span>
 </code></pre></div>
@@ -2734,7 +2734,7 @@ that also forwards issues to <code>warnings</code> is created.</p>
                 <code>after</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=())
+                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=(), performance=None, volume=None)
 
   
       dataclass
@@ -4312,6 +4312,14 @@ allocated).</p>
     the height above the lowest test point of the highest one whose
     sight line crosses it, -1.0 where none does
     (<code>carving.VIEW_HEIGHT_NONE</code>).
+<code>performance_measure.npz</code>
+    daylight, irradiance, benefit and radiative_cooling, with
+    <code>cfg.performance_readout</code>: the test points and the grid in the
+    local frame, the check metric's value per sky patch, the rays that
+    the context, the terrain and the band obstacles block (also with
+    <code>context_blocks_rays</code> off) and what reaches each test point on an empty site
+    (<code>performance_measure.PerformanceMeasure</code>), so thresholding can
+    measure the performance without a mesh.
 <code>manifest.json</code>
     Machine-readable manifest (<code>PreprocessingManifest</code>) recording a
     random <code>run_id</code> (new on every run), grid shape, world origin, voxel
@@ -4334,7 +4342,60 @@ allocated).</p>
     </div>
 
 </div><h2 id="thresholding">Thresholding<a class="headerlink" href="#thresholding" title="Permanent link">&para;</a></h2>
-<p>Converts the score array into a binary carving mask: optional score smoothing, then <code>carve_fraction</code>, head/tail breaks, or a numeric cutoff over the occupied voxels, with <code>carve_above</code> applied through <code>column_postprocessing.carve_above_scores</code> (the cutoff at which carve_above removes each voxel, so that <code>carve_fraction</code> counts what carve_above removes), then the slope limit (<code>max_slope_deg</code>, 75 degrees for the weighted modes except Views; <code>column_postprocessing.limit_column_slope</code>). Writes <code>mask.npy</code> and <code>scores_compared_with_cutoff.npy</code> (float32, the grid shape: the values the cutoff is applied to before the slope limit, which are the <code>carve_above</code> removal cutoffs when <code>carve_above</code> is on and the smoothed scores otherwise); the diagnostics record <code>max_slope_deg</code>, <code>slope_limit_extra_voxels_removed</code> and <code>obstruction_fraction_carved_by_slope_limit</code>.</p>
+<p>Converts the score array into a binary carving mask: optional score smoothing, then a cutoff over the occupied voxels, found by <code>performance_kept</code> or given as a number, with <code>carve_above</code> applied through <code>column_postprocessing.carve_above_scores</code> (the cutoff at which carve_above removes each voxel), then the slope limit (<code>max_slope_deg</code>, 75 degrees for the weighted modes except Views; <code>column_postprocessing.limit_column_slope</code>). Writes <code>mask.npy</code> and <code>scores_compared_with_cutoff.npy</code> (float32, the grid shape: the values the cutoff is applied to before the slope limit, which are the <code>carve_above</code> removal cutoffs when <code>carve_above</code> is on and the smoothed scores otherwise); the diagnostics record <code>max_slope_deg</code>, <code>slope_limit_extra_voxels_removed</code> and <code>obstruction_fraction_carved_by_slope_limit</code>.</p>
+<p>The view mode has two rules of its own, <code>view_from_height</code> and <code>view_kept</code> (see <a href="../../modes/#for-the-view-mode">For the view mode</a>). <code>performance_kept</code> raises <code>StageChainError</code> when the preprocessing run wrote no performance measure: run preprocessing again with <code>performance_readout</code> on, or give a numeric threshold.</p>
+<p>For <code>daylight</code>, <code>irradiance</code>, <code>benefit</code> and <code>radiative_cooling</code>, when preprocessing wrote <code>performance_measure.npz</code> (<code>performance_readout</code>, on by default), the diagnostics also hold a <code>performance</code> block (see <a href="../../modes/#performance-and-volume-of-a-carving">Performance and volume of a carving</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metric</code>, <code>unit</code></td>
+<td>the mode's metric in <code>solar_check</code> and its unit</td>
+</tr>
+<tr>
+<td><code>empty</code>, <code>before</code>, <code>now</code></td>
+<td>the mean over the test points in that unit: on an empty site, with the volume this criterion received, and with what it kept</td>
+</tr>
+<tr>
+<td><code>performance</code>, <code>performance_before</code></td>
+<td><code>now</code> and <code>before</code> as shares of <code>empty</code> (0 to 1)</td>
+</tr>
+<tr>
+<td><code>asked</code></td>
+<td>the share asked (0 to 1), None at a numeric cutoff</td>
+</tr>
+<tr>
+<td><code>outcome</code></td>
+<td><code>reached</code>, <code>already_there</code> (the least carving gives the share asked, so no score is cut) or <code>not_reached</code> (no cut reaches it; the issue <code>performance_kept_not_reached</code>); None at a numeric cutoff</td>
+</tr>
+<tr>
+<td><code>readings</code></td>
+<td>how many times the cutoff was read between two candidates and traced, 0 to 6</td>
+</tr>
+<tr>
+<td><code>volume</code>, <code>volume_of_received</code></td>
+<td>the kept voxels over those of the maximum volume, and over those this criterion received</td>
+</tr>
+<tr>
+<td><code>slope_limit_volume</code></td>
+<td>the voxels the slope limit took over those of the maximum volume</td>
+</tr>
+<tr>
+<td><code>points</code></td>
+<td>the number of test points</td>
+</tr>
+<tr>
+<td><code>curve</code></td>
+<td><code>points</code>, one per candidate cutoff (at most 33), ascending by cutoff, each with its <code>cutoff</code>, <code>performance</code> and <code>volume</code>; <code>chosen_cutoff</code>, the cutoff taken, which need not be one of the points; <code>includes_slope_limit</code>, false when the curve is of the masks before the slope limit</td>
+</tr>
+</tbody>
+</table>
+<p><code>ThresholdingResult.performance</code> and <code>ThresholdingResult.volume</code> are the block's two shares of the same name, None without a block. There is no block when nothing reaches the test surfaces on an empty site; <code>performance_kept</code> then cuts no score and reports the issue <code>performance_no_open_rays</code>. A run into the same folder that changes only the threshold (the performance to keep or a cutoff) reuses the curve of the run before it and traces only the new result (<code>performance_curve_key</code> in the diagnostics is the digest that says whether a curve still holds).</p>
 <p>With <code>after=</code> (the previous criterion's <code>ThresholdingResult</code>, thresholding folder or <code>manifest.json</code>), the stage decides only among the voxels the previous criterion kept and never keeps a voxel it removed. The manifest records <code>after_manifest</code> and <code>after_run_id</code>, the diagnostics record <code>voxels_at_start</code>, and a previous criterion on another grid, one re-run since, or the previous criterion's own output folder as <code>out_dir</code> raises <code>StageChainError</code>.</p>
 
 
@@ -4351,10 +4412,11 @@ allocated).</p>
     <div class="doc doc-contents first">
 
         <p>Thresholding stage: decide which voxels to carve from their scores.</p>
-<p>Reads the preprocessing scores, optionally smooths them, applies the threshold (<code>carve_fraction</code>, <code>headtail</code>, a
-number, or in the view mode <code>view_from_height</code>, which cuts the view height field, or <code>view_kept</code>) together with <code>carve_above</code> and the slope limit, and writes the kept
-voxels to <code>mask.npy</code>. With <code>after</code> (the previous criterion's result) it decides only among the voxels that
-criterion kept. It can be re-run with other threshold settings without tracing the rays again.</p>
+<p>Reads the preprocessing scores, optionally smooths them, applies the threshold (<code>performance_kept</code>, which keeps a share
+of what an empty site gives the test surfaces, a number, or in the view mode <code>view_from_height</code>, which cuts the view height
+field, or <code>view_kept</code>) together with <code>carve_above</code> and the slope limit, and writes the kept voxels to <code>mask.npy</code>. With
+<code>after</code> (the previous criterion's result) it decides only among the voxels that criterion kept. It can be re-run with other
+threshold settings without tracing the rays again.</p>
 
 
 
@@ -4380,7 +4442,7 @@ criterion kept. It can be re-run with other threshold settings without tracing t
 
 
 <h3 id="urbansolarcarver.api_core.thresholding.ThresholdingResult" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>              <code class="highlight language-python"><span class="n">ThresholdingResult</span><span class="p">(</span><span class="n">out_dir</span><span class="p">,</span> <span class="n">mask_path</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">upstream_run_id</span><span class="p">,</span> <span class="n">upstream_manifest</span><span class="p">,</span> <span class="n">threshold_method</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">threshold_value</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">voxels_kept</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">voxels_removed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">retention_pct</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">issues</span><span class="o">=</span><span class="p">())</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>              <code class="highlight language-python"><span class="n">ThresholdingResult</span><span class="p">(</span><span class="n">out_dir</span><span class="p">,</span> <span class="n">mask_path</span><span class="p">,</span> <span class="n">run_id</span><span class="p">,</span> <span class="n">upstream_run_id</span><span class="p">,</span> <span class="n">upstream_manifest</span><span class="p">,</span> <span class="n">threshold_method</span><span class="o">=</span><span class="s1">''</span><span class="p">,</span> <span class="n">threshold_value</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">voxels_kept</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">voxels_removed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">retention_pct</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">issues</span><span class="o">=</span><span class="p">(),</span> <span class="n">performance</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">volume</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
@@ -4397,6 +4459,9 @@ criterion kept. It can be re-run with other threshold settings without tracing t
 <p>Stores the path to the binary mask, the provenance chain back to the
 upstream preprocessing run (<code>upstream_run_id</code> and <code>upstream_manifest</code>
 path), the resolved threshold, and voxel counts over occupied voxels.
+<code>performance</code> (what still reaches the test surfaces, as a share of what
+an empty site gives them) and <code>volume</code> (the share of the maximum volume
+kept) are those of the summary's <code>performance</code> block, None without one.
 Implements <code>__fspath__</code> (returning the manifest path) so it can be
 passed directly as a path-like to :func:<code>exporting</code>.</p>
 
@@ -4473,15 +4538,25 @@ unset):</p>
 <ul>
 <li><code>cutoff</code> (shorthand: a bare number): a literal cutoff; voxels with
   <code>score &lt;= value</code> are kept.</li>
-<li><code>headtail</code>: head/tail breaks (Jiang 2013).  The scores are split at
-  their mean; while the part above the mean (the head) holds at most
-  40 % of the values, the head is split again at its own mean.  The
-  last such mean is the cutoff.  Suited to the heavy-tailed score
-  distributions common in urban solar access studies.</li>
-<li><code>carve_fraction</code> (default for weighted modes): cumulative-score
-  cutoff.  It finds the cutoff at which the removed voxels hold the
-  given fraction of the building's total score mass, counting the
-  voxels that carve_above removes along with them.</li>
+<li><code>performance_kept</code> (default for the weighted modes but the view
+  mode): the least carving after which the test surfaces keep the given
+  share of what reaches them on an empty site, in the mode's check
+  metric.  The performance at up to 33 candidate cutoffs gives the
+  cutoff, searched between two of them with at most six readings, each
+  at the score of a voxel that lies between them and measured on its
+  final mask, the slope limit included
+  (:func:<code>~urbansolarcarver.api_core._performance_readout.cutoff_keeping</code>):
+  the share reached is short of the one asked by 0.1 point at most, and
+  the search ends once it is at most 0.2 point above it, or when no
+  score is left between the two ends.
+  When the least carving already keeps the share, no score is cut, which
+  the <code>outcome</code> of the <code>performance</code> block says (<code>already_there</code>).
+  When no cutoff keeps it, the one that keeps the most and carves least
+  is taken (<code>performance_kept_not_reached</code>).  When nothing reaches the
+  test surfaces on an empty site, no score is cut
+  (<code>performance_no_open_rays</code>).  The slope limit acts in every case.
+  The rule needs the performance measure that preprocessing writes under
+  <code>performance_readout</code>.</li>
 <li><code>view_from_height</code> (default for the view mode): every test point at
   or above the height (metres above the lowest test point) keeps every
   sight line it has to the view regions.  The cut compares the view
@@ -4528,6 +4603,18 @@ steps plus the one asked for, and the view kept is over all test
 points, counted or not; under <code>view_kept</code> the value is the view
 kept.  Under both rules the stage traces twice, the curve and the
 final mask, each half of its progress.</p>
+<p>For the other weighted modes the diagnostics hold <code>performance</code> when
+preprocessing wrote its measure (<code>performance_readout</code>), a voxel is
+left to decide about and something reaches the test surfaces on an empty
+site: the performance (what still reaches the test surfaces, as a share
+of what an empty site gives them) before and after this criterion's
+carving, the share asked and how it was met, the volume left, and the
+<code>curve</code> of both over at most 33 cutoffs
+(:func:<code>~urbansolarcarver.api_core._performance_readout.performance_block</code>).
+Only <code>performance_kept</code> carves by it.
+<code>performance_curve_key</code> beside it says what the curve depends on: the
+next run in the same folder that changes only the threshold reuses the
+curve.</p>
 <p>All threshold statistics, retention counts and smoothing use occupied
 voxels only; the mask is False on empty cells.  With <code>carve_above</code>
 (the default), occupied voxels above a carved run in their column are
@@ -4535,15 +4622,15 @@ removed as well.  Then, for the score-cutoff methods of the weighted
 modes (or whenever <code>max_slope_deg</code> is set), columns that rise more
 steeply than <code>max_slope_deg</code> above their surroundings are cut down
 (:func:<code>~urbansolarcarver.column_postprocessing.limit_column_slope</code>); this removes
-some score beyond the fraction, reported as
+some score beyond the cutoff's, reported as
 <code>obstruction_fraction_carved_by_slope_limit</code>.  <code>mask.npy</code> is the
 final mask that gets exported.</p>
 <p>After a previous criterion (<code>after</code>): in a chain of criteria on one
 voxel grid, each criterion decides only among the voxels the previous
 one kept.  The base of this run is then the occupied voxels that the
 previous criterion's <code>mask.npy</code> keeps, instead of all occupied voxels:
-smoothing, the threshold statistics, <code>carve_fraction</code>, <code>carve_above</code>
-and the slope limit all act on those voxels, and the mask is never True
+smoothing, the threshold and its statistics, <code>carve_above</code> and the
+slope limit all act on those voxels, and the mask is never True
 where the previous mask is False.  Both runs must share the grid (max
 volume, context, terrain, voxel size and margin); otherwise a
 StageChainError is raised.  When the previous criterion kept no voxel,
@@ -4565,9 +4652,6 @@ cleaner binary mask (and carved mesh) at fine voxel sizes.</p>
 <p>Only applied to weighted-score modes (irradiance, benefit, daylight,
 radiative_cooling).  Violation-count modes (time-based, tilted_plane)
 are unaffected.</p>
-<p>To tune <code>carve_fraction</code> against a performance target, compare
-<code>obstruction_fraction_carved</code> in <code>diagnostics/diagnostic.json</code>
-across runs.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4640,7 +4724,7 @@ All artifacts are written directly into it.</p>
                 <code>after</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=())
+                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=(), performance=None, volume=None)
 
   
       dataclass
@@ -4672,7 +4756,7 @@ first or only criterion, which decides among all occupied voxels.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=())
+                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=(), performance=None, volume=None)
 
   
       dataclass
@@ -4747,9 +4831,11 @@ first or only criterion, which decides among all occupied voxels.</p>
               <div class="doc-md-description">
                 <p>If the preprocessing manifest cannot be read, <em>out_dir</em> is the previous
 criterion's own thresholding folder (with <code>after</code>), the config's mode
-differs from the preprocessing run's, the previous criterion (with
-<code>after</code>) is missing, was built on another grid, or has itself been
-re-run since its own upstream, or the scores or the occupancy
+differs from the preprocessing run's, the threshold is
+<code>performance_kept</code> and that run wrote no performance measure, the
+previous criterion (with <code>after</code>) is missing, was built on another
+grid, or has itself been re-run since its own upstream, or the
+scores or the occupancy
 grid it names are missing or do not match its grid shape (a
 ValueError; the message names the stage to re-run).</p>
               </div>
@@ -4934,7 +5020,7 @@ preprocessing; the config's <code>voxel_size</code> is not read.</p>
                 <code>threshold_manifest</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=())
+                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=(), performance=None, volume=None)
 
   
       dataclass
@@ -5207,7 +5293,7 @@ See :mod:<code>urbansolarcarver.floor_plates</code>.</p>
                 <code>threshold_manifest</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=())
+                  <code><a class="autorefs autorefs-internal" title="              ThresholdingResult(out_dir, mask_path, run_id, upstream_run_id, upstream_manifest, threshold_method='', threshold_value=0.0, voxels_kept=0, voxels_removed=0, retention_pct=0.0, issues=(), performance=None, volume=None)
 
   
       dataclass

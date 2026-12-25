@@ -1685,7 +1685,7 @@
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># Produce the floor plates too, or reuse the scores and re-threshold</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>urbansolarcarver<span class="w"> </span>run<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>--produce<span class="w"> </span>exporting<span class="w"> </span>--produce<span class="w"> </span>massing
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>urbansolarcarver<span class="w"> </span>run<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>--start-from<span class="w"> </span>thresholding<span class="w"> </span>-o<span class="w"> </span><span class="nv">carve_fraction</span><span class="o">=</span><span class="m">0</span>.5
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>urbansolarcarver<span class="w"> </span>run<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>--start-from<span class="w"> </span>thresholding<span class="w"> </span>-o<span class="w"> </span><span class="nv">performance_kept</span><span class="o">=</span><span class="m">0</span>.8
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="c1"># Run pipeline stages</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>urbansolarcarver<span class="w"> </span>preprocessing<span class="w"> </span>-c<span class="w"> </span>config.yaml
@@ -1862,7 +1862,7 @@ the output directory.  The manifest is consumed by the thresholding stage.</p>
 applies the threshold from the config to the occupied voxels, and writes
 <code>mask.npy</code> (True = voxel kept).</p>
 <p>This is the cheapest stage and is meant for quick iteration.  Re-run with
-different <code>-o threshold=...</code> or <code>-o carve_fraction=...</code> values without
+different <code>-o threshold=...</code> or <code>-o performance_kept=...</code> values without
 recomputing scores.</p>
 <p>With <code>--after</code> the threshold applies only to the voxels the previous
 criterion's thresholding kept (one step of a chain; <code>run</code> does the whole

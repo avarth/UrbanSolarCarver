@@ -1081,28 +1081,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.scoring.carve_fraction_threshold" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        carve_fraction_threshold
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.scoring.headtail_threshold" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        headtail_threshold
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1369,28 +1347,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.scoring.carve_fraction_threshold" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        carve_fraction_threshold
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.scoring.headtail_threshold" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        headtail_threshold
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1417,15 +1373,9 @@
 
 
 <h1 id="scoring">Scoring<a class="headerlink" href="#scoring" title="Permanent link">&para;</a></h1>
-<p>Sky-patch weight dispatch and threshold selection:</p>
+<p>Sky-patch weight dispatch:</p>
 <ul>
 <li><strong>Weight dispatch</strong> (<code>get_weights</code>): calls the sky-patch weighting function for the selected mode (Perez irradiance, heating benefit, CIE daylight luminance, or radiative cooling).</li>
-<li><strong>Thresholds</strong>, applied by the thresholding stage to the raw scores of the occupied voxels:<ul>
-<li><code>carve_fraction_threshold</code>: the cutoff above which the voxels hold a given fraction of the total score mass.</li>
-<li><code>headtail_threshold</code>: Jiang (2013) head/tail breaks for heavy-tailed score distributions.</li>
-<li>A numeric cutoff from the config is used as given.</li>
-</ul>
-</li>
 </ul>
 
 
@@ -1442,9 +1392,7 @@
     <div class="doc doc-contents first">
 
         <p>UrbanSolarCarver scoring module</p>
-<p>Sky-patch weight computation and threshold selection for voxel carving.</p>
-<ol>
-<li>
+<p>Sky-patch weight computation for voxel carving.</p>
 <p>get_weights(mode, device, epw_file, hoys, …) → torch.Tensor
    Per-patch weight vector for the specified mode.  Delegates to
    compute_EPW_based_weights (sky_patches.py) for irradiance, benefit and
@@ -1452,19 +1400,6 @@
    Inside a CarverSession the result is cached, keyed by every argument
    and by the contents of the EPW and simulated-weights files, so a
    preprocessing run with unchanged weather settings skips the sky matrix.</p>
-</li>
-<li>
-<p>carve_fraction_threshold(scores, fraction) → float
-   Score cutoff above which the highest-scoring voxels hold <em>fraction</em> of
-   the total score.</p>
-</li>
-<li>
-<p>headtail_threshold(scores) → float
-   Head/tail breaks (Jiang 2013): repeatedly splits a right-skewed score
-   distribution at its arithmetic mean.  Suited to obstruction scores,
-   which are usually heavy-tailed.</p>
-</li>
-</ol>
 
 
 
@@ -1808,151 +1743,6 @@ irradiance or benefit.</p>
           </tr>
       </tbody>
     </table>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="urbansolarcarver.scoring.carve_fraction_threshold" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_fraction_threshold</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">fraction</span><span class="p">,</span> <span class="n">mass</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
-
-<a href="#urbansolarcarver.scoring.carve_fraction_threshold" class="headerlink" title="Permanent link">&para;</a></h3>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Score-mass cutoff: the threshold above which voxels collectively
-account for <em>fraction</em> of the total score mass.</p>
-<p>Equivalent to sorting all scores descending and walking the cumulative
-sum until it reaches <code>fraction * total</code>.  With <em>mass</em>, the voxels are
-ranked by <em>scores</em> but the sum counts <em>mass</em> (thresholding ranks by the
-cutoff at which carve_above removes a voxel and counts each voxel's own
-score, so the fraction includes what carve_above removes).  A full sort of a large grid
-is O(N log N) and takes seconds to minutes at 300³ voxels and above, so
-this implementation makes two O(N) passes instead:</p>
-<ol>
-<li>A weighted histogram locates the bin containing the cutoff.</li>
-<li>Only the scores inside that single bin (N / n_bins expected) are
-   sorted exactly, reproducing the argsort result.</li>
-</ol>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>scores</code>
-            </td>
-            <td>
-                  <code><span title="numpy.ndarray">ndarray</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Array of non-negative voxel scores (any shape).</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>fraction</code>
-            </td>
-            <td>
-                  <code><span title="float">float</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Fraction of the total score mass to carve, in [0, 1].</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>mass</code>
-            </td>
-            <td>
-                  <code><span title="numpy.ndarray">ndarray</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Non-negative mass of each voxel, same shape as <em>scores</em>; default
-<em>scores</em> itself.</p>
-              </div>
-            </td>
-            <td>
-                  <code>None</code>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="float">float</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Threshold value; voxels scoring strictly above it are carved.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="urbansolarcarver.scoring.headtail_threshold" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">headtail_threshold</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">max_iterations</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">head_limit</span><span class="o">=</span><span class="mf">0.4</span><span class="p">)</span></code>
-
-<a href="#urbansolarcarver.scoring.headtail_threshold" class="headerlink" title="Permanent link">&para;</a></h3>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Head/tail breaks cutoff (Jiang, 2013).</p>
-<p>Split the scores at their mean.  If the part above the mean (the head)
-is a minority (at most <em>head_limit</em> of the values), the mean is a valid
-break; split the head again at its own mean, and so on.  Stop when the
-head is no longer a minority (or is empty).</p>
-<p>Returns the last valid break, so only the heaviest obstructors score
-above it.  If even the first split has a majority head (no heavy tail),
-the overall mean is returned.</p>
-<p>Example: 80 values of 1, 16 of 10 and 4 of 100 give breaks 6.4 (head
-20 %) and 28 (head 20 %), then an empty head: the cutoff is 28.</p>
 
 
     </div>

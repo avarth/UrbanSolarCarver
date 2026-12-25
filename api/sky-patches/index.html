@@ -1114,6 +1114,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.sky_patches.sky_metric_patch_values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sky_metric_patch_values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.sky_patches.compute_radiative_cooling_weights" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1546,6 +1557,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.sky_patches.sky_metric_patch_values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sky_metric_patch_values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.sky_patches.compute_radiative_cooling_weights" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1647,6 +1669,13 @@ distributions for the voxel carving pipeline. P = 145 Tregenza patches.</p>
    Theoretical long-wave radiative cooling potential per patch
    (Martin-Berdahl sky emissivity with Bliss angular variation).
    Assumes a horizontal analysis surface.</p>
+</li>
+<li>
+<p>sky_metric_patch_values(metric, rays_per_patch, dew_point_celsius,
+   bliss_k) → (np.ndarray, float)
+   Value per patch and scale of the check metrics given in percent of an
+   unobstructed horizontal surface; read by the sun and sky check and the
+   performance measure.</p>
 </li>
 </ol>
 <p>The weights are combined with per-voxel sky-patch visibility to accumulate
@@ -1877,6 +1906,60 @@ does not return, toward directions at the zenith cosines <em>cos_zenith</em>
 :func:<code>compute_radiative_cooling_weights</code>, in NumPy and per direction,
 for the sun and sky check: <code>(1 - ε_sky) ** (1 / (k cos θ))</code> with
 ε_sky clamped to [0, 0.999] and cos θ to at least 1e-3.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="urbansolarcarver.sky_patches.sky_metric_patch_values" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">sky_metric_patch_values</span><span class="p">(</span><span class="n">metric</span><span class="p">,</span> <span class="n">rays_per_patch</span><span class="p">,</span> <span class="n">dew_point_celsius</span><span class="p">,</span> <span class="n">bliss_k</span><span class="p">)</span></code>
+
+<a href="#urbansolarcarver.sky_patches.sky_metric_patch_values" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The value of each Tregenza patch for a sky metric of the check, (145,) float64 before the cosine, and the scale.</p>
+<ul>
+<li>sky_component: CIE overcast luminance (1 + 2 sin α) / 3 at the patch
+  centre times the patch's solid angle.</li>
+<li>cooling_sky: the solid angle times the clear sky's emissivity deficit
+  at the centre (:func:<code>sky_emissivity_deficit</code>, which alone reads
+  <em>dew_point_celsius</em> and <em>bliss_k</em>).</li>
+<li>sky_view: the solid angle over π.</li>
+</ul>
+<p>The scale turns a sum of values times cosines into a percentage of an
+unobstructed horizontal surface: 100 over the cosine-weighted sum of
+every patch for a normal pointing up, the cosine taken at the patch
+centre for one ray per patch and as its mean over the patch for
+sub-rays, so that jittered sub-rays reach 100 on average.</p>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <em>metric</em> is another one.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>
@@ -2393,10 +2476,9 @@ When given, they replace the balance-point filter and
 Weights are non-negative.  irradiance and benefit keep the
 physical scale returned by Ladybug (kWh/m²); daylight weights are
 shares of the overcast sky and sum to 1, as the weights of
-:func:<code>compute_radiative_cooling_weights</code> do.  The threshold
-methods (carve_fraction, headtail) are scale-invariant, so the
-scale does not affect their carving results; a numeric cutoff
-depends on it.
+:func:<code>compute_radiative_cooling_weights</code> do.  The rule
+performance_kept does not depend on the scale; a numeric cutoff
+does.
 In benefit mode an all-zero vector is returned, with a warning,
 when no hour in the period qualifies.</p>
               </div>

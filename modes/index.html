@@ -686,6 +686,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="For weighted modes (irradiance, benefit, daylight, radiative_cooling)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#performance-and-volume-of-a-carving" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance and volume of a carving
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -801,6 +818,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="tilted_plane">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example-the-angle-rule-of-the-greek-new-building-regulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: the angle rule of the Greek New Building Regulation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1617,6 +1651,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="For weighted modes (irradiance, benefit, daylight, radiative_cooling)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#performance-and-volume-of-a-carving" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance and volume of a carving
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1732,6 +1783,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="tilted_plane">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example-the-angle-rule-of-the-greek-new-building-regulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: the angle rule of the Greek New Building Regulation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1898,10 +1966,10 @@ horizontal and diagonal bands. On the Allatini example (facades 8 to 24 m high, 
 38 % of the maximum volume's voxels scored 0 and the tallest tower column scored 0 over four bands 4 to 12 m high.</p>
 <p><code>rays_per_patch</code> 4 (the default), 9 or 16 trace that many rays per patch. The patch is cut into 2 × 2, 3 × 3 or
 4 × 4 cells of equal solid angle, and each ray points at a place in its cell drawn from a hash of the test point, the
-patch and the cell, carrying that share of the patch weight. Neighbouring points draw different places, so their
+patch and the cell, carrying that share of the patch weight. Neighboring points draw different places, so their
 rays no longer line up into rows. The places depend on nothing else, so a run gives the same scores every time and
 for any batch size; CPU and GPU agree to float32 rounding (their sine and cosine can differ in the last bit, so a ray
-grazing a voxel edge may cross the neighbour). Rays that the surface does not face are skipped, so a patch its plane cuts counts the part
+grazing a voxel edge may cross the neighbor). Rays that the surface does not face are skipped, so a patch its plane cuts counts the part
 in front of it: a wall sees exactly half of the overcast sky.</p>
 <p>Measured in daylight mode on an RTX 3060. Allatini (19,193 test points), against 64 rays per patch; District of many
 buildings (527,000 test points, test surfaces beside the volumes, so little banding at 1 ray):</p>
@@ -1910,7 +1978,7 @@ buildings (527,000 test points, test surfaces beside the volumes, so little band
 <tr>
 <th><code>rays_per_patch</code></th>
 <th>Allatini: voxels scoring 0</th>
-<th>Allatini: keep or carve decisions at 70 % that differ</th>
+<th>Allatini: keep or carve decisions that differ, when the voxels with 70 % of the score are removed</th>
 <th>Allatini: preprocessing</th>
 <th>District: preprocessing</th>
 </tr>
@@ -1948,7 +2016,7 @@ buildings (527,000 test points, test surfaces beside the volumes, so little band
 </table>
 <p>The remaining zeros are voxels that no test point sees (behind context, or behind the surfaces). The sub-rays are
 generated inside the tracing kernels, so memory does not grow with them. The rays are ordered by patch, so the GPU
-threads that run together trace the same direction from neighbouring points and find the voxels they visit in its
+threads that run together trace the same direction from neighboring points and find the voxels they visit in its
 cache; this is what keeps the extra rays cheap.
 <code>rays_per_patch: 1</code> reproduces the scores of the versions before sub-rays in <code>daylight</code> and <code>radiative_cooling</code>; in
 <code>irradiance</code> and <code>benefit</code> the cosine below changes them. Time-based mode traces sun positions and <code>tilted_plane</code>
@@ -1977,7 +2045,7 @@ the terrain crosses the column's vertical centre line, the highest crossing if t
 column stays buildable, so a sloping site keeps its volume above the ground. A voxel centre on the ground counts as
 above it. An open sheet is fine; a column the
 terrain does not cover keeps all its voxels.</p>
-<p><strong>Test surfaces on context buildings.</strong> A neighbour's facade is usually a face of its own context building. Each ray
+<p><strong>Test surfaces on context buildings.</strong> A neighbor's facade is usually a face of its own context building. Each ray
 starts 1 cm off the test surface along its normal and hits closer than 1 mm are ignored, so a test surface lying on
 a context face is not blocked by that face; other parts of the same building (a second wing) block normally. A test
 surface drawn inside a context mass, below the terrain, or facing into its own building has all its rays blocked:
@@ -1988,6 +2056,8 @@ same as without them.</p>
 <p><strong>Account for context blocking</strong> (<code>context_blocks_rays</code>, on by default). Off, the context and the terrain still
 remove their voxels and still count as solid mass, but no ray is tested against them: the carving is the one that
 ignores what they block, on the same reduced maximum volume, for comparison. The run report says when it is off.
+The <a href="#performance-and-volume-of-a-carving">performance</a> is measured with the context and the terrain blocking, as in
+Simulate, whatever this switch says.
 Dropping the rays lowers the scores, so with it on the cutoff usually needs another look. A view criterion can also
 let the context hide none of its sight lines while the terrain still does: see <code>protect_hidden_views</code> under
 <a href="#view">view</a>.</p>
@@ -2029,13 +2099,13 @@ long side.</p>
   block a sight line. In Simulate every column, including "open", loses the blocked directions.</li>
 <li><strong>Coarseness at 1 ray per sky patch.</strong> A patch is kept or dropped by its centre direction, so a feature smaller than a
   sky patch (about 12 degrees) blocks the whole patch or none of it. At 4, 9 or 16 rays per patch each sub-ray is looked up.</li>
-<li><strong>Report.</strong> Under Context the line <code>Band obstacles: N of M rays (P%), Q% of the ray weight</code> (when the run has no Context section, the report gives the line its own <code>### Band obstacles</code> heading), and the run summary key
+<li><strong>Report.</strong> Under Context the line <code>Rays dropped by distant features: N of M rays (P%), Q% of the ray weight</code> (when the run has no Context section, the report gives the line its own <code>### Distant features</code> heading), and the run summary key
   <code>sky_obstacles</code> with <code>rays_total</code>, <code>rays_dropped</code> and <code>weight_dropped_share</code>. The context figures count only the rays
   the obstacles left, and "Test points with every ray blocked" counts points blocked by either.</li>
 </ul>
 <p>Without obstacles every score is unchanged.</p>
 <h2 id="thresholding-strategies">Thresholding strategies<a class="headerlink" href="#thresholding-strategies" title="Permanent link">&para;</a></h2>
-<p>USC supports three threshold strategies, and in the <code>view</code> mode two more, <code>view_from_height</code> and <code>view_kept</code>. The right choice depends on the mode.</p>
+<p>USC has two threshold strategies, the performance to keep (<code>performance_kept</code>) and a numeric cutoff on the scores, and in the <code>view</code> mode two more, <code>view_from_height</code> and <code>view_kept</code>. The right choice depends on the mode.</p>
 <h3 id="for-weighted-modes-irradiance-benefit-daylight-radiative_cooling">For weighted modes (irradiance, benefit, daylight, radiative_cooling)<a class="headerlink" href="#for-weighted-modes-irradiance-benefit-daylight-radiative_cooling" title="Permanent link">&para;</a></h3>
 <p>Scores are continuous <strong>weighted sums</strong>: the sky-patch weight of every ray a voxel blocks, times the area of protected surface that ray's sample point stands for (about <code>grid_step</code>² m², times its <code>edge_taper</code> weight when that is set). The score is then a physical quantity that does not change with the sample spacing:</p>
 <table>
@@ -2080,14 +2150,9 @@ long side.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>carve_fraction</code> (default)</td>
-<td>Removes the highest-scoring voxels until the removed part holds the target fraction of the building's total obstruction weight, counting the voxels that <code>carve_above</code> removes with them. <code>0.7</code> = aggressive (tall, slim volumes). <code>0.3</code> = conservative (bulky volumes).</td>
-<td><strong>Recommended.</strong> Works as a slider; no knowledge of the score distribution needed.</td>
-</tr>
-<tr>
-<td><code>headtail</code></td>
-<td>Jiang (2013) head/tail breaks: splits the scores at their mean, then splits the part above the mean again, for as long as that part holds at most 40% of the values. Suited to heavy-tailed distributions.</td>
-<td>When you want an automatic, data-driven split without choosing a fraction.</td>
+<td><code>performance_kept</code> (default, 0.7)</td>
+<td>The least carving, highest scores first, that leaves the test surfaces this share of what an empty site gives them. The share is above 0 and at most 1; a higher one removes more volume. The volume left is the result.</td>
+<td><strong>Recommended.</strong> The setting says what the test surfaces keep, so it can be compared between projects, and no knowledge of the scores is needed.</td>
 </tr>
 <tr>
 <td>Numeric value</td>
@@ -2096,9 +2161,117 @@ long side.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>How carve_fraction and carve_above work together.</strong> With <code>carve_above</code> (the default), a column loses everything above its lowest removed voxel. Each voxel therefore goes at the cutoff of the lowest high-scoring voxel below it, and carve_fraction counts the score of everything removed that way: <code>0.4</code> removes 40% of the obstruction score. (Before this was counted, carve_above removed extra score on top of the value set, so <code>0.4</code> removed 50-62% in the ReSBE test blocks.)</p>
-<p><strong>Slope limit (<code>max_slope_deg</code>, default 75 degrees for these modes, except <code>view</code>, where it is off).</strong> Scores in a column are low near the ground, peak partway up and fall again, and a column is cut at its lowest voxel above the cutoff. Two neighbouring columns whose peaks fall just above and just below the cutoff end 10-15 m apart, and small score differences leave single-column spires. After carve_above, each column may rise at most <code>tan(max_slope_deg)</code> above a 5 x 5 median of its neighbours' heights; anything higher is removed. Cliffs become ramps and spires end one step above their surroundings. The limit only removes voxels, and carving more before it never keeps more after it. In the ReSBE test blocks (33 m, 0.5 m voxels) it cut the spike area from 26-186 m² to 0-25 m² for 0-10% of extra obstruction score, reported as <code>obstruction_fraction_carved_by_slope_limit</code> (it is not counted in carve_fraction). The median window and the allowed step are counted in voxels, so at 1 m voxels the limit is weaker than at 0.5 m. <code>90</code> turns it off. Finer sampling (<code>grid_step</code>) reduces spikes only a little; they come from the column rule, not from rays missing voxels.</p>
-<p>All three strategies, the score smoothing and the reported retention consider <strong>occupied voxels only</strong>. Rays also cross the empty cells of streets, courtyards and the grid margin, and those cells typically hold 60-80% of the total score mass; including them would make the result depend on how much air the grid contains.</p>
+<p><strong>The cutoff and <code>carve_above</code>.</strong> Under both strategies one cutoff on the scores decides. With <code>carve_above</code> (the default), a column loses everything above its lowest removed voxel, so each voxel goes at the cutoff of the lowest high-scoring voxel below it. The performance and the volume are measured after this rule and after the slope limit.</p>
+<p><strong>Slope limit (<code>max_slope_deg</code>, default 75 degrees for these modes, except <code>view</code>, where it is off).</strong> Scores in a column are low near the ground, peak partway up and fall again, and a column is cut at its lowest voxel above the cutoff. Two neighboring columns whose peaks fall just above and just below the cutoff end 10-15 m apart, and small score differences leave single-column spires. After carve_above, each column may rise at most <code>tan(max_slope_deg)</code> above a 5 x 5 median of its neighbors' heights; anything higher is removed. Cliffs become ramps and spires end one step above their surroundings. The limit only removes voxels, and carving more before it never keeps more after it. In the ReSBE test blocks (33 m, 0.5 m voxels) it cut the spike area from 26-186 m² to 0-25 m² for 0-10% of extra obstruction score, reported as <code>obstruction_fraction_carved_by_slope_limit</code>. For the modes with a performance, <code>slope_limit_volume</code> gives what it took as a share of the maximum volume. The median window and the allowed step are counted in voxels, so at 1 m voxels the limit is weaker than at 0.5 m. <code>90</code> turns it off. Finer sampling (<code>grid_step</code>) reduces spikes only a little; they come from the column rule, not from rays missing voxels.</p>
+<p>Both strategies, the score smoothing and the reported retention consider <strong>occupied voxels only</strong>. Rays also cross the empty cells of streets, courtyards and the grid margin, and those cells typically hold 60-80% of the total score mass; including them would make the result depend on how much air the grid contains.</p>
+<h4 id="performance-and-volume-of-a-carving">Performance and volume of a carving<a class="headerlink" href="#performance-and-volume-of-a-carving" title="Permanent link">&para;</a></h4>
+<p>The scores do not say what the test surfaces still receive, because a ray that crosses several voxels is counted in the score of each of them. So in <code>daylight</code>, <code>irradiance</code>, <code>benefit</code> and <code>radiative_cooling</code> thresholding measures two figures. The first is what <code>performance_kept</code> sets, and both are reported after every carving, also at a numeric cutoff:</p>
+<ul>
+<li><strong>Performance</strong>: what reaches the test surfaces with the kept volume in place, as a share of what they receive with the site empty (the context and the terrain stay, and block as they do in Simulate, also with <code>context_blocks_rays</code> off). It is the mean over all test points of the mode's own metric in Simulate, with the cosine of the angle between each ray and the surface: the overcast sky component for <code>daylight</code>, solar energy for <code>irradiance</code>, useful solar gains for <code>benefit</code>, cooling sky for <code>radiative_cooling</code>. The weights of <code>edge_taper</code> are not applied. The value <strong>before carving</strong> is the same share with the volume the criterion received.</li>
+<li><strong>Volume</strong>: the kept voxels as a share of those of the maximum volume and, in a chain, also of those the earlier criteria left.</li>
+</ul>
+<p>Nothing is reported when nothing reaches the test surfaces on an empty site, or when no voxel is left to decide about. The view mode reports the view kept instead (see <a href="#view">view</a>).</p>
+<p><strong>How the cutoff is found.</strong> The scores of the analysis give at most 32 candidate cutoffs, and the cutoff that cuts no score is added to them. Thresholding builds the final mask of each, slope limit included, and one trace of the rays gives the performance at all of them: a curve of performance and volume. The search then narrows between the two candidates around the share asked, from both sides:</p>
+<ul>
+<li>The mask changes only at the score of a voxel, so a cutoff is read at one of the scores that lie between the two ends: the one nearest to where the straight line between the ends gives the share asked. The carving at that cutoff is traced. When the last two readings moved the same end, the next one is the middle one of the scores between the ends.</li>
+<li>A reading that reaches the share, to within 0.1 point below it, becomes the lower end. One that falls short becomes the upper end.</li>
+<li>The search ends when the lower end gives at most 0.2 point more than the share asked, when no score is left between the two ends, or after six readings. The lower end is the cutoff taken. A candidate that is already this close is taken without a reading.</li>
+</ul>
+<p>Only the candidates and the scores of the analysis decide, so the same settings give the same mask in the app and from the command line, in a new folder or in one that holds an earlier run. On two example chains, at shares from 75 to 95 %, the share reached was between 0.09 points below and 0.15 points above the share asked, each in one reading, except where the least carving already gave more.</p>
+<p>On a small volume close to its test surfaces single voxels change the performance by more, so the share reached can be further above the share asked. Measured at 60 shares from 40 to 99 %, where a cut was needed:</p>
+<table>
+<thead>
+<tr>
+<th>Scene</th>
+<th>Mean excess</th>
+<th>Largest excess</th>
+<th>Readings on average</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 m cube, 0.5 m voxels</td>
+<td>0.17 points</td>
+<td>1.00 points</td>
+<td>2.6</td>
+</tr>
+<tr>
+<td>10 m cube, 1 m voxels</td>
+<td>0.66</td>
+<td>1.69</td>
+<td>1.8</td>
+</tr>
+<tr>
+<td>12 m plot across a street, 1 m voxels</td>
+<td>0.04</td>
+<td>0.39</td>
+<td>1.6</td>
+</tr>
+<tr>
+<td>12 m plot across a street, 0.5 m voxels</td>
+<td>0.03</td>
+<td>0.18</td>
+<td>1.3</td>
+</tr>
+</tbody>
+</table>
+<p>On the two cubes the largest excess is a step between two neighboring scores: a search with no limit on its readings, down to the last score between the two ends, gave the same largest excess. In no scene did a higher share keep more volume. On District of many buildings (Solar energy over the year, 1 m voxels) every share from 70 to 95 % in steps of 5 took one reading and was reached to within 0.03 points.</p>
+<p><strong>What a carving can answer</strong> (<code>outcome</code> in the summary):</p>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reached</code></td>
+<td>The share asked is kept, to within 0.1 point</td>
+</tr>
+<tr>
+<td><code>already_there</code></td>
+<td>The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. Among the packaged examples, the starting 70 % is already there for the Daylight criterion of <em>Tower beside a park</em> (78.9 %), for <em>New building among neighbors</em> (94.9 %) and for the Daylight (85.7 %) and roofs criteria of <em>Gap plot in a row of townhouses</em></td>
+</tr>
+<tr>
+<td><code>not_reached</code></td>
+<td>No cut reaches the share. The result is the least carving that reaches the most, with the issue <code>performance_kept_not_reached</code></td>
+</tr>
+</tbody>
+</table>
+<p>When nothing reaches the test surfaces on an empty site, no score is cut and the run reports <code>performance_no_open_rays</code>.</p>
+<p><strong>The least carving.</strong> The slope limit acts at every setting, also when no score is cut. In a chain the least a criterion can carve is therefore what its slope limit alone takes from the volume it received, and that alone can raise the performance above the share asked. In the example <em>Tower beside a park</em> the Daylight criterion receives a volume at 73.4 % and its slope limit alone brings it to 78.9 %. <code>max_slope_deg: 90</code> switches the slope limit off.</p>
+<p><strong>What it costs.</strong> Thresholding on the example <em>District of many buildings</em> (1 m voxels, RTX 3060):</p>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At a numeric cutoff, analysed with <code>performance_readout: false</code></td>
+<td>0.93 s</td>
+</tr>
+<tr>
+<td>A first carving at a numeric cutoff with the readout on: the curve is built and the carving at the cutoff is traced once</td>
+<td>9.35 s</td>
+</tr>
+<tr>
+<td>A first carving at <code>performance_kept: 0.9</code></td>
+<td>9.5 s</td>
+</tr>
+<tr>
+<td>Another share in the same output folder, which reuses the curve</td>
+<td>2.6 s</td>
+</tr>
+</tbody>
+</table>
+<p>The last two took one reading each. Each further reading, up to six in all, builds and traces one more mask. On this example a carving that reused the curve took 2.4 s with one reading and 0.95 s with none, so by that difference each further reading adds about 1.5 s.</p>
+<p><strong>Without the measure.</strong> <code>performance_readout: false</code> acts at preprocessing, which then does not write what the performance is measured with. <code>performance_kept</code> needs it: a config with the setting off and no numeric threshold is refused when it is loaded, and an analysis without the measure is refused at thresholding, with a message to run preprocessing again. At a numeric threshold the setting changes no voxel, and over an analysis that has the measure thresholding reports the performance whatever the setting says by then. For a sweep over many cutoffs, run preprocessing with it off.</p>
+<p><strong>In a chain</strong> a criterion's figures are of the volume left after its own carving, and its value before carving is that of the volume it received from the criterion before it. The share asked is always of what an empty site gives, not of what the earlier criteria left. Later criteria only remove volume, so they can only raise its performance.</p>
+<p><strong>Compared with Simulate.</strong> These figures count whole voxels, while Simulate clips the envelope by the maximum volume. The voxels stand out of the maximum volume by up to about half a voxel, so Simulate reads a little higher: by 0.1 to 0.2 points on two packaged examples. On a plot only a few voxels wide the difference is larger, and it grows as less is carved: on a 12 m plot at 0.5 m voxels 0.9 points at 82 % kept and 1.5 points at 70 % kept, and at 1 m voxels 2 points at 82 % kept. The value before carving is lower by more: about 0.5 points on those examples and 5 on that plot.</p>
 <h3 id="for-violation-count-modes-time-based-tilted_plane">For violation-count modes (time-based, tilted_plane)<a class="headerlink" href="#for-violation-count-modes-time-based-tilted_plane" title="Permanent link">&para;</a></h3>
 <p><code>time-based</code> scores measure <strong>how much protected surface a voxel shades, and for how long</strong>, in m²·h: the shaded test-surface area times the duration, summed over the analysis period. Each sample point stands for about <code>grid_step</code>² m² of surface and each sun position for 1/<code>sun_steps_per_hour</code> h, so the score does not depend on the sampling density.</p>
 <table>
@@ -2123,13 +2296,13 @@ long side.</p>
 </tr>
 </tbody>
 </table>
-<p>String strategies (<code>carve_fraction</code>, <code>headtail</code>) do <strong>not apply</strong> to violation counts and raise an error. <code>tilted_plane</code> is strictly binary (see below).</p>
+<p><code>performance_kept</code> does <strong>not apply</strong> to violation counts and raises an error as their <code>threshold</code>. <code>tilted_plane</code> is strictly binary (see below).</p>
 <div class="admonition tip">
 <p class="admonition-title">Physically interpretable thresholds</p>
 <p>The time-based threshold has a direct meaning: <code>threshold: 0</code> means zero shadow tolerance during the analysis period; <code>threshold: 5</code> lets each voxel cast up to 5 m²·h of shadow on the protected surfaces. A numeric threshold of a weighted mode is read the same way in its unit: <code>threshold: 20</code> in <code>irradiance</code> keeps a voxel that blocks up to 20 kWh over the period.</p>
 </div>
 <h3 id="for-the-view-mode">For the view mode<a class="headerlink" href="#for-the-view-mode" title="Permanent link">&para;</a></h3>
-<p>The <code>view</code> mode has two rules of its own. The default is <code>threshold: view_from_height</code>: every test point at or above a height keeps its whole view, set with <code>view_from_height_m</code> (metres above the lowest test point of the criterion, default 0) or <code>threshold: {method: view_from_height, value: 12}</code>. The other is <code>threshold: view_kept</code>: the least carving that keeps a share of the view, above 0 and at most 1, set with <code>view_kept</code> (default 0.75) or <code>threshold: {method: view_kept, value: 0.6}</code>. <code>carve_fraction</code>, <code>headtail</code> and a numeric cutoff (in m² of fully hidden view) still work in a config file, as in the weighted modes; the app offers only the two rules. <code>view_from_height</code> and <code>view_kept</code> are refused in the other modes. See <a href="#view">view</a>.</p>
+<p>The <code>view</code> mode has two rules of its own. The default is <code>threshold: view_from_height</code>: every test point at or above a height keeps its whole view, set with <code>view_from_height_m</code> (metres above the lowest test point of the criterion, default 0) or <code>threshold: {method: view_from_height, value: 12}</code>. The other is <code>threshold: view_kept</code>: the least carving that keeps a share of the view, above 0 and at most 1, set with <code>view_kept</code> (default 0.75) or <code>threshold: {method: view_kept, value: 0.6}</code>. A numeric cutoff (in m² of fully hidden view) also works in a config file, as in the weighted modes; the app offers only the two rules. <code>performance_kept</code> is refused in this mode, which measures the view kept instead. <code>view_from_height</code> and <code>view_kept</code> are refused in the other modes. See <a href="#view">view</a>.</p>
 <h2 id="time-based">time-based<a class="headerlink" href="#time-based" title="Permanent link">&para;</a></h2>
 <p>Casts rays from test surfaces along actual sun vectors for specific dates and times. Each voxel's score is the shading it causes (m²·h, see above); with the default <code>threshold: 0</code>, a voxel is carved if <strong>any</strong> sun ray passes through it. There is no sky-patch weighting.</p>
 <p>The sun is sampled <code>sun_steps_per_hour</code> times per hour (default 12, i.e. every 5 minutes). The sun moves about 15° of azimuth per hour, so hourly sampling leaves gaps between the ray sheets of consecutive hours in which mass survives while still shading the protected surface between samples; at 1 m voxels, 5-minute sampling closes them for obstructions up to ~40 m away. Ray count grows linearly with this value.</p>
@@ -2203,8 +2376,17 @@ long side.</p>
 <h2 id="tilted_plane">tilted_plane<a class="headerlink" href="#tilted_plane" title="Permanent link">&para;</a></h2>
 <p>Traditional geometric solar envelope method. Every voxel above a tilted plane at a fixed angle from each test surface is carved. No weather data is involved. Each sample point casts one ray at the plane angle, outward along the facade's horizontal normal, and every voxel at or above that ray in its (x, y) column is removed: the whole half-space above the plane, not only the band the rays cross. Where two test-surface panels meet at a convex corner or kink, their rays diverge; extra rays from the corner sweep the headings between the two normals, so the plane rotates around the corner (at 45 degrees, a column outside a right-angle corner is capped at its distance from the corner). Concave corners need no extra rays: the two planes already meet there.</p>
 <p>The angle can be a single float (applied uniformly) or a list of 8 floats (one per compass octant N, NE, E, SE, S, SW, W, NW, chosen by the direction each facade faces).</p>
+<p>In the app the plane can also be typed as a height-to-width ratio: under <strong>Plane angle</strong>, choose <strong>As height to width</strong> and type how many meters the building may rise for each meter of distance (1.5 for "1.5 times the street's width"). The app turns it into the angle, arctan of the ratio, to two decimals, and shows it beside the field ("1.5 : 1 = 56.31°"); with one value per direction each direction takes its own ratio. Only the angle is stored and sent to the engine, so a config file still holds <code>tilted_plane_angle_deg</code>, and a project opened again shows the angle until the ratio is chosen again.</p>
 <p><strong>Use case</strong>: quick regulatory envelopes, traditional Knowles-style solar access planes.</p>
 <p><strong>Key parameter</strong>: <code>tilted_plane_angle_deg</code></p>
+<h3 id="example-the-angle-rule-of-the-greek-new-building-regulation">Example: the angle rule of the Greek New Building Regulation<a class="headerlink" href="#example-the-angle-rule-of-the-greek-new-building-regulation" title="Permanent link">&para;</a></h3>
+<p>The app's example <em>Angle rule on a sloping corner plot</em> is this mode on a corner plot, as the Greek New Building Regulation (law 4067/2012, article 15) describes it for its ideal envelope ("ideato stereo"). Along a street of width W the code lets a building rise 1.5 W at its building line and continue above that under a plane of the same slope, 1.5 m up for each meter back. That is one plane that starts on the ground at the building line across the street, at arctan(1.5) = 56.31 degrees.</p>
+<ul>
+<li><strong>Test surfaces</strong>: the street facades of the buildings across each street, from the ground up. The plane starts at the lowest point of a test surface, so the lower edge of a facade must lie on the street's ground at the opposite building line; the height of the facade changes nothing. Where no building stands across the street, extrude the opposite building line upward into a vertical strip that faces the plot.</li>
+<li><strong>Angle</strong>: <code>tilted_plane_angle_deg: 56.31</code>, or in the app <strong>As height to width</strong> with 1.5.</li>
+<li><strong>Maximum volume</strong>: the plot, from its ground up to the greatest height allowed (32 m above its lowest point in the example).</li>
+</ul>
+<p>In the example the plot is 30 by 20 m between a 12 m street that rises 5 m and a level 8 m street. The planes are 18 m and 12 m high at the plot's two building lines and meet the 32 m top about 9 m and 10 m behind them; 83 % of the maximum volume is kept. The project is placed in Athens (37.98° N, 23.73° E), which the Angle rule does not read but Simulate's sun studies do, and Develop starts with a FAR of 4, 60 % site coverage, a 32 m height limit and a 5 m module. The example covers the part of the rule that depends on the streets. It is an illustration, not a check of a building permit.</p>
 <p><strong>Threshold semantics</strong>: this mode is strictly binary: a voxel either protrudes above the cut plane or it does not. Do not set <code>threshold</code>; leave it unset (the default <code>None</code>). Setting any string method or a numeric value &gt; 0 raises a validation error.</p>
 <h2 id="view">view<a class="headerlink" href="#view" title="Permanent link">&para;</a></h2>
 <p>Keeps the view from the test surfaces toward the regions you mark: the sea, a ridge, a landmark. In the app you paint them as distant features; a config file gives them as regions. A criterion can instead look at nearby things given as geometry, its <a href="#view-targets-nearby-things-given-as-geometry">targets</a>. A voxel's score is the share of the view it hides from the test surfaces, in m² of fully hidden view. No weather file and no analysis period are needed.</p>
@@ -2248,10 +2430,10 @@ long side.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Views kept from a height</strong> (<code>view_from_height</code>; <strong>Whole view</strong> in the app, which shows the height only under More carving settings as "Count test points from", 0 by default, and draws the test surfaces below it grey in the 3D view). The height is in metres above the lowest test point of the criterion, the same datum as the height bands of the report; the preprocessing diagnostics give that point's elevation in the model's coordinates (<code>points_lowest_z</code> in <code>summary["view"]</code>, beside <code>points_top_m</code>). Height 0 counts every test point. A height above the highest test point counts none and carves nothing for the views (<code>view_height_above_points</code>); a slope limit set in the config still applies. Preprocessing writes <code>view_heights.npy</code> beside <code>scores.npy</code> and <code>view_measure.npz</code>: for each voxel, the height of the highest test point one of whose sight lines crosses it, and -1 where none does. The manifest names it (<code>view_heights_path</code>) and gives the height of the highest test point (<code>view_points_top_m</code>). Thresholding carves the voxels whose height is at or above the one asked for, then <code>carve_above</code> reads the same field. Changing the height re-runs thresholding only. A preprocessing folder without the field stops thresholding with a message to run preprocessing again. Under this rule score smoothing is never applied, and the slope limit is off unless <code>max_slope_deg</code> is set, because the result follows the rays exactly; a slope limit you set applies, and a <code>score_smoothing</code> above 0 gives the issue <code>score_smoothing_unused</code>. The threshold value in the diagnostics, the run summary and the run report is the height asked for, in m. A kept volume (<code>kept_volume_path</code>) is never carved, so a counted point can lose view to it: the results then give the view the counted points keep, and the issue <code>view_counted_points_lose_view</code> says so. An envelope carved whole says so in the rule's own words: keeping every view from that height removes the whole volume, and a greater height counts fewer test points. The guarantee is for the sight lines the run traces; a different sampling of the same surfaces showed a few counted points between 95 and 99 % on the Allatini example.</p>
+<p><strong>Views kept from a height</strong> (<code>view_from_height</code>; <strong>Whole view</strong> in the app, which shows the height only under More carving settings as "Include test points from", 0 by default, and draws the test surfaces below it gray in the 3D view). The height is in metres above the lowest test point of the criterion, the same datum as the height bands of the report; the preprocessing diagnostics give that point's elevation in the model's coordinates (<code>points_lowest_z</code> in <code>summary["view"]</code>, beside <code>points_top_m</code>). Height 0 counts every test point. A height above the highest test point counts none and carves nothing for the views (<code>view_height_above_points</code>); a slope limit set in the config still applies. Preprocessing writes <code>view_heights.npy</code> beside <code>scores.npy</code> and <code>view_measure.npz</code>: for each voxel, the height of the highest test point one of whose sight lines crosses it, and -1 where none does. The manifest names it (<code>view_heights_path</code>) and gives the height of the highest test point (<code>view_points_top_m</code>). Thresholding carves the voxels whose height is at or above the one asked for, then <code>carve_above</code> reads the same field. Changing the height re-runs thresholding only. A preprocessing folder without the field stops thresholding with a message to run preprocessing again. Under this rule score smoothing is never applied, and the slope limit is off unless <code>max_slope_deg</code> is set, because the result follows the rays exactly; a slope limit you set applies, and a <code>score_smoothing</code> above 0 gives the issue <code>score_smoothing_unused</code>. The threshold value in the diagnostics, the run summary and the run report is the height asked for, in m. A kept volume (<code>kept_volume_path</code>) is never carved, so a counted point can lose view to it: the results then give the view the counted points keep, and the issue <code>view_counted_points_lose_view</code> says so. An envelope carved whole says so in the rule's own words: keeping every view from that height removes the whole volume, and a greater height counts fewer test points. The guarantee is for the sight lines the run traces; a different sampling of the same surfaces showed a few counted points between 95 and 99 % on the Allatini example.</p>
 <p><strong>Share of the view</strong> (<code>view_kept</code>). <code>view_kept: 0.75</code> asks for the least carving, in the order of the summed scores, that keeps 75 % of the view the test points would have on an empty site (with only the context and the terrain; with <code>protect_hidden_views</code>, the terrain only). There is no search. One trace gives the view kept at every candidate cutoff (up to 4096), and the cutoff is read from it: the largest candidate that still reaches the share. A second trace measures the result. Carve_above is part of the mask it measures. Smoothing keeps the default of the weighted modes. The slope limit is off unless <code>max_slope_deg</code> is set, so the view reached is the share asked, within the resolution of the candidates; a slope limit you set carves after the cutoff is chosen, so the view reached can then be above the share asked. The results show both, asked and reached. The view an empty site leaves is measured once in preprocessing and stored in <code>view_measure.npz</code>, per test point and per direction cell.</p>
 <p><strong>The open view per direction cell.</strong> Under every method, thresholding in the Views mode writes <code>view_cells_open.npz</code> beside <code>mask.npy</code> (the manifest names it, <code>view_cells_open_path</code>). Per direction cell of the run's regions it holds the cell's azimuths in the model frame, clockwise from +Y with <code>north_deg</code> included (<code>az_low_deg</code>, <code>az_high_deg</code>), its altitudes (<code>altitude_low_deg</code>, <code>altitude_high_deg</code>), its region (<code>region_of_cell</code>), the weight of its sight lines that an empty site leaves open (<code>open_empty</code>) and that the final mask leaves open (<code>open_now</code>), summed over the test points, and the run's <code>north_deg</code>. The cells of a region sum to the region's figures in the report. The trace that measures the final mask gives these sums; when nothing was carved that trace runs for them alone. A preprocessing folder written before the sums were stored thresholds as before and writes no such file.</p>
-<p><strong>The curve.</strong> Both rules report how the view and the volume change along the value asked: <code>view.curve</code> in the thresholding diagnostic and in the run summary. It holds <code>against</code> (<code>height_m</code> or <code>view_kept</code>), up to 64 points of value, view kept and volume kept, the value chosen, and whether a slope limit applied after it. The app draws it as the chart "How the view and the volume change". Under the height rule the results also carry <code>view.counted</code>: from which height, how many test points and the view they keep.</p>
+<p><strong>The curve.</strong> Both rules report how the view and the volume change along the value asked: <code>view.curve</code> in the thresholding diagnostic and in the run summary. It holds <code>against</code> (<code>height_m</code> or <code>view_kept</code>), up to 64 points of value, view kept and volume kept, the value chosen, and whether a slope limit applied after it. The app draws it as the chart "View and volume kept". Under the height rule the results also carry <code>view.counted</code>: from which height, how many test points and the view they keep.</p>
 <p><strong>Example.</strong> The Allatini example (sea region, 1 m voxels, 16 rays per cell, an RTX 3060). Volume kept and view kept are over all the test points. The counted points kept 100 % of their view in every row of the first table. The carving step takes about 2 to 3 s.</p>
 <table>
 <thead>
@@ -2310,13 +2492,14 @@ long side.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>The report</strong> gives, in the thresholding section, the view kept in all and at the start (before carving), the view kept toward each region, the view kept by height in bands of 6 m above the lowest test point, the test points with no view left (of those that had one on an empty site). Under the height rule it adds the counted points, and under the share rule one line with the share asked and the share reached ("View asked: 75%, reached 75.4%"). The same figures are in <code>summary["view"]</code> of the thresholding diagnostics; the curve is there and in the app, not in the report. The Preprocessing section names the regions, the cells and their size. For a chain, the report also gives a short view block for each view criterion after the Criteria table, with its regions, cells and cell size, since the Preprocessing section describes the last criterion only. The issues of the mode are <code>view_no_open_rays</code> when no test point sees any region on an empty site, under either rule (nothing is carved; a test surface facing up sees no region below the horizon), <code>view_kept_not_reached</code> when even the most this criterion can carve keeps less than asked (the result carves the least that keeps the most view it can, and nothing when carving opens no view), <code>view_height_above_points</code>, <code>view_counted_points_lose_view</code> and <code>score_smoothing_unused</code> under the height rule, <code>view_below_horizon_without_ground</code> and <code>view_cells_coarsened</code>.</p>
+<p><strong>The report</strong> gives, in the Carving section, the view kept in all and at the start (before carving), the view kept toward each region, the view kept by height in bands of 6 m above the lowest test point, the test points with no view left (of those that had one on an empty site). Under the height rule it adds the counted points, and under the share rule one line with the share required and the share reached ("View required: 75%, reached 75.4%"). The same figures are in <code>summary["view"]</code> of the thresholding diagnostics; the curve is there and in the app, not in the report. The Preprocessing section names the regions, the cells and their size. For a chain, the report also gives a short view block for each view criterion after the Criteria table, with its regions, cells and cell size, since the Preprocessing section describes the last criterion only. The issues of the mode are <code>view_no_open_rays</code> when no test point sees any region on an empty site, under either rule (nothing is carved; a test surface facing up sees no region below the horizon), <code>view_kept_not_reached</code> when even the most this criterion can carve keeps less than asked (the result carves the least that keeps the most view it can, and nothing when carving opens no view), <code>view_height_above_points</code>, <code>view_counted_points_lose_view</code> and <code>score_smoothing_unused</code> under the height rule, <code>view_below_horizon_without_ground</code> and <code>view_cells_coarsened</code>.</p>
 <p><strong>View kept is measured on the voxel grid</strong>, with the sub-rays the scores were made with, until the first occupied voxel. Against the same sub-rays tested on meshes (the context, and the context with the exported envelope), it differed by 0.0003 on the plot scene of the tests (South region, carve fraction 0.5, view kept 0.264 on voxels, 0.263 on meshes; <code>tests/test_view_measure_against_meshes.py</code>). On the Allatini example (19,193 test points, 1 m voxels, a Sea region below the horizon that starts at 400 m) the two agreed to 0.0001 at 50, 75 and 90 % view kept.</p>
 <p><strong>What the forms look like.</strong> Sight lines to a distant horizon are nearly level, so only the lowest part of the volume, at the height of the test points, scores. <code>carve_above</code> then removes what stands above a carved voxel in its column. Without terrain, a view clears whole columns, as a corridor toward the region. With terrain and a thing below the horizon, the forms are height caps: a column may rise up to the sight line over the ground and no higher.</p>
-<p><strong>Views is not a Simulate metric.</strong> A Simulate study made from a view criterion shows the sky view factor.</p>
-<p><strong>Use case</strong>: sight lines from windows and facades that look toward the sea, a skyline or a landmark. A test surface facing up sees only what lies above the horizon, and from its own plane, not from eye height.</p>
+<p><strong>Where the view is taken from</strong> (<code>viewpoint</code>, <code>surface</code> by default). <code>surface</code> is a facade or window: the sight lines start at the test surface and only those in front of it count. A level surface, such as ground, then sees only what lies above the horizon, and the run warns of test points on surfaces up to <code>standing_max_slope_deg</code> from level (<code>view_surfaces_suit_standing</code>). <code>standing</code> is a person standing on the test surface: the sight lines start <code>person_height_m</code> above it (1.5 m by default, up to 10) and go in all directions. Test points on surfaces steeper than <code>standing_max_slope_deg</code> (20 by default) are left out and reported (<code>view_surfaces_too_steep</code>). When all are steeper the run completes with a warning (<code>view_no_surface_to_stand_on</code>): the criterion protects no view and carves nothing. The height of <code>view_from_height_m</code> is still measured on the surface, not at the eyes. The setting works the same for distant features and for targets. In a chain, <code>person_height_m</code> and <code>standing_max_slope_deg</code> are shared: they are set once at the top of the config, for every criterion.</p>
+<p><strong>In Simulate</strong>, the metric Distant features in view measures what a criterion of distant features protects; a study made from a criterion that looks at targets shows the sky view factor. See <a href="../simulate/#view-studies">View studies</a>.</p>
+<p><strong>Use case</strong>: sight lines toward the sea, a skyline or a landmark, from windows and facades or from people on a square or a street.</p>
 <p><strong>In the app</strong>, the regions are distant features painted as squares on a band around the model in the Distant features section of Inputs, saved with the project, and picked by each Views criterion with a tick. The app writes the picks into the config as <code>view_regions</code>; see <a href="../ui/#a-views-criterion">A Views criterion</a>.</p>
-<p><strong>Key parameters</strong>: <code>view_regions</code>, <code>view_from_height_m</code>, <code>view_kept</code>, <code>protect_hidden_views</code></p>
+<p><strong>Key parameters</strong>: <code>view_regions</code>, <code>viewpoint</code>, <code>person_height_m</code>, <code>standing_max_slope_deg</code>, <code>view_from_height_m</code>, <code>view_kept</code>, <code>protect_hidden_views</code></p>
 <h3 id="view-targets-nearby-things-given-as-geometry">View targets: nearby things given as geometry<a class="headerlink" href="#view-targets-nearby-things-given-as-geometry" title="Permanent link">&para;</a></h3>
 <p>A distant feature is a direction. A nearby thing (a church, a monument, a park, a lake seen from above) cannot be one, because its direction changes from one test point to the next. A Views criterion can look at <strong>targets</strong> instead: surfaces given as geometry. Its test points keep sight lines to points on those surfaces, and each sight line ends at the target.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">view</span>
@@ -2330,7 +2513,7 @@ long side.</p>
 <p><strong>One kind per criterion.</strong> A Views criterion has <code>view_regions</code> or <code>view_targets</code>, not both and not neither. The share of a target's surface and the solid angle of a distant feature cannot be added, so things of both kinds go in different criteria of a <a href="../criteria/">chain</a>, as things of different importance already do. The other settings of the view mode (the two rules, <code>protect_hidden_views</code>, <code>context_blocks_rays</code>, the kept volume) are the same for both kinds.</p>
 <p><strong>The measure.</strong> The view kept of a target is the share of its surface still seen. The faces are sampled at about one sample per voxel (<code>voxel_size</code>), each sample standing for an equal part of the surface and with the normal of its triangle. A test point holds a share of 1 when it sees every sample, and every square metre of the target counts the same from every test point: a far point that sees the whole target counts as much as a near one. With several targets in a criterion a larger target counts more in the total; the results also give each target by itself, and a target that must be protected on its own belongs in a criterion of its own. A target too small to receive a sample at that spacing gets one, at the centre of its largest triangle.</p>
 <p><strong>Samples and the limit.</strong> A criterion takes at most 20,000 samples. Above that the spacing grows until they fit (the count is first estimated from the area, so a large target at a fine spacing takes about the memory of 20,000 samples, not that of all the samples it would get), and the run raises <code>view_targets_coarsened</code> with the spacing wanted and the one used. Sight lines are then farther apart than one voxel next to the target, so the scores can show bands. A larger <code>voxel_size</code> or smaller targets avoid it. The run is not refused for this.</p>
-<p><strong>The sight line ends 1 cm in front of the target.</strong> A ray goes from each test point to each sample, kept when both faces turn toward each other: the test surface faces the sample, and the target face faces the test point. Each ray ends 1 cm in front of its sample, along the face normal, so the target's own face does not block it. The target's normals must therefore face the test points; a target whose faces point away counts nothing, and the run says so (<code>view_target_unseen</code>). Faces picked from the surroundings face the click, so outward. Inspect's check for surfaces that face into the context also runs on the sets used as targets. Each ray's end is also moved within its sample's share of the target (computed from the test point and the sample, so a rerun gives the same rays), so that neighbouring test points aim at different spots and fill the gaps between samples.</p>
+<p><strong>The sight line ends 1 cm in front of the target.</strong> A ray goes from each test point to each sample, kept when both faces turn toward each other: the test surface faces the sample, and the target face faces the test point. Each ray ends 1 cm in front of its sample, along the face normal, so the target's own face does not block it. The target's normals must therefore face the test points; a target whose faces point away counts nothing, and the run says so (<code>view_target_unseen</code>). Faces picked from the surroundings face the click, so outward. Inspect's check for surfaces that face into the context also runs on the sets used as targets. Each ray's end is also moved within its sample's share of the target (computed from the test point and the sample, so a rerun gives the same rays), so that neighboring test points aim at different spots and fill the gaps between samples.</p>
 <p><strong>What blocks a sight line.</strong></p>
 <ul>
 <li>The terrain, unless <code>context_blocks_rays</code> is off for the whole run (then nothing but the targets blocks a sight line); also with <code>protect_hidden_views</code> on.</li>
@@ -2373,8 +2556,8 @@ long side.</p>
 </tbody>
 </table>
 <p>Rays are built and traced in parts of at most 20 million, so memory does not grow with the number of samples. In these runs the context dropped 71 % of the facade's ray weight and 61 % of the skyline's, and the targets blocked themselves in 12 rays of the skyline.</p>
-<p><strong>In the app</strong>, a Views criterion chooses <strong>Look at</strong> distant features or targets and ticks its targets among the project's surface sets; see <a href="../ui/#a-views-criterion">A Views criterion</a>.</p>
-<p><strong>Key parameters</strong>: <code>view_targets</code>, <code>view_from_height_m</code>, <code>view_kept</code>, <code>protect_hidden_views</code></p>
+<p><strong>In the app</strong>, a Views criterion chooses its <strong>View of</strong>, distant features or view targets, and ticks its targets among the project's surface sets; see <a href="../ui/#a-views-criterion">A Views criterion</a>.</p>
+<p><strong>Key parameters</strong>: <code>view_targets</code>, <code>viewpoint</code>, <code>person_height_m</code>, <code>standing_max_slope_deg</code>, <code>view_from_height_m</code>, <code>view_kept</code>, <code>protect_hidden_views</code></p>
 <h2 id="radiative_cooling-experimental">radiative_cooling (experimental)<a class="headerlink" href="#radiative_cooling-experimental" title="Permanent link">&para;</a></h2>
 <p>Weights sky patches by their radiative cooling potential, using the Martin-Berdahl atmospheric emissivity model and a Bliss angular attenuation factor. The aim is to keep access to the cold sky dome for passive nighttime cooling. The model uses one representative night-time dew point and reads no weather file.</p>
 <p><strong>Use case</strong>: hot-arid climates where nighttime radiative cooling is a significant design strategy.</p>

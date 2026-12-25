@@ -997,6 +997,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.carving.tregenza_rays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tregenza_rays
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.carving.sky_patch_ray_set" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1023,6 +1034,17 @@
     <span class="md-ellipsis">
       
         carve_with_sky_patch_rays
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#urbansolarcarver.carving.drop_blocked_patch_rays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        drop_blocked_patch_rays
       
     </span>
   </a>
@@ -1624,6 +1646,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.carving.tregenza_rays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tregenza_rays
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.carving.sky_patch_ray_set" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1650,6 +1683,17 @@
     <span class="md-ellipsis">
       
         carve_with_sky_patch_rays
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#urbansolarcarver.carving.drop_blocked_patch_rays" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        drop_blocked_patch_rays
       
     </span>
   </a>
@@ -2149,6 +2193,28 @@ ray is traced the same way whatever range it is built in.</p>
           </tr>
       </tbody>
     </table>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="urbansolarcarver.carving.tregenza_rays" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">tregenza_rays</span><span class="p">(</span><span class="n">device</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">rays_per_patch</span><span class="p">)</span></code>
+
+<a href="#urbansolarcarver.carving.tregenza_rays" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>One ray from each sample point toward every Tregenza patch on the outward side of its normal, on <em>device</em>.</p>
+<p>Returns <code>(origins, directions, patch_ids, point_ids, sub_rays)</code>.  With
+<em>rays_per_patch</em> above 1 a ray stands for that many jittered sub-rays
+(<em>sub_rays</em>, else None), and is kept for every patch the surface faces
+in part, not only those whose centre it faces.</p>
 
 
     </div>
@@ -2997,6 +3063,37 @@ view mode), if <em>obstacles</em> come with either, or if
 <div class="doc doc-object doc-function">
 
 
+<h3 id="urbansolarcarver.carving.drop_blocked_patch_rays" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">drop_blocked_patch_rays</span><span class="p">(</span><span class="n">rays</span><span class="p">,</span> <span class="n">blocking_mesh</span><span class="p">,</span> <span class="n">ray_length</span><span class="p">,</span> <span class="n">ground</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">obstacles</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
+
+<a href="#urbansolarcarver.carving.drop_blocked_patch_rays" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The rays the obstacles, the context and the terrain let through: <code>(rays, skip, drop)</code>.</p>
+<p>The carver and the performance measure (:mod:<code>performance_measure</code>) both
+find their blocked rays here.</p>
+<p>With sub-rays, each sub-ray has its own direction, so the test runs per
+sub-ray and leaves <em>skip</em>, the uint8 status of each sub-ray (nonzero:
+not traced), instead of shortening the ray set; <em>drop</em> is the test's
+SkySubRayBlocking, whose sums per test point make the RayDrop.  A
+sub-ray behind one of <em>obstacles</em> is skipped before the mesh is tried.
+<em>ground</em> (view cells only, which always have sub-rays) adds the rule of
+:func:<code>ray_tracing.mesh_blocks_sky_sub_rays</code>: a sub-ray that lands
+before its region starts is dropped too.  Without sub-rays the rays
+behind an obstacle and then the rays the mesh blocks leave the set, and
+<em>drop</em> is the RayDrop.  Without <em>blocking_mesh</em>, <em>ground</em> and
+<em>obstacles</em>: the rays, None and None.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="urbansolarcarver.carving.carve_with_planes" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">carve_with_planes</span><span class="p">(</span><span class="n">voxel_grid</span><span class="p">,</span> <span class="n">grid_origin</span><span class="p">,</span> <span class="n">grid_extent</span><span class="p">,</span> <span class="n">grid_resolution</span><span class="p">,</span> <span class="n">sample_points</span><span class="p">,</span> <span class="n">sample_normals</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ray_batch_size</span><span class="p">,</span> <span class="n">skin_occupancy</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
@@ -3662,7 +3759,7 @@ for <code>view</code>, whose view kept :class:<code>~urbansolarcarver.view_measu
     </div>
 
 </div><h2 id="column-post-processing">Column post-processing<a class="headerlink" href="#column-post-processing" title="Permanent link">&para;</a></h2>
-<p><code>column_postprocessing.py</code> holds the column rules thresholding applies after the score threshold: <code>carve_above_columns</code> (the <code>carve_above</code> setting), <code>carve_above_scores</code> (for each voxel, the score cutoff below which carve_above removes it; thresholding uses it so that <code>carve_fraction</code> counts what carve_above removes) and <code>limit_column_slope</code> (the slope limit, <code>max_slope_deg</code>).</p>
+<p><code>column_postprocessing.py</code> holds the column rules thresholding applies after the score threshold: <code>carve_above_columns</code> (the <code>carve_above</code> setting), <code>carve_above_scores</code> (for each voxel, the score cutoff below which carve_above removes it; thresholding compares its cutoff with these values, so one comparison gives the mask with carve_above applied) and <code>limit_column_slope</code> (the slope limit, <code>max_slope_deg</code>).</p>
 
 
 <div class="doc doc-object doc-module">
@@ -3968,8 +4065,8 @@ height, including next to areas carved to the ground, become ramps of
 the given slope, cut from the taller side.  Columns outside the
 building (no occupied voxel) take no part.</p>
 <p>The cap never rises when the input loses voxels, so carving more before
-this step never keeps more after it (a carve_fraction slider stays
-nested).</p>
+this step never keeps more after it (the masks of rising
+cutoffs stay nested).</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
