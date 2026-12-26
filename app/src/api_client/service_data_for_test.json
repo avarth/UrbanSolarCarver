@@ -633,6 +633,14 @@
         "title": "Ray Batch Size",
         "type": "integer"
       },
+      "max_study_points": {
+        "default": 5000000,
+        "description": "Simulate: the most test points a study samples; one that would need more is refused with the spacing that fits. Carving does not read it. More points take more time and memory, about 0.5 GB for each million.",
+        "maximum": 10000000,
+        "minimum": 1,
+        "title": "Max Study Points",
+        "type": "integer"
+      },
       "score_smoothing": {
         "anyOf": [
           {

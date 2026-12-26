@@ -66,8 +66,6 @@ BASELINE = "max_volume"
 OPEN_VARIANT = "open"
 # The site without the new building and without its neighbors: the terrain alone (view studies of test surfaces).
 WITHOUT_CONTEXT = "without_context"
-# The most test points a check samples: more would not fit the memory of the traced values (P points by D directions).
-MAX_CHECK_POINTS = 2_000_000
 # Rays per kernel launch, about: keeps every launch well under the GPU watchdog's time limit.
 _RAYS_PER_LAUNCH = 1 << 25
 # Hits closer than this to a ray's origin are ignored (m).
@@ -1102,19 +1100,20 @@ def run_geometries(max_volume_path, run_folder=None, fallback_voxel_size: float 
 
 # --- one study of Simulate -----------------------------------------------------------------------------------------
 
-def _refuse_too_many_points(test_surfaces, spacing: float, extra_area: float = 0.0) -> None:
+def _refuse_too_many_points(test_surfaces, spacing: float, most_points: int, extra_area: float = 0.0) -> None:
     """Raise InputError when sampling *test_surfaces* (None for none) and *extra_area* m² more (a geometry's faces) every
-    *spacing* m would give more than :data:`MAX_CHECK_POINTS` points (estimated from their area), naming the spacing that
+    *spacing* m would give more than *most_points* points (estimated from their area), naming the spacing that
     fits."""
     from .errors import InputError
     area = (float(test_surfaces.area) if test_surfaces is not None else 0.0) + float(extra_area)
     estimate = area / (spacing * spacing)
-    if estimate <= MAX_CHECK_POINTS:
+    if estimate <= most_points:
         return
-    fitting = math.ceil(math.sqrt(area / MAX_CHECK_POINTS) * 100.0) / 100.0
+    fitting = math.ceil(math.sqrt(area / most_points) * 100.0) / 100.0
     raise InputError(
         f"The test surfaces ({area:,.0f} m²) would need about {estimate:,.0f} test points at a spacing of "
-        f"{spacing:g} m; a check takes at most {MAX_CHECK_POINTS:,}. A spacing of {fitting:g} m or more fits.")
+        f"{spacing:g} m; a study takes at most {most_points:,}. A spacing of {fitting:g} m or more fits. "
+        "Or raise Test point limit per study in Project settings (max_study_points).")
 
 
 def _paths_of(value) -> list:
@@ -1272,7 +1271,7 @@ def simulate_study(
     Raises
     ------
     InputError
-        When the surfaces would need more than :data:`MAX_CHECK_POINTS` points at the settings' spacing, when a source of
+        When the surfaces would need more than ``settings.max_study_points`` points at the settings' spacing, when a source of
         ``surfaces_from`` has no file, when there is no surface to sample, or when ``settings.geometry`` is the envelope or the
         massing and *run_folder* has not built it.
     """
@@ -1309,7 +1308,7 @@ def simulate_study(
                                     spacing=settings.sample_spacing)
                      if has_other or (sampled is None and not on_terrain) else None)
     # The geometry's faces that face down are not sampled, so they do not count toward the estimate either.
-    _refuse_too_many_points(test_surfaces, settings.sample_spacing,
+    _refuse_too_many_points(test_surfaces, settings.sample_spacing, settings.max_study_points,
                             extra_area=(float(without_downward_faces(sampled.mesh).area) if sampled is not None else 0.0)
                             + (math.pi * float(ground_disc[2]) ** 2 if on_terrain else 0.0))
     ground_points = (terrain_points(terrain, ground_disc, settings.sample_spacing, frame, device=device)

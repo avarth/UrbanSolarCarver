@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .errors import ConfigError, ConfigFieldError
 from .mode_registry import MODES
 from .pydantic_schemas import (DEFAULT_PERSON_HEIGHT_M, DEFAULT_STANDING_SLOPE_DEG, MAX_PERSON_HEIGHT_M, SkyObstacle, ViewRegion,
-                               resolve_grid_step)
+                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, resolve_grid_step)
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
@@ -193,6 +193,8 @@ class CheckSettings(BaseModel):
     rays_per_patch: Literal[1, 4, 9, 16] = Field(
         4, description="Rays traced to each sky patch (1 = the patch centre), as the config's rays_per_patch")
     sample_spacing: float = Field(0.5, gt=0.0, description="Test points every this many meters on the test surfaces")
+    max_study_points: int = Field(DEFAULT_MAX_STUDY_POINTS, ge=1, le=LARGEST_MAX_STUDY_POINTS, description=(
+        "Simulate: a study that would sample more test points is refused, as the config's max_study_points"))
     origin_offset: float = Field(0.01, ge=0.0, description="Ray origins move this far along the test normal (m)")
     ray_length: float = Field(3000.0, gt=0.0)
     # Simulate: the surfaces a study samples besides its own file, sorted and each once (solar_check.study_surfaces).
@@ -308,8 +310,9 @@ class CheckSettings(BaseModel):
 def settings_digest(settings: CheckSettings) -> str:
     """The sha256 of the settings' JSON (sorted keys) without the weather file's path, which a result records apart (with its
     size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from``, an unset location
-    no obstacles and the settings of view studies elsewhere are left out too, so the results written before those settings existed keep their digest."""
-    left_out = {"epw_path"}
+    no obstacles and the settings of view studies elsewhere are left out too, so the results written before those settings existed keep their digest.
+    The limit on the test points is left out as well: it changes no result."""
+    left_out = {"epw_path", "max_study_points"}
     if not settings.surfaces_from:
         left_out.add("surfaces_from")
     if site_of(settings) is None:

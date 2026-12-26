@@ -25,7 +25,7 @@ test("the Settings step groups, their folds and their fold labels", () => {
   // R2 4.5: the computer's settings come last in the detail fold. The sample spacing is the engine's (half the voxel size),
   // the grid margin is hidden for now, and the edge strip is shown in Night cooling only. The rays per sky patch are shared by the
   // criteria (2026-11-09), so they are in every mode's Detail fold, which the project settings show.
-  expect(names(detail.folded)).toEqual(["rays_per_patch", "ray_batch_size"]);
+  expect(names(detail.folded)).toEqual(["rays_per_patch", "ray_batch_size", "max_study_points"]);
   expect(detail.foldLabel).toBe("More detail settings");
   const benefitModeGroup = settingsForStep("settings", "benefit")[2];
   expect(benefitModeGroup.title).toBe("Mode specific");
@@ -34,7 +34,7 @@ test("the Settings step groups, their folds and their fold labels", () => {
   expect(benefitModeGroup.foldLabel).toBe("More mode settings");
   // The sky-patch modes add the rays per sky patch; time-based traces sun positions and has none.
   const irradianceDetail = settingsForStep("settings", "irradiance").find((group) => group.title === "Detail")!;
-  expect(names(irradianceDetail.folded)).toEqual(["rays_per_patch", "ray_batch_size"]);
+  expect(names(irradianceDetail.folded)).toEqual(["rays_per_patch", "ray_batch_size", "max_study_points"]);
   // Night cooling: the edge strip is a setting of its own, in its fold, so a cooling street or courtyard does not clear the mass
   // right beside it.
   const coolingModeGroup = settingsForStep("settings", "radiative_cooling").find((group) => group.title === "Mode specific")!;

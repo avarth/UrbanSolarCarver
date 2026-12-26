@@ -42,7 +42,7 @@ OPEN_COLUMN = "open"            # the column without any geometry; the others ar
 HEADER_ALIGNMENT_BYTES = 4      # the values header is padded so the float32 arrays after it start aligned
 # The check settings that come from the project's shared settings; the spacing comes from voxel_size and grid_step. The site's
 # location is there only when it is typed (with the weather file's location the check reads the file's, as it always did).
-SHARED_SETTING_KEYS = ("north_deg", "ray_length", "latitude", "longitude", "time_zone")
+SHARED_SETTING_KEYS = ("north_deg", "ray_length", "latitude", "longitude", "time_zone", "max_study_points")
 # The rays per sky patch when the project has no criterion to take them from.
 DEFAULT_RAYS_PER_PATCH = CheckSettings.model_fields["rays_per_patch"].default
 # The input files a result records by key (fingerprints in the summary), besides the geometries of the run.
@@ -81,7 +81,7 @@ def _rays_criterion(store: ProjectStore, name: str) -> str | None:
 
 
 def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSettings:
-    """The check settings of a study: north, ray length, the typed location and the rays per sky patch from the shared settings (4
+    """The check settings of a study: north, ray length, the typed location, the most test points and the rays per sky patch from the shared settings (4
     without one), the standing person's height and slope limit, the test point spacing of the carving, the study's metric and
     settings (the period, its time basis, the mode settings, the regions of the distant features it looks for), and the weather file when the metric reads one and the project has
     it. The lowest sun altitude is CheckSettings' default.
@@ -347,7 +347,7 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
     request = study_request(store, name, study)
     inputs_now = _inputs_of_request(request)
     refusal = _read_json(folder / REFUSAL_FILE)
-    if refusal is not None and refusal.get("inputs") == inputs_now:
+    if refusal is not None and refusal.get("inputs") == _inputs_of_refusal(request, inputs_now):
         return "refused", str(refusal.get("message", ""))
     return _result_state(folder, request, inputs_now), None
 
@@ -379,11 +379,16 @@ def record_inputs_by_content(request: CheckRequest, by_content: dict) -> None:
     (folder / INPUTS_BY_CONTENT_FILE).write_text(json.dumps(record), encoding="utf-8")
 
 
+def _inputs_of_refusal(request: CheckRequest, inputs: dict) -> dict:
+    """What a refusal of *request* depends on: *inputs* (_inputs_of_request) and the limit on the test points, which no result depends on."""
+    return {**inputs, "max_study_points": CheckSettings(**request.settings).max_study_points}
+
+
 def record_refusal(request: CheckRequest, message: str) -> None:
     """Keep the engine's refusal of a study with what it was given, so study_state shows it until one of those changes."""
     folder = Path(request.out_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / REFUSAL_FILE).write_text(json.dumps({"message": message, "inputs": _inputs_of_request(request)}), encoding="utf-8")
+    (folder / REFUSAL_FILE).write_text(json.dumps({"message": message, "inputs": _inputs_of_refusal(request, _inputs_of_request(request))}), encoding="utf-8")
 
 
 def forget_refusal(request: CheckRequest) -> None:

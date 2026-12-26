@@ -331,12 +331,12 @@ def test_a_sun_hours_study_with_neither_a_location_nor_a_weather_file_asks_for_t
     assert state_of(store, "p", sun_hours) == ("not_run", None)
 
 
-def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_the_others_still_run(service, monkeypatch):
+def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_the_others_still_run(service):
     client, worker, _engine = service
     store = worker.store
     store.add_criterion_test_surface("p", "1", "small.ply", plane_bytes(size=2.0))
     large, small = add_study(store, "p"), add_study(store, "p", files=("small.ply",))
-    monkeypatch.setattr(solar_check, "MAX_CHECK_POINTS", 50)     # the 6 m plane has 144 points at 0.5 m, the 2 m plane 16
+    store.write_shared_settings("p", {"max_study_points": 50})     # the 6 m plane has 144 points at 0.5 m, the 2 m plane 16
     events = simulate_and_wait(worker)
     assert events[-1]["type"] == "run_finished"
     issues = [event for event in events if event["type"] == "issue"]
@@ -356,11 +356,38 @@ def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_th
     assert not (store.open("p") / "simulate" / large / "refusal.json").exists()
 
 
-def test_deleting_a_refused_study_removes_its_refusal(service, monkeypatch):
+def test_a_higher_point_limit_lifts_a_refusal_and_leaves_the_results_current(service):
+    _client, worker, _engine = service
+    store = worker.store
+    store.add_criterion_test_surface("p", "1", "small.ply", plane_bytes(size=2.0))
+    large, small = add_study(store, "p"), add_study(store, "p", files=("small.ply",))
+    store.write_shared_settings("p", {"max_study_points": 50})
+    simulate_and_wait(worker)
+    assert state_of(store, "p", large)[0] == "refused" and state_of(store, "p", small) == ("current", None)
+    store.write_shared_settings("p", {"max_study_points": 1000})
+    assert state_of(store, "p", large) == ("not_run", None) and state_of(store, "p", small) == ("current", None)
+    simulate_and_wait(worker)
+    assert state_of(store, "p", large) == ("current", None)
+
+
+def test_a_refusal_from_before_the_limit_was_a_setting_does_not_hold(service):
     _client, worker, _engine = service
     store = worker.store
     study = add_study(store, "p")
-    monkeypatch.setattr(solar_check, "MAX_CHECK_POINTS", 50)
+    store.write_shared_settings("p", {"max_study_points": 50})
+    simulate_and_wait(worker)
+    refusal_path = store.open("p") / "simulate" / study / "refusal.json"
+    refusal = json.loads(refusal_path.read_text(encoding="utf-8"))
+    del refusal["inputs"]["max_study_points"]
+    refusal_path.write_text(json.dumps(refusal), encoding="utf-8")
+    assert state_of(store, "p", study) == ("not_run", None)
+
+
+def test_deleting_a_refused_study_removes_its_refusal(service):
+    _client, worker, _engine = service
+    store = worker.store
+    study = add_study(store, "p")
+    store.write_shared_settings("p", {"max_study_points": 50})
     simulate_and_wait(worker)
     assert (store.open("p") / "simulate" / study / "refusal.json").is_file()
     store.delete_study("p", study)

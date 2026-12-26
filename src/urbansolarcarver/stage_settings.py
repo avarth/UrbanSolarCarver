@@ -268,10 +268,11 @@ class MassingSettings(_StageSettings):
 
 class RunOptions(_StageSettings):
     """How a run executes. Never compared: none of it changes the results
-    (device and batch size are recorded in diagnostics instead)."""
+    (device and batch size are recorded in diagnostics instead). max_study_points is read by the studies of Simulate alone."""
     out_dir: str
     device: str
     ray_batch_size: int
+    max_study_points: int
     diagnostics: bool
     diagnostic_plots: bool
 

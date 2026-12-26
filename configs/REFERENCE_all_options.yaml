@@ -68,6 +68,7 @@ rays_per_patch: 4      # sky-patch modes: rays per Tregenza patch from each test
 min_altitude:   5.0    # time-based only: ignore sun positions below this altitude (deg)
 margin_frac:    0.01   # empty margin around the mesh, as a fraction of its largest side
 ray_batch_size: 0  # 0 = auto-tune based on GPU VRAM
+max_study_points: 5000000  # Simulate only: a study that needs more test points is refused (at most 10 million)
 
 # Cleanup and smoothing
 apply_smoothing: false # true = SDF smoothing + marching cubes; false = cubic voxel mesh

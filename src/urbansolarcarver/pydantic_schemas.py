@@ -223,6 +223,12 @@ def resolve_max_slope_deg(mode: str, max_slope_deg: Optional[float]) -> Optional
     return 75.0 if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
 
 
+# The most test points a Simulate study samples: the default of max_study_points, and the most it can be set to. A study keeps one sum
+# per point and column, not one per point and direction: 4.3 million points took 2.9 GB of memory and 26 s on an RTX 3060, about 0.5 GB
+# for each million more. The app's page holds and draws every point: 4.8 million took 1 GB of its memory (a browser allows about 4 GB)
+# and turned at 29 frames a second, which sets the most.
+DEFAULT_MAX_STUDY_POINTS = 5_000_000
+LARGEST_MAX_STUDY_POINTS = 10_000_000
 # An unset grid_step samples the test surfaces at this share of the voxel size.
 GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET = 0.5
 
@@ -548,6 +554,13 @@ class UserConfig(BaseModel):
     min_altitude:  float = Field(5.0, ge=0, le=90, description="Minimum sun altitude (°)")
     margin_frac:   float = Field(0.01, ge=0, le=1.0, description="Grid padding on each side, as a fraction of the max volume's largest bounding-box side")
     ray_batch_size: int   = Field(0, ge=0, description="Rays per batch. 0 = auto: sized from free GPU memory, 300000 on CPU")
+    max_study_points: int = Field(
+        DEFAULT_MAX_STUDY_POINTS, ge=1, le=LARGEST_MAX_STUDY_POINTS,
+        description=(
+            "Simulate: the most test points a study samples; one that would need more is refused with the spacing that fits. "
+            "Carving does not read it. More points take more time and memory, about 0.5 GB for each million."
+        ),
+    )
 
     # score smoothing (pre-threshold)
     score_smoothing: Optional[float] = Field(

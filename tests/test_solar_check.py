@@ -516,9 +516,9 @@ def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_pat
     assert saved["max_volume"] == file_fingerprint(max_volume)
     assert saved["context"] == file_fingerprint(context) and saved["context"]["size"] > 0
     assert saved["terrain"] is None and saved["weather"] is None and saved["geometries"] == {}
-    # An empty surfaces_from, an unset location and no obstacles are left out, so the results written before them keep their digest.
+    # An empty surfaces_from, an unset location and no obstacles are left out, and so is the limit on the points, so the results written before them keep their digest.
     left_out = {"epw_path", "surfaces_from", "latitude", "longitude", "time_zone", "sky_obstacles", "view_from", "view_regions",
-                "viewpoint", "include_unsuitable", "person_height_m", "standing_max_slope_deg"}
+                "viewpoint", "include_unsuitable", "person_height_m", "standing_max_slope_deg", "max_study_points"}
     assert saved["settings_digest"] == hashlib.sha256(
         json.dumps(settings.model_dump(exclude=left_out), sort_keys=True).encode("utf-8")).hexdigest()
     assert result.summary["inputs"]["blocking"] == [saved["context"]]
@@ -545,16 +545,23 @@ def test_the_sources_of_a_study_are_kept_sorted_and_once_and_unknown_ones_are_re
         _settings("sky_view", surfaces_from=["roofs"])
 
 
-def test_simulate_study_refuses_too_many_points_with_the_spacing_that_fits(tmp_path, monkeypatch):
+def test_simulate_study_refuses_too_many_points_with_the_spacing_that_fits(tmp_path):
     from urbansolarcarver import solar_check
     from urbansolarcarver.errors import InputError
     surface, max_volume, _context = _study_files(tmp_path)
-    monkeypatch.setattr(solar_check, "MAX_CHECK_POINTS", 100)
     # 36 m² at 0.5 m would be 144 points: 0.6 m fits (100 points).
     with pytest.raises(InputError, match=r"0\.6 m or more") as refused:
-        solar_check.simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=0.5),
+        solar_check.simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=0.5, max_study_points=100),
                                    out_dir=tmp_path / "study", device="cpu")
-    assert "144" in str(refused.value) and not (tmp_path / "study").exists()
+    assert "144" in str(refused.value) and "max_study_points" in str(refused.value) and not (tmp_path / "study").exists()
+
+
+def test_the_limit_on_the_test_points_is_the_configs_and_changes_no_result(tmp_path):
+    from _stage_scene import daylight_cube_config
+    from urbansolarcarver.check_settings import CheckSettings, settings_digest
+    assert _settings("sky_view").max_study_points == 5_000_000
+    assert CheckSettings.for_config(daylight_cube_config(tmp_path, max_study_points=7_000_000)).max_study_points == 7_000_000
+    assert settings_digest(_settings("sky_view", max_study_points=100)) == settings_digest(_settings("sky_view"))
 
 
 @REQUIRES_WARP_CPU
@@ -724,10 +731,9 @@ def test_the_point_count_estimate_of_a_geometry_leaves_out_its_bottoms(tmp_path,
     from urbansolarcarver.io import save_mesh
     # A 10 m cube sampled on its faces at 1 m: 500 m² of faces that are sampled, 600 m² with its bottom.
     save_mesh(box_between([0, 0, 0], [10, 10, 10]), str(tmp_path / "max_volume.ply"))
-    monkeypatch.setattr(solar_check, "MAX_CHECK_POINTS", 550)
     monkeypatch.setattr(solar_check, "evaluate_test_points", lambda points, *_args, **_kwargs: np.ones(len(points)))
     result = solar_check.simulate_study(None, tmp_path / "max_volume.ply",
-                                        _settings("sky_view", sample_spacing=1.0, rays_per_patch=1, sample_geometry=True),
+                                        _settings("sky_view", sample_spacing=1.0, rays_per_patch=1, sample_geometry=True, max_study_points=550),
                                         out_dir=tmp_path / "study", device="cpu")
     assert result.summary["geometry_point_count"] > 0
 

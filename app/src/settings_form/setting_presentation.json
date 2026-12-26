@@ -145,6 +145,11 @@
       "help": "Number of rays calculated together. 0 chooses it from the free GPU memory. Enter a lower value if the computer runs out of memory.",
       "step": "settings", "group": "Detail", "essential": false
     },
+    "max_study_points": {
+      "label": "Test point limit per study", "unit": "points",
+      "help": "A study in Simulate that would need more test points than this does not run, and shows the spacing that fits. More points take longer, use more memory (about 0.5 GB for each million) and slow down the 3D view. The most is 10 million. Envelope does not use this limit.",
+      "step": "settings", "group": "Detail", "essential": false
+    },
     "context_blocks_rays": {
       "label": "Account for context blocking", "unit": "on/off",
       "help": "On: the context and the terrain block sun and sky, so voxels are not removed for sun or sky that is already blocked. Off: this blocking is ignored. Voxels inside the context or the terrain are removed in both cases.",

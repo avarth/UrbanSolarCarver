@@ -71,7 +71,7 @@ def test_a_field_the_mode_does_not_read_reruns_nothing(tmp_path):
 
 def test_run_options_never_cause_a_rerun(tmp_path):
     a = daylight_cube_config(tmp_path)
-    assert stages_to_rerun(a, daylight_cube_config(tmp_path, ray_batch_size=1000, diagnostics=True),
+    assert stages_to_rerun(a, daylight_cube_config(tmp_path, ray_batch_size=1000, max_study_points=1000, diagnostics=True),
                            {"exporting"}) == []
 
 
