@@ -2,7 +2,7 @@
   {
     "name": "basic_perimeter_block",
     "title": "Perimeter block",
-    "description": "One perimeter block of 126 by 92 m, up to 50 m high, with eight facades around it. The criterion protects sun hours on the facades. This is the smallest example.",
+    "description": "How much can be built on a city block before the facades around it lose their hours of sun? This is the smallest example, good for a first run.",
     "mode": "time-based",
     "max_volume": [
       "maxVolume.ply"
@@ -15,7 +15,7 @@
   {
     "name": "new_building",
     "title": "New building among neighbors",
-    "description": "One new building on an 18 by 17 m plot, up to 29 m high, among eight neighbors. The criterion protects solar energy on their roofs and windows.",
+    "description": "A new building on a small plot with eight neighbors. It is carved so that their roofs and windows keep most of their solar energy.",
     "mode": "irradiance",
     "max_volume": [
       "max_volume.ply"
@@ -35,7 +35,7 @@
   {
     "name": "multiple_buildings",
     "title": "District of many buildings",
-    "description": "A district of 208 by 227 m with many buildings, up to 30 m high. The criterion protects solar energy on the facades of all the buildings. This is the largest example.",
+    "description": "A whole district, carved so that its buildings do not take too much solar energy from each other's facades. This is the largest example.",
     "mode": "irradiance",
     "max_volume": [
       "max_volume.ply"
@@ -48,7 +48,7 @@
   {
     "name": "sloping_corner_plot",
     "title": "Angle rule on a sloping corner plot",
-    "description": "The Angle rule on a corner plot, as the Greek New Building Regulation (law 4067/2012) describes it: from the foot of the buildings across each street, the building may rise 1.5 m for each meter of distance. The plot is 30 by 20 m, up to 32 m high, on ground that rises 5 m, between a 12 m and an 8 m street, among its neighbors. It needs no weather file.",
+    "description": "A corner plot on sloping ground, carved by the Angle rule as the Greek New Building Regulation (law 4067/2012) describes it: 1.5 m of height for each meter of distance from the buildings across the street. No weather file needed.",
     "mode": "tilted_plane",
     "max_volume": [
       "max_volume.ply"
@@ -79,7 +79,7 @@
   {
     "name": "townhouse_gap_plot",
     "title": "Gap plot in a row of townhouses",
-    "description": "A developer fills a gap of four houses in a row of three and four storey townhouses and wants six storeys. Three criteria carve the plot in turn: the daylight of the facades across the backyards and across the street, the winter sun on the facades across the backyards, and the solar energy on the roofs around it. What is left is the largest volume that keeps all three. The example brings no weather file: add an EPW file in Inputs before you run it, for example one of the Netherlands, where the buildings are. They are real ones, turned, moved and set on level ground: © 3DBAG by tudelft3d and 3DGI (3dbag.nl).",
+    "description": "A developer wants six storeys in a gap between three and four storey townhouses. How much fits if the neighbors keep their daylight, their winter sun and the solar energy on their roofs? Add an EPW weather file first, for example one from the Netherlands. Real buildings, moved to a new location: © 3DBAG by tudelft3d and 3DGI (3dbag.nl).",
     "mode": "daylight",
     "criterion_name": "Daylight of the neighbors' facades",
     "max_volume": [
@@ -150,7 +150,7 @@
   {
     "name": "tower_by_a_park",
     "title": "Tower beside a park",
-    "description": "A vacant block among towers of 85 to 150 m is the site, up to 150 m high, and a park of 50 by 80 m is drawn in its south-west corner. The first criterion keeps the winter midday sun on the park (Sun hours, 1 November to 28 February, 11:00 to 14:00), which also clears the volume above it; the second keeps 80% of the view of the sea horizon to the south-west from the facades of two neighboring towers (Views, a distant feature); the third keeps the daylight of the facades that face the block, of the buildings within 90 m of it (Daylight); the fourth keeps the volume under planes that rise 1.5 m per meter from the far sides of the streets (Angle rule, after the slant planes of the Japanese Building Standards Act, here without their distance limit). The park is a surface drawn on the ground: move or reshape it with Edit outline in Inputs and run again to see what another layout allows. It needs no weather file. The site, the park, the sea horizon and the far sides of the streets are drawn for the example; the buildings are real ones, turned, moved and set on level ground. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
+    "description": "A tower and a small park share an empty city block. The park keeps its winter midday sun, two neighboring towers keep most of their sea view, and the facades around keep their daylight. Slant planes, as in Japanese building law, set the building back from the streets. Move or reshape the park in Inputs and run again to compare. No weather file needed. Real buildings, moved to a new location. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
     "mode": "time-based",
     "criterion_name": "Winter sun on the park",
     "max_volume": [
@@ -280,7 +280,7 @@
   {
     "name": "densification_scenario",
     "title": "Densification scenario",
-    "description": "Densification of a suburb without new ground: a row of eight two-storey houses loses its pitched roof and gets storeys on top. How many can it take? The base height keeps the two storeys that stand there, up to the eaves at 5.6 m, the maximum volume is a site drawn on the row's ground, 30 m high, and three criteria carve what is above the two storeys: the solar heating of the facades that look toward the row from October to April, their daylight, and the solar energy on the roofs around the row, for PV panels. The neighbors are rows of the same kind with gardens between them, so there is room for added storeys even with strong protection. The example brings no weather file: add an EPW file in Inputs before you run it, for example the one of De Bilt, near Utrecht. The buildings are real ones, drawn with simple gable roofs, turned, moved and set on level ground: © 3DBAG by tudelft3d and 3DGI (3dbag.nl).",
+    "description": "A row of eight two-storey houses in a suburb gets new storeys in place of its pitched roof. How many fit if the neighbors keep their solar heating, their daylight and the solar energy on their roofs? Add an EPW weather file first, for example the one of De Bilt in the Netherlands. Real buildings, simplified and moved to a new location: © 3DBAG by tudelft3d and 3DGI (3dbag.nl).",
     "mode": "benefit",
     "criterion_name": "Solar heating of the neighbors' facades",
     "drawn_sites": [
