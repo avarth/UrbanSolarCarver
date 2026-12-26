@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.spatial import cKDTree
+from shapely.geometry import Polygon, box
+from shapely.ops import unary_union
 import send2trash
 import trimesh
 import yaml
@@ -482,7 +484,7 @@ def example_project_to_read(tmp_path_factory, example_project_templates):
     return example_and_joined_panels
 
 
-@pytest.mark.parametrize("example_name", ["basic_perimeter_block", pytest.param("new_building", marks=pytest.mark.slow),
+@pytest.mark.parametrize("example_name", ["sloping_corner_plot", pytest.param("new_building", marks=pytest.mark.slow),
                                           pytest.param("multiple_buildings", marks=pytest.mark.slow)])
 def test_the_joined_test_surfaces_of_an_example_sample_as_its_uploaded_files(example_project_to_read, example_name):
     """The engine finds in the joined test surface file the panels and sample points of the uploaded files.
@@ -503,24 +505,28 @@ def test_the_joined_test_surfaces_of_an_example_sample_as_its_uploaded_files(exa
 
 
 @pytest.mark.slow
-def test_the_perimeter_block_carved_through_the_service_equals_the_cli_run_on_the_example_files(tmp_path, example_project_templates):
-    """The service's run of the example project keeps the voxels the CLI keeps from the packaged files (150,569 of them at the
-    default sample spacing, half the voxel size)."""
+def test_a_perimeter_block_carved_through_the_service_equals_the_cli_run_on_its_files(tmp_path):
+    """The service's run of a project keeps the voxels the CLI keeps from the same files (150,569 of them at the default sample
+    spacing, half the voxel size)."""
     from typer.testing import CliRunner
     from urbansolarcarver.carver_cli import app
     from urbansolarcarver.local_web_service.run_worker import RunWorker
 
     store = ProjectStore(tmp_path / "projects")
-    example = example_project_templates.copy_example_project(store, "block", "basic_perimeter_block")
+    model = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "basic_perimeter_block"
+    weather = EXAMPLE_PROJECTS_FOLDER / "weather" / EXAMPLE_WEATHER_FILE_NAME
+    store.create("block", "time-based")
+    store.add_input("block", "max_volume", "maxVolume.ply", (model / "maxVolume.ply").read_bytes())
+    store.add_criterion_test_surface("block", "1", "testSrfs.ply", (model / "testSrfs.ply").read_bytes())
+    store.add_input("block", "weather", weather.name, weather.read_bytes())
     worker = RunWorker(store, "auto")
     events = wait_until_finished(worker, worker.start("block", ["thresholding"]).run_id, deadline_seconds=600)
     assert events[-1]["type"] == "run_finished", events[-1]
 
-    example_folder = EXAMPLE_PROJECTS_FOLDER / example.name
     cli_config = {**store.read_stored_config("block"),
-                  "max_volume_path": str(example_folder / example.max_volume[0]),
-                  "test_surface_path": str(example_folder / example.test_surfaces[0]),
-                  "epw_path": str(EXAMPLE_PROJECTS_FOLDER / "weather" / EXAMPLE_WEATHER_FILE_NAME),
+                  "max_volume_path": str(model / "maxVolume.ply"),
+                  "test_surface_path": str(model / "testSrfs.ply"),
+                  "epw_path": str(weather),
                   "out_dir": str(tmp_path / "cli_run")}
     cli_config_path = tmp_path / "cli_config.yaml"
     cli_config_path.write_text(yaml.safe_dump(cli_config), encoding="utf-8")
@@ -529,8 +535,8 @@ def test_the_perimeter_block_carved_through_the_service_equals_the_cli_run_on_th
 
     service_mask = np.load(store.open("block") / "run" / "criteria" / "1" / "thresholding" / "mask.npy")
     cli_mask = np.load(tmp_path / "cli_run" / "thresholding" / "mask.npy")
-    # The kept voxels of the packaged perimeter block with its example settings. After a deliberate change of the example
-    # files, its settings or the carving, rerun `usc run` on the example (as above) and take the new count from mask.npy.
+    # The kept voxels of the block with a new project's settings. After a deliberate change of those settings or of the carving,
+    # rerun `usc run` (as above) and take the new count from mask.npy.
     assert int((cli_mask > 0).sum()) == 150_569
     assert np.array_equal(service_mask, cli_mask)
 
@@ -652,7 +658,7 @@ def example_by_name(name):
 
 # The examples the tests below make projects from. Their titles, files and modes are read from examples.json, so an example can
 # be replaced without editing these tests.
-PERIMETER_BLOCK = example_by_name("basic_perimeter_block")
+URBAN_BLOCK = example_by_name("new_urban_block")
 NEW_BUILDING = example_by_name("new_building")
 
 
@@ -900,7 +906,7 @@ def test_reset_refuses_a_project_that_did_not_come_from_the_example(tmp_path, re
     with pytest.raises(ProjectError) as err:
         store.reset_project_to_example("plain", example, _example_input_files(example))
     assert err.value.status_code == 422 and recycle_bin.folders == []
-    example_project_templates.copy_example_project(store, "other", "basic_perimeter_block")
+    example_project_templates.copy_example_project(store, "other", "new_urban_block")
     with pytest.raises(ProjectError):       # recorded as from another example
         store.reset_project_to_example("other", example, _example_input_files(example))
     assert recycle_bin.folders == []
@@ -991,6 +997,27 @@ def test_an_example_with_a_base_height_keeps_what_stands_below_it(tmp_path):
     assert kept.bounds[1][2] == pytest.approx(lowest + 9.0, abs=1e-4)
 
 
+def test_the_new_urban_block_has_a_site_and_rules_for_each_plot(tmp_path):
+    store = ProjectStore(tmp_path)
+    example = create_example_project(store, "p", "new_urban_block")
+    project = store.read_project_json("p")
+    names = [f"{row} {number}" for row in ("North", "South") for number in range(1, 7)]
+    assert project.max_volume_source == "sites" and [site.name for site in project.sites] == names
+    # the plots fill the block and share only party walls
+    plots = [Polygon(site.points) for site in example.drawn_sites]
+    assert unary_union(plots).equals(box(-66, -30, 66, 30)) and sum(plot.area for plot in plots) == pytest.approx(132 * 60)
+    settings = store.read_settings("p")
+    assert settings["rules_per_site"] and list(settings["site_rules"]) == names
+    criteria = store.criteria("p")
+    around, roofs, courtyard = "facades_around_the_block.ply", "roofs_around_the_block.ply", "facades_to_the_courtyard.ply"
+    assert [(c.settings["mode"], c.test_surface_files, c.settings["performance_kept"]) for c in criteria] == [
+        ("benefit", [around], 0.75), ("daylight", [around], 0.8), ("irradiance", [roofs], 0.997),
+        ("benefit", [courtyard], 0.75), ("daylight", [courtyard], 0.75)]
+    # the block's own facades look into the block: they are what clears the courtyard
+    walls = trimesh.load(str(EXAMPLE_PROJECTS_FOLDER / "new_urban_block" / courtyard), force="mesh")
+    assert (np.einsum("ij,ij->i", walls.face_normals[:, :2], -walls.triangles_center[:, :2]) > 0).all()
+
+
 def test_the_densification_example_keeps_the_existing_buildings_and_studies_them(tmp_path):
     store = ProjectStore(tmp_path)
     create_example_project(store, "p", "densification_scenario")
@@ -1054,43 +1081,43 @@ def test_project_of_example_finds_a_renamed_project_by_the_recorded_example(tmp_
     example_project_templates.copy_example_project(store, "first", "new_building")
     store.rename_project("first", "Renamed")
     assert store.project_of_example("new_building", NEW_BUILDING.title) == "Renamed"
-    assert store.project_of_example("basic_perimeter_block", PERIMETER_BLOCK.title) is None
+    assert store.project_of_example("new_urban_block", URBAN_BLOCK.title) is None
 
 
 def test_a_project_without_the_example_field_named_like_the_example_keeps_the_example_when_renamed(tmp_path):
     store = ProjectStore(tmp_path)
-    store.create(PERIMETER_BLOCK.title, "time-based")     # made before the field existed: no example recorded
-    assert store.read_project_json(PERIMETER_BLOCK.title).example is None
-    store.rename_project(PERIMETER_BLOCK.title, "My block")
-    assert store.read_project_json("My block").example == "basic_perimeter_block"
-    assert store.summary("My block").example == "basic_perimeter_block"
+    store.create(URBAN_BLOCK.title, "time-based")     # made before the field existed: no example recorded
+    assert store.read_project_json(URBAN_BLOCK.title).example is None
+    store.rename_project(URBAN_BLOCK.title, "My block")
+    assert store.read_project_json("My block").example == "new_urban_block"
+    assert store.summary("My block").example == "new_urban_block"
     titles = {example.name: example.title for example in read_examples()}
-    assert store.projects_of_examples(titles)["basic_perimeter_block"] == "My block"
+    assert store.projects_of_examples(titles)["new_urban_block"] == "My block"
 
 
 def test_renaming_a_project_without_the_example_field_that_is_from_no_example_records_none(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("plain", "time-based")
-    store.rename_project("plain", f"{PERIMETER_BLOCK.title} 2")
-    assert store.read_project_json(f"{PERIMETER_BLOCK.title} 2").example is None
+    store.rename_project("plain", f"{URBAN_BLOCK.title} 2")
+    assert store.read_project_json(f"{URBAN_BLOCK.title} 2").example is None
 
 
 def test_project_of_example_counts_a_project_without_the_field_only_when_its_name_is_exactly_the_title(tmp_path):
     numbered_copies = ProjectStore(tmp_path / "copies")
-    title = PERIMETER_BLOCK.title
+    title = URBAN_BLOCK.title
     for name in (f"{title} 2", title.lower()):
         numbered_copies.create(name, "time-based")
-    assert numbered_copies.project_of_example("basic_perimeter_block", title) is None
+    assert numbered_copies.project_of_example("new_urban_block", title) is None
     exact = ProjectStore(tmp_path / "exact")
     exact.create(title, "time-based")
-    assert exact.project_of_example("basic_perimeter_block", title) == title
+    assert exact.project_of_example("new_urban_block", title) == title
 
 
 def test_project_of_example_prefers_the_most_recently_modified_project(tmp_path, example_project_templates):
     store = ProjectStore(tmp_path)
     example_project_templates.copy_example_project(store, "older", "new_building")
     example_project_templates.copy_example_project(store, "newer", "new_building")
-    example_project_templates.copy_example_project(store, "newest", "basic_perimeter_block")
+    example_project_templates.copy_example_project(store, "newest", "new_urban_block")
     for name, seconds in (("older", 1_700_000_000), ("newer", 1_800_000_000), ("newest", 1_900_000_000)):
         for file_name in ("project.json", "config.yaml"):
             os.utime(tmp_path / name / file_name, (seconds, seconds))
@@ -1230,22 +1257,22 @@ def test_reset_works_when_the_name_in_the_address_differs_from_the_stored_name_i
 
 def test_a_project_summary_names_its_example_with_the_backfill_rule(tmp_path, example_project_templates):
     store = ProjectStore(tmp_path)
-    example_project_templates.copy_example_project(store, "made here", "basic_perimeter_block")
+    example_project_templates.copy_example_project(store, "made here", "new_urban_block")
     store.create("plain", "time-based")
-    title = PERIMETER_BLOCK.title
+    title = URBAN_BLOCK.title
     store.create(title, "time-based")           # no example field, named like the example's title
     store.create(f"{title} 2", "time-based")    # a numbered copy stays an ordinary project
     assert {row.name: row.example for row in store.list()} == {
-        title: "basic_perimeter_block", f"{title} 2": None, "made here": "basic_perimeter_block", "plain": None}
-    assert store.summary("made here").example == "basic_perimeter_block"
+        title: "new_urban_block", f"{title} 2": None, "made here": "new_urban_block", "plain": None}
+    assert store.summary("made here").example == "new_urban_block"
 
 
 def test_the_examples_are_matched_to_the_projects_made_from_them(tmp_path, example_project_templates):
     store = ProjectStore(tmp_path)
     example_project_templates.copy_example_project(store, "a", "new_building")
-    example_project_templates.copy_example_project(store, "b", "basic_perimeter_block")
+    example_project_templates.copy_example_project(store, "b", "new_urban_block")
     titles = {example.name: example.title for example in read_examples()}
-    made = {"new_building": "a", "basic_perimeter_block": "b"}
+    made = {"new_building": "a", "new_urban_block": "b"}
     assert store.projects_of_examples(titles) == {name: made.get(name) for name in titles}
 
 

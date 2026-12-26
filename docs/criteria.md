@@ -202,7 +202,7 @@ The local service behind `usc ui` keeps the criteria of a project in `project.js
 
 A run does only what changed. The service compares each criterion's settings and test surfaces with the ones its results were made from, and asks the engine to trace only the criteria whose rays changed (`trace_criteria`), then to threshold the chain from the first traced criterion on. When a criterion earlier in the chain needs thresholding again while a later one is traced, it also sends `threshold_from_criterion`; when no criterion needs tracing, it thresholds the chain from the first criterion whose thresholding is out of date on (`threshold_from_criterion`), so the ones before it keep their results. The result of each criterion, the volume each one kept and the criterion that removed each voxel are served per criterion.
 
-On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060), the first analysis took 5 s and kept 150,569 m³. After adding the Daylight criterion at its starting 70 %, the next analysis traced only that criterion and took 4 s; the chain then kept 150,569 m³ after the first criterion and 147,772 m³ after the second. What Sun hours left already gave the facades 88.0 % of their daylight on an empty site, so Daylight cut no score and only its slope limit removed volume. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see [Several criteria](ui.md#several-criteria)). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in [Criteria in a project](ui.md#criteria-in-a-project).
+On a perimeter block of 126 by 92 m (`examples/test_inputs/basic_perimeter_block`; Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060), the first analysis took 5 s and kept 150,569 m³. After adding the Daylight criterion at its starting 70 %, the next analysis traced only that criterion and took 4 s; the chain then kept 150,569 m³ after the first criterion and 147,772 m³ after the second. What Sun hours left already gave the facades 88.0 % of their daylight on an empty site, so Daylight cut no score and only its slope limit removed volume. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see [Several criteria](ui.md#several-criteria)). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in [Criteria in a project](ui.md#criteria-in-a-project).
 
 ## Example: a gap plot in a row of townhouses
 
@@ -249,6 +249,42 @@ With those carvings the envelope is about 10 to 13.5 m high along the street, ab
 **Simulate** starts with three studies, one like each criterion, each with the envelope standing on the plot: the overcast sky component on the facades, the useful solar gains from 1 October to 30 April on the facades across the backyards, and the solar energy of the year on the roofs. They are not run yet; Run computes them, each beside its value with nothing built on the plot.
 
 `tools/make_townhouse_gap_plot.py` fetches the buildings and writes the files; it is given the place, which it does not name.
+
+## Example: a new urban block
+
+The app's example *New urban block* is a whole block of 132 by 60 m on open ground in an existing neighborhood of buildings 4 to 24 m high, with a street of 16 to 18 m on each of its four sides, measured between building lines. It is divided into twelve plots of 15 to 27 m by 30 m, two rows back to back. The question is what each plot can build while the neighbors and the other plots keep their sun and daylight.
+
+**Each plot is a drawn site with rules of its own.** All may rise to 22 m in the maximum volume. In Develop each has its height limit (four to seven storeys) and its coverage, about 49 % for a building 15 m deep and 59 % for one 18 m deep; the corner plots, with two street fronts, have 84 to 86.5 %. The differences between neighbors are what a block built by many owners over the years looks like. With one floor area ratio for all plots the block comes out nearly uniform.
+
+**Nothing says where the courtyard is except the block's own facades.** The maximum volume fills the whole block, up to the line in the middle where the plots meet back to back. The rear facades of the twelve buildings are test surfaces inside it, each at the depth its plot is meant to have and up to its height limit. What stands in front of them takes their sun and daylight, so it is carved away.
+
+| # | Criterion | Mode | Test surfaces | Performance to keep |
+|---|---|---|---|---|
+| 1 | Solar gain of the facades around | Solar heating, 1 October to 30 April | the walls that face the block, of the 21 buildings within 36 m of it, 7,879 m² | 75 % |
+| 2 | Daylight of the facades around | Daylight | the same | 80 % |
+| 3 | Solar energy on the roofs around | Solar energy, the year | the roofs of the same buildings, 7,453 m² | 99.7 % |
+| 4 | Solar gain of the courtyard facades | Solar heating, 1 October to 30 April | the rear facades of the block's own buildings, up to their height limits, 4,026 m² | 75 % |
+| 5 | Daylight of the courtyard facades | Daylight | the same | 75 % |
+
+The street facades of the new buildings are not test surfaces: they stand on the outline of the block, so nothing in it can shade them. A wall of a building around counts when it faces the block's nearest point within 60 degrees, so a building across a corner can have two.
+
+With voxels of 1 m:
+
+| After | Share of the maximum volume kept | Performance before and after |
+|---|---|---|
+| Solar gain of the facades around | 96 % | 64.8 % to 74.9 % |
+| Daylight of the facades around | 95 % | 79.7 % to 81.4 % |
+| Solar energy on the roofs around | 93 % | 99.4 % to 99.7 % |
+| Solar gain of the courtyard facades | 61 % | 0.5 % to 75.1 % |
+| Daylight of the courtyard facades | 59 % | 66.4 % to 75.1 % |
+
+The first two lower the north-west corner to about 12 m at the street. The third looks as if it asked for nearly everything, but most of the roofs are 21 m high and lose less than 0.5 % of their solar energy to a full block; what the last tenths of a percent protect is two buildings of 5 m across the north street, and they lower the north-east corner. The last two criteria make the courtyard and slope the south wing down toward it. The middle of the courtyard keeps a mound up to 8 m high, which shades the facades little.
+
+**Develop** starts with a 4 m ground floor, 3 m floors, a 3 m module and rules per site. It builds 25,236 m² in four to seven storeys: a floor area ratio of 3.2 over the block, with 65 % of it built on. Coverage is spent from the street inward, so the mound in the courtyard is not built.
+
+**Simulate** starts with five studies of the massing, one like each criterion. The facades around the block get 84 % of the solar gain and 87 % of the daylight of an empty site, the roofs 99.9 % of the solar energy, and the courtyard facades 91 % of both.
+
+**The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. `tools/make_new_urban_block.py` writes the files from that model; after a change of a plot's depth or height limit there, change its outline or rules in `examples.json` too.
 
 ## Example: a tower beside a park
 

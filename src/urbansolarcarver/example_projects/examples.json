@@ -1,16 +1,418 @@
 [
   {
-    "name": "basic_perimeter_block",
-    "title": "Perimeter block",
-    "description": "How much can be built on a city block before the facades around it lose their hours of sun? This is the smallest example, good for a first run.",
-    "mode": "time-based",
-    "max_volume": [
-      "maxVolume.ply"
+    "name": "new_urban_block",
+    "title": "New urban block",
+    "description": "A new city block of twelve plots on open ground between existing streets. Each plot has its own height limit and coverage, so the block looks built over time. What keeps it together is what the plots must leave each other and the neighbors: solar gain, daylight and solar energy on the roofs. The courtyard comes out of that. Add an EPW weather file first, for example one from northern Greece.",
+    "mode": "benefit",
+    "criterion_name": "Solar gain of the facades around",
+    "drawn_sites": [
+      {
+        "name": "North 1",
+        "points": [
+          [
+            -39,
+            0
+          ],
+          [
+            -39,
+            30
+          ],
+          [
+            -66,
+            30
+          ],
+          [
+            -66,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "North 2",
+        "points": [
+          [
+            -21,
+            0
+          ],
+          [
+            -21,
+            30
+          ],
+          [
+            -39,
+            30
+          ],
+          [
+            -39,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "North 3",
+        "points": [
+          [
+            3,
+            0
+          ],
+          [
+            3,
+            30
+          ],
+          [
+            -21,
+            30
+          ],
+          [
+            -21,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "North 4",
+        "points": [
+          [
+            18,
+            0
+          ],
+          [
+            18,
+            30
+          ],
+          [
+            3,
+            30
+          ],
+          [
+            3,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "North 5",
+        "points": [
+          [
+            39,
+            0
+          ],
+          [
+            39,
+            30
+          ],
+          [
+            18,
+            30
+          ],
+          [
+            18,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "North 6",
+        "points": [
+          [
+            66,
+            0
+          ],
+          [
+            66,
+            30
+          ],
+          [
+            39,
+            30
+          ],
+          [
+            39,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "South 1",
+        "points": [
+          [
+            -42,
+            -30
+          ],
+          [
+            -42,
+            0
+          ],
+          [
+            -66,
+            0
+          ],
+          [
+            -66,
+            -30
+          ]
+        ]
+      },
+      {
+        "name": "South 2",
+        "points": [
+          [
+            -27,
+            -30
+          ],
+          [
+            -27,
+            0
+          ],
+          [
+            -42,
+            0
+          ],
+          [
+            -42,
+            -30
+          ]
+        ]
+      },
+      {
+        "name": "South 3",
+        "points": [
+          [
+            0,
+            -30
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            -27,
+            0
+          ],
+          [
+            -27,
+            -30
+          ]
+        ]
+      },
+      {
+        "name": "South 4",
+        "points": [
+          [
+            21,
+            -30
+          ],
+          [
+            21,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -30
+          ]
+        ]
+      },
+      {
+        "name": "South 5",
+        "points": [
+          [
+            39,
+            -30
+          ],
+          [
+            39,
+            0
+          ],
+          [
+            21,
+            0
+          ],
+          [
+            21,
+            -30
+          ]
+        ]
+      },
+      {
+        "name": "South 6",
+        "points": [
+          [
+            66,
+            -30
+          ],
+          [
+            66,
+            0
+          ],
+          [
+            39,
+            0
+          ],
+          [
+            39,
+            -30
+          ]
+        ]
+      }
     ],
+    "max_height_m": 22.0,
     "test_surfaces": [
-      "testSrfs.ply"
+      "facades_around_the_block.ply"
     ],
-    "weather": true
+    "context": [
+      "neighbors.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "start_month": 10,
+      "start_day": 1,
+      "end_month": 4,
+      "end_day": 30,
+      "performance_kept": 0.75,
+      "voxel_size": 1.0,
+      "ground_floor_height": 4.0,
+      "floor_height": 3.0,
+      "min_plate_dimension": 3.0,
+      "plate_tolerance": 0.2,
+      "rules_per_site": true,
+      "site_rules": {
+        "North 1": {
+          "height_limit": 19.0,
+          "site_coverage": 0.84
+        },
+        "North 2": {
+          "height_limit": 22.0,
+          "site_coverage": 0.59
+        },
+        "North 3": {
+          "height_limit": 19.0,
+          "site_coverage": 0.49
+        },
+        "North 4": {
+          "height_limit": 16.0,
+          "site_coverage": 0.59
+        },
+        "North 5": {
+          "height_limit": 13.0,
+          "site_coverage": 0.49
+        },
+        "North 6": {
+          "height_limit": 22.0,
+          "site_coverage": 0.84
+        },
+        "South 1": {
+          "height_limit": 16.0,
+          "site_coverage": 0.865
+        },
+        "South 2": {
+          "height_limit": 19.0,
+          "site_coverage": 0.59
+        },
+        "South 3": {
+          "height_limit": 16.0,
+          "site_coverage": 0.49
+        },
+        "South 4": {
+          "height_limit": 13.0,
+          "site_coverage": 0.59
+        },
+        "South 5": {
+          "height_limit": 19.0,
+          "site_coverage": 0.49
+        },
+        "South 6": {
+          "height_limit": 19.0,
+          "site_coverage": 0.84
+        }
+      }
+    },
+    "more_criteria": [
+      {
+        "name": "Daylight of the facades around",
+        "mode": "daylight",
+        "test_surfaces": [
+          "facades_around_the_block.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.8
+        }
+      },
+      {
+        "name": "Solar energy on the roofs around",
+        "mode": "irradiance",
+        "test_surfaces": [
+          "roofs_around_the_block.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.997
+        }
+      },
+      {
+        "name": "Solar gain of the courtyard facades",
+        "mode": "benefit",
+        "test_surfaces": [
+          "facades_to_the_courtyard.ply"
+        ],
+        "settings": {
+          "start_month": 10,
+          "start_day": 1,
+          "end_month": 4,
+          "end_day": 30,
+          "performance_kept": 0.75
+        }
+      },
+      {
+        "name": "Daylight of the courtyard facades",
+        "mode": "daylight",
+        "test_surfaces": [
+          "facades_to_the_courtyard.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.75
+        }
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "name": "Solar gain of the facades around",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 2,
+        "name": "Daylight of the facades around",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 3,
+        "name": "Solar energy on the roofs around",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 4,
+        "name": "Solar gain of the courtyard facades",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 5,
+        "name": "Daylight of the courtyard facades",
+        "settings": {
+          "geometry": "massing"
+        }
+      }
+    ]
   },
   {
     "name": "new_building",

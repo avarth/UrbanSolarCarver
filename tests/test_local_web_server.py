@@ -1076,7 +1076,7 @@ def test_reset_is_422_for_a_project_that_is_not_from_an_example(client, recycle_
 
 
 def test_reset_finds_the_example_of_a_renamed_project(client, recycle_bin, projects_folder, example_project_templates):
-    example_project_templates.copy_example_project(ProjectStore(projects_folder), "first", "basic_perimeter_block")
+    example_project_templates.copy_example_project(ProjectStore(projects_folder), "first", "new_urban_block")
     assert client.post("/api/projects/first/rename", json={"new_name": "Renamed"}).status_code == 200
     assert client.post("/api/projects/Renamed/reset-to-example").status_code == 200 and project_names(client) == ["Renamed"]
 
@@ -1171,14 +1171,14 @@ def test_another_project_can_be_changed_during_a_run(client_with_blocking_run):
 
 def test_the_examples_report_the_project_made_from_them(client, projects_folder, example_project_templates):
     assert {example["project"] for example in client.get("/api/examples").json()} == {None}
-    title = example_by_name("basic_perimeter_block").title
-    for name, example in (("mine", "new_building"), (title, "basic_perimeter_block"), (f"{title} 2", "basic_perimeter_block")):
+    title = example_by_name("new_urban_block").title
+    for name, example in (("mine", "new_building"), (title, "new_urban_block"), (f"{title} 2", "new_urban_block")):
         example_project_templates.copy_example_project(ProjectStore(projects_folder), name, example)
     newer_seconds = (projects_folder / title / "project.json").stat().st_mtime + 100
     os.utime(projects_folder / f"{title} 2" / "project.json", (newer_seconds, newer_seconds))
     projects_by_example = {example["name"]: example["project"] for example in client.get("/api/examples").json()}
     assert projects_by_example.pop("new_building") == "mine"
-    assert projects_by_example.pop("basic_perimeter_block") == f"{title} 2"      # the most recently modified of the two
+    assert projects_by_example.pop("new_urban_block") == f"{title} 2"      # the most recently modified of the two
     assert set(projects_by_example.values()) <= {None}                              # no project of the other examples
     assert client.post("/api/projects/mine/rename", json={"new_name": "Renamed"}).status_code == 200
     assert {example["name"]: example["project"] for example in client.get("/api/examples").json()}["new_building"] == "Renamed"
@@ -1187,14 +1187,14 @@ def test_the_examples_report_the_project_made_from_them(client, projects_folder,
 def test_the_project_list_and_the_opened_project_name_the_example_they_came_from(client, projects_folder, example_project_templates):
     example_project_templates.copy_example_project(ProjectStore(projects_folder), "mine", "new_building")
     create_project(client, "plain")
-    title = example_by_name("basic_perimeter_block").title
+    title = example_by_name("new_urban_block").title
     create_project(client, title)           # no example field, named like the example's title
     create_project(client, f"{title} 2")
     assert {row["name"]: row["example"] for row in client.get("/api/projects").json()} == {
-        "mine": "new_building", "plain": None, title: "basic_perimeter_block", f"{title} 2": None}
+        "mine": "new_building", "plain": None, title: "new_urban_block", f"{title} 2": None}
     assert client.get("/api/projects/mine").json()["example"] == "new_building"
     assert client.get("/api/projects/plain").json()["example"] is None
-    assert client.get(f"/api/projects/{title}").json()["example"] == "basic_perimeter_block"
+    assert client.get(f"/api/projects/{title}").json()["example"] == "new_urban_block"
     assert client.get(f"/api/projects/{title} 2").json()["example"] is None
     renamed = client.post("/api/projects/mine/rename", json={"new_name": "Renamed"}).json()
     assert renamed["example"] == "new_building"

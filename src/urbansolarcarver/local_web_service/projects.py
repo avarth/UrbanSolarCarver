@@ -145,7 +145,7 @@ def is_from_example(project_json: ProjectJson, example: str, example_title: str)
     """Whether a project was made from the example named *example* (titled *example_title*).
 
     project.json records the example, so a renamed project is still found. A project made before the field existed counts
-    when its name is exactly the example's title; numbered copies ("Perimeter block 2") stay ordinary projects.
+    when its name is exactly the example's title; numbered copies ("New urban block 2") stay ordinary projects.
     """
     if project_json.example is None:
         return project_json.name == example_title
