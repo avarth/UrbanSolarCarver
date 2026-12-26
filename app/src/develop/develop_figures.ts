@@ -9,6 +9,7 @@
 // area. The view draws the meter, the balance, the steps and the storeys as bars from these numbers. "–": not set.
 import { formatNumber, formattedNumber } from "../format_numbers";
 import { messages } from "../messages";
+import { rulesScope, sharedRulesOf, type SiteRulesByName } from "./rules_scope";
 
 export interface EnvelopeCut {
   /** The floors this form needs beyond the envelope to reach FAR, within coverage, the height limit and the maximum volume. */
@@ -106,7 +107,7 @@ export const DEVELOP_UNITS: readonly DevelopUnit[] = ["share", "far", "m2"];
 export interface DevelopFiguresOptions {
   /** The floor area of the plates built (plates.json total_floor_area_m2). */
   reached: number;
-  /** The height limit of the rules (one plot); null without one, or with rules per site. */
+  /** The height limit all sites share; null without one, or when each site has rules of its own. */
   heightLimit: number | null;
   /** The project has a terrain. */
   terrain: boolean;
@@ -466,7 +467,8 @@ export function developReportOfSettings(shown: (name: string) => unknown, plates
   const development = platesFile?.development;
   if (platesFile === null || development === undefined) return null;
   const numberOrNull = (name: string) => { const value = shown(name); return typeof value === "number" ? value : null; };
-  const perSite = hasSites && shown("rules_per_site") === true;
-  return developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: perSite ? null : numberOrNull("height_limit"),
+  const siteRules = (shown("site_rules") as SiteRulesByName | null | undefined) ?? null;
+  const ownRules = rulesScope(hasSites && shown("rules_per_site") === true, siteRules, sharedRulesOf(shown)) === "own";
+  return developReport(development, { reached: platesFile.total_floor_area_m2, heightLimit: ownRules ? null : numberOrNull("height_limit"),
                                       terrain, allocation: numberOrNull("allocation"), unit });
 }

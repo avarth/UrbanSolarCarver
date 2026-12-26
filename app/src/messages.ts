@@ -1294,7 +1294,7 @@ export const messages = {
   // *sites* the names already joined ("Site 3 and Site 4"), *count* how many
   developEmptySites: (sites: string, count: number, taken: string | null, step: string | null) =>
     `${sites} ${count === 1 ? "has" : "have"} no floor area, because the other sites already use ${taken ?? "all the floor area"}. `
-      + `Set Rules apply to: Each site${step === null ? "" : `, or set Vertical vs spread development to ${step}`}.`,
+      + `Set Apply the rules to: Each site on its own${step === null ? "" : `, or set Vertical vs spread development to ${step}`}.`,
   developRebuild: "The settings changed. Build the massing again.",
   developTable: {
     // Each column's name and, under it, its unit a line each, as the cells give their figures (the floor area's follows the unit chosen)
@@ -1307,12 +1307,19 @@ export const messages = {
     farShare: (far: string) => `FAR ${far}`,
   },
   developResultsTable: "Floor area, footprint, storeys and height",
-  developRulesFor: "Rules apply to",
+  // With drawn sites: one set of rules or a set per site, and whom one set applies to (rules_scope.ts)
+  developRulesSetFor: "Set the rules for",
+  developRulesAllSites: "All sites",
+  developRulesPerSite: "Per site",
+  developRulesApplyTo: "Apply the rules to",
+  developRulesWhole: "The sites as a whole",
+  developRulesEach: "Each site on its own",
+  developEachSiteOwnArea: (area: string) => `Each site keeps to the rules on its own area (${area} in total)`,
   developSteps: { rules: "Rules", floors: "Floors", massing: "Massing" },
-  developPlotSummary: (far: string | null, coverage: string | null, height: string | null) =>
+  developPlotSummary: (far: string | null, coverage: string | null, height: string | null, eachSite: boolean) =>
     far === null && coverage === null && height === null ? "No limits"
       : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
-         height === null ? "no height limit" : `height ${height} m`].join(", "),
+         height === null ? "no height limit" : `height ${height} m`, ...(eachSite ? ["on each site"] : [])].join(", "),
   developPlotSummaryPerSite: (count: number) => `Rules per site, ${count} ${count === 1 ? "site" : "sites"}`,
   shapeStepShortNames: ["Most vertical", "Vertical", "Intermediate", "Spread", "Most spread"],
   developFloorsSummary: (module: string, ground: string, upper: string) =>
@@ -1320,8 +1327,6 @@ export const messages = {
   developNotBuiltShort: "Not built",
   developMassingSummary: (reached: string, target: string | null) =>
     target === null ? `${reached} m² of floor` : `${reached} of ${target} m² permitted by FAR`,
-  developRulesOnePlot: "All sites together",
-  developRulesEachSite: "Each site",
   developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage, %", height: "Height, m" },
   developSiteRuleLabel: (site: string, rule: string) => `${rule} of ${site}`,
   developSitesTable: "Each site",
@@ -1356,7 +1361,6 @@ export const messages = {
   developLimitPhrases: { far: "FAR", coverage: "coverage", height_limit: "the height limit", envelope: "the envelope" } as Record<string, string>,
   noLimitShort: "none",
   developAllSites: "All sites",
-  developMixed: "mixed",
   grossFloorArea: "Gross floor area",
   storeys: "Storeys",
   envelopeVolume: "Envelope volume",

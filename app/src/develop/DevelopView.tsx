@@ -21,7 +21,8 @@ import { StepAccordion, type AccordionStep } from "../workspace/StepAccordion";
 import { developReportOfSettings, DEVELOP_UNITS, emptySitesNote, type Development, type DevelopUnit, type RowKind } from "./develop_figures";
 import { BalanceView, FarMeterView, LimitTag, StepsChart, StoreyChart } from "./DevelopCharts";
 import { secondsText } from "../common/RunProgress";
-import { SiteRules, type SiteOfDevelop, type SiteRuleValues, type StoredSiteRules } from "./SiteRules";
+import { SiteRules, type SiteOfDevelop } from "./SiteRules";
+import { entriesOfSharedRules, RULE_FIELDS, rulesScope, sharedRulesOf, type SiteRulesByName } from "./rules_scope";
 import { SiteTransfer } from "./SiteTransfer";
 import "./develop.css";
 
@@ -84,21 +85,27 @@ export function DevelopView(props: DevelopViewProps) {
   const { form, platesFile, sites } = props;
   const perSite = sites !== null && shownValue(form, "rules_per_site") === true;
   const transfer = perSite && shownValue(form, "transfer_shortfall") === true;
-  const siteRules = (shownValue(form, "site_rules") as Record<string, StoredSiteRules> | null) ?? null;
+  const siteRules = (shownValue(form, "site_rules") as SiteRulesByName | null) ?? null;
+  const shared = sharedRulesOf((name) => shownValue(form, name));
+  const scope = rulesScope(perSite, siteRules, shared);
+  const lastTableRef = useRef<SiteRulesByName | null>(null);
   // With drawn sites the plot area is theirs; with rules per site each site's FAR, coverage and height limit are in its row
-  const sharedRules = new Set(["floor_area_ratio", "site_coverage", "height_limit"]);
+  const sharedRules = new Set<string>(RULE_FIELDS);
   // Vertical vs spread is picked among the five options the massing shows, not set before it
   const groups = settingsForStep("develop", form.mode, [], (name) => name !== "allocation" && !(sites !== null && name === "plot_area")
-    && !(perSite && sharedRules.has(name)));
+    && !(scope === "own" && sharedRules.has(name)));
   const numberOrNull = (name: string) => { const value = shownValue(form, name); return typeof value === "number" ? value : null; };
-  const shared: SiteRuleValues = { floor_area_ratio: numberOrNull("floor_area_ratio"), site_coverage: numberOrNull("site_coverage"),
-                                   height_limit: numberOrNull("height_limit") };
+  // A shared rule applied to each site on its own also goes to the sites that keep an entry (rules_scope.ts)
+  const changeRule = (values: Record<string, unknown>) => {
+    const follows = scope === "each" && siteRules !== null && Object.keys(values).some((name) => sharedRules.has(name));
+    props.onChange(follows ? { ...values, site_rules: entriesOfSharedRules(siteRules, { ...shared, ...values }) } : values);
+  };
   const development = platesFile?.development;
   const fieldExtras = { plot_area: { footprintArea: development?.max_volume_footprint_m2 ?? null } };
   const disabled = props.disabledReason !== null;
   const groupsNamed = (...titles: string[]): SettingGroupView[] => groups.filter((group) => titles.includes(group.title));
   const groupView = (title: string) => groupsNamed(title).map((group) => (
-    <SettingGroup key={group.title} group={group} form={form} onChange={props.onChange} disabled={disabled} fieldExtras={fieldExtras} untitled foldless />
+    <SettingGroup key={group.title} group={group} form={form} onChange={title === PLOT_GROUP ? changeRule : props.onChange} disabled={disabled} fieldExtras={fieldExtras} untitled foldless />
   ));
   const hasError = (...titles: string[]) => groupsNamed(...titles).flatMap((group) => [...group.essential, ...group.folded])
     .some((view) => form.fieldErrors[view.name] !== undefined);
@@ -137,13 +144,13 @@ export function DevelopView(props: DevelopViewProps) {
   const buildSeconds = development?.build_seconds ?? null;
 
   const metres = (name: string) => formattedNumber(numberOrNull(name) ?? 0);
-  const plotSummary = perSite ? messages.developPlotSummaryPerSite(sites.length)
+  const plotSummary = scope === "own" ? messages.developPlotSummaryPerSite(sites!.length)
     : messages.developPlotSummary(shared.floor_area_ratio === null ? null : formattedNumber(shared.floor_area_ratio),
                                   shared.site_coverage === null ? null : formattedNumber(100 * shared.site_coverage),
-                                  shared.height_limit === null ? null : formattedNumber(shared.height_limit));
+                                  shared.height_limit === null ? null : formattedNumber(shared.height_limit), scope === "each");
   const floorsSummary = messages.developFloorsSummary(metres("min_plate_dimension"), metres("ground_floor_height"), metres("floor_height"));
   const rulesMark: StepMark = hasError(PLOT_GROUP) ? "error"
-    : perSite || shared.floor_area_ratio !== null || shared.site_coverage !== null ? "done" : "none";
+    : scope === "own" || shared.floor_area_ratio !== null || shared.site_coverage !== null ? "done" : "none";
   const massingMark: StepMark = hasError(FLOORS_GROUP, FORM_GROUP) ? "error" : platesFile !== null && !props.outOfDate ? "done" : "none";
 
   const steps: AccordionStep<DevelopStepName>[] = [
@@ -153,7 +160,7 @@ export function DevelopView(props: DevelopViewProps) {
       content: (
         <>
           {sites !== null && (
-            <SiteRules sites={sites} perSite={perSite} shared={shared} disabled={disabled} onChange={props.onChange} siteRules={siteRules} />
+            <SiteRules sites={sites} scope={scope} shared={shared} disabled={disabled} onChange={props.onChange} siteRules={siteRules} lastTableRef={lastTableRef} />
           )}
           {groupView(PLOT_GROUP)}
         </>
@@ -173,7 +180,8 @@ export function DevelopView(props: DevelopViewProps) {
           </details>
           {groupView(FORM_GROUP)}
           {perSite && sites.length > 1 && (
-            <SiteTransfer sites={sites} transfer={transfer} siteRules={siteRules} shared={shared} disabled={disabled} onChange={props.onChange} />
+            <SiteTransfer sites={sites} transfer={transfer} siteRules={siteRules} scope={scope} shared={shared} disabled={disabled}
+                          onChange={props.onChange} />
           )}
           {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
             <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>

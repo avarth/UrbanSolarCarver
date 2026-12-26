@@ -222,40 +222,73 @@ const TWO_SITES = [
   { name: "Site 2", points: [[40, 0, 0], [50, 0, 0], [50, 10, 0], [40, 10, 0]], height: 20, base_height: null, holes: [], original: null },
 ];
 const withTwoSites = (service: FakeService) => { service.siteSource = "sites"; service.sites = TWO_SITES; };
-const ruleSwitch = () => [...panel().querySelectorAll<HTMLButtonElement>(".develop-site-rules .setting-segmented button")];
+/** The choices of the Rules step's switches, each with whether it is on. */
+const ruleSwitches = () => [...panel().querySelectorAll(".develop-site-rules .setting-segmented")].map((group) =>
+  [...group.querySelectorAll("button")].map((button) => `${button.textContent}${button.getAttribute("aria-pressed") === "true" ? " (on)" : ""}`));
+const saved = async (service: FakeService) => { await waitForTheSave(); await settle(); return service.savedValues.at(-1)!; };
+const chooseRules = (name: string) => act(async () => buttonIn(panel().querySelector<HTMLElement>(".develop-site-rules")!, name).click());
+const siteRows = () => [...panel().querySelectorAll(".develop-site-rules-table tbody tr")];
 
-test("with drawn sites the rules apply to all sites as one plot until each site is chosen; then each site has its own row", async () => {
+test("one set of rules for all drawn sites applies to the sites as a whole or to each site on its own", async () => {
   const service = await openDevelop(CARVED, withTwoSites, { floor_area_ratio: 2, site_coverage: 0.5 });
-  expect(ruleSwitch().map((button) => [button.textContent, button.getAttribute("aria-pressed")]))
-    .toEqual([["All sites together", "true"], ["Each site", "false"]]);
+  expect(ruleSwitches()).toEqual([["All sites (on)", "Per site"], ["The sites as a whole (on)", "Each site on its own"]]);
   expect(text()).toContain("Site area: 700 m², from the drawn sites");
-  await act(async () => ruleSwitch()[1].click());
-  await waitForTheSave();
-  await settle();
-  // every site starts from the shared values, kept as its own
-  expect(service.savedValues.at(-1)).toMatchObject({
+  await chooseRules("Each site on its own");
+  const values = await saved(service);
+  expect(values).toMatchObject({ rules_per_site: true });
+  expect(values.site_rules ?? null).toBeNull();                                          // no site has rules of its own
+  expect(ruleSwitches()).toEqual([["All sites (on)", "Per site"], ["The sites as a whole", "Each site on its own (on)"]]);
+  expect(text()).toContain("Each site keeps to the rules on its own area (700 m² in total)");
+  expect(panel().querySelector('[data-setting="floor_area_ratio"]')).not.toBeNull();     // the shared fields stay
+  expect(siteRows()).toHaveLength(0);
+  expect(stepHeader("Rules").textContent).not.toContain("on each site");                 // the open step has no summary
+  await openStep("Massing");
+  expect(stepHeader("Rules").textContent).toContain("FAR 2, coverage 50 %, no height limit, on each site");
+  await openStep("Rules");
+  await chooseRules("The sites as a whole");
+  expect(await saved(service)).toMatchObject({ rules_per_site: false });
+});
+
+test("per site, each site starts from the shared rules and has its own row; its table comes back after the shared rules replaced it", async () => {
+  const service = await openDevelop(CARVED, withTwoSites, { floor_area_ratio: 2, site_coverage: 0.5 });
+  await chooseRules("Per site");
+  expect(await saved(service)).toMatchObject({
     rules_per_site: true,
     site_rules: { "Site 1": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: null },
                   "Site 2": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: null } },
   });
-  expect(panel().querySelector('[data-setting="floor_area_ratio"]')).toBeNull();          // the shared fields give way to the rows
-  const rows = [...panel().querySelectorAll(".develop-site-rules-table tbody tr:not(.develop-site-rules-all)")];
-  expect(rows.map((row) => row.querySelector("th")!.textContent!.replace(/\s/g, " "))).toEqual(["Site 1600 m²", "Site 2100 m²"]);
-  const coverage = rows[1].querySelectorAll<HTMLInputElement>("input")[1];
+  expect(ruleSwitches()).toEqual([["All sites", "Per site (on)"]]);
+  expect(panel().querySelector('[data-setting="floor_area_ratio"]')).toBeNull();         // the shared fields give way to the rows
+  expect(siteRows().map((row) => row.querySelector("th")!.textContent!.replace(/\s/g, " "))).toEqual(["Site 1600 m²", "Site 2100 m²"]);
+  const coverage = siteRows()[1].querySelectorAll<HTMLInputElement>("input")[1];
   expect(coverage.value).toBe("50");
   typeAndLeave(coverage, "80");
-  await waitForTheSave();
-  await settle();
-  expect(service.savedValues.at(-1)).toMatchObject({ site_rules: { "Site 2": { floor_area_ratio: 2, site_coverage: 0.8, height_limit: null } } });
-  // The All sites row: coverage now differs, so it reads mixed; a height typed there goes into every site, each keeping its own values
-  const all = () => [...panel().querySelectorAll<HTMLInputElement>(".develop-site-rules-all input")];
-  expect(all().map((input) => [input.value, input.placeholder])).toEqual([["2", "none"], ["", "mixed"], ["", "none"]]);
-  typeAndLeave(all()[2], "24");
-  await waitForTheSave();
-  await settle();
-  expect(service.savedValues.at(-1)).toMatchObject({ site_rules: {
-    "Site 1": { floor_area_ratio: 2, site_coverage: 0.5, height_limit: 24 }, "Site 2": { floor_area_ratio: 2, site_coverage: 0.8, height_limit: 24 } } });
-  expect(all()[2].value).toBe("24");
+  expect(await saved(service)).toMatchObject({ site_rules: { "Site 2": { floor_area_ratio: 2, site_coverage: 0.8, height_limit: null } } });
+  await chooseRules("All sites");
+  expect(await saved(service)).toMatchObject({ rules_per_site: false, site_rules: { "Site 2": { site_coverage: 0.8 } } });   // kept, not used
+  await chooseRules("Each site on its own");
+  expect((await saved(service)).site_rules ?? null).toBeNull();
+  await chooseRules("The sites as a whole");                                             // by this way too
+  await saved(service);
+  await chooseRules("Per site");
+  expect(await saved(service)).toMatchObject({ rules_per_site: true, site_rules: { "Site 1": { site_coverage: 0.5 }, "Site 2": { site_coverage: 0.8 } } });
+});
+
+test("a shared rule on each site also reaches a site that does not receive a transfer", async () => {
+  const service = await openDevelop(CARVED, withTwoSites, { floor_area_ratio: 2, rules_per_site: true, transfer_shortfall: true });
+  await openStep("Massing");
+  await act(async () => panel().querySelectorAll<HTMLInputElement>(".develop-receives input")[1].click());
+  expect((await saved(service)).site_rules).toEqual({ "Site 2": { floor_area_ratio: 2, site_coverage: null, height_limit: null, receives: false } });
+  await openStep("Rules");
+  expect(ruleSwitches()[1]).toEqual(["The sites as a whole", "Each site on its own (on)"]);
+  typeAndLeave(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input')!, "3");
+  expect(await saved(service)).toMatchObject({ floor_area_ratio: 3, site_rules: { "Site 2": { floor_area_ratio: 3, receives: false } } });
+});
+
+test("a single drawn site has nothing to choose between: the fields alone", async () => {
+  await openDevelop(CARVED, (service) => { service.siteSource = "sites"; service.sites = TWO_SITES.slice(0, 1); });
+  expect(ruleSwitches()).toEqual([]);
+  expect(panel().querySelector('[data-setting="floor_area_ratio"]')).not.toBeNull();
 });
 
 test("with rules per site the results add a row per site: what FAR permits, what its form reaches, what the envelope cuts, the limit", async () => {

@@ -149,7 +149,7 @@ their drawn areas.
 
 ### Rules per site
 
-With drawn sites the rules apply to all sites together by default: the targets are read against their added areas and the
+With drawn sites the rules apply to the sites as a whole by default: the targets are read against their added areas and the
 trimming takes stacks from any of them, so a site whose envelope is low can lose every module. With `rules_per_site`, each
 module group (bay) belongs to the site its columns' centre lies in (the nearest site when in none), and each site is trimmed,
 grown for its room and grown for its cut on its own, with its own floor area ratio, coverage and height limit (`site_rules`, or
