@@ -27,7 +27,10 @@
     "context": [
       "neighbors_context.ply"
     ],
-    "weather": true
+    "weather": true,
+    "settings": {
+      "performance_kept": 0.97
+    }
   },
   {
     "name": "multiple_buildings",
@@ -94,7 +97,8 @@
       "voxel_size": 0.5,
       "ground_floor_height": 4.0,
       "min_plate_dimension": 6.0,
-      "plate_tolerance": 0.2
+      "plate_tolerance": 0.2,
+      "performance_kept": 0.9
     },
     "more_criteria": [
       {
@@ -107,7 +111,8 @@
           "start_month": 10,
           "start_day": 1,
           "end_month": 4,
-          "end_day": 30
+          "end_day": 30,
+          "performance_kept": 0.9
         }
       },
       {
@@ -116,7 +121,9 @@
         "test_surfaces": [
           "roofs.ply"
         ],
-        "settings": {}
+        "settings": {
+          "performance_kept": 0.995
+        }
       }
     ],
     "studies": [
@@ -184,7 +191,9 @@
         "test_surfaces": [
           "facades_around_the_block.ply"
         ],
-        "settings": {}
+        "settings": {
+          "performance_kept": 0.9
+        }
       },
       {
         "name": "Slant planes from the streets",
@@ -265,6 +274,117 @@
         "criteria": [
           1
         ]
+      }
+    ]
+  },
+  {
+    "name": "densification_scenario",
+    "title": "Densification scenario",
+    "description": "Densification of a suburb without new ground: a row of eight two-storey houses loses its pitched roof and gets storeys on top. How many can it take? The base height keeps the two storeys that stand there, up to the eaves at 5.6 m, the maximum volume is a site drawn on the row's ground, 30 m high, and three criteria carve what is above the two storeys: the solar heating of the facades that look toward the row from October to April, their daylight, and the solar energy on the roofs around the row, for PV panels. The neighbors are rows of the same kind with gardens between them, so there is room for added storeys even with strong protection. The example brings no weather file: add an EPW file in Inputs before you run it, for example the one of De Bilt, near Utrecht. The buildings are real ones, drawn with simple gable roofs, turned, moved and set on level ground: © 3DBAG by tudelft3d and 3DGI (3dbag.nl).",
+    "mode": "benefit",
+    "criterion_name": "Solar heating of the neighbors' facades",
+    "drawn_sites": [
+      {
+        "name": "Row of houses",
+        "points": [
+          [
+            -24.46,
+            -4.01
+          ],
+          [
+            25.52,
+            -3.99
+          ],
+          [
+            25.51,
+            4.33
+          ],
+          [
+            -24.48,
+            4.38
+          ]
+        ]
+      }
+    ],
+    "max_height_m": 30.0,
+    "test_surfaces": [
+      "facades_around_the_row.ply"
+    ],
+    "context": [
+      "neighbors.ply"
+    ],
+    "weather": false,
+    "base_height_m": 5.6,
+    "settings": {
+      "start_month": 10,
+      "start_day": 1,
+      "end_month": 4,
+      "end_day": 30,
+      "performance_kept": 0.9,
+      "voxel_size": 0.4,
+      "north_deg": 54.1,
+      "ground_floor_height": 3.0,
+      "floor_height": 3.0,
+      "min_plate_dimension": 6.0,
+      "plate_tolerance": 0.2
+    },
+    "more_criteria": [
+      {
+        "name": "Daylight of the neighbors' facades",
+        "mode": "daylight",
+        "test_surfaces": [
+          "facades_around_the_row.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.95
+        }
+      },
+      {
+        "name": "Solar energy on the roofs around the row",
+        "mode": "irradiance",
+        "test_surfaces": [
+          "roofs_around_the_row.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.99
+        }
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "settings": {
+          "geometry": "base_volume"
+        },
+        "name": "Solar heating with the existing storeys"
+      },
+      {
+        "criterion": 1,
+        "settings": {
+          "geometry": "envelope"
+        },
+        "name": "Solar heating with the added storeys"
+      },
+      {
+        "criterion": 2,
+        "settings": {
+          "geometry": "base_volume"
+        },
+        "name": "Daylight with the existing storeys"
+      },
+      {
+        "criterion": 2,
+        "settings": {
+          "geometry": "envelope"
+        },
+        "name": "Daylight with the added storeys"
+      },
+      {
+        "criterion": 3,
+        "settings": {
+          "geometry": "envelope"
+        },
+        "name": "Roofs with the added storeys"
       }
     ]
   }

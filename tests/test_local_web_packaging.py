@@ -50,11 +50,13 @@ def test_packaged_examples_are_under_two_and_a_half_megabytes():
 
 def test_examples_json_lists_exactly_the_packaged_files():
     entries = json.loads((EXAMPLE_PROJECTS_FOLDER / "examples.json").read_text(encoding="utf-8"))
-    assert [entry["name"] for entry in entries] == ["basic_perimeter_block", "new_building", "multiple_buildings", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park"]
+    assert [entry["name"] for entry in entries] == ["basic_perimeter_block", "new_building", "multiple_buildings", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park",
+                                                             "densification_scenario"]
     listed_files = set()
     for entry in entries:
         assert entry["title"] and entry["description"].endswith(".") and entry["mode"]
-        listed_files.update(EXAMPLE_PROJECTS_FOLDER / entry["name"] / file_name for file_name in (*entry["max_volume"], *entry["test_surfaces"], *entry.get("context", []), *entry.get("terrain", []),
+        assert bool(entry.get("max_volume")) != bool(entry.get("drawn_sites")), entry["name"]     # the maximum volume has one source
+        listed_files.update(EXAMPLE_PROJECTS_FOLDER / entry["name"] / file_name for file_name in (*entry.get("max_volume", []), *entry["test_surfaces"], *entry.get("context", []), *entry.get("terrain", []),
                                                                                                 *(file_name for criterion in entry.get("more_criteria", []) for file_name in criterion["test_surfaces"])))
         if entry["weather"]:
             listed_files.add(EXAMPLE_PROJECTS_FOLDER / "weather" / WEATHER_FILE_NAME)

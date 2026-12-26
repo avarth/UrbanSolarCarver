@@ -234,7 +234,7 @@ On the two cubes the largest excess is a step between two neighboring scores: a 
 | Outcome | Meaning |
 |---|---|
 | `reached` | The share asked is kept, to within 0.1 point |
-| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. Among the packaged examples, the starting 70 % is already there for the Daylight criterion of *Tower beside a park* (78.9 %), for *New building among neighbors* (94.9 %) and for the Daylight (85.7 %) and roofs criteria of *Gap plot in a row of townhouses* |
+| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. On the packaged examples a share of 70 % would already be there for the Daylight criterion of *Tower beside a park* (78.9 %), for *New building among neighbors* (94.9 %) and for the Daylight (85.7 %) and roofs criteria of *Gap plot in a row of townhouses*, so these examples come with a higher share |
 | `not_reached` | No cut reaches the share. The result is the least carving that reaches the most, with the issue `performance_kept_not_reached` |
 
 When nothing reaches the test surfaces on an empty site, no score is cut and the run reports `performance_no_open_rays`.

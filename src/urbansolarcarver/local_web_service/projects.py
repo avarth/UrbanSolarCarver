@@ -37,7 +37,7 @@ from . import context_blocks, ground_surfaces, location_data, picked_surfaces, s
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson, ViewFeatureJson, ViewFeaturesBody
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
-    NEW_PROJECT_HEIGHTS, NearestCityReply, ProjectJson, ProjectSummary, SiteLocationReply, StudyEntry, TimeZoneOrigin,
+    NEW_PROJECT_HEIGHTS, NearestCityReply, ProjectJson, ProjectSummary, SiteJson, SiteLocationReply, StudyEntry, TimeZoneOrigin,
 )
 from .criteria import (
     kept_volume_service_path, has_typed_location, LOCATION_KEYS,
@@ -369,10 +369,11 @@ class ProjectStore:
         """Make the project *name* with the criteria and the input files (role, file name, content) of *example*, and record the example.
 
         The first criterion has the example's mode, settings and test surfaces; each of ``more_criteria`` follows with its own. A
-        test surface file that several criteria name is stored once. Each of ``drawn_test_surfaces`` becomes a set drawn on the ground, used by the
-        criteria it names. Each of ``distant_features`` is stored and picked by the Views
-        criteria it names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach
-        it. A folder made by this call is removed again when it fails.
+        test surface file that several criteria name is stored once. ``max_height_m`` and ``base_height_m`` become the heights of all
+        sites, and the maximum volume is made from ``drawn_sites`` when there are any. Each of ``drawn_test_surfaces`` becomes a set
+        drawn on the ground, used by the criteria it names. Each of ``distant_features`` is stored and picked by the Views criteria it
+        names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach it. A
+        folder made by this call is removed again when it fails.
         """
         with self.project_lock(name):
             project_folder = self.create(name, example.mode, example.name, settings=example.settings)
@@ -399,6 +400,15 @@ class ProjectStore:
                         else:
                             self.add_criterion_test_surface(name, criterion_id, file_name, surface_files[file_name])
                             stored.add(file_name)
+                heights = self.read_project_json(name).heights
+                wanted = {"max": example.max_height_m, "base": example.base_height_m}
+                site_input.set_heights(self, name, heights.model_copy(update={
+                    which: getattr(heights, which).model_copy(update={"value": value}) for which, value in wanted.items() if value is not None}))
+                if example.drawn_sites:
+                    height = self.read_project_json(name).heights.max.value
+                    site_input.save_sites(self, name, [SiteJson(name=site.name, points=[[x, y, site.elevation_m] for x, y in site.points], height=height)
+                                                       for site in example.drawn_sites])
+                    site_input.set_max_volume_source(self, name, "sites")
                 for drawn in example.drawn_test_surfaces:
                     outline = GroundOutline(points=[[x, y, drawn.elevation_m] for x, y in drawn.points])
                     drawn_file = self.draw_surface_set(name, outline, drawn.name, None).name
@@ -419,8 +429,8 @@ class ProjectStore:
                             view_features.pick_view_features(self, name, criterion_id, picked)
                 for study in example.studies:       # after the test surfaces: a study copies those of its criterion
                     entry = self.add_study(name, from_criterion=surfaces_of_criterion[study.criterion - 1][0])
-                    if study.settings:
-                        self.update_study(name, entry.id, values={**entry.settings, **study.settings})
+                    if study.settings or study.name:
+                        self.update_study(name, entry.id, name=study.name, values={**entry.settings, **study.settings})
             except BaseException:
                 shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
                 raise

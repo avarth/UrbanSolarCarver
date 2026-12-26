@@ -961,8 +961,8 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
     assert [criterion.name for criterion in criteria] == [example.criterion_name, *(criterion.name for criterion in example.more_criteria)]
     assert all(criterion.named_by_user for criterion in criteria)
     assert [criterion.settings["mode"] for criterion in criteria] == ["daylight", "benefit", "irradiance"]
-    # none names a share: each starts at the default performance to keep
-    assert not any({"performance_kept", "threshold"} & set(criterion.settings) for criterion in criteria)
+    # each names the share it keeps: at the default 70 % two of the three would cut nothing
+    assert [criterion.settings["performance_kept"] for criterion in criteria] == [0.9, 0.9, 0.995]
     assert [criterion.test_surface_files for criterion in criteria] == [
         ["facades_across_the_backyards.ply", "facades_across_the_street.ply"], ["facades_across_the_backyards.ply"], ["roofs.ply"]]
     # the file two criteria protect is stored once
@@ -980,13 +980,44 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
         assert (tmp_path / "p" / "inputs" / "joined" / f"test_surfaces_{criterion.id}.ply").is_file()
 
 
+def test_an_example_with_a_base_height_keeps_what_stands_below_it(tmp_path):
+    store = ProjectStore(tmp_path)
+    example = NEW_BUILDING.model_copy(update={"base_height_m": 9.0})
+    store.create_example_project("p", example, _example_input_files(example))
+    assert store.read_project_json("p").heights.base.value == 9.0
+    config = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))
+    kept = trimesh.load(str(tmp_path / "p" / config["kept_volume_path"]), force="mesh")
+    lowest = trimesh.load(str(tmp_path / "p" / "inputs" / "joined" / "max_volume.ply"), force="mesh").bounds[0][2]
+    assert kept.bounds[1][2] == pytest.approx(lowest + 9.0, abs=1e-4)
+
+
+def test_the_densification_example_keeps_the_existing_buildings_and_studies_them(tmp_path):
+    store = ProjectStore(tmp_path)
+    create_example_project(store, "p", "densification_scenario")
+    project = store.read_project_json("p")
+    # the maximum volume is a site drawn on the row's ground, which the person can reshape, not a file
+    assert (project.heights.base.value, project.heights.max.value) == (5.6, 30.0)
+    assert project.max_volume_source == "sites" and [site.name for site in project.sites] == ["Row of houses"]
+    assert store.input_files("p", "max_volume") == []
+    joined = trimesh.load(str(tmp_path / "p" / "inputs" / "joined" / "max_volume.ply"), force="mesh")
+    assert joined.is_watertight and joined.bounds[:, 2] == pytest.approx([0.0, 30.0], abs=1e-6)
+    criteria = store.criteria("p")
+    assert [criterion.settings.get("mode") for criterion in criteria] == ["benefit", "daylight", "irradiance"]
+    assert [criterion.settings["performance_kept"] for criterion in criteria] == [0.9, 0.95, 0.99]
+    assert [(study.name, study.settings["geometry"]) for study in project.studies] == [
+        ("Solar heating with the existing storeys", "base_volume"), ("Solar heating with the added storeys", "envelope"),
+        ("Daylight with the existing storeys", "base_volume"), ("Daylight with the added storeys", "envelope"), ("Roofs with the added storeys", "envelope")]
+    config = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))
+    assert (tmp_path / "p" / config["kept_volume_path"]).is_file()
+
+
 def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_criteria_that_use_them(tmp_path):
     store = ProjectStore(tmp_path)
     example = create_example_project(store, "p", "tower_by_a_park")
     sun, view, daylight, planes = store.criteria("p")
     assert [c.settings["mode"] for c in (sun, view, daylight, planes)] == ["time-based", "view", "daylight", "tilted_plane"]
     # daylight of the facades across the four streets, then planes of 1.5 : 1 from the far sides of those streets
-    assert daylight.test_surface_files == ["facades_around_the_block.ply"]
+    assert (daylight.test_surface_files, daylight.settings["performance_kept"]) == (["facades_around_the_block.ply"], 0.9)
     assert (planes.test_surface_files, planes.settings["tilted_plane_angle_deg"]) == (["far_sides_of_the_streets.ply"], 56.31)
     assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
     # the park is a set drawn on the ground, so Edit outline can move it; the example brings no file for it

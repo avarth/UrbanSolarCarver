@@ -1024,6 +1024,7 @@ class ExampleStudy(BaseModel):
     """A Simulate study of an example: like one of its criteria (its metric, period and test surfaces), not run yet."""
     criterion: int              # the criterion it is like, counted from 1 in carving order
     settings: dict = {}         # optional: its settings that differ from that copy, such as what stands on the site
+    name: str | None = None     # optional: its name, else it is named after its metric and period
 
 
 class ExampleDistantFeature(BaseModel):
@@ -1045,17 +1046,28 @@ class ExampleDrawnSurface(BaseModel):
     criteria: list[int]         # the criteria it is a test surface of, counted from 1 in carving order
 
 
+class ExampleDrawnSite(BaseModel):
+    """A site of an example (sites.py), drawn on flat ground: the person can move and reshape it in the app, and change its height."""
+    name: str
+    points: list[tuple[float, float]]   # its outline in plan, in the input files' coordinates, not repeated at the end
+    elevation_m: float = 0.0
+
+
 class ExampleProject(BaseModel):
     """One entry of example_projects/examples.json: an example project and the packaged files it is made of."""
     name: str                   # the folder under example_projects/
     title: str
     description: str            # one plain sentence for the start screen
     mode: str
-    max_volume: list[str]       # file names in the example's folder
+    max_volume: list[str] = []  # file names in the example's folder; none when the maximum volume is made from drawn_sites
+    drawn_sites: list[ExampleDrawnSite] = []    # the sites the maximum volume is made from, up to max_height_m
+    max_height_m: float | None = None           # with drawn_sites: the max height of all of them, else a new project's
     test_surfaces: list[str]
     weather: bool               # whether the project gets the packaged weather file
     context: list[str] = []     # optional: existing surroundings
     terrain: list[str] = []     # optional
+    base_height_m: float | None = None      # optional: nothing below this height above the maximum volume's lowest point is carved,
+                                            # such as an existing building that gets storeys on top
     settings: dict = {}         # optional: settings of the project and its first criterion that differ from the starting values
     criterion_name: str | None = None               # optional: the name of the first criterion, else it is named after its mode
     more_criteria: list[ExampleCriterion] = []      # optional: the criteria that carve after the first
