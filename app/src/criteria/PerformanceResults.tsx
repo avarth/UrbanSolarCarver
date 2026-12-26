@@ -49,7 +49,7 @@ export function PerformanceResults({ performance, volume, last, previewShare, pr
     <div className="performance-results">
       <ResultBlock>
         <ResultRow name={words.performance} figure={reachedShareText(performance)} notes={required === null ? [beforeCarving] : [required, beforeCarving]}
-                   help={<SettingTooltip settingLabel={words.performance} help={words.performanceHelp(metricName, last)} />} />
+                   help={<SettingTooltip settingLabel={words.performance} help={words.performanceHelp(metricName, last, performance.asked == null ? null : performance.outcome ?? null)} />} />
         {volume !== null && <VolumeRow figures={volume} />}
       </ResultBlock>
       <PerformanceChart performance={performance} previewShare={previewShare} previewFiguresHold={previewFiguresHold} disabled={chartDisabled} onMove={onMove} onRelease={onRelease} />

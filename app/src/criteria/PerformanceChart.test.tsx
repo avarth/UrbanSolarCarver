@@ -62,8 +62,8 @@ test("one line of performance against volume, with the Selected handle as a slid
   const container = show();
   expect(container.querySelectorAll("path")).toHaveLength(1);
   expect(container.querySelector("path")!.getAttribute("d")!.match(/[ML]/g)).toHaveLength(4);        // three candidates and the carving's own point
-  // The curve spans 60 to 90 % of performance and 20 to 100 % of volume
-  expect(textsOf(container, "svg .performance-chart-tick-performance")).toEqual(["60\u00a0%", "80\u00a0%", "100\u00a0%"]);
+  // The curve spans 60 to 90 % of performance and 20 to 100 % of volume; the performance axis is the whole range
+  expect(textsOf(container, "svg .performance-chart-tick-performance")).toEqual(["0\u00a0%", "50\u00a0%", "100\u00a0%"]);
   expect(textsOf(container, "svg .performance-chart-tick-volume")).toEqual(["0\u00a0%", "50\u00a0%", "100\u00a0%"]);
   expect(textsOf(container, ".performance-chart-axis-title")).toEqual(["Performance", "Volume"]);
   const slider = setting(container);
@@ -86,19 +86,35 @@ const TOWER: PerformanceSummary = {
   },
 };
 
-test("the axes fit the curve, and are named at their ends and their middle", () => {
+test("the performance axis is the whole range, the volume axis fits the curve, and both are named at their ends and their middle", () => {
   const container = show({ performance: TOWER });
   expect(textsOf(container, "svg .performance-chart-tick-volume")).toEqual(["0\u00a0%", "15\u00a0%", "30\u00a0%"]);
-  expect(textsOf(container, "svg .performance-chart-tick-performance")).toEqual(["70\u00a0%", "85\u00a0%", "100\u00a0%"]);
-  // The setting is at 28 of 30 % along the volume axis, and 8.9 of 30 points up the performance axis
+  expect(textsOf(container, "svg .performance-chart-tick-performance")).toEqual(["0\u00a0%", "50\u00a0%", "100\u00a0%"]);
+  // The setting is at 28 of 30 % along the volume axis, and 78.9 % up the performance axis
   const axis = container.querySelector(".histogram-axis")!, grid = [...container.querySelectorAll(".histogram-grid-line")];
   const [left, right, bottom] = ["x1", "x2", "y1"].map((name) => Number(axis.getAttribute(name)));
   const top = Number(grid[2].getAttribute("y1"));
-  expectAt(centreOf(container, ".performance-chart-handle-point"), { x: left + (0.28 / 0.3) * (right - left), y: bottom - (0.089 / 0.3) * (bottom - top) });
+  expectAt(centreOf(container, ".performance-chart-handle-point"), { x: left + (0.28 / 0.3) * (right - left), y: bottom - 0.789 * (bottom - top) });
   // The first and the last volume are named inside the axis, so the first does not run under the lowest performance beside it
   expect([...container.querySelectorAll("svg .performance-chart-tick-volume")].map((label) => label.getAttribute("text-anchor"))).toEqual(["start", "middle", "end"]);
   // A grid line for each value named on the performance axis
   expect(grid.map((line) => Number(line.getAttribute("y1")))).toEqual([bottom, (bottom + top) / 2, top]);
+});
+
+test("the name of the handle is above it on the left, under it on the right and near 100 %", () => {
+  const offsetOfName = (performance: PerformanceSummary, previewShare: number) => {
+    const container = show({ performance, previewShare });
+    const offset = Number(container.querySelector(".performance-chart-setting-label")!.getAttribute("y")) - centreOf(container, ".performance-chart-handle-point").y;
+    rendered!.unmount();
+    return offset;
+  };
+  const startingAt = (performance: number): PerformanceSummary => ({
+    ...CARVING, performance: 0.4, volume: 0.9, curve: { ...CARVING.curve!, points: [{ cutoff: 10, performance, volume: 0.2 }, { cutoff: 40, performance: 0.3, volume: 1 }] },
+  });
+  expect(offsetOfName(startingAt(0.6), 0.6)).toBeLessThan(0);
+  expect(offsetOfName(startingAt(1), 1)).toBeGreaterThan(0);
+  expect(offsetOfName(CARVING, 0.65)).toBeGreaterThan(0);
+  rendered = null;
 });
 
 test("a drag reads the pointer against the fitted volume axis", () => {

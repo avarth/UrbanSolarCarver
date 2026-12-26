@@ -2,13 +2,13 @@
 // the carving's own point, with a handle on it, named "Selected". The handle is dragged sideways or moved with its keys; it follows the line,
 // and the step hands the share on when it is let go. A press that does not move the pointer by a few pixels moves nothing. While the handle
 // shows another share than the last carving's, a dotted mark stays at the carving.
-// Its two axes are fitted to the curve (chart_axes), so the line fills the plot, and each is named at its ends and its middle.
+// The performance axis is always 0 to 100 %, the volume axis ends near the largest volume (chart_axes); each is named at its ends and its middle.
 // The same points are in a table for screen readers. Drawn as SVG, at the size of ViewCurveChart.
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { PerformanceSummary } from "../api_client/client";
 import { formatNumber, formatPercent } from "../format_numbers";
 import { messages } from "../messages";
-import { performanceAxisOf, placeOnAxis, volumeAxisOf } from "./chart_axes";
+import { PERFORMANCE_AXIS, placeOnAxis, volumeAxisOf } from "./chart_axes";
 import { figuresAtPerformance, performanceAtVolume, percentOf, performanceRange, pointsByVolume, shareShortOfText } from "./performance_curve";
 import { BASELINE, CHART_HEIGHT, CHART_WIDTH, PLOT_LEFT, PLOT_TOP } from "./ViewCurveChart";
 import "../theme/panels.css";
@@ -22,6 +22,8 @@ const VOLUME_TICK_ANCHORS = ["start", "middle", "end"] as const;
 const PLOT_WIDTH = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT;
 const PLOT_HEIGHT = BASELINE - PLOT_TOP;
 const HANDLE_RADIUS = 5;
+// The room the name of the handle takes above it
+const NAME_HEIGHT = 14;
 // A press whose pointer travels less than this many pixels is no move of the handle. The handle stands at the share the carving reached,
 // which is rarely the share required: without this, a press that slips by a pixel would replace the one by the other and start a run.
 const DRAG_START_PIXELS = 3;
@@ -59,9 +61,9 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
   const points = pointsByVolume(performance);
   const { least, most } = performanceRange(points);
   const leastVolume = points[0].volume, mostVolume = points[points.length - 1].volume;
-  const volumeAxis = volumeAxisOf(points), performanceAxis = performanceAxisOf(points);
+  const volumeAxis = volumeAxisOf(points);
   const xOfVolume = (volume: number) => PLOT_LEFT + placeOnAxis(volumeAxis, volume) * PLOT_WIDTH;
-  const yOfPerformance = (share: number) => BASELINE - placeOnAxis(performanceAxis, share) * PLOT_HEIGHT;
+  const yOfPerformance = (share: number) => BASELINE - placeOnAxis(PERFORMANCE_AXIS, share) * PLOT_HEIGHT;
   const setting = previewShare === null ? { performance: performance.performance, volume: performance.volume } : figuresAtPerformance(points, previewShare);
   const settingX = xOfVolume(setting.volume), settingY = yOfPerformance(setting.performance);
   // A share previewed that no cut reaches is spoken as the most a cut gives, written to read below the share, not rounded up to it
@@ -69,8 +71,10 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
     : !previewFiguresHold ? shareText(previewShare)
     : setting.performance < previewShare ? shareShortOfText(setting.performance, previewShare) : shareText(setting.performance);
   const spokenVolume = previewShare === null ? shareText(setting.volume) : previewFiguresHold ? words.aboutVolume(shareText(setting.volume)) : null;
-  // The line falls to the right, so the name has room above the handle in the left half of the plot and under it in the right half.
+  // The line falls to the right, so the name has room above the handle in the left half of the plot and under it in the right half. A handle
+  // near 100 % has no room above it, so there the name is always under it.
   const isInLeftHalf = placeOnAxis(volumeAxis, setting.volume) <= 0.5;
+  const isNameAbove = isInLeftHalf && settingY - NAME_HEIGHT >= PLOT_TOP;
 
   const move = (share: number) => {
     movedShare.current = share;
@@ -114,7 +118,7 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
     <figure className="performance-chart">
       <div className="performance-chart-plot">
         <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={words.chartLabel(spokenPerformance, spokenVolume)}>
-          {performanceAxis.ticks.map((share) => (
+          {PERFORMANCE_AXIS.ticks.map((share) => (
             <g key={share}>
               <line className="histogram-grid-line" x1={PLOT_LEFT} x2={PLOT_LEFT + PLOT_WIDTH} y1={yOfPerformance(share)} y2={yOfPerformance(share)} />
               <text className="histogram-tick performance-chart-tick-performance" x={PLOT_LEFT - 4} y={yOfPerformance(share)} textAnchor="end" dominantBaseline="middle">
@@ -137,7 +141,7 @@ export function PerformanceChart({ performance, previewShare, previewFiguresHold
           )}
           <circle className="performance-chart-handle-point" cx={settingX} cy={settingY} r={HANDLE_RADIUS} />
           <text className="performance-chart-setting-label" textAnchor={isInLeftHalf ? "start" : "end"} x={isInLeftHalf ? settingX + 8 : settingX - 8}
-                y={isInLeftHalf ? Math.max(PLOT_TOP + 6, settingY - 6) : Math.min(BASELINE - 4, settingY + 16)}>{words.setting}</text>
+                y={isNameAbove ? settingY - 6 : Math.min(BASELINE - 4, settingY + 16)}>{words.setting}</text>
         </svg>
         {/* Locked it is no slider, but stays in the page, so a drag under way when a run starts is still let go */}
         <div className="performance-chart-handle" tabIndex={disabled ? -1 : 0}

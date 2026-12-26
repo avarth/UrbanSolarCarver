@@ -25,7 +25,9 @@ const TOWER: PerformanceSummary = {
 };
 // The volume of the same carving, from its voxel counts: the first criterion of its chain, which received the whole maximum volume
 const TOWER_VOLUME: VolumeFigures = { volume: 0.694, volumeOfReceived: 0.694, parts: { kept: 0.694, removedByRule: 0.306, removedBySlopeLimit: 0, removedByEarlierCriteria: 0 } };
-const SENTENCE = "What reaches the test surfaces, as a share of what they would receive with the site empty.";
+const SHARE_AND_BEFORE = "What reaches the test surfaces, as a share of what they would receive with the site empty."
+  + " Before carving is the same share with the volume this criterion starts with.";
+const SENTENCE = `${SHARE_AND_BEFORE} Only whole voxels are removed, so the share reached is close to the one required, but rarely equal: at most 0.1 point below it, or a little above.`;
 
 function show(props: Partial<Parameters<typeof PerformanceResults>[0]> = {}) {
   rendered = renderForTest((
@@ -96,6 +98,17 @@ test("without volume figures there is no volume row", () => {
 test("the help of Performance says what it is, with the measure as Simulate names it once that is known", () => {
   expect(helpOf(show({ metricName: "Overcast sky component" }))).toBe(`${SENTENCE} Measure in Simulate: Overcast sky component.`);
   expect(helpOf(show())).toBe(SENTENCE);
+});
+
+test("the help says why the share reached is not exactly the one required, for the way the carving met it", () => {
+  const helpWith = (performance: Partial<PerformanceSummary>) => helpOf(show({ performance: { ...TOWER, ...performance } }));
+  expect(helpWith({ outcome: "reached" })).toBe(SENTENCE);
+  expect(helpWith({ outcome: "already_there" }))
+    .toBe(`${SHARE_AND_BEFORE} The share required needed no voxels removed for their score; a slope limit can still raise the performance.`);
+  // The note under the figure says it already
+  expect(helpWith({ outcome: "not_reached" })).toBe(SHARE_AND_BEFORE);
+  // A cutoff from the config: no share was required
+  expect(helpWith({ asked: null, outcome: null })).toBe(SHARE_AND_BEFORE);
 });
 
 test("the help says that later criteria can only raise the performance, for a criterion that is not the last", () => {

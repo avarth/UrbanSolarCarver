@@ -1,6 +1,6 @@
-// The axes of the chart of performance against volume (PerformanceChart), fitted to its curve: a curve that spans a corner of the whole
-// range (the least carving of a later criterion keeps 79 % with 28 % of the volume) is drawn over the whole plot. An axis ends at a
-// multiple of 10 points, spans 20 points at least, so a nearly flat curve is not blown up, and is named at its two ends and its middle.
+// The axes of the chart of performance against volume (PerformanceChart). The performance is always drawn from 0 to 100 %, so a small loss
+// looks small and two criteria can be compared. The volume starts at 0 and ends at a multiple of 10 points fitted to the curve: a later
+// criterion may have 28 % of the volume at most. Each is named at its two ends and its middle.
 import type { CurveFigures } from "./performance_curve";
 
 /** An axis of shares, each from 0 to 1. */
@@ -29,11 +29,8 @@ export function volumeAxisOf(points: readonly CurveFigures[]): ShareAxis {
   return axisOfTenths(0, between(LEAST_SPAN_IN_TENTHS, Math.ceil(largest * TENTHS - ROUNDING), TENTHS));
 }
 
-/** The performance axis: from the multiple of 10 points at or below the curve's lowest performance, 80 % at most and 0 at least, to 100 %. */
-export function performanceAxisOf(points: readonly CurveFigures[]): ShareAxis {
-  const lowest = Math.min(...points.map((point) => point.performance));
-  return axisOfTenths(between(0, Math.floor(lowest * TENTHS + ROUNDING), TENTHS - LEAST_SPAN_IN_TENTHS), TENTHS);
-}
+/** The performance axis: the whole range, whatever the curve. */
+export const PERFORMANCE_AXIS: ShareAxis = axisOfTenths(0, TENTHS);
 
 /** Where a share lies along an axis, from 0 at its low end to 1 at its high end; a share beyond an end is at that end. */
 export function placeOnAxis(axis: ShareAxis, share: number): number {

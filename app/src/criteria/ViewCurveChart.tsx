@@ -12,7 +12,7 @@ import "../theme/panels.css";
 const viewWords = messages.viewCurve;
 const targetWords = { ...viewWords, ...messages.viewCurveOfTargets };
 
-// The size of the chart and of its plot, which PerformanceChart shares (it has its own axes, fitted to its curve).
+// The size of the chart and of its plot, which PerformanceChart shares (it has its own axes).
 export const CHART_WIDTH = 260;
 export const CHART_HEIGHT = 130;
 export const PLOT_LEFT = 34;

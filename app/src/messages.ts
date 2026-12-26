@@ -1649,9 +1649,14 @@ export const messages = {
     // The fold under the figures that holds the histogram of the scores
     details: "Details",
     // The help of Performance, which holds what the panel does not say in a sentence. *metricName*: the measure of the criterion's mode as
-    // Simulate names it, null while the names are not read yet; *last*: no later criterion removes more volume
-    performanceHelp: (metricName: string | null, last: boolean) =>
-      `What reaches the test surfaces, as a share of what they would receive with the site empty.${last ? "" : " Later criteria can only raise it."}`
+    // Simulate names it, null while the names are not read yet; *last*: no later criterion removes more volume; *outcome*: how the carving met
+    // the share required (null for a carving that was asked none), which says why the share reached is not exactly that one
+    performanceHelp: (metricName: string | null, last: boolean, outcome: "reached" | "already_there" | "not_reached" | null) =>
+      "What reaches the test surfaces, as a share of what they would receive with the site empty."
+      + " Before carving is the same share with the volume this criterion starts with."
+      + `${outcome === "reached" ? " Only whole voxels are removed, so the share reached is close to the one required, but rarely equal: at most 0.1 point below it, or a little above." : ""}`
+      + `${outcome === "already_there" ? " The share required needed no voxels removed for their score; a slope limit can still raise the performance." : ""}`
+      + `${last ? "" : " Later criteria can only raise it."}`
       + `${metricName === null ? "" : ` Measure in Simulate: ${metricName}.`}`,
   },
   // The chart of the performance against the volume (criteria/PerformanceChart.tsx): its axes, also the columns of its table, and the handle

@@ -69,9 +69,14 @@ test("Develop is in two steps as Envelope: Rules and Massing, one open at a time
 });
 
 test("the Go to link of a massing warning opens the step and the fold that hold the setting and focuses its field", async () => {
-  await openDevelop();                                                                     // a massing is built: Massing open, the floors folded
+  await openDevelop();                                                                     // a massing is built: Massing open, with the floors, which the person folds
   const floors = () => panel().querySelector<HTMLDetailsElement>("details.develop-floors")!;
-  expect(floors().open).toBe(false);
+  expect(floors().open).toBe(true);
+  await act(async () => { floors().open = false; });
+  await settle();
+  await act(async () => stepHeader("Rules").click());
+  await openStep("Massing");
+  expect(floors().open).toBe(false);                                                       // stays as the person left it
   await act(async () => stepHeader("Rules").click());
   await act(async () => buttonIn(panel(), "Build massing").click());
   await settle();
@@ -164,7 +169,7 @@ const tableRows = () => [...panel().querySelectorAll(".develop-results-table tbo
 
 test("a built massing shows a status line, one table of its figures and its storeys, and the view draws it; its files are in Outputs", async () => {
   await openDevelop();
-  expect(panel().querySelector("details.develop-floors")!.hasAttribute("open")).toBe(false);     // built: the floors fold away
+  expect(panel().querySelector("details.develop-floors")!.hasAttribute("open")).toBe(true);      // the floors stay open once built
   const meter = panel().querySelector(".develop-meter")!;                 // the floor area against FAR, drawn
   expect(meter.querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("Massing100 %of permittedFAR reached");
   expect(meter.querySelector(".develop-meter-under")).toBeNull();

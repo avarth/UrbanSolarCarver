@@ -3,7 +3,7 @@
 // - Rules: FAR, coverage and height limit as plain numbers (each empty for no limit) and the plot area (the maximum volume's footprint
 //   or a typed value); with drawn sites, the rules for all sites as one plot or for each site, and their area; then height or spread
 //   in five steps and the keep side;
-// - Massing: the floors (heights, grid module, permitted exceedance, stacking), folded once a massing is built; then the massing
+// - Massing: the floors (heights, grid module, permitted exceedance, stacking), open until the person folds them; then the massing
 //   built: a status line and one table (what the rules permit, what the envelope holds alone and within the rules, the buildable
 //   form, the extra within the envelope, the floors received, the floors cut by it), the sites' table with the block's totals and
 //   what could be transferred (rules per site), the five steps of height or spread compared and the storeys (folded), the downloads.
@@ -113,13 +113,13 @@ export function DevelopView(props: DevelopViewProps) {
   // A link to one of these settings (a massing warning's Go to Grid module, a refused value's) opens the step that holds it, and
   // the floors' fold, in the render that asks, so the focus can land on its field (as SettingGroup opens its fold)
   const settingToFocus = useContext(SettingToFocusContext);
-  const [floorsOpenedByLink, setFloorsOpenedByLink] = useState(false);
+  const [floorsFolded, setFloorsFolded] = useState(false);
   useChangedDuringRender(settingToFocus, () => {
     if (settingToFocus === null) return;
     const group = groups.find(({ essential, folded }) => [...essential, ...folded].some((view) => view.name === settingToFocus.name));
     if (group === undefined) return;
     setOpenStep(group.title === PLOT_GROUP ? "rules" : "massing");
-    if (group.title === FLOORS_GROUP) setFloorsOpenedByLink(true);
+    if (group.title === FLOORS_GROUP) setFloorsFolded(false);
   }, { before: null });
 
   const [unit, setUnit] = useState<DevelopUnit>(storedDevelopUnit);
@@ -166,7 +166,8 @@ export function DevelopView(props: DevelopViewProps) {
           : messages.developMassingSummary(formatNumber(platesFile.total_floor_area_m2), formatNumber(development.floor_area_target)),
       content: (
         <>
-          <details className="develop-floors" open={platesFile === null || hasError(FLOORS_GROUP) || floorsOpenedByLink}>
+          <details className="develop-floors" open={!floorsFolded || hasError(FLOORS_GROUP)}
+                   onToggle={(event) => setFloorsFolded(!event.currentTarget.open)}>
             <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
             {groupView(FLOORS_GROUP)}
           </details>
