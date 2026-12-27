@@ -303,13 +303,14 @@ def latitude_of_the_example_weather_file() -> float:
 
 
 def test_example_project_joins_two_test_surface_files(client):
-    example = example_by_name("new_building")
+    example = example_by_name("apartment_infill")
     assert len(example.test_surfaces) == 2 and example.weather
-    created = client.post("/api/projects/nb/examples/new_building")
+    created = client.post("/api/projects/nb/examples/apartment_infill")
     assert created.status_code == 200, created.text
     detail = created.json()
-    assert [file["name"] for file in detail["inputs"]["max_volume"]] == example.max_volume
-    assert [file["name"] for file in detail["inputs"]["test_surfaces"]] == sorted(example.test_surfaces)
+    assert [file["name"] for file in detail["inputs"]["context"]] == example.context
+    assert [file["name"] for file in detail["inputs"]["test_surfaces"]] == sorted(
+        {*example.test_surfaces, *(name for criterion in example.more_criteria for name in criterion.test_surfaces)})
     assert [file["name"] for file in detail["inputs"]["weather"]] == ["weather.epw"]
     assert detail["settings"]["mode"] == example.mode and detail["joined_bounds"] is not None and detail["weather_location"]
     assert detail["weather_latitude"] == latitude_of_the_example_weather_file()
@@ -344,8 +345,8 @@ def test_every_example_creates_a_project_with_the_files_it_lists(client):
 
 def test_an_example_cannot_replace_a_project_or_use_a_bad_name(client):
     create_project(client, "p")
-    assert client.post("/api/projects/p/examples/new_building").status_code == 409
-    assert client.post("/api/projects/not.a.name/examples/new_building").status_code == 422
+    assert client.post("/api/projects/p/examples/apartment_infill").status_code == 409
+    assert client.post("/api/projects/not.a.name/examples/apartment_infill").status_code == 422
     assert client.post("/api/projects/q/examples/no_such_example").status_code == 404
     assert [row["name"] for row in client.get("/api/projects").json()] == ["p"]      # no folder left behind
 
@@ -1053,7 +1054,7 @@ def test_delete_when_the_recycle_bin_fails_is_422_with_the_reason(client, monkey
 
 
 def test_reset_to_the_example_gives_the_example_inputs_and_no_results(client, recycle_bin, projects_folder, example_project_templates):
-    example = example_project_templates.copy_example_project(ProjectStore(projects_folder), "mine", "new_building")
+    example = example_project_templates.copy_example_project(ProjectStore(projects_folder), "mine", "apartment_infill")
     other_mode = "daylight" if example.mode != "daylight" else "time-based"
     assert client.patch("/api/projects/mine/criteria/1", json={"values": {"mode": other_mode}}).status_code == 200
     assert client.delete(f"/api/projects/mine/criteria/1/test-surfaces/{example.test_surfaces[-1]}").status_code == 200
@@ -1063,7 +1064,8 @@ def test_reset_to_the_example_gives_the_example_inputs_and_no_results(client, re
     assert reply.status_code == 200, reply.text
     detail = reply.json()
     assert detail["name"] == "mine" and detail["settings"]["mode"] == example.mode
-    assert [file["name"] for file in detail["inputs"]["test_surfaces"]] == sorted(example.test_surfaces)
+    assert [file["name"] for file in detail["inputs"]["test_surfaces"]] == sorted(
+        {*example.test_surfaces, *(name for criterion in example.more_criteria for name in criterion.test_surfaces)})
     assert set(detail["stage_status"]["stages"].values()) == {"missing"}
     assert len(recycle_bin.folders) == 1 and project_names(client) == ["mine"]
 
@@ -1108,7 +1110,7 @@ def test_rename_delete_and_reset_are_409_and_open_folder_is_not_during_a_run_of_
     handler = WaitsForCancel()
     opener = RecordsOpenedFolders()
     client, worker = build_client(projects_folder, handle_request=handler, open_folder_function=opener)
-    example_project_templates.copy_example_project(ProjectStore(projects_folder), "p", "new_building")
+    example_project_templates.copy_example_project(ProjectStore(projects_folder), "p", "apartment_infill")
     run_id = start_run(client, "p")["run_id"]
     assert handler.started.wait(10)
     try:
@@ -1173,34 +1175,34 @@ def test_another_project_can_be_changed_during_a_run(client_with_blocking_run):
 def test_the_examples_report_the_project_made_from_them(client, projects_folder, example_project_templates):
     assert {example["project"] for example in client.get("/api/examples").json()} == {None}
     title = example_by_name("new_urban_block").title
-    for name, example in (("mine", "new_building"), (title, "new_urban_block"), (f"{title} 2", "new_urban_block")):
+    for name, example in (("mine", "apartment_infill"), (title, "new_urban_block"), (f"{title} 2", "new_urban_block")):
         example_project_templates.copy_example_project(ProjectStore(projects_folder), name, example)
     newer_seconds = (projects_folder / title / "project.json").stat().st_mtime + 100
     os.utime(projects_folder / f"{title} 2" / "project.json", (newer_seconds, newer_seconds))
     projects_by_example = {example["name"]: example["project"] for example in client.get("/api/examples").json()}
-    assert projects_by_example.pop("new_building") == "mine"
+    assert projects_by_example.pop("apartment_infill") == "mine"
     assert projects_by_example.pop("new_urban_block") == f"{title} 2"      # the most recently modified of the two
     assert set(projects_by_example.values()) <= {None}                              # no project of the other examples
     assert client.post("/api/projects/mine/rename", json={"new_name": "Renamed"}).status_code == 200
-    assert {example["name"]: example["project"] for example in client.get("/api/examples").json()}["new_building"] == "Renamed"
+    assert {example["name"]: example["project"] for example in client.get("/api/examples").json()}["apartment_infill"] == "Renamed"
 
 
 def test_the_project_list_and_the_opened_project_name_the_example_they_came_from(client, projects_folder, example_project_templates):
-    example_project_templates.copy_example_project(ProjectStore(projects_folder), "mine", "new_building")
+    example_project_templates.copy_example_project(ProjectStore(projects_folder), "mine", "apartment_infill")
     create_project(client, "plain")
     title = example_by_name("new_urban_block").title
     create_project(client, title)           # no example field, named like the example's title
     create_project(client, f"{title} 2")
     assert {row["name"]: row["example"] for row in client.get("/api/projects").json()} == {
-        "mine": "new_building", "plain": None, title: "new_urban_block", f"{title} 2": None}
-    assert client.get("/api/projects/mine").json()["example"] == "new_building"
+        "mine": "apartment_infill", "plain": None, title: "new_urban_block", f"{title} 2": None}
+    assert client.get("/api/projects/mine").json()["example"] == "apartment_infill"
     assert client.get("/api/projects/plain").json()["example"] is None
     assert client.get(f"/api/projects/{title}").json()["example"] == "new_urban_block"
     assert client.get(f"/api/projects/{title} 2").json()["example"] is None
     renamed = client.post("/api/projects/mine/rename", json={"new_name": "Renamed"}).json()
-    assert renamed["example"] == "new_building"
+    assert renamed["example"] == "apartment_infill"
     reset = client.post("/api/projects/Renamed/reset-to-example")
-    assert reset.status_code == 200 and reset.json()["example"] == "new_building"
+    assert reset.status_code == 200 and reset.json()["example"] == "apartment_infill"
 
 
 @pytest.mark.slow

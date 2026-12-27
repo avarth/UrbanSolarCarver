@@ -8,7 +8,6 @@ import pytest
 import trimesh
 import yaml
 
-import urbansolarcarver
 from _chain_scene import SOUTH_CUTOFF
 from urbansolarcarver.check_files import run_geometry_files
 from urbansolarcarver.io import GLTF_TO_USC
@@ -342,20 +341,20 @@ def _join_keeping_panels(mesh_paths, joined_path):
 
 
 @pytest.mark.slow
-def test_new_building_example_builds_a_ground_floor_with_supported_stacking(tmp_path):
-    """The packaged new_building example with the irradiance starting values (full year) and massing defaults,
+def test_the_new_building_model_builds_a_ground_floor_with_supported_stacking(tmp_path):
+    """The model examples/test_inputs/new_building with the irradiance starting values (full year) and massing defaults,
     carved at 864.58 kWh, which keeps 3,974 of its 6,338 voxels (70 % of the score is above it)."""
     from pathlib import Path
     from urbansolarcarver import api
     from urbansolarcarver.load_config import build_config_from_mode_starting_values
     from urbansolarcarver.run_context import RunContext
-    example_folder = Path(__file__).resolve().parent.parent / "src" / "urbansolarcarver" / "example_projects"
-    _join_keeping_panels([example_folder / "new_building" / "neighbor_roofs.ply",
-                          example_folder / "new_building" / "neighbor_windows.ply"], tmp_path / "test_surfaces.ply")
+    examples = Path(__file__).resolve().parent.parent / "examples"
+    _join_keeping_panels([examples / "test_inputs" / "new_building" / "neighbor_roofs.ply",
+                          examples / "test_inputs" / "new_building" / "neighbor_windows.ply"], tmp_path / "test_surfaces.ply")
     cfg = build_config_from_mode_starting_values({
-        "mode": "irradiance", "max_volume_path": str(example_folder / "new_building" / "max_volume.ply"),
+        "mode": "irradiance", "max_volume_path": str(examples / "test_inputs" / "new_building" / "max_volume.ply"),
         "test_surface_path": str(tmp_path / "test_surfaces.ply"),
-        "epw_path": str(example_folder / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"), "out_dir": str(tmp_path / "run"),
+        "epw_path": str(examples / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"), "out_dir": str(tmp_path / "run"),
         "threshold": 864.58, "performance_readout": False})
     assert cfg.plate_stacking == "supported"
     api.run_pipeline(cfg, tmp_path / "run", produce=["massing"], context=RunContext())
@@ -462,8 +461,8 @@ def test_no_development_settings_give_todays_plates(tmp_path):
 def test_without_rules_the_envelope_and_the_form_have_the_same_floor_area(tmp_path):
     """Develop's Envelope row and Buildable form row measure the same floors the same way, on the plates as drawn: a module
     sum gave the envelope a few m² less than the form that fills it (audit 2026-12-17, item 9)."""
-    # The maximum volume of the example New building among neighbors, whose angled faces make plates that differ from their modules
-    volume = trimesh.load(Path(urbansolarcarver.__file__).parent / "example_projects" / "new_building" / "max_volume.ply", force="mesh")
+    # The maximum volume of examples/test_inputs/new_building, whose angled faces make plates that differ from their modules
+    volume = trimesh.load(Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "new_building" / "max_volume.ply", force="mesh")
     cfg, thr = _run_upstream(tmp_path, volume)
     _set_mask(thr, lambda occ: occ)
     res = _massing(cfg, thr, tmp_path / "m")

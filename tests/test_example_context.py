@@ -1,5 +1,5 @@
 """The context of a bundled example: closed bodies, as context should be, with no test surface inside them (a test point inside a
-context mass has every ray blocked) and none of the maximum volume. "New building among neighbors", "Angle rule on a sloping corner plot" and
+context mass has every ray blocked) and none of the maximum volume. "Infill between apartment buildings", "Angle rule on a sloping corner plot" and
 "Gap plot in a row of townhouses" have their neighbours as context."""
 
 import json
@@ -18,7 +18,7 @@ def _mesh(folder: str, names: list[str]) -> trimesh.Trimesh:
 
 
 def test_the_examples_with_neighbours_have_them_as_context():
-    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_urban_block", "new_building", "brownfield_regeneration", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park",
+    assert [entry["name"] for entry in WITH_CONTEXT] == ["new_urban_block", "apartment_infill", "brownfield_regeneration", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park",
                                                                "densification_scenario"]
 
 

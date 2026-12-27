@@ -484,7 +484,7 @@ def example_project_to_read(tmp_path_factory, example_project_templates):
     return example_and_joined_panels
 
 
-@pytest.mark.parametrize("example_name", ["sloping_corner_plot", pytest.param("new_building", marks=pytest.mark.slow),
+@pytest.mark.parametrize("example_name", ["sloping_corner_plot", pytest.param("apartment_infill", marks=pytest.mark.slow),
                                           pytest.param("brownfield_regeneration", marks=pytest.mark.slow)])
 def test_the_joined_test_surfaces_of_an_example_sample_as_its_uploaded_files(example_project_to_read, example_name):
     """The engine finds in the joined test surface file the panels and sample points of the uploaded files.
@@ -496,12 +496,24 @@ def test_the_joined_test_surfaces_of_an_example_sample_as_its_uploaded_files(exa
     uploaded_panels = _sampled_panels(EXAMPLE_PROJECTS_FOLDER / example.name / name for name in example.test_surfaces)
     assert len(joined_panels) == len(uploaded_panels)
     joined_rows, uploaded_rows = _sorted_rows(joined_panels), _sorted_rows(uploaded_panels)
-    if example_name == "new_building":
-        # Four roofs have split vertices along inner seams; the joined file closes them, which moves a few edge points.
-        assert len(uploaded_rows) - len(joined_rows) == 8
-        assert cKDTree(uploaded_rows).query(joined_rows)[0].max() < 1.0     # the grid step
-    else:
-        np.testing.assert_allclose(joined_rows, uploaded_rows, atol=1e-4)
+    np.testing.assert_allclose(joined_rows, uploaded_rows, atol=1e-4)
+
+
+@pytest.mark.slow
+def test_joining_closes_the_seams_of_roofs_with_split_vertices(tmp_path):
+    """Four roofs of this model have split vertices along inner seams; the joined file closes them, which moves a few edge points."""
+    model = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "new_building"
+    files = [model / name for name in ("neighbor_roofs.ply", "neighbor_windows.ply")]
+    store = ProjectStore(tmp_path)
+    store.create("p", "irradiance")
+    for file in files:
+        store.add_criterion_test_surface("p", "1", file.name, file.read_bytes())
+    joined_panels = _sampled_panels([tmp_path / "p" / "inputs" / "joined" / "test_surfaces_1.ply"])
+    uploaded_panels = _sampled_panels(files)
+    assert len(joined_panels) == len(uploaded_panels)
+    joined_rows, uploaded_rows = _sorted_rows(joined_panels), _sorted_rows(uploaded_panels)
+    assert len(uploaded_rows) - len(joined_rows) == 8
+    assert cKDTree(uploaded_rows).query(joined_rows)[0].max() < 1.0     # the grid step
 
 
 @pytest.mark.slow
@@ -659,10 +671,10 @@ def example_by_name(name):
 # The examples the tests below make projects from. Their titles, files and modes are read from examples.json, so an example can
 # be replaced without editing these tests.
 URBAN_BLOCK = example_by_name("new_urban_block")
-NEW_BUILDING = example_by_name("new_building")
+INFILL = example_by_name("apartment_infill")
 
 
-def create_example_project(store, project_name, example_name="new_building"):
+def create_example_project(store, project_name, example_name="apartment_infill"):
     example = example_by_name(example_name)
     store.create_example_project(project_name, example, _example_input_files(example))
     return example
@@ -886,23 +898,23 @@ def test_a_recycle_bin_that_fails_leaves_the_project_and_says_why(tmp_path, monk
 
 def test_reset_gives_a_fresh_copy_of_the_example_under_the_same_name(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
-    example = example_project_templates.copy_example_project(store, "My copy", "new_building")
-    store.write_config_from_values("My copy", {"mode": "daylight" if example.mode != "daylight" else "time-based"})
+    example = example_project_templates.copy_example_project(store, "My copy", "apartment_infill")
+    store.write_config_from_values("My copy", {"mode": "daylight" if example.mode != "daylight" else "time-based"}, "1")
     store.remove_criterion_test_surface("My copy", "1", example.test_surfaces[0])
     (tmp_path / "My copy" / "run" / "old_result.txt").write_text("old", encoding="utf-8")
     store.reset_project_to_example("My copy", example, _example_input_files(example))
     assert recycle_bin.folders == [(tmp_path / "My copy").resolve()]
     assert [row.name for row in store.list()] == ["My copy"]
     assert store.read_settings("My copy")["mode"] == example.mode
-    assert sorted(file.name for file in store.input_files("My copy", "test_surfaces")) == sorted(example.test_surfaces)
+    assert store.criteria("My copy")[0].test_surface_files == sorted(example.test_surfaces)
     assert [file.name for file in store.input_files("My copy", "weather")] == ["weather.epw"]
-    assert list((tmp_path / "My copy" / "run").iterdir()) == [] and store.read_project_json("My copy").example == "new_building"
+    assert list((tmp_path / "My copy" / "run").iterdir()) == [] and store.read_project_json("My copy").example == "apartment_infill"
 
 
 def test_reset_refuses_a_project_that_did_not_come_from_the_example(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
     store.create("plain", "time-based")
-    example = example_by_name("new_building")
+    example = example_by_name("apartment_infill")
     with pytest.raises(ProjectError) as err:
         store.reset_project_to_example("plain", example, _example_input_files(example))
     assert err.value.status_code == 422 and recycle_bin.folders == []
@@ -914,29 +926,29 @@ def test_reset_refuses_a_project_that_did_not_come_from_the_example(tmp_path, re
 
 def test_reset_counts_a_project_without_the_example_field_as_from_the_example_when_its_name_is_the_title(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
-    example = example_by_name("new_building")
-    example_project_templates.copy_example_project(store, example.title, "new_building")
+    example = example_by_name("apartment_infill")
+    example_project_templates.copy_example_project(store, example.title, "apartment_infill")
     project_json = store.read_project_json(example.title)
     project_json.example = None     # a project made before the field existed
     store.write_project_json(example.title, project_json)
     store.reset_project_to_example(example.title, example, _example_input_files(example))
-    assert store.read_project_json(example.title).example == "new_building" and len(recycle_bin.folders) == 1
+    assert store.read_project_json(example.title).example == "apartment_infill" and len(recycle_bin.folders) == 1
 
 
 def test_reset_checks_the_guardrails_before_it_moves_anything(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path / "projects")
-    example = example_project_templates.copy_example_project(store, "p", "new_building")
+    example = example_project_templates.copy_example_project(store, "p", "apartment_infill")
     (tmp_path / "outside").mkdir()
     make_link_to_folder(tmp_path / "projects" / "p" / "run" / "linked", tmp_path / "outside", link_kind_of_this_platform())
     with pytest.raises(ProjectRemovalRefused):
         store.reset_project_to_example("p", example, _example_input_files(example))
-    assert recycle_bin.folders == [] and [file.name for file in store.input_files("p", "max_volume")] == example.max_volume
+    assert recycle_bin.folders == [] and [file.name for file in store.input_files("p", "context")] == example.context
 
 
 def test_reset_with_a_recycle_bin_that_fails_changes_nothing(tmp_path, monkeypatch, example_project_templates):
     monkeypatch.setattr(send2trash, "send2trash", FakeRecycleBin(error=OSError("no bin")))
     store = ProjectStore(tmp_path)
-    example = example_project_templates.copy_example_project(store, "p", "new_building")
+    example = example_project_templates.copy_example_project(store, "p", "apartment_infill")
     (tmp_path / "p" / "run" / "result.txt").write_text("keep", encoding="utf-8")
     with pytest.raises(ProjectRemovalRefused):
         store.reset_project_to_example("p", example, _example_input_files(example))
@@ -945,18 +957,18 @@ def test_reset_with_a_recycle_bin_that_fails_changes_nothing(tmp_path, monkeypat
 
 def test_reset_that_cannot_recreate_the_project_says_the_old_content_is_in_the_recycle_bin(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
-    example = example_project_templates.copy_example_project(store, "p", "new_building")
+    example = example_project_templates.copy_example_project(store, "p", "apartment_infill")
     with pytest.raises(ProjectError) as err:
-        store.reset_project_to_example("p", example, [("max_volume", "max_volume.ply", b"not a mesh")])
+        store.reset_project_to_example("p", example, [("context", "neighbors.ply", b"not a mesh")])
     assert err.value.status_code == 500 and "old content" in str(err.value) and "recycle bin" in str(err.value)
     assert len(recycle_bin.folders) == 1 and not (tmp_path / "p").exists()      # no half-made project is left
 
 
 def test_an_example_project_that_fails_midway_leaves_no_folder_and_a_name_that_is_free(tmp_path):
     store = ProjectStore(tmp_path)
-    example = example_by_name("new_building")
+    example = example_by_name("apartment_infill")
     with pytest.raises(ProjectError):
-        store.create_example_project("p", example, [("max_volume", "max_volume.ply", b"not a mesh")])
+        store.create_example_project("p", example, [("context", "neighbors.ply", b"not a mesh")])
     assert list(tmp_path.iterdir()) == []
 
 
@@ -988,7 +1000,7 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
 
 def test_an_example_with_a_base_height_keeps_what_stands_below_it(tmp_path):
     store = ProjectStore(tmp_path)
-    example = NEW_BUILDING.model_copy(update={"base_height_m": 9.0})
+    example = INFILL.model_copy(update={"base_height_m": 9.0})
     store.create_example_project("p", example, _example_input_files(example))
     assert store.read_project_json("p").heights.base.value == 9.0
     config = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))
@@ -997,7 +1009,7 @@ def test_an_example_with_a_base_height_keeps_what_stands_below_it(tmp_path):
     assert kept.bounds[1][2] == pytest.approx(lowest + 9.0, abs=1e-4)
 
 
-def test_the_new_urban_block_has_a_site_for_each_plot_and_one_coverage_for_the_block(tmp_path):
+def test_the_new_urban_block_has_a_site_for_each_plot_and_the_same_rules_on_each(tmp_path):
     store = ProjectStore(tmp_path)
     example = create_example_project(store, "p", "new_urban_block")
     project = store.read_project_json("p")
@@ -1007,8 +1019,9 @@ def test_the_new_urban_block_has_a_site_for_each_plot_and_one_coverage_for_the_b
     plots = [Polygon(site.points) for site in example.drawn_sites]
     assert unary_union(plots).equals(box(-66, -30, 66, 30)) and sum(plot.area for plot in plots) == pytest.approx(132 * 60)
     settings = store.read_settings("p")
-    assert settings["site_coverage"] == 0.6 and not settings.get("rules_per_site") and not settings.get("site_rules")
-    assert settings.get("height_limit") is None and settings.get("floor_area_ratio") is None
+    assert (settings["floor_area_ratio"], settings["site_coverage"], settings.get("height_limit")) == (2.0, 0.6, None)
+    assert settings["rules_per_site"] and not settings.get("site_rules") and not settings.get("transfer_shortfall")
+    assert (settings["allocation"], settings["keep_side"]) == (0.0, "interior")
     criteria = store.criteria("p")
     around, roofs, courtyard = "facades_around_the_block.ply", "roofs_around_the_block.ply", "facades_to_the_courtyard.ply"
     assert [(c.settings["mode"], c.test_surface_files, c.settings["performance_kept"]) for c in criteria] == [
@@ -1017,6 +1030,11 @@ def test_the_new_urban_block_has_a_site_for_each_plot_and_one_coverage_for_the_b
     # the block's own facades look into the block: they are what clears the courtyard
     walls = trimesh.load(str(EXAMPLE_PROJECTS_FOLDER / "new_urban_block" / courtyard), force="mesh")
     assert (np.einsum("ij,ij->i", walls.face_normals[:, :2], -walls.triangles_center[:, :2]) > 0).all()
+    # what the new buildings get is studied on the massing's own faces, not on those facades
+    studies = store.studies("p")
+    assert [study.test_surface_files for study in studies] == [[around], [around], [roofs], [], []]
+    assert [bool(study.settings.get("sample_geometry")) for study in studies] == [False, False, False, True, True]
+    assert {study.settings["geometry"] for study in studies} == {"massing"}
 
 
 def test_the_brownfield_example_picks_the_new_facades_on_its_sites_and_transfers_development(tmp_path):
@@ -1116,14 +1134,14 @@ def test_a_project_made_from_an_example_records_the_example(tmp_path):
     store = ProjectStore(tmp_path)
     create_example_project(store, "p")
     store.create("q", "time-based")
-    assert store.read_project_json("p").example == "new_building" and store.read_project_json("q").example is None
+    assert store.read_project_json("p").example == "apartment_infill" and store.read_project_json("q").example is None
 
 
 def test_project_of_example_finds_a_renamed_project_by_the_recorded_example(tmp_path, example_project_templates):
     store = ProjectStore(tmp_path)
-    example_project_templates.copy_example_project(store, "first", "new_building")
+    example_project_templates.copy_example_project(store, "first", "apartment_infill")
     store.rename_project("first", "Renamed")
-    assert store.project_of_example("new_building", NEW_BUILDING.title) == "Renamed"
+    assert store.project_of_example("apartment_infill", INFILL.title) == "Renamed"
     assert store.project_of_example("new_urban_block", URBAN_BLOCK.title) is None
 
 
@@ -1158,17 +1176,17 @@ def test_project_of_example_counts_a_project_without_the_field_only_when_its_nam
 
 def test_project_of_example_prefers_the_most_recently_modified_project(tmp_path, example_project_templates):
     store = ProjectStore(tmp_path)
-    example_project_templates.copy_example_project(store, "older", "new_building")
-    example_project_templates.copy_example_project(store, "newer", "new_building")
+    example_project_templates.copy_example_project(store, "older", "apartment_infill")
+    example_project_templates.copy_example_project(store, "newer", "apartment_infill")
     example_project_templates.copy_example_project(store, "newest", "new_urban_block")
     for name, seconds in (("older", 1_700_000_000), ("newer", 1_800_000_000), ("newest", 1_900_000_000)):
         for file_name in ("project.json", "config.yaml"):
             os.utime(tmp_path / name / file_name, (seconds, seconds))
-    assert store.project_of_example("new_building", NEW_BUILDING.title) == "newer"
+    assert store.project_of_example("apartment_infill", INFILL.title) == "newer"
 
 
 def test_project_of_example_with_no_projects_folder_is_none(tmp_path):
-    assert ProjectStore(tmp_path / "missing").project_of_example("new_building", NEW_BUILDING.title) is None
+    assert ProjectStore(tmp_path / "missing").project_of_example("apartment_infill", INFILL.title) is None
 
 
 # ---- Fix round: locks of two projects, the rename rollback, drives without a recycle bin, one pass over the examples ----
@@ -1267,7 +1285,7 @@ def test_the_real_volume_of_the_test_folder_is_asked_about_and_has_a_root_and_a_
 
 def test_delete_and_reset_leave_a_project_on_a_removable_volume_in_place(tmp_path, monkeypatch, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
-    example = example_project_templates.copy_example_project(store, "p", "new_building")
+    example = example_project_templates.copy_example_project(store, "p", "apartment_infill")
     pretend_to_be_on_windows_volume(monkeypatch, "E:\\", 2)
     with pytest.raises(ProjectRemovalRefused):
         store.delete_project("p")
@@ -1278,7 +1296,7 @@ def test_delete_and_reset_leave_a_project_on_a_removable_volume_in_place(tmp_pat
 
 def test_reset_refuses_a_project_json_that_names_another_project_before_it_moves_anything(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
-    example = example_project_templates.copy_example_project(store, "a", "new_building")
+    example = example_project_templates.copy_example_project(store, "a", "apartment_infill")
     store.create("b", "time-based")
     project_json = store.read_project_json("a")
     project_json.name = "b"     # a hand edit
@@ -1287,13 +1305,13 @@ def test_reset_refuses_a_project_json_that_names_another_project_before_it_moves
         store.reset_project_to_example("a", example, _example_input_files(example))
     assert err.value.status_code == 422 and "'b'" in str(err.value)
     assert recycle_bin.folders == [] and sorted(folder.name for folder in tmp_path.iterdir()) == ["a", "b"]
-    assert [file.name for file in store.input_files("a", "max_volume")] == example.max_volume
+    assert [file.name for file in store.input_files("a", "context")] == example.context
 
 
 @pytest.mark.skipif(os.name != "nt", reason="folder names ignore letter case on Windows only")
 def test_reset_works_when_the_name_in_the_address_differs_from_the_stored_name_in_letter_case_only(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
-    example = example_project_templates.copy_example_project(store, "Mine", "new_building")
+    example = example_project_templates.copy_example_project(store, "Mine", "apartment_infill")
     store.reset_project_to_example("mine", example, _example_input_files(example))
     assert [row.name for row in store.list()] == ["Mine"] and len(recycle_bin.folders) == 1
 
@@ -1312,10 +1330,10 @@ def test_a_project_summary_names_its_example_with_the_backfill_rule(tmp_path, ex
 
 def test_the_examples_are_matched_to_the_projects_made_from_them(tmp_path, example_project_templates):
     store = ProjectStore(tmp_path)
-    example_project_templates.copy_example_project(store, "a", "new_building")
+    example_project_templates.copy_example_project(store, "a", "apartment_infill")
     example_project_templates.copy_example_project(store, "b", "new_urban_block")
     titles = {example.name: example.title for example in read_examples()}
-    made = {"new_building": "a", "new_urban_block": "b"}
+    made = {"apartment_infill": "a", "new_urban_block": "b"}
     assert store.projects_of_examples(titles) == {name: made.get(name) for name in titles}
 
 

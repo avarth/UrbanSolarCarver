@@ -254,7 +254,7 @@ With those carvings the envelope is about 10 to 13.5 m high along the street, ab
 
 The app's example *New urban block* is a whole block of 132 by 60 m on open ground in an existing neighborhood of buildings 4 to 24 m high, with a street of 16 to 18 m on each of its four sides, measured between building lines. It is divided into twelve plots of 15 to 27 m by 30 m, two rows back to back. The question is what the block can build while the neighbors and its own buildings keep their sun and daylight.
 
-**Each plot is a drawn site, and one rule holds for the whole block.** The plots may rise to 22 m in the maximum volume. In Develop the rules are for all sites, applied to the sites as a whole: a coverage of 60 %, with no floor area ratio and no height limit, so the heights come from the envelope.
+**Each plot is a drawn site, and one set of rules holds for every plot.** The plots may rise to 22 m in the maximum volume. In Develop the rules are for all sites and each site keeps to them on its own area: a floor area ratio of 2 and a coverage of 60 %, with no height limit.
 
 **Nothing says where the courtyard is except the block's own facades.** The maximum volume fills the whole block, up to the line in the middle where the plots meet back to back. The rear facades of the twelve buildings are test surfaces inside it, each 15 or 18 m from its street and 13 to 22 m high. What stands in front of them takes their sun and daylight, so it is carved away.
 
@@ -280,11 +280,57 @@ With voxels of 1 m:
 
 The first two lower the north-west corner to about 12 m at the street. The third looks as if it asked for nearly everything, but most of the roofs are 21 m high and lose less than 0.5 % of their solar energy to a full block; what the last tenths of a percent protect is two buildings of 5 m across the north street, and they lower the north-east corner. The last two criteria make the courtyard and slope the south wing down toward it. The middle of the courtyard keeps a mound up to 8 m high, which shades the facades little.
 
-**Develop** starts with a 4 m ground floor, 3 m floors, a 7.5 m module and 60 % coverage over the block. It builds 23,344 m², mostly in four and five storeys and up to seven: a floor area ratio of 2.9, with 59 % of the block built on. Where coverage runs out the lowest parts go first, so the mound in the courtyard is not built and the buildings are two modules (15 m) deep almost everywhere. With **Each site on its own** the same 60 % trims every plot separately and leaves gaps at the corners, because a corner plot has two street fronts to build along; **Per site** can give those plots more.
+**Develop** starts with a 4 m ground floor, 3 m floors and a 7.5 m module, with **Keep** at Interior and **Vertical vs spread** at Vertical. It builds 14,828 of the 15,840 m² permitted, a floor area ratio of 1.87, in four to six storeys on 42 % of the block. The envelope has room for more (the green parts in the view), so on most plots the floor area ratio decides and not the envelope. What is missing is mostly on three plots, North 2, North 5 and South 4, which reach 1.6 to 1.7: there the envelope over the plot is too small for the floors permitted (the red parts). The other plots come within one or two modules of what they are permitted. Each plot trims its own building, so the wings are of unequal height and leave openings between some neighbors, through which the courtyard meets the street.
 
-**Simulate** starts with five studies of the massing, one like each criterion. The facades around the block get 84 % of the solar gain and 87 % of the daylight of an empty site, the roofs 99.9 % of the solar energy, and the courtyard facades 92 % of the solar gain and 93 % of the daylight.
+The five steps of Vertical vs spread differ little here, 1.87 to 1.88, since 60 % coverage leaves each plot few ways to place its floors. With **The sites as a whole** the block shares one ratio and one coverage, and a plot with a large envelope can take what another cannot build.
+
+**Simulate** starts with five studies of the massing. The first three are like the first three criteria: the facades around the block get 90 % of the solar gain and 92 % of the daylight of an empty site, and the roofs 99.9 % of the solar energy. The last two are on the massing's own faces, streets and courtyard, and not on the courtyard facades of the criteria, which stand where the buildings were expected and not where they came out. The reduction is what the new buildings take from themselves and from each other:
+
+| Study | Faces of the massing | Without the new buildings' shade | With it | Reduction |
+|---|---|---|---|---|
+| Solar gain of the new buildings | all | 184 kWh/m² | 169 kWh/m² | 8.1 % |
+| | facades only | 144 kWh/m² | 132 kWh/m² | 8.6 % |
+| Daylight of the new buildings | all | 46.9 % | 44.3 % | 5.5 % |
+| | facades only | 31.6 % | 29.3 % | 7.2 % |
 
 **The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. `tools/make_new_urban_block.py` writes the files from that model; after a change of a plot's width there, change its outline in `examples.json` too.
+
+## Example: infill between apartment buildings
+
+The app's example *Infill between apartment buildings* is an empty plot of 25 by 24 m between two apartment buildings of 24 and 21 m, in a neighborhood of free-standing buildings, most of them 10 to 30 m high. It shows how test surfaces and context can be as fine as a window or a balcony.
+
+**The neighbors are drawn in detail.** The fifteen apartment buildings within 45 m of the plot have more than a block:
+
+| Drawn | Number | Role |
+|---|---|---|
+| Windows and balcony doors, on the walls that can see the plot | 438, 1,513 m² | test surfaces, one for each |
+| Photovoltaic panels, tilted 30° to the south | 218, 420 m² | test surfaces, one for each |
+| Balconies, 1.2 m deep, with a parapet | 233 | context: they shade the windows under them |
+| Stairwells on the roofs, and the bodies of the panels | | context |
+
+The roofs south of the plot have panels too, as context only, since the plot never shades them. The two adjoining buildings have openings on their rear walls, which a deeper building on the plot shades from the side, and none on their street front, which cannot see the plot.
+
+| # | Criterion | Mode | Test surfaces | Performance to keep |
+|---|---|---|---|---|
+| 1 | Daylight of the windows | Daylight | all the windows | 95 % |
+| 2 | Solar gain of the windows to the rear and sides | Solar heating, 1 October to 30 April | 300 of the windows | 95 % |
+| 3 | Solar energy on the PV panels | Solar energy, the year | the panels | 99.5 % |
+
+The maximum volume is the plot as a drawn site, 30 m high. The voxels are 0.5 m, fine enough for the sample points of a window:
+
+| After | Share of the maximum volume kept | Performance before and after |
+|---|---|---|
+| Daylight of the windows | 72 % | 86.7 % to 95.0 % |
+| Solar gain of the windows to the rear and sides | 68 % | 93.6 % to 95.0 % |
+| Solar energy on the PV panels | 67 % | 98.9 % to 99.6 % |
+
+**The share is of what the windows get on the empty plot, balconies included.** The light a window loses to the balcony above it is lost with or without the new building, so it does not count against the plot.
+
+**Develop** allows a coverage of 60 %, with a 4 m ground floor, 3 m floors and an 8 m module. The massing is a building along the street, 19 to 25 m high and lowest in its middle, with 2,088 m² of floors on half of the plot. With it standing, the windows keep 97 % of their daylight and those to the rear and sides 97 % of their solar gain (the three studies of the example).
+
+**Windows or whole facades?** The same walls and roofs as whole surfaces, without balconies or panels, at the same three shares and with the same rules, keep 62 % of the volume in place of 67 %, and leave 1,788 m² of floors in place of 2,088 m². The shares are averages over the test surfaces, so what is drawn as a test surface decides what is averaged: draw what you want to protect.
+
+**The weather file is the packaged one**, of Golden, Colorado, which lies at about the site's latitude, so the example runs as it is. Its winter is sunnier than a Greek one: for a real project add the file of the place. The buildings are a simple model of a real neighborhood in Greece, moved; the example names no place. The windows, balconies and panels are typical ones and no survey. `tools/make_apartment_infill.py` draws them and writes the files.
 
 ## Example: brownfield regeneration with development transfer
 

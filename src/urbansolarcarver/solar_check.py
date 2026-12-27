@@ -626,7 +626,7 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
     that.  A study gives the geometry's surface tolerance (the voxel size): a voxel envelope stands outside the maximum volume
     by up to a voxel's diagonal, as its voxels touch its surface.  The distance is the true one, not one along the point's
     normal: a facade on the voxel grid beside a slanted face of the maximum volume stands at an angle to it, and moved a voxel
-    along its normal it can still lie outside (on the example "New building among neighbors" that dropped 541 of the
+    along its normal it can still lie outside (on the model examples/test_inputs/new_building that dropped 541 of the
     envelope's 1,723 m² of faces, 2026-12-17)."""
     faces = without_downward_faces(mesh)
     if not len(faces.faces):

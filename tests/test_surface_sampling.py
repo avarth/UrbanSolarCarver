@@ -342,12 +342,12 @@ def test_a_sliver_that_leaves_the_plane_still_fails_the_panel():
     assert len(points) == 0
 
 
-def test_every_roof_of_the_new_building_example_is_sampled():
+def test_every_roof_of_the_new_building_model_is_sampled():
     from pathlib import Path
     from urbansolarcarver.io import load_mesh
     from urbansolarcarver.run_context import RunContext, run_context
     from urbansolarcarver.surface_sampling import discretize_surface_with_normals
-    roofs = Path(__file__).resolve().parent.parent / "src/urbansolarcarver/example_projects/new_building/neighbor_roofs.ply"
+    roofs = Path(__file__).resolve().parent.parent / "examples/test_inputs/new_building/neighbor_roofs.ply"
     context = RunContext()
     with run_context(context):
         points, *_ = discretize_surface_with_normals(load_mesh(str(roofs)), 1.0)

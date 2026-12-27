@@ -2,7 +2,7 @@
   {
     "name": "new_urban_block",
     "title": "New urban block",
-    "description": "A new city block of twelve plots on open ground between existing streets. The buildings around keep their solar gain, their daylight and the solar energy on their roofs, and so do the block's own facades toward the inside, which is what opens the courtyard. One rule for the whole block, 60 % coverage, does the rest. Add an EPW weather file first, for example one from northern Greece.",
+    "description": "A new city block of twelve plots on open ground between existing streets. The buildings around keep their solar gain, their daylight and the solar energy on their roofs, and so do the block's own facades toward the inside, which is what opens the courtyard. Each plot then builds up to twice its area on at most 60 % of its ground. Add an EPW weather file first, for example one from northern Greece.",
     "mode": "benefit",
     "criterion_name": "Solar gain of the facades around",
     "drawn_sites": [
@@ -278,7 +278,11 @@
       "floor_height": 3.0,
       "min_plate_dimension": 7.5,
       "plate_tolerance": 0.2,
-      "site_coverage": 0.6
+      "site_coverage": 0.6,
+      "floor_area_ratio": 2.0,
+      "rules_per_site": true,
+      "allocation": 0.0,
+      "keep_side": "interior"
     },
     "more_criteria": [
       {
@@ -350,39 +354,120 @@
       },
       {
         "criterion": 4,
-        "name": "Solar gain of the courtyard facades",
+        "name": "Solar gain of the new buildings",
+        "settings": {
+          "geometry": "massing",
+          "sample_geometry": true
+        },
+        "test_surfaces": []
+      },
+      {
+        "criterion": 5,
+        "name": "Daylight of the new buildings",
+        "settings": {
+          "geometry": "massing",
+          "sample_geometry": true
+        },
+        "test_surfaces": []
+      }
+    ]
+  },
+  {
+    "name": "apartment_infill",
+    "title": "Infill between apartment buildings",
+    "description": "A new building fills the gap between two apartment buildings. The neighbors are drawn with their windows, balconies and solar panels, and each window and each panel is a test surface of its own. The windows keep their daylight and their winter sun, with the shade of the balconies counted, and the panels keep almost all of their solar energy.",
+    "mode": "daylight",
+    "criterion_name": "Daylight of the windows",
+    "drawn_sites": [
+      {
+        "name": "Plot",
+        "points": [
+          [
+            -12.5,
+            -12
+          ],
+          [
+            12.5,
+            -12
+          ],
+          [
+            12.5,
+            12
+          ],
+          [
+            -12.5,
+            12
+          ]
+        ]
+      }
+    ],
+    "max_height_m": 30,
+    "test_surfaces": [
+      "windows_across_the_street.ply",
+      "windows_to_the_rear_and_sides.ply"
+    ],
+    "context": [
+      "neighbors.ply"
+    ],
+    "weather": true,
+    "settings": {
+      "performance_kept": 0.95,
+      "voxel_size": 0.5,
+      "ground_floor_height": 4.0,
+      "floor_height": 3.0,
+      "min_plate_dimension": 8.0,
+      "plate_tolerance": 0.2,
+      "site_coverage": 0.6
+    },
+    "more_criteria": [
+      {
+        "name": "Solar gain of the windows to the rear and sides",
+        "mode": "benefit",
+        "test_surfaces": [
+          "windows_to_the_rear_and_sides.ply"
+        ],
+        "settings": {
+          "start_month": 10,
+          "start_day": 1,
+          "end_month": 4,
+          "end_day": 30,
+          "performance_kept": 0.95
+        }
+      },
+      {
+        "name": "Solar energy on the PV panels",
+        "mode": "irradiance",
+        "test_surfaces": [
+          "pv_panels.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.995
+        }
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "name": "Daylight of the windows",
         "settings": {
           "geometry": "massing"
         }
       },
       {
-        "criterion": 5,
-        "name": "Daylight of the courtyard facades",
+        "criterion": 2,
+        "name": "Solar gain of the windows to the rear and sides",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 3,
+        "name": "Solar energy on the PV panels",
         "settings": {
           "geometry": "massing"
         }
       }
     ]
-  },
-  {
-    "name": "new_building",
-    "title": "New building among neighbors",
-    "description": "A new building on a small plot with eight neighbors. It is carved so that their roofs and windows keep most of their solar energy.",
-    "mode": "irradiance",
-    "max_volume": [
-      "max_volume.ply"
-    ],
-    "test_surfaces": [
-      "neighbor_roofs.ply",
-      "neighbor_windows.ply"
-    ],
-    "context": [
-      "neighbors_context.ply"
-    ],
-    "weather": true,
-    "settings": {
-      "performance_kept": 0.97
-    }
   },
   {
     "name": "brownfield_regeneration",

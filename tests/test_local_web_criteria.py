@@ -11,6 +11,7 @@ from urbansolarcarver.chain_config import CRITERION_KEYS, is_chain_file, load_ch
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.local_web_service.api_models import CriterionEntry
 from urbansolarcarver.local_web_service.criteria import CRITERION_COLOURS, MODE_LABELS, chain_config_document, default_criterion_name, split_settings
+from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME
 from urbansolarcarver.local_web_service.projects import CriterionConfigError, ProjectError, ProjectStore
 from urbansolarcarver.mode_registry import MODES
 
@@ -88,7 +89,7 @@ def test_a_new_project_has_one_criterion_and_a_chain_config(tmp_path):
 
 
 # What a save of these mixed values (shared and criterion keys, the way the current app sends them) on a project made from
-# the example "New building among neighbors" returned before criteria existed, and what reading it back returned.
+# an example with the files below returned before criteria existed, and what reading it back returned.
 MIXED_VALUES = {
     "mode": "irradiance", "voxel_size": 2.0, "threshold": "performance_kept", "performance_kept": 0.4, "north_deg": 20,
     "start_month": 5, "end_month": 8, "start_day": 1, "end_day": 31, "start_hour": 8, "end_hour": 16, "smooth_iters": 2,
@@ -103,9 +104,14 @@ SETTINGS_BEFORE_CRITERIA = {
 }
 
 
-def test_the_apps_settings_save_reads_back_unchanged(tmp_path, example_project_templates):
+def test_the_apps_settings_save_reads_back_unchanged(tmp_path):
     store = ProjectStore(tmp_path, device="cpu")
-    example_project_templates.copy_example_project(store, "p", "new_building")
+    model = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "new_building"
+    store.create("p", "irradiance")
+    store.add_input("p", "max_volume", "max_volume.ply", (model / "max_volume.ply").read_bytes())
+    for name in ("neighbor_roofs.ply", "neighbor_windows.ply"):
+        store.add_criterion_test_surface("p", "1", name, (model / name).read_bytes())
+    store.add_input("p", "weather", EXAMPLE_WEATHER_FILE_NAME, (EXAMPLE_PROJECTS_FOLDER / "weather" / EXAMPLE_WEATHER_FILE_NAME).read_bytes())
     reply = store.write_config_from_values("p", MIXED_VALUES)
     assert reply.settings == SETTINGS_BEFORE_CRITERIA
     assert reply.grid_plan.voxel_size == 2.0
