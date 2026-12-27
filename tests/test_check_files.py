@@ -38,6 +38,15 @@ def test_the_envelope_comes_before_the_massing_with_the_voxel_size_of_their_anal
         ("massing", "Massing", tmp_path / "massing" / "plates.obj", 2.0)]
 
 
+def test_a_massing_with_floors_received_is_traced_with_them(tmp_path):
+    _write_analysis(tmp_path)
+    _write_built_stage(tmp_path, "massing", "plates.obj")
+    _write_manifest(tmp_path / "massing", mesh_path="plates.obj", standing_mesh_path="standing.obj", upstream_run_id="thr")
+    assert run_geometry_files(tmp_path) == []       # the mesh it names is gone: not the form alone in its place
+    (tmp_path / "massing" / "standing.obj").write_text("mesh", encoding="utf-8")
+    assert [item.path for item in run_geometry_files(tmp_path)] == [tmp_path / "massing" / "standing.obj"]
+
+
 def test_the_fallback_tolerance_stands_in_when_the_manifests_do_not_chain(tmp_path):
     _write_analysis(tmp_path)
     _write_built_stage(tmp_path, "exporting", "export.ply", upstream_run_id="an earlier thresholding")

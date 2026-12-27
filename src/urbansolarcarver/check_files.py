@@ -121,7 +121,8 @@ def run_geometry_files(run_folder, fallback_voxel_size: float = 1.0, report_unus
             continue
         folder = stage_folder(run_folder, stage)
         manifest = read_manifest(folder)
-        mesh_name = manifest.get("mesh_path") if manifest is not None else None
+        # A massing with floors received from other sites names the mesh of both: they stand on the site too
+        mesh_name = (manifest.get("standing_mesh_path") or manifest.get("mesh_path")) if manifest is not None else None
         if not isinstance(mesh_name, str):
             if report_unusable and (folder / MANIFEST_FILE).is_file():
                 report_issue("geometry_manifest_unusable",

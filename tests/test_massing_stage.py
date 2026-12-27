@@ -10,6 +10,7 @@ import yaml
 
 import urbansolarcarver
 from _chain_scene import SOUTH_CUTOFF
+from urbansolarcarver.check_files import run_geometry_files
 from urbansolarcarver.io import GLTF_TO_USC
 
 
@@ -924,7 +925,7 @@ def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that
     east_extra = before["sites"][1]["room_floor_area_m2"]
     assert west_short > 36.0 and east_extra > 36.0 and before["transfer"] is None
 
-    res = _massing_with(cfg, thr, tmp_path / "t", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+    res = _massing_with(cfg, thr, tmp_path / "run" / "massing", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
                         site_rules=rules, transfer_shortfall=True)
     dev = _plates(res)["development"]
     west, east = dev["sites"]
@@ -933,15 +934,19 @@ def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that
     assert east["received_m2"] == pytest.approx(moved, abs=36.0) and west["received_m2"] == 0.0
     assert dev["transfer"]["still_short_m2"] == pytest.approx(west_short - east["received_m2"])
     assert east["room_floor_area_m2"] == pytest.approx(east_extra - east["received_m2"], abs=1e-6)
-    assert (res.plates_path.parent / "received.obj").is_file()
+    # a study of the massing traces the form and the floors received together
+    form, received, standing = (trimesh.load(res.out_dir / name, force="mesh") for name in ("plates.obj", "received.obj", "standing.obj"))
+    assert received.volume > 0.0 and standing.volume == pytest.approx(form.volume + received.volume)
+    assert [geometry.path for geometry in run_geometry_files(tmp_path / "run", only="massing")] == [res.out_dir / "standing.obj"]
     assert res.total_floor_area == pytest.approx(west["floor_area_m2"] + east["floor_area_m2"], abs=1.0)  # the form is unchanged
 
     rules["East"]["receives"] = False
-    res = _massing_with(cfg, thr, tmp_path / "r", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
+    res = _massing_with(cfg, thr, tmp_path / "run" / "massing", min_plate_dimension=6.0, rules_per_site=True, development_sites=TWO_SITES,
                         site_rules=rules, transfer_shortfall=True)
     dev = _plates(res)["development"]
     assert dev["transfer"]["received_m2"] == 0.0 and dev["transfer"]["still_short_m2"] == pytest.approx(west_short)
-    assert not (res.plates_path.parent / "received.obj").exists()
+    assert not (res.out_dir / "received.obj").exists() and not (res.out_dir / "standing.obj").exists()
+    assert [geometry.path for geometry in run_geometry_files(tmp_path / "run", only="massing")] == [res.mesh_path]
 
 
 def test_the_build_reports_its_progress_through_the_steps_compared_and_its_seconds(tmp_path):

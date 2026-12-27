@@ -1223,5 +1223,8 @@ class MassingManifest(BaseModel):
     mesh_path: str
     # The plates in final_mesh_format; the same file as mesh_path for OBJ.
     export_mesh_path: str
+    # With a transfer between sites, the plates and the floors received in one mesh, which a study of the massing traces;
+    # None without floors received, when the plates are all that stands.
+    standing_mesh_path: Optional[str] = None
     upstream_manifest: str
     upstream_run_id: str

@@ -155,7 +155,7 @@ A study accounts for one geometry, chosen under **Built on the site** in its set
 | **Nothing** | Only the context and the terrain: the empty site. The view draws the maximum volume as a ghost, so the site still reads |
 | **Maximum volume** | The maximum volume mesh as you added it (not its voxels). A new study accounts for it |
 | **Envelope** | The envelope mesh that **Build envelope** wrote, clipped by the maximum volume |
-| **Massing** | The building massing mesh, clipped by the maximum volume |
+| **Massing** | The building massing mesh, clipped by the maximum volume. With a [transfer between sites](massing.md#transfer-between-sites) the floors received are part of it, and the view draws them in orange |
 
 **Envelope** and **Massing** are greyed until Envelope and Develop have built them, with the reason on hover ("Build the envelope first, in Envelope"); a study that accounts for one that is gone says so on its row and does not run. With several criteria the envelope is the result of the whole chain. Envelope may show the geometry out of date; Simulate still traces the mesh on disk. To compare two geometries, make two studies (**Duplicate study**) and select one, then the other.
 

@@ -54,7 +54,7 @@ OUTPUT_FIELDS = {
                       "view_measure_path", "view_heights_path", "performance_measure_path"),
     "thresholding": ("mask_path", "scores_compared_with_cutoff_path", "view_cells_open_path"),
     "exporting": ("mesh_path",),
-    "massing": ("plates_path", "mesh_path", "export_mesh_path"),
+    "massing": ("plates_path", "mesh_path", "export_mesh_path", "standing_mesh_path"),
 }
 def inputs_fingerprint(project_folder: Path, with_weather: bool = True) -> str:
     """One digest of what every run of the project reads besides its settings and test surfaces: the joined maximum volume, context
@@ -312,33 +312,40 @@ def _leaf_state(store: ProjectStore, name: str, project_json: ProjectJson, input
         return state
     if not _reads_current_run(*last_thresholding, manifest.get("upstream_run_id")):
         return "out_of_date"
-    if stage == "massing" and _counts_storeys_not_drawn(
-            resolve_stored_path(stage_folder(store.open(name) / RUN_FOLDER, stage), manifest.get("plates_path") or "plates.json")):
-        return "out_of_date"
+    if stage == "massing":
+        counts_storeys_not_drawn, has_floors_received = _what_plates_tell(
+            resolve_stored_path(stage_folder(store.open(name) / RUN_FOLDER, stage), manifest.get("plates_path") or "plates.json"))
+        # A version before 2026-12-27 wrote no mesh of the form with the floors received, so a study would leave those out
+        if counts_storeys_not_drawn or (has_floors_received and not manifest.get("standing_mesh_path")):
+            return "out_of_date"
     return "current"
 
 
-def _counts_storeys_not_drawn(plates_path: Path) -> bool:
+def _what_plates_tell(plates_path: Path) -> tuple[bool, bool]:
     """Whether a massing of a version before 2026-12-18 counted a storey that has no floor area (modules too narrow to draw a floor
-    plate), so its storeys and height are wrong and it has to be built again. A later one names its figures_version."""
+    plate), so its storeys and height are wrong and it has to be built again (a later one names its figures_version); and whether
+    it has floors received from other sites."""
     try:
         stat = plates_path.stat()
     except OSError:
-        return False
-    return _read_counts_storeys_not_drawn(plates_path, stat.st_mtime_ns, stat.st_size)
+        return False, False
+    return _read_what_plates_tell(plates_path, stat.st_mtime_ns, stat.st_size)
 
 
 @functools.lru_cache(maxsize=64)
-def _read_counts_storeys_not_drawn(plates_path: Path, _modified_ns: int, _size: int) -> bool:
-    """_counts_storeys_not_drawn of a file as it was at that time and size: the state is asked for often, the file can be large."""
+def _read_what_plates_tell(plates_path: Path, _modified_ns: int, _size: int) -> tuple[bool, bool]:
+    """_what_plates_tell of a file as it was at that time and size: the state is asked for often, the file can be large."""
     try:
         plates = json.loads(plates_path.read_text(encoding="utf-8"))
         development, areas = plates.get("development"), plates.get("floor_area_m2_per_floor")
-        if not development or "figures_version" in development or "storeys" not in development or areas is None:
-            return False
-        return development["storeys"] != sum(area > 0.0 for area in areas)
+        if not development:
+            return False, False
+        received = ((development.get("transfer") or {}).get("received_m2") or 0.0) > 0.0
+        if "figures_version" in development or "storeys" not in development or areas is None:
+            return False, received
+        return development["storeys"] != sum(area > 0.0 for area in areas), received
     except (OSError, ValueError, TypeError, AttributeError):
-        return False
+        return False, False
 
 
 def _settings_changed(store: ProjectStore, name: str, stage: str, record: StageRecord, current_config: UserConfig) -> bool:

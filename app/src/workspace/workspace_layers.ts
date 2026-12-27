@@ -23,7 +23,7 @@ export const LAYERS_SHOWN_IN_SIMULATE: Record<StudyStand, readonly LayerName[]> 
   max_volume: ["max_volume", "context", "terrain", "base_image", "study_values"],
   base_volume: ["base_volume", "context", "terrain", "base_image", "study_values"],
   envelope: ["envelope", "context", "terrain", "base_image", "study_values"],
-  massing: ["building_massing", "context", "terrain", "base_image", "study_values"],
+  massing: ["building_massing", "massing_received", "context", "terrain", "base_image", "study_values"],     // the floors received stand too
 };
 // The layers Develop shows by default: the building massing in the envelope, the maximum volume as a ghost, the surroundings.
 // Develop draws the form, the room the envelope leaves (green) and what the envelope cuts from the form FAR asks (red); the

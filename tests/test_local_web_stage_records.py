@@ -154,6 +154,25 @@ def test_a_massing_that_counts_a_storey_without_floor_area_is_out_of_date_until_
     assert run_and_wait(worker, name, ["massing"]).stages == ["massing"]
 
 
+def test_a_massing_with_a_transfer_and_no_mesh_of_what_stands_is_out_of_date(built_project):
+    """Versions before 2026-12-27 wrote no mesh of the form with the floors received, so a study would leave those out."""
+    store, name, _worker = built_project
+    massing = store.open(name) / "run" / "massing"
+    plates, manifest = massing / "plates.json", json.loads((massing / "manifest.json").read_text(encoding="utf-8"))
+
+    def status_with(transfer, **named):
+        plates.write_text(json.dumps({"plates": [], "floor_area_m2_per_floor": [62.0],
+                                      "development": {"storeys": 1, "figures_version": 2, "transfer": transfer}}), encoding="utf-8")
+        (massing / "manifest.json").write_text(json.dumps({**manifest, **named}), encoding="utf-8")
+        return stage_status(store, name)["massing"]
+
+    assert status_with(None) == "current"
+    assert status_with({"received_m2": 0.0}) == "current"
+    assert status_with({"received_m2": 40.0}) == "out_of_date"
+    (massing / "standing.obj").write_text("mesh", encoding="utf-8")
+    assert status_with({"received_m2": 40.0}, standing_mesh_path="standing.obj") == "current"
+
+
 def test_massing_alone_runs_while_the_envelope_is_out_of_date_and_the_envelope_keeps_its_mark(built_project):
     """Review Focus 5 (R2 5): Build massing and Build envelope each run their own stage; the other part keeps its out-of-date mark."""
     store, name, worker = built_project

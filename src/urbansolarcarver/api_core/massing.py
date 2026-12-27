@@ -38,6 +38,7 @@ from ._util import ThresholdedGrid, _resolve_cfg, ensure_diag, load_thresholded_
 # plates of the earlier format behind.
 _MASSING_OUTPUTS = (
     "plates.json", "plates.obj", "plates.ply", "plates.stl", "plates.glb", "outside.obj", "room.obj", "received.obj",
+    "standing.obj",
     "diagnostics/diagnostic.json",
 )
 
@@ -455,6 +456,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         _write_plates_mesh(room_meshes, out_path / "room.obj", "obj")
     if received_meshes:
         _write_plates_mesh(received_meshes, out_path / "received.obj", "obj")
+        _write_plates_mesh(meshes + received_meshes, out_path / "standing.obj", "obj")      # what a study of the massing traces
     export_mesh_path = out_path / f"plates.{settings.final_mesh_format}"
     if export_mesh_path != mesh_path:
         _write_plates_mesh(meshes, export_mesh_path, settings.final_mesh_format)
@@ -493,6 +495,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         run_id=new_run_id(), plates_path=stored_path(plates_path, out_path),
         mesh_path=stored_path(mesh_path, out_path),
         export_mesh_path=stored_path(export_mesh_path, out_path),
+        standing_mesh_path=stored_path(out_path / "standing.obj", out_path) if received_meshes else None,
         upstream_manifest=stored_path(chain.thr.manifest_path, out_path),
         upstream_run_id=thr_run_id))
 

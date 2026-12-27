@@ -136,6 +136,7 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
   const maxVolume = (appearance: "solid" | "ghost") => geometry.maxVolume && maxVolumeLayer(geometry.maxVolume.clone(), appearance);
   const envelope = () => geometry.envelope && envelopeLayer(geometry.envelope.clone());
   const massing = () => geometry.massing && buildingMassingLayer(geometry.massing.clone());
+  const massingReceived = () => geometry.massingReceived && massingReceivedLayer(geometry.massingReceived.clone());
 
   const surfaces = (set: THREE.BufferGeometry) => testSurfacesLayer([{ name: "plain", colour: null, geometry: set.clone(), labels: [] }]);
 
@@ -167,7 +168,7 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
     massing: () => (geometry.massing === null ? null : take({
       building_massing: massing(),
       massing_room: geometry.massingRoom && massingRoomLayer(geometry.massingRoom.clone()),
-      massing_received: geometry.massingReceived && massingReceivedLayer(geometry.massingReceived.clone()),
+      massing_received: massingReceived(),
       massing_outside: geometry.massingOutside && massingOutsideLayer(geometry.massingOutside.clone()),
     })),
     study: (values, stand, range) => {
@@ -180,6 +181,7 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
         base_volume: stand === "base_volume" ? geometry.baseVolume && baseVolumeLayer(geometry.baseVolume.clone(), "solid") : null,
         envelope: stand === "envelope" ? envelope() : null,
         building_massing: stand === "massing" ? massing() : null,
+        massing_received: stand === "massing" ? massingReceived() : null,
         study_values: patches,
       }, { wholeSite: true, envelopeSeeThrough: stand === "envelope" });
     },

@@ -171,7 +171,8 @@ envelope's modules, in the same order as its room, until it holds what it is giv
 besides its envelope, its coverage and its height limit. The modules received are written to `received.obj` and taken out of
 the room; the form itself (`plates.json`, `plates.obj`) is unchanged. `development.transfer` gives what the short sites miss
 (`short_m2`), what was received (`received_m2`) and what is still short (`still_short_m2`); each site in `development.sites`
-gets `received_m2`.
+gets `received_m2`. A study of the massing in Simulate traces the floors received with the form
+(`standing.obj`).
 
 ### Room left and floors cut by the envelope
 
@@ -227,6 +228,9 @@ In `<out_dir>/massing/`:
   (see [Room left and floors cut by the envelope](#room-left-and-floors-cut-by-the-envelope));
 - `received.obj`: with a transfer between sites, the floors the receiving sites take
   (see [Transfer between sites](#transfer-between-sites));
+- `standing.obj`: with floors received, the form and those floors in one mesh, which the studies of the massing trace
+  (`standing_mesh_path` in the manifest). A massing with a transfer that an earlier version built has none, and the app marks
+  it out of date;
 - `plates.json`: one entry per plate (floor, z bottom and top, outline and
   holes in world coordinates, area, number of modules (`bays`), share of its volume outside
   the envelope), plus the floor area per floor and in total;
