@@ -1,8 +1,8 @@
-// Test surfaces picked on the surroundings (design/test-surfaces-on-context.md), and the renaming of a surface set. Picking starts in
+// Test surfaces picked on the surroundings or the maximum volume (design/test-surfaces-on-context.md), and the renaming of a surface set. Picking starts in
 // the Site section's Test surfaces box (Pick from surroundings, or Edit picks of a picked set) and ends when the step is not shown any
 // more. Use makes a surface set (or adds to one, or saves an edit), which no criterion uses until it is switched on there; the stored
 // files, the test surfaces drawn and the stage status are read again. The picker itself is ContextPicker, drawn over the 3D view.
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { BufferGeometry } from "three";
 import { failureTextOf, getSurfacePicks, pickSurfaceSet, renameSurfaceSet, reportServiceProblem, type InputFileInfo } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
@@ -28,6 +28,8 @@ interface SurfacePickingOptions {
   applies: boolean;
   /** The surroundings' geometry as the view draws it (context files and drawn blocks), whose faces are picked; null: no picker. */
   context: BufferGeometry | null;
+  /** The maximum volume as the view draws it, whose facades and roofs are picked too; null: none. */
+  maxVolume: BufferGeometry | null;
   origin: Point3;
   /** Picking started: another tool of the view (drawing on the ground) ends. */
   onStart: () => void;
@@ -48,7 +50,7 @@ export interface SurfacePicking {
   pickerTool: ((scene: ViewerScene) => ReactNode) | null;
 }
 
-export function useSurfacePicking({ testSurfaceFiles, applies, context, origin, onStart, reloadStoredFiles, reloadRoles, refreshStageStatus }: SurfacePickingOptions): SurfacePicking {
+export function useSurfacePicking({ testSurfaceFiles, applies, context, maxVolume, origin, onStart, reloadStoredFiles, reloadRoles, refreshStageStatus }: SurfacePickingOptions): SurfacePicking {
   const { token, project, onServiceProblem } = useProjectSession();
   const [picking, setPicking] = useState<PickingState | null>(null);
   const setNames: Record<string, string> = Object.fromEntries(testSurfaceFiles.map((file) => [file.name, file.shown_name ?? file.name]));
@@ -106,8 +108,9 @@ export function useSurfacePicking({ testSurfaceFiles, applies, context, origin, 
       reportPickProblem(error);
     }
   };
-  const pickerTool = picking === null || !pickingApplies || context === null ? null : (scene: ViewerScene) => (
-    <ContextPicker scene={scene} origin={origin} geometry={context} colour={PICKING_COLOUR}
+  const geometries = useMemo(() => ({ context, max_volume: maxVolume }), [context, maxVolume]);
+  const pickerTool = picking === null || !pickingApplies || (context === null && maxVolume === null) ? null : (scene: ViewerScene) => (
+    <ContextPicker scene={scene} origin={origin} geometries={geometries} colour={PICKING_COLOUR}
                    editing={picking.editing === undefined ? undefined : { name: picking.editing.name, picks: picking.editing.picks }}
                    pickedSets={pickedSets} newSetName={nextPickedName()} busy={picking.busy} problem={picking.problem}
                    onUse={(picks, target) => { void savePicks(picks, target); }} onCancel={() => setPicking(null)} />

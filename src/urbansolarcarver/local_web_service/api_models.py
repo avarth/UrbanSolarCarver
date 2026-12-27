@@ -268,10 +268,11 @@ class GroundOutline(BaseModel):
 
 
 class SurfacePick(BaseModel):
-    """A pick of a flat piece of the surroundings (design/test-surfaces-on-context.md): the point clicked, in the input files'
-    coordinates, and the direction of the click's ray (the piece faces against it)."""
+    """A pick of a flat piece of the surroundings or of the maximum volume (design/test-surfaces-on-context.md): the point clicked, in
+    the input files' coordinates, the direction of the click's ray (the piece faces against it), and which of the two was clicked."""
     point: list[float] = Field(min_length=3, max_length=3)
     ray: list[float] = Field(min_length=3, max_length=3)
+    on: Literal["context", "max_volume"] = "context"
 
 
 class SurfaceSetJson(BaseModel):

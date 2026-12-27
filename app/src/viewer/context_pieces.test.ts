@@ -28,6 +28,16 @@ test("an indexed quad, whose triangles share their vertices, is one piece too", 
   expect(trianglesOf(geometry, [1])).toEqual([[[0, 0, 0], [1, 1, 0], [0, 1, 0]]]);
 });
 
+test("a piece ends at an edge four faces share, where two volumes touch, as in the service", () => {
+  // Two facades side by side in one plane, and the two party walls behind the edge between them
+  const geometry = soup([
+    [[0, 0, 0], [1, 0, 0], [1, 0, 1]], [[1, 0, 0], [2, 0, 0], [1, 0, 1]],
+    [[1, 0, 0], [1, 1, 0], [1, 0, 1]], [[1, 0, 0], [1, 1, 0], [1, 0, 1]],
+  ]);
+  expect(flatPieceFaces(geometry, 0)).toEqual([0]);
+  expect(flatPieceFaces(geometry, 1)).toEqual([1]);
+});
+
 test("the floor and the wall of a box corner are two pieces, though they share an edge", () => {
   const geometry = soup([
     ...QUAD,

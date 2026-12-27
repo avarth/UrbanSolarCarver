@@ -302,7 +302,7 @@ def _inspect_version_or_refuse(store: ProjectStore, name: str, path: Path, versi
 
 
 NOT_FLIPPED_MADE_IN_APP = {
-    "picked": "This set was picked on the context and is built again from its picks, so a flip of its file would not last: pick it "
+    "picked": "This set was picked in the app and is built again from its picks, so a flip of its file would not last: pick it "
               "again from the other side.",
     "drawn": "This set was drawn on the ground and is built again from its outline, so a flip of its file would not last.",
 }

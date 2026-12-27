@@ -47,7 +47,7 @@ A **surface** is a set of triangles joined by shared edges, as the engine's load
 
 For the same reason a test surface file that is **closed as a whole** cannot be flipped. The loader turns every closed body outward, so its surfaces would come back the way they were. Such a file shows **This file is a closed mesh, so its surfaces cannot be flipped.** and its Flip mode and Flip all buttons are off.
 
-A set made in the app is not flipped either. A set picked on the context is built again from its picks whenever the context files change, and each face looks toward where it was clicked from, so a flip saved in the check would be undone at the next change. Its row says **Picked faces look toward the side they were clicked from. To turn one, pick it again from the other side.** A set drawn on the ground is built again from its outline and always faces up; its row says **Surfaces drawn on the ground always face up.** The check still draws both, so a picked face that looks the wrong way shows orange.
+A set made in the app is not flipped either. A picked set is built again from its picks whenever the context or the maximum volume it was picked on changes, and each face looks toward where it was clicked from, so a flip saved in the check would be undone at the next change. Its row says **Picked faces look toward the side they were clicked from. To turn one, pick it again from the other side.** A set drawn on the ground is built again from its outline and always faces up; its row says **Surfaces drawn on the ground always face up.** The check still draws both, so a picked face that looks the wrong way shows orange.
 
 ## Flipping
 

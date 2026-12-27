@@ -54,8 +54,11 @@ function adjacencyOf(geometry: THREE.BufferGeometry): Adjacency {
     }
   }
   const neighbours: number[][] = triangles.map(() => []);
+  // Only an edge of exactly two faces joins them, as in the service: at the edge four faces share, where two volumes touch, a piece ends
   for (const faces of facesOfEdge.values()) {
-    for (const a of faces) for (const b of faces) if (a !== b) neighbours[a].push(b);
+    if (faces.length !== 2) continue;
+    neighbours[faces[0]].push(faces[1]);
+    neighbours[faces[1]].push(faces[0]);
   }
   const adjacency = { triangles, normals, neighbours };
   adjacencies.set(geometry, adjacency);

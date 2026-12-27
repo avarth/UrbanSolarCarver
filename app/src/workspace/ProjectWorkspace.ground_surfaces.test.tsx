@@ -67,7 +67,7 @@ async function dragHandle(label: string, x: number, y: number) {
 test("Draw in the Test surfaces box draws a rectangle on the ground, saved at once as Ground 1, then edited", async () => {
   const service = new FakeService(NOTHING_RUN, null);
   await openWith(service);
-  expect(titleButtons()).toEqual(["Draw", "Import"]);
+  expect(titleButtons()).toEqual(["Draw", "Pick", "Import"]);
   await press(buttonIn(box(), "Draw"));
   expect(editor()!.textContent).toContain("Drawing Ground 1");
   await press([...editor()!.querySelectorAll<HTMLButtonElement>(".site-editor-shapes button")].find((button) => button.textContent === "Rectangle")!);

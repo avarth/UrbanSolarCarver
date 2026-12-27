@@ -94,7 +94,7 @@ def test_new_picks_replace_a_picked_set_and_the_criteria_using_it_are_joined_aga
     reply = _pick(client, [EAST, NORTH], replace="picked_1.ply")
     assert reply.status_code == 200 and reply.json()["triangle_count"] == 4 and reply.json()["shown_name"] == "Picked 1"
     assert trimesh.load(str(joined), force="mesh").area == pytest.approx(before + 100)
-    assert client.get("/api/projects/p/surface-sets/picked_1.ply/picks").json()["picks"] == [EAST, NORTH]
+    assert client.get("/api/projects/p/surface-sets/picked_1.ply/picks").json()["picks"] == [{**EAST, "on": "context"}, {**NORTH, "on": "context"}]
 
 
 def test_an_uploaded_set_takes_no_picks_but_can_be_renamed(with_building):
@@ -184,3 +184,81 @@ def test_a_picked_set_written_with_its_pieces_joined_is_built_again_once(with_bu
     modified = path.stat().st_mtime_ns
     refresh_changed_inputs(store, "p")
     assert path.stat().st_mtime_ns == modified                       # once: a set written with its pieces apart is left alone
+
+
+# Two sites 20 m wide and 10 m deep, 30 m high at most, 10 m apart: the first one's east wall is the plane x = 120
+def _site(name, x, y=0.0, turned=False):
+    corners = [[x, y, 0], [x, y + 10, 0], [x + 20, y + 10, 0], [x + 20, y, 0]]          # clockwise, as some outlines are drawn
+    return {"name": name, "points": corners[::-1] if turned else corners, "height": 30.0}
+
+
+SITE_EAST = {"point": [120, 4, 15], "ray": [-1, 0, 0], "on": "max_volume"}
+SITE_TOP = {"point": [105, 5, 30], "ray": [0, 0, -1], "on": "max_volume"}
+
+
+def _save_sites(client, sites, height=30.0):
+    assert client.put("/api/projects/p/sites", json={"sites": sites}).status_code == 200
+    reply = client.put("/api/projects/p/heights", json={"max": {"for_all_sites": True, "value": height}, "base": {"for_all_sites": True, "value": None}})
+    assert reply.status_code == 200, reply.text
+
+
+@pytest.fixture
+def with_sites(client_with_inputs):
+    _save_sites(client_with_inputs, [_site("A", 100.0), _site("B", 130.0, turned=True)])
+    assert client_with_inputs.put("/api/projects/p/max-volume-source", json={"source": "sites"}).status_code == 200
+    return client_with_inputs
+
+
+def test_a_wall_of_a_sites_maximum_volume_is_picked_whole_and_beside_picks_on_the_context(with_sites, projects_folder):
+    upload(with_sites, "p", "context", BUILDING)
+    reply = _pick(with_sites, [SITE_EAST, EAST])
+    assert reply.status_code == 200 and reply.json()["picks_lost"] is None
+    mesh = _stored_mesh(projects_folder, "picked_1.ply")
+    assert mesh.area == pytest.approx(10 * 30 + 10 * 10) and np.allclose(mesh.face_normals, [1, 0, 0])
+
+
+def test_picking_on_a_maximum_volume_the_project_does_not_have_is_refused(client_with_inputs):
+    client_with_inputs.put("/api/projects/p/max-volume-source", json={"source": "sites"})        # no site drawn yet
+    reply = _pick(client_with_inputs, [SITE_EAST])
+    assert reply.status_code == 404 and "maximum volume" in reply.json()["detail"]
+
+
+@pytest.mark.parametrize("name, x", [("A", 120.0), ("B", 150.0)])        # one outline clockwise, one counter-clockwise
+def test_a_picked_wall_follows_its_site_when_it_moves_and_when_its_height_changes(with_sites, projects_folder, name, x):
+    client = with_sites
+    _pick(client, [{**SITE_EAST, "point": [x, 4, 25]}])
+    sites = [_site("A", 100.0), _site("B", 130.0, turned=True)]
+    for site in sites:
+        if site["name"] == name:
+            site["points"] = [[px + 40, py + 50, pz] for px, py, pz in site["points"]]
+    _save_sites(client, sites, height=12.0)              # lower than the point that was clicked
+    mesh = _stored_mesh(projects_folder, "picked_1.ply")
+    assert np.allclose(mesh.vertices[:, 0], x + 40) and np.allclose(mesh.face_normals, [1, 0, 0])
+    assert mesh.area == pytest.approx(10 * 12)
+    files = {file["name"]: file for file in client.get("/api/projects/p").json()["inputs"]["test_surfaces"]}
+    assert files["picked_1.ply"]["picks_lost"] is None
+
+
+def test_a_picked_top_follows_the_height_and_a_deleted_sites_wall_is_counted_as_lost(with_sites, projects_folder):
+    client = with_sites
+    _pick(client, [SITE_TOP, {**SITE_EAST, "point": [150, 4, 15]}])
+    _save_sites(client, [_site("A", 100.0)], height=20.0)
+    mesh = _stored_mesh(projects_folder, "picked_1.ply")
+    assert np.allclose(mesh.vertices[:, 2], 20) and np.allclose(mesh.face_normals, [0, 0, 1])
+    files = {file["name"]: file for file in client.get("/api/projects/p").json()["inputs"]["test_surfaces"]}
+    assert files["picked_1.ply"]["picks_lost"] == 1
+
+
+def test_a_wall_picked_on_a_maximum_volume_file_follows_the_file(client_with_inputs, projects_folder):
+    client = client_with_inputs
+    top = trimesh.load(str(projects_folder / "p" / "inputs" / "joined" / "max_volume.ply"), force="mesh").bounds
+    middle = top.mean(axis=0)
+    pick = {"point": [top[1][0], middle[1], middle[2]], "ray": [-1, 0, 0], "on": "max_volume"}
+    assert _pick(client, [pick]).status_code == 200
+    # Switched to the sites, of which there are none: nothing to lie on
+    client.put("/api/projects/p/max-volume-source", json={"source": "sites"})
+    files = {file["name"]: file for file in client.get("/api/projects/p").json()["inputs"]["test_surfaces"]}
+    assert files["picked_1.ply"]["picks_lost"] == 1
+    client.put("/api/projects/p/max-volume-source", json={"source": "mesh"})
+    files = {file["name"]: file for file in client.get("/api/projects/p").json()["inputs"]["test_surfaces"]}
+    assert files["picked_1.ply"]["picks_lost"] is None

@@ -239,7 +239,7 @@ test("each box of Site keeps its description in an (i) beside its name, also onc
   await openWorkspace(new FakeService(NOTHING_RUN, null), project(NOTHING_RUN));       // with a maximum volume and test surfaces
   const site = stepRow("Site");
   expect(helpOf(site, "context")).toBe("Existing buildings and trees around the site.");
-  expect(helpOf(site, "test surfaces")).toBe("Windows, facades or roofs that should keep their sun, daylight or views. Import files, or pick faces on the context.");
+  expect(helpOf(site, "test surfaces")).toBe("Windows, facades or roofs that should keep their sun, daylight or views. Import files, or pick faces on the context or on the maximum volume.");
   expect(helpOf(site, "terrain")).toBe("The ground surface. It blocks sun and sky. Building is possible only above it.");
   expect(helpOf(site, "maximum volume")).toBe("The largest volume a building may occupy, as one or more closed meshes.");
   openLocation();
@@ -292,5 +292,5 @@ test("a change of the context reads the surface sets again, so a picked set says
   Object.defineProperty(picker, "files", { value: [new File(["v 0 0 0"], "more.obj")], configurable: true });
   act(() => picker.dispatchEvent(new Event("change", { bubbles: true })));
   await settle();
-  expect(surfaceSetsBox()!.textContent).toContain("2 picked faces are no longer in the context");
+  expect(surfaceSetsBox()!.textContent).toContain("2 picked faces are no longer there");
 });

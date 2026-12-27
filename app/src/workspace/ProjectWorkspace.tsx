@@ -643,7 +643,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // shown any more. The surroundings picked on are the context files and the drawn blocks, the geometry the view draws (the service finds
   // a pick in the joined context, which holds both).
   const surfacePicking = useSurfacePicking({
-    testSurfaceFiles: files.test_surfaces, applies: siteSectionShown, context: contextGeometry, origin,
+    testSurfaceFiles: files.test_surfaces, applies: siteSectionShown, context: contextGeometry, maxVolume, origin,
     onStart: () => ground.end(), reloadStoredFiles: testSurfaceCalls.reloadStoredFiles, reloadRoles, refreshStageStatus,
   });
   const startGround = (tool: GroundTool) => {
@@ -701,7 +701,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const testSurfacesBox = (
     <>
     <SurfaceSetsBox files={files.test_surfaces} onAddFiles={addFiles} onRemoveFile={removeSurfaceSet} targetedBy={criteriaTargeting} disabledReason={inputsDisabledReason}
-                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={hasContext && props.mode === "inputs" ? surfacePicking.startPicking : undefined}
+                    drawingProblems={testSurfacesMesh.drawingProblems} onPickFromSurroundings={(hasContext || maxVolume !== null) && props.mode === "inputs" ? surfacePicking.startPicking : undefined}
                     onRenameSet={surfacePicking.renameSet} onEditPicks={(fileName) => { void surfacePicking.editPicks(fileName); }}
                     onDraw={props.mode === "inputs" ? () => startGround({ kind: "draw" }) : undefined}
                     onEditOutline={props.mode === "inputs" ? (fileName) => startGround({ kind: "edit", file: fileName }) : undefined} />

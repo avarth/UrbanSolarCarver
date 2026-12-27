@@ -1499,7 +1499,7 @@ class ProjectStore:
             project_json.stored_files.get(role, {}).pop(file_name, None)
             if role == site_input.MAX_VOLUME_ROLE:
                 site_input.update_kept_volume(project_folder, project_json)
-            if role == "context":
+            if role in picked_surfaces.JOINED_MASS:
                 self.rebuild_picked_sets(project_folder, project_json)
             if role in OPTIONAL_MESH_ROLES or role in (site_input.MAX_VOLUME_ROLE, WEATHER_ROLE):
                 self._update_optional_paths(project_folder, name)
@@ -1725,28 +1725,29 @@ class ProjectStore:
     # ---- Surface sets: names, and sets picked on the surroundings (picked_surfaces.py) ------------------------------------------
 
     def pick_surface_set(self, name: str, picks: list[SurfacePick], set_name: str | None, replace: str | None) -> InputFileInfo:
-        """Make a surface set from *picks* on the surroundings: a new stored test surface file (picked_<n>.ply, named *set_name* or
+        """Make a surface set from *picks* on the surroundings and the maximum volume: a new stored test surface file (picked_<n>.ply, named *set_name* or
         "Picked n"), or the picked set *replace*, whose picks they become; the criteria and studies that use it are joined again.
 
-        ProjectError 404 without surroundings or for an unknown set, 422 when no pick lies on the surroundings, for a set that was
-        not picked, or a name another set has.
+        ProjectError 404 without what the picks lie on or for an unknown set, 422 when no pick finds a face, for a set that was not
+        picked, or a name another set has.
         """
         with self.project_lock(name):
             project_folder = self.open(name)
             project_json = self.read_project_json(name)
-            context = picked_surfaces.load_context(project_folder)
-            if context is None:
-                raise ProjectError("The project has no context to pick surfaces on.", status_code=404)
-            mesh, lost = picked_surfaces.picked_mesh(context, picks)
+            masses = picked_surfaces.load_picked_masses(project_folder, picks)
+            if all(mass is None for mass in masses.values()):
+                raise ProjectError("The project has no context to pick surfaces on." if "context" in masses
+                                   else "The project has no maximum volume to pick surfaces on.", status_code=404)
+            mesh, lost = picked_surfaces.picked_mesh(masses, picks)
             if mesh is None:
-                raise ProjectError("None of the picks is on the context.", status_code=422)
+                raise ProjectError("None of the picks is on the context or the maximum volume.", status_code=422)
             recorded = project_json.input_files.setdefault(test_surfaces.ROLE, {})
             if replace is not None:
                 surface_set = project_json.surface_sets.get(replace)
                 if replace not in recorded:
                     raise ProjectError(f"There is no surface set '{replace}'.", status_code=404)
                 if surface_set is None or surface_set.picks is None:
-                    raise ProjectError("Only sets picked on the context can be edited by picking.", status_code=422)
+                    raise ProjectError("Only picked sets can be edited by picking.", status_code=422)
                 file_name = replace
                 if set_name is not None:
                     surface_set.name = picked_surfaces.checked_set_name(set_name, project_json, replace)
@@ -1831,22 +1832,22 @@ class ProjectStore:
             raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
         surface_set = project_json.surface_sets.get(file_name)
         if surface_set is None or surface_set.picks is None:
-            raise ProjectError("This surface set was not picked on the context.", status_code=422)
+            raise ProjectError("This surface set was not picked.", status_code=422)
         return surface_set.picks
 
     @staticmethod
     def rebuild_picked_sets(project_folder: Path, project_json: ProjectJson) -> list[str]:
-        """Build each picked set again from its picks on the surroundings as they are now, and join again the criteria and studies
+        """Build each picked set again from its picks on the surroundings and the maximum volume as they are now, and join again the criteria and studies
         that use one that changed; the files that changed. A set none of whose picks finds a face keeps its file and counts them
         all as lost."""
         picked = {file_name: surface_set for file_name, surface_set in project_json.surface_sets.items()
                   if surface_set.picks and file_name in project_json.input_files.get(test_surfaces.ROLE, {})}
         if not picked:
             return []
-        context = picked_surfaces.load_context(project_folder)
+        masses = picked_surfaces.load_picked_masses(project_folder, [pick for surface_set in picked.values() for pick in surface_set.picks])
         changed = []
         for file_name, surface_set in picked.items():
-            mesh, lost = (None, len(surface_set.picks)) if context is None else picked_surfaces.picked_mesh(context, surface_set.picks)
+            mesh, lost = picked_surfaces.picked_mesh(masses, surface_set.picks)
             surface_set.picks_lost = lost
             if mesh is None:
                 continue

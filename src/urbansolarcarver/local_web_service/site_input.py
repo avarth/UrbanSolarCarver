@@ -26,6 +26,7 @@ from ..io import save_mesh
 from ..sites import Site, all_points, check_site, site_base_volume, site_polygon, site_rise, site_volume, sites_volume
 from .api_models import HeightsJson, MaxVolumeSource, ProjectJson, SiteJson, SiteOverlap, SitesReply
 from .criteria import KEPT_VOLUME_GLOB, KEPT_VOLUME_PATH
+from .picked_surfaces import follow_sites
 from .project_names import ProjectError
 
 MAX_VOLUME_ROLE = "max_volume"
@@ -173,7 +174,7 @@ def save_sites(store, name: str, entries: list[SiteJson]) -> SitesReply:
             return sites_reply(store, name)
         volumes_before = _volumes_of(project_json.sites, project_json.heights)
         project_json.sites = list(entries)
-        _apply(store, name, project_folder, project_json, volumes_changed=volumes_before != _volumes_of(entries, project_json.heights))
+        _apply(store, name, project_folder, project_json, volumes_before)
     return sites_reply(store, name)
 
 
@@ -192,15 +193,18 @@ def set_heights(store, name: str, heights: HeightsJson) -> SitesReply:
         project_folder = store.open(name)
         volumes_before = _volumes_of(project_json.sites, project_json.heights)
         project_json.heights = heights
-        _apply(store, name, project_folder, project_json,
-               volumes_changed=volumes_before != _volumes_of(project_json.sites, heights))
+        _apply(store, name, project_folder, project_json, volumes_before)
     return sites_reply(store, name)
 
 
-def _apply(store, name: str, project_folder: Path, project_json: ProjectJson, *, volumes_changed: bool) -> None:
-    """Build what the stored sites and heights make while the project uses them, and write project.json and config.yaml."""
-    if uses_sites(project_json) and volumes_changed:
+def _apply(store, name: str, project_folder: Path, project_json: ProjectJson, volumes_before: list[Site]) -> None:
+    """Build what the stored sites and heights make while the project uses them, and write project.json and config.yaml; the test
+    surfaces picked on the sites of *volumes_before* follow them."""
+    volumes = _volumes_of(project_json.sites, project_json.heights)
+    if uses_sites(project_json) and volumes_before != volumes:
         _build_joined_from_sites(store, project_folder, project_json)
+        follow_sites(project_json, volumes_before, volumes)
+        store.rebuild_picked_sets(project_folder, project_json)
         project_json.inputs_revision += 1
     update_kept_volume(project_folder, project_json)
     store.write_project_json(name, project_json)
@@ -233,6 +237,7 @@ def set_max_volume_source(store, name: str, source: MaxVolumeSource) -> SitesRep
             finally:
                 if temporary_path is not None:
                     temporary_path.unlink(missing_ok=True)
+        store.rebuild_picked_sets(project_folder, project_json)
         project_json.inputs_revision += 1
         update_kept_volume(project_folder, project_json)
         store.write_project_json(name, project_json)

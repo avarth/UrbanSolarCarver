@@ -25,7 +25,7 @@ afterEach(endWorkspaceTest);
 const CITY_OBJ = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 1 1\nv 0 0 1\nf 1 2 3\nf 1 3 4\nf 1 4 5\nf 1 5 6\n";
 const CITY: InputFileInfo = { name: "city.obj", triangle_count: 4 };
 const ROOFS_SET: InputFileInfo = { name: "picked_1.ply", triangle_count: 2, shown_name: "Roofs", picked: true };
-const FLOOR_PICK = { point: [0.5, 0.25, 0], ray: [0, 0, -1] };
+const FLOOR_PICK = { point: [0.5, 0.25, 0], ray: [0, 0, -1], on: "context" as const };
 
 /** The unit ray from the fake scene's camera, at (100, 0, 0), to *point*. */
 function rayTo(point: number[]): number[] {
@@ -83,15 +83,19 @@ async function chooseFromSetMenu(setName: string, item: string) {
     .find((candidate) => candidate.getAttribute("aria-label")!.startsWith(item))!);
 }
 
-test("Pick is in the Site step's Test surfaces box only while the project has surroundings (context files here; drawn blocks in the blocks tests)", async () => {
+test("Pick is in the Site step's Test surfaces box: without surroundings it picks on the maximum volume, with them the bar has a choice", async () => {
   await openCarve([FACADES], { withSurroundings: false });
-  expect([...box().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent)).toEqual(["Draw", "Import"]);
-  expect(pickButton()).toBeNull();
+  await press(pickButton()!);
+  expect(bar()!.querySelector(".site-editor-steps")!.textContent).toContain("of the maximum volume");
+  expect(bar()!.querySelector('[aria-label="Pick on"]')).toBeNull();
   endWorkspaceTest();
   startWorkspaceTest();
   await openCarve([FACADES]);
   expect([...box().querySelectorAll(".input-box-title-row button:not(.setting-info)")].map((button) => button.textContent)).toEqual(["Draw", "Pick", "Import"]);
   expect(bar()).toBeNull();
+  await press(pickButton()!);
+  expect(bar()!.querySelector('[aria-label="Pick on"] [aria-pressed="true"]')!.textContent).toBe("Context");
+  await press(buttonIn(bar()!, "Cancel"));
   // The criterion's panel offers no picking: only its switches
   openStep("Criteria");
   openPanelSection("Test surfaces");
@@ -115,7 +119,7 @@ test("Inputs: pick a face, Use makes a new set from the pick, which no criterion
   expect(service.requests.lastIndexOf("GET /inputs/test_surfaces")).toBeGreaterThan(service.requests.indexOf("POST /surface-sets/picked"));
   expect(bar()).toBeNull();
   expect(setNames()).toEqual(["facades.obj", "Picked 1"]);
-  expect(detailsOf("Picked 1")).toEqual(["2 triangles, picked on the context"]);
+  expect(detailsOf("Picked 1")).toEqual(["2 triangles, picked in the view"]);
   expect(detailsOf("facades.obj")).toEqual(["1 triangle"]);       // its users are in the refusal, the first line
   expect(setsOfCriterion()).toEqual(["facades.obj"]);
   expect(surfaceSetSwitches()).toEqual([["facades.obj", true], ["Picked 1", false]]);
@@ -147,7 +151,7 @@ test("Inputs: Add to a picked set another criterion uses joins its picks with th
   expect(sent.picks.map((pick) => pick.point)).toEqual([[0.5, 0.25, 0], [0, 0.5, 0.5]]);
   expect(sent.picks[0]).toEqual(FLOOR_PICK);
   expect(bar()).toBeNull();
-  expect(detailsOf("Roofs")).toEqual(["4 triangles, picked on the context"]);
+  expect(detailsOf("Roofs")).toEqual(["4 triangles, picked in the view"]);
   expect(setsOfCriterion()).toEqual(["facades.obj"]);
 });
 
@@ -161,10 +165,10 @@ test("Inputs: Edit picks opens the set's picks and Save picks replaces them, wit
   expect(useButton().textContent).toBe("Save picks");
   clickFace(3, [0, 0.2, 0.8]);
   await press(useButton());
-  expect(service.pickedSetRequests).toEqual([{ picks: [FLOOR_PICK, { point: [0, 0.2, 0.8], ray: expect.any(Array) }], replace: "picked_1.ply" }]);
+  expect(service.pickedSetRequests).toEqual([{ picks: [FLOOR_PICK, { point: [0, 0.2, 0.8], ray: expect.any(Array), on: "context" }], replace: "picked_1.ply" }]);
   expect(service.requests.filter((request) => request.startsWith("PUT /criteria/"))).toEqual([]);
   expect(bar()).toBeNull();
-  expect(detailsOf("Roofs")[0]).toBe("4 triangles, picked on the context");
+  expect(detailsOf("Roofs")[0]).toBe("4 triangles, picked in the view");
   expect(setsOfCriterion()).toEqual(["facades.obj", "Roofs"]);
 });
 

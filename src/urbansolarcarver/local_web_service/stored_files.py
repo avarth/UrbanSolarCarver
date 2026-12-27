@@ -102,7 +102,7 @@ def refresh_changed_inputs(store, name: str) -> bool:
                     changed_names = []          # the maximum volume is made from the sites: its files are kept, not joined
                 else:
                     changed_names = _join_mesh_role_again(store, name, project_folder, project_json, role, sorted(files))
-                    if role == "context" and changed_names:      # picked sets follow the surroundings
+                    if role in picked_surfaces.JOINED_MASS and changed_names:      # picked sets follow what they were picked on
                         store.rebuild_picked_sets(project_folder, project_json)
             except (ProjectError, OSError) as error:
                 first_error = first_error or (error if isinstance(error, ProjectError) else _not_read(role, ", ".join(sorted(files)), error))

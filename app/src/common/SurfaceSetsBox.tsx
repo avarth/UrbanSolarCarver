@@ -47,7 +47,7 @@ interface SurfaceSetsBoxProps {
   disabledReason: string | null;
   /** The sets the 3D view cannot draw, one text each naming the file. */
   drawingProblems?: string[];
-  /** Opens picking on the surroundings; absent without surroundings. */
+  /** Opens picking on the surroundings and the maximum volume; absent without either. */
   onPickFromSurroundings?: () => void;
   /** Shows a set by another name; resolves with the reason it could not, or null. */
   onRenameSet: (fileName: string, name: string) => Promise<string | null>;

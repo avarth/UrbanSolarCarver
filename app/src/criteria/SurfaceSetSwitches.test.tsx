@@ -52,7 +52,7 @@ test("a project without sets says so, with a link that opens Inputs", () => {
                                                disabledReason={null} />);
   expect(switches()).toEqual([]);
   expect(root().querySelector(".surface-set-note")!.textContent).toBe(
-    "The project has no test surfaces yet. Import files or pick them on the context in Inputs. Open Inputs");
+    "The project has no test surfaces yet. Import files or pick them in Inputs. Open Inputs");
   click(byRole(root(), "button", "Open Inputs"));
   expect(onOpenSite).toHaveBeenCalledOnce();
 });

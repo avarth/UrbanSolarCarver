@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import type { ViewerScene } from "../viewer/scene";
 import type { Point3 } from "../viewer/local_origin";
-import { ContextPicker, type PickTarget, type SurfacePick } from "./ContextPicker";
+import { ContextPicker, type PickedOn, type PickTarget, type SurfacePick } from "./ContextPicker";
 import { byRole, click, press, renderForTest, type, type RenderedOverlay } from "./render_for_test";
 
 let rendered: RenderedOverlay | null = null;
@@ -41,7 +41,7 @@ function openPicker(props: Partial<Parameters<typeof ContextPicker>[0]> = {}): O
   const onUse = vi.fn<(picks: SurfacePick[], target: PickTarget) => void>();
   const onCancel = vi.fn<() => void>();
   rendered = renderForTest(
-    <ContextPicker scene={scene as unknown as ViewerScene} origin={ORIGIN} geometry={cornerGeometry()} colour="#ee6677" pickedSets={[]}
+    <ContextPicker scene={scene as unknown as ViewerScene} origin={ORIGIN} geometries={{ context: cornerGeometry(), max_volume: null }} colour="#ee6677" pickedSets={[]}
                    newSetName="Picked 3" busy={false} problem={null} onUse={onUse} onCancel={onCancel} {...props} />,
   );
   return { scene, onUse, onCancel };
@@ -53,13 +53,13 @@ const polygons = () => [...rendered!.container.querySelectorAll(".context-picker
 const nameField = () => bar().querySelector<HTMLInputElement>('input[aria-label="Name of the new set"]');
 const targetSelect = () => bar().querySelector<HTMLSelectElement>('select[aria-label="Add picked faces to"]');
 
-function clickFace(scene: FakeViewerScene, faceIndex: number, point: Point3) {
-  act(() => scene.clickLayer("context", { faceIndex, point: new THREE.Vector3(...point), distance: 1, object: new THREE.Object3D() } as THREE.Intersection));
+function clickFace(scene: FakeViewerScene, faceIndex: number, point: Point3, layer: PickedOn = "context") {
+  act(() => scene.clickLayer(layer, { faceIndex, point: new THREE.Vector3(...point), distance: 1, object: new THREE.Object3D() } as THREE.Intersection));
 }
 
 test("a click picks the flat piece under it, a second click on the piece drops it; the button counts the picks", () => {
   const { scene } = openPicker();
-  expect(bar().getAttribute("aria-label")).toBe("Picking test surfaces on the context");
+  expect(bar().getAttribute("aria-label")).toBe("Picking test surfaces");
   expect(bar().querySelector(".site-editor-steps")!.textContent).toBe(
     "Click the facades and roofs of the context to protect. Click a picked face again to remove it.");
   expect(useButton().textContent).toBe("Use 0 faces");
@@ -146,6 +146,36 @@ test("Edit picks starts from the set's picks, says which set it edits, and Save 
   expect(polygons()).toHaveLength(2);
   click(useButton());
   expect(onUse).toHaveBeenCalledExactlyOnceWith([roof], { kind: "new", name: "Picked 3" });
+});
+
+test("with a maximum volume a switch says which of the two the clicks go to, and each pick says what it lies on", () => {
+  const { scene, onUse } = openPicker({ geometries: { context: cornerGeometry(), max_volume: cornerGeometry() } });
+  const choices = () => [...bar().querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Pick on"] button')];
+  expect(choices().map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Context", "true"], ["Maximum volume", "false"]]);
+  clickFace(scene, 0, [0.5, 0.25, 0]);
+  clickFace(scene, 0, [0.5, 0.25, 0], "max_volume");        // the maximum volume is not picked on now
+  expect(useButton().textContent).toBe("Use 1 face");
+  click(choices()[1]);
+  expect(bar().querySelector(".site-editor-steps")!.textContent).toBe(
+    "Click the facades and roofs of the maximum volume to protect. Click a picked face again to remove it.");
+  clickFace(scene, 0, [0.5, 0.25, 0]);                      // nor the context
+  clickFace(scene, 0, [0.5, 0.25, 0], "max_volume");        // the same face number, on the other mesh: another piece
+  expect(useButton().textContent).toBe("Use 2 faces");
+  click(useButton());
+  expect(onUse.mock.calls[0][0].map((pick) => pick.on)).toEqual(["context", "max_volume"]);
+});
+
+test("without a context the clicks go to the maximum volume, with no switch; Edit picks opens on what the set was picked on", () => {
+  const { scene } = openPicker({ geometries: { context: null, max_volume: cornerGeometry() } });
+  expect(bar().querySelector('[aria-label="Pick on"]')).toBeNull();
+  clickFace(scene, 2, [0, 0.5, 0.5], "max_volume");
+  expect(useButton().textContent).toBe("Use 1 face");
+  rendered!.unmount();
+
+  openPicker({ geometries: { context: cornerGeometry(), max_volume: cornerGeometry() },
+               editing: { name: "New facades", picks: [{ point: [1000, 2000.5, 5.5], ray: [-1, 0, 0], on: "max_volume" }] } });
+  expect(bar().querySelector('[aria-label="Pick on"] [aria-pressed="true"]')!.textContent).toBe("Maximum volume");
+  expect(polygons()).toHaveLength(2);
 });
 
 test("Save picks with every pick dropped is off", () => {

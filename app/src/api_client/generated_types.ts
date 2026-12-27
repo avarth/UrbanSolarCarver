@@ -3283,14 +3283,20 @@ export interface components {
         };
         /**
          * SurfacePick
-         * @description A pick of a flat piece of the surroundings (design/test-surfaces-on-context.md): the point clicked, in the input files'
-         *     coordinates, and the direction of the click's ray (the piece faces against it).
+         * @description A pick of a flat piece of the surroundings or of the maximum volume (design/test-surfaces-on-context.md): the point clicked, in
+         *     the input files' coordinates, the direction of the click's ray (the piece faces against it), and which of the two was clicked.
          */
         SurfacePick: {
             /** Point */
             point: number[];
             /** Ray */
             ray: number[];
+            /**
+             * On
+             * @default context
+             * @enum {string}
+             */
+            on: "context" | "max_volume";
         };
         /** SurfacePicksReply */
         SurfacePicksReply: {
