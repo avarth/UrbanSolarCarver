@@ -2,7 +2,7 @@
   {
     "name": "new_urban_block",
     "title": "New urban block",
-    "description": "A new city block of twelve plots on open ground between existing streets. Each plot has its own height limit and coverage, so the block looks built over time. What keeps it together is what the plots must leave each other and the neighbors: solar gain, daylight and solar energy on the roofs. The courtyard comes out of that. Add an EPW weather file first, for example one from northern Greece.",
+    "description": "A new city block of twelve plots on open ground between existing streets. The buildings around keep their solar gain, their daylight and the solar energy on their roofs, and so do the block's own facades toward the inside, which is what opens the courtyard. One rule for the whole block, 60 % coverage, does the rest. Add an EPW weather file first, for example one from northern Greece.",
     "mode": "benefit",
     "criterion_name": "Solar gain of the facades around",
     "drawn_sites": [
@@ -276,59 +276,9 @@
       "voxel_size": 1.0,
       "ground_floor_height": 4.0,
       "floor_height": 3.0,
-      "min_plate_dimension": 3.0,
+      "min_plate_dimension": 7.5,
       "plate_tolerance": 0.2,
-      "rules_per_site": true,
-      "site_rules": {
-        "North 1": {
-          "height_limit": 19.0,
-          "site_coverage": 0.84
-        },
-        "North 2": {
-          "height_limit": 22.0,
-          "site_coverage": 0.59
-        },
-        "North 3": {
-          "height_limit": 19.0,
-          "site_coverage": 0.49
-        },
-        "North 4": {
-          "height_limit": 16.0,
-          "site_coverage": 0.59
-        },
-        "North 5": {
-          "height_limit": 13.0,
-          "site_coverage": 0.49
-        },
-        "North 6": {
-          "height_limit": 22.0,
-          "site_coverage": 0.84
-        },
-        "South 1": {
-          "height_limit": 16.0,
-          "site_coverage": 0.865
-        },
-        "South 2": {
-          "height_limit": 19.0,
-          "site_coverage": 0.59
-        },
-        "South 3": {
-          "height_limit": 16.0,
-          "site_coverage": 0.49
-        },
-        "South 4": {
-          "height_limit": 13.0,
-          "site_coverage": 0.59
-        },
-        "South 5": {
-          "height_limit": 19.0,
-          "site_coverage": 0.49
-        },
-        "South 6": {
-          "height_limit": 19.0,
-          "site_coverage": 0.84
-        }
-      }
+      "site_coverage": 0.6
     },
     "more_criteria": [
       {

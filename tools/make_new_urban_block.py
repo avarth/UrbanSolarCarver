@@ -10,8 +10,8 @@ building is drawn 2 cm smaller so that neighbors stay separate closed bodies. Si
 and around the new block, so the streets between them show in the 3D view.
 
 The test surfaces are the facades and roofs of the buildings around, and the rear facades of the block's own buildings, which outline
-its courtyard. The plots themselves are not in the files: examples.json draws them as sites (drawn_sites) with a height limit and a
-coverage each (site_rules), which plots() below repeats. The numbers are in the turned frame, in meters from the block's middle, with
+its courtyard. The plots themselves are not in the files: examples.json draws them as sites (drawn_sites), whose
+outlines plots() below repeats. The numbers are in the turned frame, in meters from the block's middle, with
 +y to the north.
 """
 
@@ -39,7 +39,7 @@ INSET_M = 0.02                      # each building is drawn this much smaller, 
 CORNER_M = 0.3                      # and stops this far from its corners, where the next building may touch it
 SURFACE_OFFSET_M = 0.05             # a protected facade stands this far off its building
 PROTECTED_WITHIN_M = 36.0           # the protected facades and roofs are of the buildings at most this far from the block
-# The block's plots: where their party walls stand (x), the rear building line of each (y) and its height limit
+# The block's plots: where their party walls stand (x), the rear building line of each (y) and the height of its rear facade
 NORTH_LINES, NORTH_REAR, NORTH_HEIGHTS = (-66, -39, -21, 3, 18, 39, 66), (12, 12, 15, 12, 15, 12), (19, 22, 19, 16, 13, 22)
 SOUTH_LINES, SOUTH_REAR, SOUTH_HEIGHTS = (-66, -42, -27, 0, 21, 39, 66), (-12, -12, -15, -12, -15, -12), (16, 19, 16, 13, 19, 19)
 COURTYARD_X = (-48, 48)
@@ -149,14 +149,14 @@ def courtyard() -> Polygon:
 
 
 def plots() -> dict[str, tuple[Polygon, float]]:
-    """The outline and height limit of each plot, by name: a row along the north street and one along the south street, back to back."""
+    """The outline of each plot and the height of its rear facade, by name: a row along the north street and one along the south street, back to back."""
     return {f"{row} {i}": (box(x0, min(0, edge), x1, max(0, edge)), top)
             for row, edge, lines, tops in (("North", 30, NORTH_LINES, NORTH_HEIGHTS), ("South", -30, SOUTH_LINES, SOUTH_HEIGHTS))
             for i, (x0, x1, top) in enumerate(zip(lines[:-1], lines[1:], tops), start=1)}
 
 
 def facades_to_the_courtyard() -> trimesh.Trimesh:
-    """The rear facades of the block's own buildings, each up to its plot's height limit; the short returns between neighbors of
+    """The rear facades of the block's own buildings, each up to its height in plots(); the short returns between neighbors of
     unequal depth are left out."""
     yard, panels = courtyard(), []
     for plot, top in plots().values():

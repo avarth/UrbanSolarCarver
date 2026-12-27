@@ -252,18 +252,18 @@ With those carvings the envelope is about 10 to 13.5 m high along the street, ab
 
 ## Example: a new urban block
 
-The app's example *New urban block* is a whole block of 132 by 60 m on open ground in an existing neighborhood of buildings 4 to 24 m high, with a street of 16 to 18 m on each of its four sides, measured between building lines. It is divided into twelve plots of 15 to 27 m by 30 m, two rows back to back. The question is what each plot can build while the neighbors and the other plots keep their sun and daylight.
+The app's example *New urban block* is a whole block of 132 by 60 m on open ground in an existing neighborhood of buildings 4 to 24 m high, with a street of 16 to 18 m on each of its four sides, measured between building lines. It is divided into twelve plots of 15 to 27 m by 30 m, two rows back to back. The question is what the block can build while the neighbors and its own buildings keep their sun and daylight.
 
-**Each plot is a drawn site with rules of its own.** All may rise to 22 m in the maximum volume. In Develop each has its height limit (four to seven storeys) and its coverage, about 49 % for a building 15 m deep and 59 % for one 18 m deep; the corner plots, with two street fronts, have 84 to 86.5 %. The differences between neighbors are what a block built by many owners over the years looks like. With one floor area ratio for all plots the block comes out nearly uniform.
+**Each plot is a drawn site, and one rule holds for the whole block.** The plots may rise to 22 m in the maximum volume. In Develop the rules are for all sites, applied to the sites as a whole: a coverage of 60 %, with no floor area ratio and no height limit, so the heights come from the envelope.
 
-**Nothing says where the courtyard is except the block's own facades.** The maximum volume fills the whole block, up to the line in the middle where the plots meet back to back. The rear facades of the twelve buildings are test surfaces inside it, each at the depth its plot is meant to have and up to its height limit. What stands in front of them takes their sun and daylight, so it is carved away.
+**Nothing says where the courtyard is except the block's own facades.** The maximum volume fills the whole block, up to the line in the middle where the plots meet back to back. The rear facades of the twelve buildings are test surfaces inside it, each 15 or 18 m from its street and 13 to 22 m high. What stands in front of them takes their sun and daylight, so it is carved away.
 
 | # | Criterion | Mode | Test surfaces | Performance to keep |
 |---|---|---|---|---|
 | 1 | Solar gain of the facades around | Solar heating, 1 October to 30 April | the walls that face the block, of the 21 buildings within 36 m of it, 7,879 m² | 75 % |
 | 2 | Daylight of the facades around | Daylight | the same | 80 % |
 | 3 | Solar energy on the roofs around | Solar energy, the year | the roofs of the same buildings, 7,453 m² | 99.7 % |
-| 4 | Solar gain of the courtyard facades | Solar heating, 1 October to 30 April | the rear facades of the block's own buildings, up to their height limits, 4,026 m² | 75 % |
+| 4 | Solar gain of the courtyard facades | Solar heating, 1 October to 30 April | the rear facades of the block's own buildings, 4,026 m² | 75 % |
 | 5 | Daylight of the courtyard facades | Daylight | the same | 75 % |
 
 The street facades of the new buildings are not test surfaces: they stand on the outline of the block, so nothing in it can shade them. A wall of a building around counts when it faces the block's nearest point within 60 degrees, so a building across a corner can have two.
@@ -280,11 +280,11 @@ With voxels of 1 m:
 
 The first two lower the north-west corner to about 12 m at the street. The third looks as if it asked for nearly everything, but most of the roofs are 21 m high and lose less than 0.5 % of their solar energy to a full block; what the last tenths of a percent protect is two buildings of 5 m across the north street, and they lower the north-east corner. The last two criteria make the courtyard and slope the south wing down toward it. The middle of the courtyard keeps a mound up to 8 m high, which shades the facades little.
 
-**Develop** starts with a 4 m ground floor, 3 m floors, a 3 m module and rules per site. It builds 25,236 m² in four to seven storeys: a floor area ratio of 3.2 over the block, with 65 % of it built on. Coverage is spent from the street inward, so the mound in the courtyard is not built.
+**Develop** starts with a 4 m ground floor, 3 m floors, a 7.5 m module and 60 % coverage over the block. It builds 23,344 m², mostly in four and five storeys and up to seven: a floor area ratio of 2.9, with 59 % of the block built on. Where coverage runs out the lowest parts go first, so the mound in the courtyard is not built and the buildings are two modules (15 m) deep almost everywhere. With **Each site on its own** the same 60 % trims every plot separately and leaves gaps at the corners, because a corner plot has two street fronts to build along; **Per site** can give those plots more.
 
-**Simulate** starts with five studies of the massing, one like each criterion. The facades around the block get 84 % of the solar gain and 87 % of the daylight of an empty site, the roofs 99.9 % of the solar energy, and the courtyard facades 91 % of both.
+**Simulate** starts with five studies of the massing, one like each criterion. The facades around the block get 84 % of the solar gain and 87 % of the daylight of an empty site, the roofs 99.9 % of the solar energy, and the courtyard facades 92 % of the solar gain and 93 % of the daylight.
 
-**The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. `tools/make_new_urban_block.py` writes the files from that model; after a change of a plot's depth or height limit there, change its outline or rules in `examples.json` too.
+**The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. `tools/make_new_urban_block.py` writes the files from that model; after a change of a plot's width there, change its outline in `examples.json` too.
 
 ## Example: a tower beside a park
 

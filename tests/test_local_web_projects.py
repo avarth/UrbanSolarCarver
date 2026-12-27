@@ -997,7 +997,7 @@ def test_an_example_with_a_base_height_keeps_what_stands_below_it(tmp_path):
     assert kept.bounds[1][2] == pytest.approx(lowest + 9.0, abs=1e-4)
 
 
-def test_the_new_urban_block_has_a_site_and_rules_for_each_plot(tmp_path):
+def test_the_new_urban_block_has_a_site_for_each_plot_and_one_coverage_for_the_block(tmp_path):
     store = ProjectStore(tmp_path)
     example = create_example_project(store, "p", "new_urban_block")
     project = store.read_project_json("p")
@@ -1007,7 +1007,8 @@ def test_the_new_urban_block_has_a_site_and_rules_for_each_plot(tmp_path):
     plots = [Polygon(site.points) for site in example.drawn_sites]
     assert unary_union(plots).equals(box(-66, -30, 66, 30)) and sum(plot.area for plot in plots) == pytest.approx(132 * 60)
     settings = store.read_settings("p")
-    assert settings["rules_per_site"] and list(settings["site_rules"]) == names
+    assert settings["site_coverage"] == 0.6 and not settings.get("rules_per_site") and not settings.get("site_rules")
+    assert settings.get("height_limit") is None and settings.get("floor_area_ratio") is None
     criteria = store.criteria("p")
     around, roofs, courtyard = "facades_around_the_block.ply", "roofs_around_the_block.ply", "facades_to_the_courtyard.ply"
     assert [(c.settings["mode"], c.test_surface_files, c.settings["performance_kept"]) for c in criteria] == [
