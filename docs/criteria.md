@@ -510,6 +510,62 @@ Three plain storeys of 2.8 m would add more floor area (1,253 m²) and come clos
 
 `tools/make_densification_scenario.py` fetches the outlines and writes the files; it is given the place, which it does not name.
 
+## Example: hillside houses above a bay
+
+The app's example *Hillside houses above a bay* is a chain of two criteria on sloping ground. Four plots of 20 by 23 m lie side by side on the shore of a bay, between two existing blocks of 34 and 35 m. A steep slope starts right behind them, and the houses on it look over the plots to the water: the nearest stand 9 m above the sea, those farther up 40 m. The question is how high each plot can build while the houses keep most of their view of the bay and all of their midday sun in winter.
+
+**The site is in the southern hemisphere** (latitude -41.3), so the sun is in the north at midday, over the bay. A building on the shore stands in front of both the view and the winter sun of the same facades.
+
+The buildings and the ground are real. Changed from the data: the scene is turned so the shore runs along x (north is 14 degrees clockwise from +y, `north_deg`) and moved to the origin; each building is a block from below its lowest ground to its roof elevation, moved from the height datum of the buildings to that of the terrain (0.4 m lower) and drawn 2 cm smaller so that neighbors stay separate closed bodies; the low buildings on the four plots are removed, buildings under 40 m² or 3.5 m are left out, and identifiers are dropped. The terrain is a sheet of about 3,900 triangles, within 0.5 m of the 1 m elevation model near the plots and 1.5 m elsewhere, cut at the shore. The plots are drawn for the example and are not in the data. It is an illustration, not an assessment of a real site.
+
+Buildings: © Wellington City Council, [Wellington Buildings](https://gis.wcc.govt.nz/arcgis/rest/services/PropertyAndBoundaries/BuildingFootprints/MapServer/0). Terrain: Wellington City Council and Toitū Te Whenua Land Information New Zealand, [Wellington City LiDAR 1m DEM (2019-2020)](https://github.com/linz/elevation). Both are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and changed as described.
+
+**The example needs no weather file.** Views and Sun hours read none.
+
+| # | Criterion | Mode | Test surfaces | Rule |
+|---|---|---|---|---|
+| 1 | View of the bay | Views | the walls toward the plots of 22 houses up to 50 m behind them | 66 % of the view kept (`threshold: view_kept`, `view_kept: 0.66`) |
+| 2 | Midday sun on 21 June | Sun hours | the same walls | no shade from 11:00 to 14:00 on the shortest day (`threshold: 0`, the starting rule of the mode) |
+
+**The bay is a distant feature below the horizon**: a band from bearing 280 through north to 50 degrees, from the horizon to 6 degrees under it, where the houses see the water. The slope itself hides part of it from some walls, and the terrain takes care of that. Sight lines that go down over a building to the water give each plot a height cap, not a corridor (see [view](modes.md#view)).
+
+**The protected walls follow the slope.** Each wall is cut in panels about 3 m wide, and each panel starts 0.3 m above its own ground. A wall counts when it faces the nearest point of the plots (a cosine above 0.3), 2,992 m² in all. About 11 % of the test points see no water even with the plots empty, because other buildings or the slope stand in front of them; they protect nothing, and the run says so.
+
+**The plots are drawn sites on sloping ground.** Each starts at the level of the street in front of it, 2.5 to 4 m above the sea, and may rise 30 m. The ground climbs 2 to 6 m toward the back of a plot, and the terrain removes the part of the volume below it.
+
+With voxels of 1 m:
+
+| After | Volume kept | Share of the maximum volume |
+|---|---|---|
+| View of the bay | 34,606 m³ | 61 % |
+| Midday sun on 21 June | 24,320 m³ | 43 % |
+
+With 30 m on every plot the houses would keep 36 % of their view. The first criterion brings it to 66 %. It holds the first two plots to 13 or 14 m above the street, but few houses see the bay over Plot 4, so the view alone leaves almost all of it at 30 m. The second criterion lowers that plot to about 10 m at the back and 17 m at the street, and takes less from Plot 3. The envelope then ends 13 to 15 m above the street on most of the first three plots, with taller corners on the first and the third.
+
+**The share of the view decides the most.** Both criteria run in each row; the massing is the one below.
+
+| View to keep | Volume kept | Floor area |
+|---|---|---|
+| 50 % | 50 % | 5,336 m² |
+| 66 % (the example) | 43 % | 4,692 m² |
+| 80 % | 37 % | 4,140 m² |
+| 90 % | 30 % | 3,220 m² |
+| Whole view | 12 % | 1,564 m² |
+
+**Develop** gives each plot 70 % coverage of its own, a 4 m ground floor, 3 m floors and an 8 m module. No floor area ratio is set, so the envelope and the coverage alone decide how much is built: 4,692 m² in four or five storeys, about 2.5 times the area of the plots. In whole modules a floor covers at most 276 m², 60 % of its plot, less than the coverage allows.
+
+**Simulate** starts with six studies of the houses, in pairs: the view of the bay, the sun on 21 June and the daylight, each *before* and *after*. *Before* is the plots with nothing on them (`geometry: none`), *after* is with the massing (`geometry: massing`); the low buildings that stand on the plots in the data are in neither. They are not run yet.
+
+| Mean over the walls | Before | After |
+|---|---|---|
+| View of the bay | 35.5 % | 31.3 % |
+| Sun on 21 June, 11:00 to 14:00 | 2.67 h | 2.66 h |
+| Daylight (overcast sky component) | 27.5 % | 27.3 % |
+
+Daylight is a study and not a criterion because the first two leave it almost whole.
+
+`tools/make_hillside_above_a_bay.py` fetches the buildings and writes the files; it is given the place.
+
 ## In Grasshopper
 
 **USC_ThresholdStage** has an `after` input, the last one: the `thr_result` of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different `out_dir`), Preprocess and ThresholdStage, and connect the first ThresholdStage's `thr_result` to the second one's `after`. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See [Grasshopper](grasshopper.md#components).

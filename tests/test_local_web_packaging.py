@@ -19,7 +19,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_FOLDER = REPOSITORY_ROOT / "src" / "urbansolarcarver"
 EXAMPLE_PROJECTS_FOLDER = PACKAGE_FOLDER / "example_projects"
 WEATHER_FILE_NAME = "USA_CO_Golden-NREL.724666_TMY3.epw"
-MAXIMUM_EXAMPLE_PROJECTS_BYTES = 2_500_000
+MAXIMUM_EXAMPLE_PROJECTS_BYTES = 2_750_000
 APP_FOLDER = REPOSITORY_ROOT / "app"
 BUILD_INFO_PATH = PACKAGE_FOLDER / "ui_static" / "build_info.json"
 
@@ -43,7 +43,7 @@ def test_packaged_examples_match_the_examples_folder():
         assert packaged.read_bytes() == source.read_bytes(), f"{packaged} differs from {source}: copy it again"
 
 
-def test_packaged_examples_are_under_two_and_a_half_megabytes():
+def test_packaged_examples_are_under_two_and_three_quarter_megabytes():
     total_bytes = sum(path.stat().st_size for path in EXAMPLE_PROJECTS_FOLDER.rglob("*") if path.is_file())
     assert total_bytes < MAXIMUM_EXAMPLE_PROJECTS_BYTES
 
@@ -51,7 +51,7 @@ def test_packaged_examples_are_under_two_and_a_half_megabytes():
 def test_examples_json_lists_exactly_the_packaged_files():
     entries = json.loads((EXAMPLE_PROJECTS_FOLDER / "examples.json").read_text(encoding="utf-8"))
     assert [entry["name"] for entry in entries] == ["new_urban_block", "apartment_infill", "brownfield_regeneration", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park",
-                                                             "densification_scenario"]
+                                                             "densification_scenario", "hillside_above_a_bay"]
     listed_files = set()
     for entry in entries:
         assert entry["title"] and entry["description"].endswith(".") and entry["mode"]

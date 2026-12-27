@@ -1099,6 +1099,33 @@ def test_the_densification_example_keeps_the_existing_buildings_and_studies_them
     assert (tmp_path / "p" / config["kept_volume_path"]).is_file()
 
 
+def test_the_hillside_example_has_sites_on_a_slope_and_a_bay_below_the_horizon(tmp_path):
+    store = ProjectStore(tmp_path)
+    create_example_project(store, "p", "hillside_above_a_bay")
+    project = store.read_project_json("p")
+    view, sun = store.criteria("p")
+    assert (view.settings["mode"], view.settings["view_kept"], sun.settings["mode"]) == ("view", 0.66, "time-based")
+    assert [sun.settings[key] for key in ("start_month", "start_day", "start_hour", "end_month", "end_day", "end_hour")] == [6, 21, 11, 6, 21, 14]
+    config = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))
+    assert config["latitude"] < 0 and config["time_zone"] == 12.0 and config["north_deg"] == 14.0
+    assert (config.get("floor_area_ratio"), config["site_coverage"], config["min_plate_dimension"]) == (None, 0.7, 8.0)
+    # each site starts at the level of the street in front of it, on ground that rises behind
+    joined = trimesh.load(str(tmp_path / "p" / "inputs" / "joined" / "max_volume.ply"), force="mesh")
+    assert sorted(set(joined.vertices[:, 2].round(3))) == [2.5, 3.0, 4.0, 32.5, 33.0, 34.0]
+    ground = trimesh.load(str(tmp_path / "p" / "inputs" / "joined" / "terrain.ply"), force="mesh")
+    assert (ground.face_normals[:, 2] > 0).all()
+    # the bay: 130 degrees wide through north, from the horizon to 6 degrees below it
+    bay, = project.view_features
+    assert len(bay.squares) == 65 * 3 and {row for _, row in bay.squares} == {12, 13, 14}
+    assert {column for column, _ in bay.squares} == {*range(140, 180), *range(0, 25)}
+    assert (view.view_feature_ids, sun.view_feature_ids) == ([1], [])
+    assert store.input_files("p", "weather") == []
+    assert [(study.name, study.settings["geometry"]) for study in store.studies("p")] == [
+        ("View of the bay, before", "none"), ("View of the bay, after", "massing"), ("Sun on 21 June, before", "none"),
+        ("Sun on 21 June, after", "massing"), ("Daylight of the houses, before", "none"), ("Daylight of the houses, after", "massing")]
+    assert {tuple(study.test_surface_files) for study in store.studies("p")} == {("facades_of_the_houses_uphill.ply",)}
+
+
 def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_criteria_that_use_them(tmp_path):
     store = ProjectStore(tmp_path)
     example = create_example_project(store, "p", "tower_by_a_park")

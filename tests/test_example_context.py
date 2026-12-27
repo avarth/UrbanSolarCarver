@@ -19,7 +19,7 @@ def _mesh(folder: str, names: list[str]) -> trimesh.Trimesh:
 
 def test_the_examples_with_neighbours_have_them_as_context():
     assert [entry["name"] for entry in WITH_CONTEXT] == ["new_urban_block", "apartment_infill", "brownfield_regeneration", "sloping_corner_plot", "townhouse_gap_plot", "tower_by_a_park",
-                                                               "densification_scenario"]
+                                                               "densification_scenario", "hillside_above_a_bay"]
 
 
 @pytest.mark.parametrize("entry", WITH_CONTEXT, ids=lambda entry: entry["name"])
@@ -33,5 +33,5 @@ def test_an_example_context_is_closed_and_holds_no_test_surface_and_no_maximum_v
     if "max_volume" in entry:
         corners = _mesh(entry["name"], entry["max_volume"]).vertices
     else:       # drawn sites: their corners, just above the ground and at the top
-        corners = [[x, y, z] for site in entry["drawn_sites"] for x, y in site["points"] for z in (0.02, entry["max_height_m"])]
+        corners = [[x, y, z] for site in entry["drawn_sites"] for x, y in site["points"] for z in (site.get("elevation_m", 0.0) + 0.02, site.get("elevation_m", 0.0) + entry["max_height_m"])]
     assert not context.contains(corners).any()

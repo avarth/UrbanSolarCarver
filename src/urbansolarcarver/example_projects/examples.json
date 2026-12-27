@@ -1387,5 +1387,224 @@
         "name": "Roofs with the added storeys"
       }
     ]
+  },
+  {
+    "name": "hillside_above_a_bay",
+    "title": "Hillside houses above a bay",
+    "description": "Four plots on the shore of a bay, with houses on the steep slope behind them. The new buildings may rise until the houses would lose more than about a third of their view of the water, and may not shade them around midday on the shortest day. The site is in the southern hemisphere, so the sun stands over the bay. The studies show the houses before and after. Raise or lower the view to keep and run again to compare. No weather file needed. Real buildings and terrain, moved to a new position. Source: Wellington City Council and Toitū Te Whenua Land Information New Zealand (CC BY 4.0), processed.",
+    "mode": "view",
+    "criterion_name": "View of the bay",
+    "max_volume": [],
+    "drawn_sites": [
+      {
+        "name": "Plot 1",
+        "points": [
+          [
+            -41.5,
+            -14.0
+          ],
+          [
+            -21.5,
+            -14.0
+          ],
+          [
+            -21.5,
+            9.0
+          ],
+          [
+            -41.5,
+            9.0
+          ]
+        ],
+        "elevation_m": 4.0
+      },
+      {
+        "name": "Plot 2",
+        "points": [
+          [
+            -21.5,
+            -14.0
+          ],
+          [
+            -1.5,
+            -14.0
+          ],
+          [
+            -1.5,
+            9.0
+          ],
+          [
+            -21.5,
+            9.0
+          ]
+        ],
+        "elevation_m": 3.0
+      },
+      {
+        "name": "Plot 3",
+        "points": [
+          [
+            -1.5,
+            -14.0
+          ],
+          [
+            18.5,
+            -14.0
+          ],
+          [
+            18.5,
+            9.0
+          ],
+          [
+            -1.5,
+            9.0
+          ]
+        ],
+        "elevation_m": 2.5
+      },
+      {
+        "name": "Plot 4",
+        "points": [
+          [
+            18.5,
+            -14.0
+          ],
+          [
+            38.5,
+            -14.0
+          ],
+          [
+            38.5,
+            9.0
+          ],
+          [
+            18.5,
+            9.0
+          ]
+        ],
+        "elevation_m": 2.5
+      }
+    ],
+    "max_height_m": 30.0,
+    "test_surfaces": [
+      "facades_of_the_houses_uphill.ply"
+    ],
+    "context": [
+      "houses.ply"
+    ],
+    "terrain": [
+      "terrain.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "threshold": "view_kept",
+      "view_kept": 0.66,
+      "voxel_size": 1.0,
+      "latitude": -41.3,
+      "longitude": 174.8,
+      "time_zone": 12.0,
+      "ground_floor_height": 4.0,
+      "floor_height": 3.0,
+      "min_plate_dimension": 8.0,
+      "site_coverage": 0.7,
+      "rules_per_site": true,
+      "north_deg": 14.0
+    },
+    "more_criteria": [
+      {
+        "name": "Midday sun on 21 June",
+        "mode": "time-based",
+        "test_surfaces": [
+          "facades_of_the_houses_uphill.ply"
+        ],
+        "settings": {
+          "start_month": 6,
+          "start_day": 21,
+          "start_hour": 11,
+          "end_month": 6,
+          "end_day": 21,
+          "end_hour": 14
+        }
+      }
+    ],
+    "distant_features": [
+      {
+        "name": "Bay",
+        "colour": "#3d85c6",
+        "bearing_deg": [
+          280,
+          360
+        ],
+        "altitude_deg": [
+          -6,
+          0
+        ],
+        "more_bands": [
+          {
+            "bearing_deg": [
+              0,
+              50
+            ],
+            "altitude_deg": [
+              -6,
+              0
+            ]
+          }
+        ],
+        "criteria": [
+          1
+        ]
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "name": "View of the bay, before",
+        "settings": {
+          "geometry": "none"
+        }
+      },
+      {
+        "criterion": 1,
+        "name": "View of the bay, after",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 2,
+        "name": "Sun on 21 June, before",
+        "settings": {
+          "geometry": "none"
+        }
+      },
+      {
+        "criterion": 2,
+        "name": "Sun on 21 June, after",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "metric": "sky_component",
+        "name": "Daylight of the houses, before",
+        "settings": {
+          "geometry": "none"
+        },
+        "test_surfaces": [
+          "facades_of_the_houses_uphill.ply"
+        ]
+      },
+      {
+        "metric": "sky_component",
+        "name": "Daylight of the houses, after",
+        "settings": {
+          "geometry": "massing"
+        },
+        "test_surfaces": [
+          "facades_of_the_houses_uphill.ply"
+        ]
+      }
+    ]
   }
 ]
