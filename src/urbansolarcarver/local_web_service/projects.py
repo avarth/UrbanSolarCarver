@@ -371,7 +371,7 @@ class ProjectStore:
         The first criterion has the example's mode, settings and test surfaces; each of ``more_criteria`` follows with its own. A
         test surface file that several criteria name is stored once. ``max_height_m`` and ``base_height_m`` become the heights of all
         sites, and the maximum volume is made from ``drawn_sites`` when there are any. Each of ``drawn_test_surfaces`` becomes a set
-        drawn on the ground, used by the criteria it names. Each of ``distant_features`` is stored and picked by the Views criteria it
+        drawn on the ground, and each of ``picked_test_surfaces`` a picked set, used by the criteria it names. Each of ``distant_features`` is stored and picked by the Views criteria it
         names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach it. A
         folder made by this call is removed again when it fails.
         """
@@ -414,13 +414,17 @@ class ProjectStore:
                     drawn_file = self.draw_surface_set(name, outline, drawn.name, None).name
                     for position in drawn.criteria:
                         self.use_test_surface(name, surfaces_of_criterion[position - 1][0], drawn_file)
+                for picked_set in example.picked_test_surfaces:         # after the sites, whose walls they may be
+                    picked_file = self.pick_surface_set(name, picked_set.picks, picked_set.name, None).name
+                    for position in picked_set.criteria:
+                        self.use_test_surface(name, surfaces_of_criterion[position - 1][0], picked_file)
                 if example.distant_features:
                     features = [ViewFeatureJson(
                         id=number, name=feature.name, colour=feature.colour,
-                        squares=[(column, row)
-                                 for column in range(feature.bearing_deg[0] // view_features.SQUARE_DEG, feature.bearing_deg[1] // view_features.SQUARE_DEG)
-                                 for row in range((feature.altitude_deg[0] - view_features.BOTTOM_DEG) // view_features.SQUARE_DEG,
-                                                  (feature.altitude_deg[1] - view_features.BOTTOM_DEG) // view_features.SQUARE_DEG)])
+                        squares=[(column, row) for band in [feature, *feature.more_bands]
+                                 for column in range(band.bearing_deg[0] // view_features.SQUARE_DEG, band.bearing_deg[1] // view_features.SQUARE_DEG)
+                                 for row in range((band.altitude_deg[0] - view_features.BOTTOM_DEG) // view_features.SQUARE_DEG,
+                                                  (band.altitude_deg[1] - view_features.BOTTOM_DEG) // view_features.SQUARE_DEG)])
                         for number, feature in enumerate(example.distant_features, start=1)]
                     view_features.save_view_features(self, name, ViewFeaturesBody(features=features))
                     for position, (criterion_id, _) in enumerate(surfaces_of_criterion, start=1):
@@ -428,9 +432,15 @@ class ProjectStore:
                         if picked:
                             view_features.pick_view_features(self, name, criterion_id, picked)
                 for study in example.studies:       # after the test surfaces: a study copies those of its criterion
-                    entry = self.add_study(name, from_criterion=surfaces_of_criterion[study.criterion - 1][0])
+                    entry = (self.add_study(name, metric=study.metric) if study.criterion is None
+                             else self.add_study(name, from_criterion=surfaces_of_criterion[study.criterion - 1][0]))
                     if study.settings or study.name:
                         self.update_study(name, entry.id, name=study.name, values={**entry.settings, **study.settings})
+                    if study.test_surfaces is not None:
+                        for file_name in study.test_surfaces:
+                            self.use_study_test_surface(name, entry.id, file_name)
+                        for file_name in set(entry.test_surface_files) - set(study.test_surfaces):
+                            self.remove_study_test_surface(name, entry.id, file_name)
             except BaseException:
                 shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
                 raise
@@ -1455,8 +1465,8 @@ class ProjectStore:
                 self._add_mesh_file(project_folder, project_json, role, clean_name, data)
                 if role == site_input.MAX_VOLUME_ROLE:
                     site_input.update_kept_volume(project_folder, project_json)     # a base level above the new mesh's lowest point
-                if role == "context":
-                    self.rebuild_picked_sets(project_folder, project_json)         # picked sets follow the surroundings
+                if role in picked_surfaces.JOINED_MASS:
+                    self.rebuild_picked_sets(project_folder, project_json)         # picked sets follow what they were picked on
                 if role in OPTIONAL_MESH_ROLES or role == site_input.MAX_VOLUME_ROLE:
                     self._update_optional_paths(project_folder, name)
             project_json.inputs_revision += 1

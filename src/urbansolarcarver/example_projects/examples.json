@@ -385,17 +385,572 @@
     }
   },
   {
-    "name": "multiple_buildings",
-    "title": "District of many buildings",
-    "description": "A whole district, carved so that its buildings do not take too much solar energy from each other's facades. This is the largest example.",
-    "mode": "irradiance",
-    "max_volume": [
-      "max_volume.ply"
+    "name": "brownfield_regeneration",
+    "title": "Brownfield regeneration with development transfer",
+    "description": "Four sites beside an old industrial complex get new buildings. The complex keeps its daylight and its view of the sea, the mountain and the waterfront, and the buildings around keep their solar gain and the solar energy on their roofs. The site in front of the sea view can build only a quarter of the floor area it is allowed, so the rest is transferred to a site that has room. Add an EPW weather file first, for example one from northern Greece.",
+    "mode": "daylight",
+    "criterion_name": "Daylight of the old complex",
+    "drawn_sites": [
+      {
+        "name": "Site 1",
+        "points": [
+          [
+            24.6,
+            -93.4
+          ],
+          [
+            27.5,
+            -62.7
+          ],
+          [
+            2.7,
+            -59.4
+          ],
+          [
+            -1.1,
+            -90.5
+          ]
+        ]
+      },
+      {
+        "name": "Site 2",
+        "points": [
+          [
+            -13.4,
+            -88.2
+          ],
+          [
+            -10.6,
+            -60.9
+          ],
+          [
+            -64.8,
+            -51.8
+          ],
+          [
+            -65.8,
+            -86.5
+          ]
+        ]
+      },
+      {
+        "name": "Site 3",
+        "points": [
+          [
+            -119.3,
+            39.4
+          ],
+          [
+            -80.9,
+            42.9
+          ],
+          [
+            -89.6,
+            -32.2
+          ],
+          [
+            -119.2,
+            -31.6
+          ]
+        ]
+      },
+      {
+        "name": "Site 4",
+        "points": [
+          [
+            38.1,
+            -104.4
+          ],
+          [
+            43.6,
+            -31.3
+          ],
+          [
+            53.6,
+            -30.7
+          ],
+          [
+            76.5,
+            -102.6
+          ],
+          [
+            54.2,
+            -118.1
+          ]
+        ]
+      }
     ],
+    "max_height_m": 100.0,
     "test_surfaces": [
-      "test_surfaces.ply"
+      "facades_of_the_old_complex.ply"
     ],
-    "weather": true
+    "context": [
+      "surroundings.ply"
+    ],
+    "weather": false,
+    "settings": {
+      "performance_kept": 0.817,
+      "voxel_size": 1.0,
+      "ground_floor_height": 5.0,
+      "floor_height": 3.5,
+      "min_plate_dimension": 8.0,
+      "plate_tolerance": 0.2,
+      "floor_area_ratio": 3.0,
+      "site_coverage": 0.6,
+      "rules_per_site": true,
+      "keep_side": "interior",
+      "transfer_shortfall": true
+    },
+    "more_criteria": [
+      {
+        "name": "Solar energy on the roofs around",
+        "mode": "irradiance",
+        "test_surfaces": [
+          "roofs_around.ply"
+        ],
+        "settings": {
+          "performance_kept": 0.967
+        }
+      },
+      {
+        "name": "Solar gain of the facades around",
+        "mode": "benefit",
+        "test_surfaces": [
+          "facades_around.ply"
+        ],
+        "settings": {
+          "start_month": 10,
+          "start_day": 1,
+          "end_month": 4,
+          "end_day": 30,
+          "performance_kept": 0.862
+        }
+      },
+      {
+        "name": "Views from the old complex",
+        "mode": "view",
+        "test_surfaces": [
+          "facades_of_the_old_complex.ply"
+        ],
+        "settings": {
+          "threshold": {
+            "method": "view_kept"
+          },
+          "view_kept": 0.85
+        }
+      },
+      {
+        "name": "Solar gain of the new facades",
+        "mode": "benefit",
+        "test_surfaces": [],
+        "settings": {
+          "start_month": 10,
+          "start_day": 1,
+          "end_month": 4,
+          "end_day": 30,
+          "performance_kept": 0.93
+        }
+      },
+      {
+        "name": "Daylight of the new facades",
+        "mode": "daylight",
+        "test_surfaces": [],
+        "settings": {
+          "performance_kept": 0.94
+        }
+      }
+    ],
+    "studies": [
+      {
+        "criterion": 1,
+        "name": "Daylight of the old complex",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 2,
+        "name": "Solar energy on the roofs around",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 3,
+        "name": "Solar gain of the facades around",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 4,
+        "name": "Views from the old complex",
+        "settings": {
+          "geometry": "massing"
+        }
+      },
+      {
+        "criterion": 4,
+        "name": "Sea view from the facades around",
+        "settings": {
+          "geometry": "massing",
+          "view_feature_ids": [
+            1
+          ]
+        },
+        "test_surfaces": [
+          "facades_around.ply"
+        ]
+      },
+      {
+        "criterion": 5,
+        "name": "Solar gain of the new buildings",
+        "settings": {
+          "geometry": "massing",
+          "sample_geometry": true
+        },
+        "test_surfaces": []
+      },
+      {
+        "criterion": 6,
+        "name": "Daylight of the new buildings",
+        "settings": {
+          "geometry": "massing",
+          "sample_geometry": true
+        },
+        "test_surfaces": []
+      },
+      {
+        "metric": "sun_hours",
+        "name": "Sun on the ground, 21 December",
+        "settings": {
+          "start_month": 12,
+          "start_day": 21,
+          "start_hour": 0,
+          "end_month": 12,
+          "end_day": 21,
+          "end_hour": 23,
+          "surfaces_from": [
+            "ground"
+          ],
+          "geometry": "massing",
+          "sample_spacing": 1.0
+        }
+      }
+    ],
+    "distant_features": [
+      {
+        "name": "Sea",
+        "colour": "#5bbee3",
+        "bearing_deg": [
+          230,
+          312
+        ],
+        "altitude_deg": [
+          0,
+          2
+        ],
+        "criteria": [
+          4
+        ]
+      },
+      {
+        "name": "Mountain",
+        "colour": "#e07a5f",
+        "bearing_deg": [
+          254,
+          280
+        ],
+        "altitude_deg": [
+          2,
+          4
+        ],
+        "more_bands": [
+          {
+            "bearing_deg": [
+              260,
+              276
+            ],
+            "altitude_deg": [
+              4,
+              6
+            ]
+          },
+          {
+            "bearing_deg": [
+              262,
+              266
+            ],
+            "altitude_deg": [
+              6,
+              8
+            ]
+          }
+        ],
+        "criteria": [
+          4
+        ]
+      },
+      {
+        "name": "Waterfront",
+        "colour": "#91ab58",
+        "bearing_deg": [
+          284,
+          312
+        ],
+        "altitude_deg": [
+          2,
+          4
+        ],
+        "more_bands": [
+          {
+            "bearing_deg": [
+              288,
+              312
+            ],
+            "altitude_deg": [
+              4,
+              6
+            ]
+          }
+        ],
+        "criteria": [
+          4
+        ]
+      }
+    ],
+    "picked_test_surfaces": [
+      {
+        "name": "Facades of the new buildings",
+        "picks": [
+          {
+            "point": [
+              26.05,
+              -78.05,
+              50.0
+            ],
+            "ray": [
+              -0.9956,
+              0.094,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              15.1,
+              -61.05,
+              50.0
+            ],
+            "ray": [
+              -0.1319,
+              -0.9913,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              0.8,
+              -74.95,
+              50.0
+            ],
+            "ray": [
+              0.9926,
+              -0.1213,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              11.75,
+              -91.95,
+              50.0
+            ],
+            "ray": [
+              0.1121,
+              0.9937,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -12.0,
+              -74.55,
+              50.0
+            ],
+            "ray": [
+              -0.9948,
+              0.102,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -37.7,
+              -56.35,
+              50.0
+            ],
+            "ray": [
+              -0.1656,
+              -0.9862,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -65.3,
+              -69.15,
+              50.0
+            ],
+            "ray": [
+              0.9996,
+              -0.0288,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -39.6,
+              -87.35,
+              50.0
+            ],
+            "ray": [
+              0.0324,
+              0.9995,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -100.1,
+              41.15,
+              50.0
+            ],
+            "ray": [
+              0.0908,
+              -0.9959,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -85.25,
+              5.35,
+              50.0
+            ],
+            "ray": [
+              -0.9934,
+              0.1151,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -104.4,
+              -31.9,
+              50.0
+            ],
+            "ray": [
+              0.0203,
+              0.9998,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              -119.25,
+              3.9,
+              50.0
+            ],
+            "ray": [
+              1.0,
+              0.0014,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              40.85,
+              -67.85,
+              50.0
+            ],
+            "ray": [
+              0.9972,
+              -0.075,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              48.6,
+              -31.0,
+              50.0
+            ],
+            "ray": [
+              0.0599,
+              -0.9982,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              65.05,
+              -66.65,
+              50.0
+            ],
+            "ray": [
+              -0.9528,
+              -0.3035,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              65.35,
+              -110.35,
+              50.0
+            ],
+            "ray": [
+              -0.5707,
+              0.8211,
+              0
+            ],
+            "on": "max_volume"
+          },
+          {
+            "point": [
+              46.15,
+              -111.25,
+              50.0
+            ],
+            "ray": [
+              0.6481,
+              0.7616,
+              0
+            ],
+            "on": "max_volume"
+          }
+        ],
+        "criteria": [
+          5,
+          6
+        ]
+      }
+    ]
   },
   {
     "name": "sloping_corner_plot",

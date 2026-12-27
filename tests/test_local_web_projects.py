@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.spatial import cKDTree
-from shapely.geometry import Polygon, box
+from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 import send2trash
 import trimesh
@@ -468,7 +468,7 @@ def example_project_to_read(tmp_path_factory, example_project_templates):
     """A function giving, for an example name, the example and the sampled panels of the joined test surface file of a
     project made from it.
 
-    Each example is made into a project and sampled once per module (the district example takes seconds); only tests
+    Each example is made into a project and sampled once per module (an example can take seconds); only tests
     that read the project without changing it use this.
     """
     store = ProjectStore(tmp_path_factory.mktemp("examples_to_read"))
@@ -485,7 +485,7 @@ def example_project_to_read(tmp_path_factory, example_project_templates):
 
 
 @pytest.mark.parametrize("example_name", ["sloping_corner_plot", pytest.param("new_building", marks=pytest.mark.slow),
-                                          pytest.param("multiple_buildings", marks=pytest.mark.slow)])
+                                          pytest.param("brownfield_regeneration", marks=pytest.mark.slow)])
 def test_the_joined_test_surfaces_of_an_example_sample_as_its_uploaded_files(example_project_to_read, example_name):
     """The engine finds in the joined test surface file the panels and sample points of the uploaded files.
 
@@ -1017,6 +1017,48 @@ def test_the_new_urban_block_has_a_site_for_each_plot_and_one_coverage_for_the_b
     # the block's own facades look into the block: they are what clears the courtyard
     walls = trimesh.load(str(EXAMPLE_PROJECTS_FOLDER / "new_urban_block" / courtyard), force="mesh")
     assert (np.einsum("ij,ij->i", walls.face_normals[:, :2], -walls.triangles_center[:, :2]) > 0).all()
+
+
+def test_the_brownfield_example_picks_the_new_facades_on_its_sites_and_transfers_development(tmp_path):
+    store = ProjectStore(tmp_path)
+    example = create_example_project(store, "p", "brownfield_regeneration")
+    project = store.read_project_json("p")
+    assert project.max_volume_source == "sites" and [site.name for site in project.sites] == [f"Site {number}" for number in range(1, 5)]
+    settings = store.read_settings("p")
+    assert settings["rules_per_site"] and settings["transfer_shortfall"] and not settings.get("site_rules")
+    assert (settings["floor_area_ratio"], settings["site_coverage"]) == (3.0, 0.6)
+    criteria = store.criteria("p")
+    assert [c.settings["mode"] for c in criteria] == ["daylight", "irradiance", "benefit", "view", "benefit", "daylight"]
+    # the last two protect every wall of the four sites, which no file holds
+    [picked] = example.picked_test_surfaces
+    [walls_file] = criteria[4].test_surface_files
+    assert criteria[5].test_surface_files == [walls_file] and walls_file not in example.test_surfaces
+    assert len(picked.picks) == sum(len(site.points) for site in example.drawn_sites) == 17
+    walls = trimesh.load(str(tmp_path / "p" / "inputs" / "test_surfaces" / walls_file), force="mesh")
+    outlines = [Polygon(site.points) for site in example.drawn_sites]
+    assert walls.area == pytest.approx(sum(outline.length for outline in outlines) * example.max_height_m, rel=1e-4)
+    outside = walls.triangles_center + walls.face_normals * 0.1
+    assert not any(outline.contains(Point(x, y)) for x, y, _ in outside for outline in outlines)       # they face away from their site
+    # a feature drawn in several bands is one feature
+    squares = {feature.name: {tuple(square) for square in feature.squares} for feature in project.view_features}
+    assert list(squares) == ["Sea", "Mountain", "Waterfront"]
+    assert [len({row for _, row in squares[name]}) for name in squares] == [1, 3, 2] and criteria[3].settings["mode"] == "view"
+    # one study of the massing for each criterion, one more of the sea alone, on other test surfaces than its criterion, and one of the ground
+    studies = store.studies("p")
+    assert {study.settings["geometry"] for study in studies} == {"massing"}
+    ground, sea = studies.pop(), studies.pop(4)
+    assert [study.name for study in studies[:4]] == [criterion.name for criterion in criteria[:4]] and studies[3].metric == "view_features"
+    # those of the new buildings are on the massing's own faces, not on the walls of the maximum volume their criteria protect
+    assert [study.metric for study in studies[4:]] == ["useful_solar_energy", "sky_component"]
+    for study in studies[4:]:
+        assert study.settings["sample_geometry"] and study.test_surface_files == []
+        assert not (tmp_path / "p" / "inputs" / "joined" / f"study_surfaces_{study.id}.ply").exists()
+    assert (ground.metric, ground.settings["surfaces_from"], ground.test_surface_files) == ("sun_hours", ["ground"], [])
+    assert (ground.settings["start_month"], ground.settings["start_day"], ground.settings["end_month"], ground.settings["end_day"]) == (12, 21, 12, 21)
+    assert (sea.metric, sea.settings["view_feature_ids"], sea.test_surface_files) == ("view_features", [1], ["facades_around.ply"])
+    joined = trimesh.load(str(tmp_path / "p" / "inputs" / "joined" / f"study_surfaces_{sea.id}.ply"), force="mesh")
+    around = trimesh.load(str(tmp_path / "p" / "inputs" / "test_surfaces" / "facades_around.ply"), force="mesh")
+    assert joined.area == pytest.approx(around.area)
 
 
 def test_the_densification_example_keeps_the_existing_buildings_and_studies_them(tmp_path):

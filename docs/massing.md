@@ -172,7 +172,9 @@ besides its envelope, its coverage and its height limit. The modules received ar
 the room; the form itself (`plates.json`, `plates.obj`) is unchanged. `development.transfer` gives what the short sites miss
 (`short_m2`), what was received (`received_m2`) and what is still short (`still_short_m2`); each site in `development.sites`
 gets `received_m2`. A study of the massing in Simulate traces the floors received with the form
-(`standing.obj`).
+(`standing.obj`). The example
+[*Brownfield regeneration with development transfer*](criteria.md#example-brownfield-regeneration-with-development-transfer)
+moves 5,643 m² from a site in front of a view to another.
 
 ### Room left and floors cut by the envelope
 
@@ -207,7 +209,7 @@ area and is not counted as a storey, nor in the footprint or the height. `room_f
   others are trimmed without their room. `compared_key` records what the rows depend on (the thresholding run and every
   massing setting but `allocation` and `final_mesh_format`): a run in the same folder with the same key builds only its own
   step and takes the other four rows from the run before, so changing only the step takes about 1.7 s instead of 4.2 s on
-  Allatini (2.9 s instead of 9.8 s with rules per site).
+  a brownfield of four sites (2.9 s instead of 9.8 s with rules per site).
 - `empty_sites`: with two drawn sites or more and one set of rules for all of them, the sites where the form keeps no
   floor although the envelope holds floors there (the other sites took up the coverage or FAR first, as the tallest step does
   where the envelope is lower on one site); an empty list when every site keeps some, null with rules per site or fewer than

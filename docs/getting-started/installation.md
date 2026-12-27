@@ -145,13 +145,13 @@ Then start it by double-clicking `start-urbansolarcarver.bat` (Windows) or runni
 
 Everything runs on the CPU too: Macs, and computers with AMD or Intel graphics, use it, as does `install/setup_env.py --cpu`. The
 scoring stage, where rays are traced from every test point, is the part that slows down; the other stages take about as long.
-Two bundled examples and a test model, scored on one desktop (AMD Ryzen 7 3800X, 8 cores; NVIDIA RTX 3060), voxel size 1 m:
+Three test models, scored on one desktop (AMD Ryzen 7 3800X, 8 cores; NVIDIA RTX 3060), voxel size 1 m:
 
-| Example | Test points | GPU | CPU |
+| Model | Test points | GPU | CPU |
 |---|---|---|---|
-| New building among neighbors (Solar energy, a year) | 16,289 | 2.9 s | 3.3 s |
+| A plot among eight buildings, `examples/test_inputs/new_building` (Solar energy, a year) | 16,289 | 2.9 s | 3.3 s |
 | A perimeter block, `examples/test_inputs/basic_perimeter_block` (Sun hours, 21 December, 10 to 14 h) | 145,473 | 2.0 s | 3.2 s |
-| District of many buildings (Solar energy, a year) | 527,633 | 12 s | 100 s |
+| A district of many buildings, `examples/test_inputs/multiple_buildings` (Solar energy, a year) | 527,633 | 12 s | 100 s |
 
 Each run also takes about 6 s to start. Time grows with the number of test points and voxels: halving the voxel size makes eight
 times as many voxels, and the grid step follows the voxel size unless it is set, so test points grow too. On the CPU, a large

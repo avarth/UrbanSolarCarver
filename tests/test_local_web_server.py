@@ -332,8 +332,9 @@ def test_every_example_creates_a_project_with_the_files_it_lists(client):
         # the test surfaces of every criterion of the example, each file once
         listed_files["test_surfaces"] = {*example.test_surfaces, *(file_name for criterion in example.more_criteria
                                                                    for file_name in criterion.test_surfaces),
-                                          # and one stored file for each surface drawn on the ground, numbered in order
-                                          *(f"ground_{number}.ply" for number in range(1, len(example.drawn_test_surfaces) + 1))}
+                                          # and one stored file for each surface drawn on the ground and each picked set, numbered in order
+                                          *(f"ground_{number}.ply" for number in range(1, len(example.drawn_test_surfaces) + 1)),
+                                          *(f"picked_{number}.ply" for number in range(1, len(example.picked_test_surfaces) + 1))}
         for role in ("max_volume", "test_surfaces", "context", "terrain"):
             assert sorted(file["name"] for file in inputs[role]) == sorted(listed_files[role]), (name, role)
             assert all(file["triangle_count"] > 0 for file in inputs[role]), (name, role)

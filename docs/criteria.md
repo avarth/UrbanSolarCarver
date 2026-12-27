@@ -286,6 +286,73 @@ The first two lower the north-west corner to about 12 m at the street. The third
 
 **The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. `tools/make_new_urban_block.py` writes the files from that model; after a change of a plot's width there, change its outline in `examples.json` too.
 
+## Example: brownfield regeneration with development transfer
+
+The app's example *Brownfield regeneration with development transfer* has four sites (6,973 m² together) beside an old industrial complex in a dense city. The question is what the four sites can build while the old complex keeps its daylight and its views, the city around keeps its sun, and the new buildings leave sun and daylight for each other. One site stands in the way of the view and can use little of what it is allowed, so its floor area moves to a site that has room.
+
+**The maximum volume is four drawn sites, 100 m high.** Nobody expects 100 m: the height is set above anything the criteria leave, so that the criteria and the rules decide and not the starting box.
+
+| # | Criterion | Mode | Test surfaces | Performance to keep |
+|---|---|---|---|---|
+| 1 | Daylight of the old complex | Daylight | its facades, 4,503 m² | 81.7 % |
+| 2 | Solar energy on the roofs around | Solar energy, the year | 8,854 m² of roofs | 96.7 % |
+| 3 | Solar gain of the facades around | Solar heating, 1 October to 30 April | 14,292 m² of facades | 86.2 % |
+| 4 | Views from the old complex | Views of three distant features: the sea, the mountain and the waterfront | the facades of the old complex | 85 % of the view |
+| 5 | Solar gain of the new facades | Solar heating, 1 October to 30 April | the 17 walls of the four sites | 93 % |
+| 6 | Daylight of the new facades | Daylight | the same | 94 % |
+
+**The new facades are picked on the maximum volume.** They are no file: the set *Facades of the new buildings* holds the walls of the sites, picked in Inputs with **Pick** ([how](ui.md#picking-test-surfaces)). A site that is moved, reshaped or given another height takes its walls along. The walls are as high as the maximum volume, so the two percentages are averages that include wall above what gets built. An entry of `examples.json` gives such a set in `picked_test_surfaces`, with a point on each face, the direction it is picked from, and the criteria that use it.
+
+With voxels of 1 m:
+
+| After | Share of the maximum volume kept | Performance before and after |
+|---|---|---|
+| Daylight of the old complex | 51 % | 67.2 % to 81.6 % |
+| Solar energy on the roofs around | 51 % | 96.7 % already there, 96.8 % |
+| Solar gain of the facades around | 41 % | 83.1 % to 86.2 % |
+| Views from the old complex | 29 % | 36 % to 85 % of the view |
+| Solar gain of the new facades | 26 % | 88.8 % to 93.0 % |
+| Daylight of the new facades | 26 % | 93.6 % to 93.9 % |
+
+**Develop** gives every site the same rules, each on its own area: a floor area ratio of 3 and a coverage of 60 %, with a 5 m ground floor, 3.5 m floors and an 8 m module. **Transfer development where the envelope allows it** is on:
+
+| Site | Permitted | Built on the site's own rules | Received | Storeys |
+|---|---|---|---|---|
+| Site 1 | 2,372 m² | 2,347 m² | | 6 |
+| Site 2 | 4,988 m² | 4,978 m² | | 9 |
+| Site 3 | 7,432 m² | 1,850 m² | | 3, most of it 1 |
+| Site 4 | 6,127 m² | 6,115 m² | 5,643 m² | 8, and 17 with the floors received |
+| All | 20,919 m² | 15,290 m² | 5,643 m² | |
+
+Site 3 lies between the old complex and the sea. The view leaves it an envelope of 7 m on average, which holds 1,850 m², a quarter of what it is permitted. The 5,582 m² it misses go to Site 4, the site with the most room in its envelope, and the four sites together reach their floor area ratio of 3. The floors received stay inside the envelope, so the six criteria hold for them too. Site 4 fills its 60 % coverage with them (from 41 %) and rises from 29.5 to 61 m. **Receiving sites** chooses which sites may take a transfer.
+
+**Simulate** starts with eight studies of the massing. Four are like the first four criteria, and a fifth is of the sea view from the facades around, which no criterion protects. They count the floors received ([what a study accounts for](simulate.md#geometry)). As shares of what an empty site gives:
+
+| Study | Massing with the floors received |
+|---|---|
+| Daylight of the old complex | 97.6 % |
+| Solar energy on the roofs around | 99.7 % |
+| Solar gain of the facades around | 94.5 % |
+| Views from the old complex | 91.5 % of the view |
+| Sea view from the facades around | 81.7 % of the view |
+
+The four like a criterion are above what it asks, since the buildings fill only part of the envelope. Of the old complex's view, the sea keeps 84 %, the mountain 95 % and the waterfront 99 %. The fifth shows what the criteria leave out: with the massing standing the facades around see 26 % of the sea on average, where the empty sites would leave 32 %. To protect that too, add a Views criterion for them. An entry of `examples.json` gives a study other test surfaces than its criterion's in `test_surfaces`.
+
+**The new buildings are studied on the massing itself.** Criteria 5 and 6 protect the walls of the 100 m maximum volume, since nothing else exists when they carve, but most of those walls are never built. So the two studies of the new buildings take the faces of the massing as their surfaces, the floors received included. The reduction is what the new buildings take from themselves and from each other:
+
+| Study | Faces of the massing | Without the new buildings' shade | With it | Reduction |
+|---|---|---|---|---|
+| Solar gain of the new buildings | all | 198 kWh/m² | 167 kWh/m² | 15.8 % |
+| | facades only | 173 kWh/m² | 146 kWh/m² | 15.4 % |
+| Daylight of the new buildings | all | 47.6 % | 40.9 % | 14.1 % |
+| | facades only | 37.3 % | 31.8 % | 14.8 % |
+
+An unobstructed wall has an overcast sky component of 39.6 %. **By orientation** in the study's result splits the figures by facade and roof; the east facades have the least daylight, 30 %.
+
+**The last study is of the sun on the ground** around the sites on 21 December, the shortest day, with test points every meter. The massing takes the mean from 6.0 to 5.7 hours, where the maximum volume would leave 5.1.
+
+**The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings are an approximate model of a real neighborhood, the example names no place, and nothing in it is a proposal for one.
+
 ## Example: a tower beside a park
 
 The app's example *Tower beside a park* is a chain of four criteria of different kinds: Sun hours on open ground, Views of a distant feature, Daylight on the neighbors' facades and the Angle rule from the streets. A vacant block of 104 by 164 m stands among towers of 85 to 150 m. The whole block is the site, with a maximum volume of 150 m, and a park of 50 by 80 m is drawn in its south-west corner. The question is where on the block a tower can stand, and how wide, while the park keeps its winter midday sun, two neighboring towers keep most of their view of the sea, and the buildings around the block keep their daylight.

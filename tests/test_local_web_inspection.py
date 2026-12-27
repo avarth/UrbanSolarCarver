@@ -232,12 +232,15 @@ def test_the_routes_answer_and_an_unknown_file_is_404(tmp_path):
 
 
 @pytest.mark.slow
-def test_the_district_example_is_inspected_within_seconds(store, example_project_templates):
-    """Inspect stays interactive on a real example. A file read twice is caught without the clock by
+def test_a_district_is_inspected_within_seconds(store):
+    """Inspect stays interactive on a district of many buildings. A file read twice is caught without the clock by
     test_an_unchanged_file_is_read_once; what is left to time is the first reading, nearly all of it load_mesh making the
     normals consistent (trimesh fix_winding: 0.66 of 0.70 s alone, 2026-11-02). The bound is about 10 times that, so it holds
     under -n 8 and fails on a change that makes the reading an order of magnitude slower."""
-    example_project_templates.copy_example_project(store, "district", "multiple_buildings")
+    model = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "multiple_buildings"
+    store.create("district", "irradiance")
+    store.add_input("district", "max_volume", "max_volume.ply", (model / "max_volume.ply").read_bytes())
+    store.add_criterion_test_surface("district", "1", "test_surfaces.ply", (model / "test_surfaces.ply").read_bytes())
     started = time.perf_counter()
     reply = project_inspection(store, "district")
     for entry in reply.files:

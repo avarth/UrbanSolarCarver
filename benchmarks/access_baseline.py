@@ -36,8 +36,8 @@ from urbansolarcarver.mode_registry import MODES  # noqa: E402
 from urbansolarcarver.session import CarverSession  # noqa: E402
 from urbansolarcarver.stage_settings import PreprocessingSettings  # noqa: E402
 
-EXAMPLES = REPO / "src" / "urbansolarcarver" / "example_projects"
-EPW = EXAMPLES / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"
+EXAMPLES = REPO / "examples" / "test_inputs"
+EPW = REPO / "examples" / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"
 GEOMETRY = {  # name: (max volume, test surfaces, voxel size m)
     "perimeter_block": ("basic_perimeter_block/maxVolume.ply", ["basic_perimeter_block/testSrfs.ply"], 1.0),
     "new_building": ("new_building/max_volume.ply",

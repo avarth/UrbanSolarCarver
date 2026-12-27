@@ -1022,19 +1022,35 @@ class ExampleCriterion(BaseModel):
 
 
 class ExampleStudy(BaseModel):
-    """A Simulate study of an example: like one of its criteria (its metric, period and test surfaces), not run yet."""
-    criterion: int              # the criterion it is like, counted from 1 in carving order
+    """A Simulate study of an example, not run yet: like one of its criteria (its metric, period and test surfaces, unless it names
+    others), or of a metric of its own with that metric's starting settings and no test surfaces."""
+    criterion: int | None = None    # the criterion it is like, counted from 1 in carving order
+    metric: str | None = None       # or its metric, a key of check_settings.CHECK_METRICS
     settings: dict = {}         # optional: its settings that differ from that copy, such as what stands on the site
     name: str | None = None     # optional: its name, else it is named after its metric and period
+    # optional: files of the example's criteria it is on, in place of those of the criterion; [] for none, when its settings sample
+    # the faces of what stands on the site (sample_geometry) or the ground (surfaces_from)
+    test_surfaces: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _like_a_criterion_or_of_a_metric(self):
+        if (self.criterion is None) == (self.metric is None):
+            raise ValueError("a study of an example is like a criterion or of a metric: give one of the two")
+        return self
 
 
-class ExampleDistantFeature(BaseModel):
-    """A distant feature of an example (view_features.py): a band of the horizon, whole 2 degree squares, that Views criteria keep
-    in view."""
-    name: str
-    colour: str                 # "#" and six hexadecimal digits
+class ExampleFeatureBand(BaseModel):
+    """A rectangle of whole 2 degree squares of the horizon."""
     bearing_deg: tuple[int, int]    # from, to, clockwise from true north; even numbers, from below to
     altitude_deg: tuple[int, int]   # bottom, top; even numbers from -30 to 46
+
+
+class ExampleDistantFeature(ExampleFeatureBand):
+    """A distant feature of an example (view_features.py): a band of the horizon that Views criteria keep in view, and what is painted
+    beside it, such as the upper part of a ridge."""
+    name: str
+    colour: str                 # "#" and six hexadecimal digits
+    more_bands: list[ExampleFeatureBand] = []   # optional: further rectangles of the same feature
     criteria: list[int]         # the Views criteria that keep it in view, counted from 1 in carving order
 
 
@@ -1044,6 +1060,14 @@ class ExampleDrawnSurface(BaseModel):
     name: str                   # the name the set is shown by
     points: list[tuple[float, float]]   # its outline in plan, in the input files' coordinates, not repeated at the end
     elevation_m: float = 0.0
+    criteria: list[int]         # the criteria it is a test surface of, counted from 1 in carving order
+
+
+class ExamplePickedSurface(BaseModel):
+    """A test surface of an example picked on its context or its maximum volume (picked_surfaces.py): the person can change the picks
+    in the app with Edit picks, and a wall picked on a site follows the site."""
+    name: str                   # the name the set is shown by
+    picks: list[SurfacePick]
     criteria: list[int]         # the criteria it is a test surface of, counted from 1 in carving order
 
 
@@ -1075,6 +1099,7 @@ class ExampleProject(BaseModel):
     studies: list[ExampleStudy] = []                # optional: the studies Simulate starts with
     distant_features: list[ExampleDistantFeature] = []   # optional: what its Views criteria keep in view
     drawn_test_surfaces: list[ExampleDrawnSurface] = []  # optional: test surfaces drawn on the ground
+    picked_test_surfaces: list[ExamplePickedSurface] = []    # optional: test surfaces picked on the context or the maximum volume
 
 
 class ExampleInfo(BaseModel):
