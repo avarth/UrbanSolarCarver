@@ -1638,11 +1638,11 @@ newest versions, which have not been tested with this release.</p>
 <h2 id="without-an-nvidia-gpu">Without an NVIDIA GPU<a class="headerlink" href="#without-an-nvidia-gpu" title="Permanent link">&para;</a></h2>
 <p>Everything runs on the CPU too: Macs, and computers with AMD or Intel graphics, use it, as does <code>install/setup_env.py --cpu</code>. The
 scoring stage, where rays are traced from every test point, is the part that slows down; the other stages take about as long.
-The bundled examples, scored on one desktop (AMD Ryzen 7 3800X, 8 cores; NVIDIA RTX 3060), voxel size 1 m:</p>
+Three test models, scored on one desktop (AMD Ryzen 7 3800X, 8 cores; NVIDIA RTX 3060), voxel size 1 m:</p>
 <table>
 <thead>
 <tr>
-<th>Example</th>
+<th>Model</th>
 <th>Test points</th>
 <th>GPU</th>
 <th>CPU</th>
@@ -1650,19 +1650,19 @@ The bundled examples, scored on one desktop (AMD Ryzen 7 3800X, 8 cores; NVIDIA 
 </thead>
 <tbody>
 <tr>
-<td>New building among neighbors (Solar energy, a year)</td>
+<td>A plot among eight buildings, <code>examples/test_inputs/new_building</code> (Solar energy, a year)</td>
 <td>16,289</td>
 <td>2.9 s</td>
 <td>3.3 s</td>
 </tr>
 <tr>
-<td>Perimeter block (Sun hours, 21 December, 10 to 14 h)</td>
+<td>A perimeter block, <code>examples/test_inputs/basic_perimeter_block</code> (Sun hours, 21 December, 10 to 14 h)</td>
 <td>145,473</td>
 <td>2.0 s</td>
 <td>3.2 s</td>
 </tr>
 <tr>
-<td>District of many buildings (Solar energy, a year)</td>
+<td>A district of many buildings, <code>examples/test_inputs/multiple_buildings</code> (Solar energy, a year)</td>
 <td>527,633</td>
 <td>12 s</td>
 <td>100 s</td>

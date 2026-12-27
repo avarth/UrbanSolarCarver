@@ -743,10 +743,65 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#example-a-new-urban-block" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a new urban block
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-infill-between-apartment-buildings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: infill between apartment buildings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-brownfield-regeneration-with-development-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: brownfield regeneration with development transfer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#example-a-tower-beside-a-park" class="md-nav__link">
     <span class="md-ellipsis">
       
         Example: a tower beside a park
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-a-densification-scenario" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a densification scenario
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-hillside-houses-above-a-bay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: hillside houses above a bay
       
     </span>
   </a>
@@ -1541,10 +1596,65 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#example-a-new-urban-block" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a new urban block
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-infill-between-apartment-buildings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: infill between apartment buildings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-brownfield-regeneration-with-development-transfer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: brownfield regeneration with development transfer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#example-a-tower-beside-a-park" class="md-nav__link">
     <span class="md-ellipsis">
       
         Example: a tower beside a park
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-a-densification-scenario" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: a densification scenario
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-hillside-houses-above-a-bay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: hillside houses above a bay
       
     </span>
   </a>
@@ -1759,9 +1869,7 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 <h2 id="in-the-browser-apps-service">In the browser app's service<a class="headerlink" href="#in-the-browser-apps-service" title="Permanent link">&para;</a></h2>
 <p>The local service behind <code>usc ui</code> keeps the criteria of a project in <code>project.json</code> and writes the project's <code>config.yaml</code> as a chain file from them, so a project folder also runs with <code>usc run -c &lt;folder&gt;/config.yaml</code>. Each criterion has its own test surface files: a file is stored once in the project, several criteria can use it, and the engine reads one joined file per criterion. A criterion's id is a number the service assigns (<code>1</code>, <code>2</code>, ...); it names the criterion's output folder and stays the same when the criteria are reordered.</p>
 <p>A run does only what changed. The service compares each criterion's settings and test surfaces with the ones its results were made from, and asks the engine to trace only the criteria whose rays changed (<code>trace_criteria</code>), then to threshold the chain from the first traced criterion on. When a criterion earlier in the chain needs thresholding again while a later one is traced, it also sends <code>threshold_from_criterion</code>; when no criterion needs tracing, it thresholds the chain from the first criterion whose thresholding is out of date on (<code>threshold_from_criterion</code>), so the ones before it keep their results. The result of each criterion, the volume each one kept and the criterion that removed each voxel are served per criterion.</p>
-<!-- figures from before the performance setting; to update once the examples' performances are set -->
-
-<p>On the packaged Perimeter block example (Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060; measured before Daylight was set by the performance to keep), the first analysis took 2.4 s and kept 187,743 m³. After adding the Daylight criterion, the next analysis traced only that criterion and took 2.7 s; the chain then kept 187,743 m³ after the first criterion and 119,848 m³ after the second. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see <a href="../ui/#several-criteria">Several criteria</a>). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in <a href="../ui/#criteria-in-a-project">Criteria in a project</a>.</p>
+<p>On a perimeter block of 126 by 92 m (<code>examples/test_inputs/basic_perimeter_block</code>; Sun hours, then Daylight on the same test surfaces; NVIDIA RTX 3060), the first analysis took 5 s and kept 150,569 m³. After adding the Daylight criterion at its starting 70 %, the next analysis traced only that criterion and took 4 s; the chain then kept 150,569 m³ after the first criterion and 147,772 m³ after the second. What Sun hours left already gave the facades 88.0 % of their daylight on an empty site, so Daylight cut no score and only its slope limit removed volume. The app shows a row for each criterion, runs only the ones that changed and shows the carved voxels by criterion in 3D (see <a href="../ui/#several-criteria">Several criteria</a>). Projects made with an earlier version open as a chain of one criterion with their results still current. The routes, the files and the rules for what goes out of date are in <a href="../ui/#criteria-in-a-project">Criteria in a project</a>.</p>
 <h2 id="example-a-gap-plot-in-a-row-of-townhouses">Example: a gap plot in a row of townhouses<a class="headerlink" href="#example-a-gap-plot-in-a-row-of-townhouses" title="Permanent link">&para;</a></h2>
 <p>The app's example <em>Gap plot in a row of townhouses</em> is a chain of three criteria. A developer wants to fill a gap of four houses in a row of three and four storey townhouses (about 10 to 14 m to the ridge) and build six storeys (19.2 m). The question is how much of that volume can be built while the neighbors keep their daylight, their winter sun and the sun on their roofs.</p>
 <p>The buildings are real: 173 buildings of curved rows of townhouses in the Netherlands, with their roof shapes, rear extensions and sheds, from the <a href="https://3dbag.nl">3DBAG</a> (level of detail 2.2). The scene holds about 250 m of one block (its two rows, back to back across the backyards) and the row across the street on each side. The example names no place. Changed from the 3DBAG data: the buildings are turned so the rows run east to west and moved to the origin, each is set on level ground and drawn 2 cm smaller so that houses sharing a wall stay separate closed bodies, four houses and a shed are removed for the plot, and identifiers and attributes are dropped.</p>
@@ -1802,10 +1910,7 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 </tr>
 </tbody>
 </table>
-<p>The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. The facades across the backyards are one file that the first two criteria share. Each criterion is set by the performance to keep (<code>performance_kept</code>) and starts at 70 %: it removes the least volume that leaves its test surfaces 70 % of what an empty site gives them.</p>
-<p>The figures below were measured before this setting existed, with another carving rule, so a run of the example as it starts gives others.</p>
-<!-- figures from before the performance setting; to update once the examples' performances are set -->
-
+<p>The test surfaces are of the houses within 34 m of the plot's middle along the row, and stand 5 cm off the buildings. The facades across the backyards are one file that the first two criteria share. Each criterion is set by the performance to keep (<code>performance_kept</code>): 90 % for the daylight and for the winter sun, and 99.5 % for the roofs. It removes the least volume that leaves its test surfaces that share of what an empty site gives them.</p>
 <p>At 0.5 m voxels the chain kept:</p>
 <table>
 <thead>
@@ -1818,18 +1923,18 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 <tbody>
 <tr>
 <td>Daylight</td>
-<td>3,964 m³</td>
-<td>61 %</td>
+<td>5,086 m³</td>
+<td>79 %</td>
 </tr>
 <tr>
 <td>Winter sun</td>
-<td>3,166 m³</td>
-<td>49 %</td>
+<td>3,408 m³</td>
+<td>53 %</td>
 </tr>
 <tr>
 <td>Roofs</td>
-<td>3,088 m³</td>
-<td>48 %</td>
+<td>3,321 m³</td>
+<td>51 %</td>
 </tr>
 </tbody>
 </table>
@@ -1847,35 +1952,499 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 <tbody>
 <tr>
 <td>Daylight</td>
-<td>95.5 %</td>
+<td>90.0 %</td>
 <td>85.7 %</td>
-<td>61.3 %</td>
+<td>78.7 %</td>
 <td>(first criterion)</td>
 </tr>
 <tr>
 <td>Winter sun</td>
-<td>93.6 %</td>
-<td>87.9 %</td>
-<td>49.0 %</td>
-<td>79.9 %</td>
+<td>90.1 %</td>
+<td>75.8 %</td>
+<td>52.7 %</td>
+<td>67.0 %</td>
 </tr>
 <tr>
 <td>Roofs</td>
-<td>99.95 %</td>
-<td>99.1 %</td>
-<td>47.8 %</td>
-<td>97.6 %</td>
+<td>99.5 %</td>
+<td>98.3 %</td>
+<td>51.4 %</td>
+<td>97.4 %</td>
 </tr>
 </tbody>
 </table>
-<p>The roofs already received 99.1 % of what an empty site gives them when their criterion started, so its carving removed little volume and added less than one point.</p>
-<p>With those carvings the envelope is 11 to 11.5 m high over most of the plot, about the height of the row, and falls to 8.5 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So at those performances the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The performance to keep is a choice: a lower one protects less and keeps more volume. About 0.3 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.</p>
+<p>The winter sun shapes the envelope the most. The roofs already received 98.3 % of what an empty site gives them when their criterion started, so its carving removed little volume and added about one point.</p>
+<p>With those carvings the envelope is about 10 to 13.5 m high along the street, about the height of the row, and falls to 7.5 to 10 m at the back, where the plot stands south of the facades across the backyards, about 15 m away. So at those performances the neighbors' daylight, winter sun and roofs leave room for a building about as high as the row, not for the six storeys the developer wants. The performance to keep is a choice: a lower one protects less and keeps more volume. At 70 % for each criterion, 88 % of the maximum volume stays: only the winter sun criterion cuts, since the other two already get more than that. About 0.2 % of the test points have every ray blocked, where a facade meets a shed or an extension, and protect nothing; the run reports them.</p>
 <p><strong>Develop</strong> starts with a 4 m ground floor, a 6 m module and 20 % of a module's volume allowed outside the envelope (<code>plate_tolerance: 0.2</code>): in that envelope it builds 790 m² of floor area in three storeys (316, 316 and 158 m²).</p>
 <p><strong>Simulate</strong> starts with three studies, one like each criterion, each with the envelope standing on the plot: the overcast sky component on the facades, the useful solar gains from 1 October to 30 April on the facades across the backyards, and the solar energy of the year on the roofs. They are not run yet; Run computes them, each beside its value with nothing built on the plot.</p>
 <p><code>tools/make_townhouse_gap_plot.py</code> fetches the buildings and writes the files; it is given the place, which it does not name.</p>
+<h2 id="example-a-new-urban-block">Example: a new urban block<a class="headerlink" href="#example-a-new-urban-block" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>New urban block</em> is a whole block of 132 by 60 m on open ground in an existing neighborhood of buildings 4 to 24 m high, with a street of 16 to 18 m on each of its four sides, measured between building lines. It is divided into twelve plots of 15 to 27 m by 30 m, two rows back to back. The question is what the block can build while the neighbors and its own buildings keep their sun and daylight.</p>
+<p><strong>Each plot is a drawn site, and one set of rules holds for every plot.</strong> The plots may rise to 22 m in the maximum volume. In Develop the rules are for all sites and each site keeps to them on its own area: a floor area ratio of 2 and a coverage of 60 %, with no height limit.</p>
+<p><strong>Nothing says where the courtyard is except the block's own facades.</strong> The maximum volume fills the whole block, up to the line in the middle where the plots meet back to back. The rear facades of the twelve buildings are test surfaces inside it, each 15 or 18 m from its street and 13 to 22 m high. What stands in front of them takes their sun and daylight, so it is carved away.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Performance to keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Solar gain of the facades around</td>
+<td>Solar heating, 1 October to 30 April</td>
+<td>the walls that face the block, of the 21 buildings within 36 m of it, 7,879 m²</td>
+<td>75 %</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Daylight of the facades around</td>
+<td>Daylight</td>
+<td>the same</td>
+<td>80 %</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Solar energy on the roofs around</td>
+<td>Solar energy, the year</td>
+<td>the roofs of the same buildings, 7,453 m²</td>
+<td>99.7 %</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Solar gain of the courtyard facades</td>
+<td>Solar heating, 1 October to 30 April</td>
+<td>the rear facades of the block's own buildings, 4,026 m²</td>
+<td>75 %</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Daylight of the courtyard facades</td>
+<td>Daylight</td>
+<td>the same</td>
+<td>75 %</td>
+</tr>
+</tbody>
+</table>
+<p>The street facades of the new buildings are not test surfaces: they stand on the outline of the block, so nothing in it can shade them. A wall of a building around counts when it faces the block's nearest point within 60 degrees, so a building across a corner can have two.</p>
+<p>With voxels of 1 m:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Share of the maximum volume kept</th>
+<th>Performance before and after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solar gain of the facades around</td>
+<td>96 %</td>
+<td>64.8 % to 74.9 %</td>
+</tr>
+<tr>
+<td>Daylight of the facades around</td>
+<td>95 %</td>
+<td>79.7 % to 81.4 %</td>
+</tr>
+<tr>
+<td>Solar energy on the roofs around</td>
+<td>93 %</td>
+<td>99.4 % to 99.7 %</td>
+</tr>
+<tr>
+<td>Solar gain of the courtyard facades</td>
+<td>61 %</td>
+<td>0.5 % to 75.1 %</td>
+</tr>
+<tr>
+<td>Daylight of the courtyard facades</td>
+<td>59 %</td>
+<td>66.4 % to 75.1 %</td>
+</tr>
+</tbody>
+</table>
+<p>The first two lower the north-west corner to about 12 m at the street. The third looks as if it asked for nearly everything, but most of the roofs are 21 m high and lose less than 0.5 % of their solar energy to a full block; what the last tenths of a percent protect is two buildings of 5 m across the north street, and they lower the north-east corner. The last two criteria make the courtyard and slope the south wing down toward it. The middle of the courtyard keeps a mound up to 8 m high, which shades the facades little.</p>
+<p><strong>Develop</strong> starts with a 4 m ground floor, 3 m floors and a 7.5 m module, with <strong>Keep</strong> at Interior and <strong>Vertical vs spread</strong> at Vertical. It builds 14,828 of the 15,840 m² permitted, a floor area ratio of 1.87, in four to six storeys on 42 % of the block. The envelope has room for more (the green parts in the view), so on most plots the floor area ratio decides and not the envelope. What is missing is mostly on three plots, North 2, North 5 and South 4, which reach 1.6 to 1.7: there the envelope over the plot is too small for the floors permitted (the red parts). The other plots come within one or two modules of what they are permitted. Each plot trims its own building, so the wings are of unequal height and leave openings between some neighbors, through which the courtyard meets the street.</p>
+<p>The five steps of Vertical vs spread differ little here, 1.87 to 1.88, since 60 % coverage leaves each plot few ways to place its floors. With <strong>The sites as a whole</strong> the block shares one ratio and one coverage, and a plot with a large envelope can take what another cannot build.</p>
+<p><strong>Simulate</strong> starts with five studies of the massing. The first three are like the first three criteria: the facades around the block get 90 % of the solar gain and 92 % of the daylight of an empty site, and the roofs 99.9 % of the solar energy. The last two are on the massing's own faces, streets and courtyard, and not on the courtyard facades of the criteria, which stand where the buildings were expected and not where they came out. The reduction is what the new buildings take from themselves and from each other:</p>
+<table>
+<thead>
+<tr>
+<th>Study</th>
+<th>Faces of the massing</th>
+<th>Without the new buildings' shade</th>
+<th>With it</th>
+<th>Reduction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solar gain of the new buildings</td>
+<td>all</td>
+<td>187 kWh/m²</td>
+<td>172 kWh/m²</td>
+<td>8.2 %</td>
+</tr>
+<tr>
+<td></td>
+<td>facades only</td>
+<td>144 kWh/m²</td>
+<td>131 kWh/m²</td>
+<td>8.8 %</td>
+</tr>
+<tr>
+<td>Daylight of the new buildings</td>
+<td>all</td>
+<td>48.1 %</td>
+<td>45.5 %</td>
+<td>5.5 %</td>
+</tr>
+<tr>
+<td></td>
+<td>facades only</td>
+<td>31.6 %</td>
+<td>29.3 %</td>
+<td>7.3 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The example brings no weather file.</strong> Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. <code>tools/make_new_urban_block.py</code> writes the files from that model; after a change of a plot's width there, change its outline in <code>examples.json</code> too.</p>
+<h2 id="example-infill-between-apartment-buildings">Example: infill between apartment buildings<a class="headerlink" href="#example-infill-between-apartment-buildings" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>Infill between apartment buildings</em> is an empty plot of 25 by 24 m between two apartment buildings of 24 and 21 m, in a neighborhood of free-standing buildings, most of them 10 to 30 m high. It shows how test surfaces and context can be as fine as a window or a balcony.</p>
+<p><strong>The neighbors are drawn in detail.</strong> The fifteen apartment buildings within 45 m of the plot have more than a block:</p>
+<table>
+<thead>
+<tr>
+<th>Drawn</th>
+<th>Number</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows and balcony doors, on the walls that can see the plot</td>
+<td>438, 1,513 m²</td>
+<td>test surfaces, one for each</td>
+</tr>
+<tr>
+<td>Photovoltaic panels, tilted 30° to the south</td>
+<td>218, 420 m²</td>
+<td>test surfaces, one for each</td>
+</tr>
+<tr>
+<td>Balconies, 1.2 m deep, with a parapet</td>
+<td>233</td>
+<td>context: they shade the windows under them</td>
+</tr>
+<tr>
+<td>Stairwells on the roofs, and the bodies of the panels</td>
+<td></td>
+<td>context</td>
+</tr>
+</tbody>
+</table>
+<p>The roofs south of the plot have panels too, as context only, since the plot never shades them. The two adjoining buildings have openings on their rear walls, which a deeper building on the plot shades from the side, and none on their street front, which cannot see the plot.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Performance to keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Daylight of the windows</td>
+<td>Daylight</td>
+<td>all the windows</td>
+<td>95 %</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Solar gain of the windows to the rear and sides</td>
+<td>Solar heating, 1 October to 30 April</td>
+<td>300 of the windows</td>
+<td>95 %</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Solar energy on the PV panels</td>
+<td>Solar energy, the year</td>
+<td>the panels</td>
+<td>99.5 %</td>
+</tr>
+</tbody>
+</table>
+<p>The maximum volume is the plot as a drawn site, 30 m high. The voxels are 0.5 m, fine enough for the sample points of a window:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Share of the maximum volume kept</th>
+<th>Performance before and after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Daylight of the windows</td>
+<td>72 %</td>
+<td>86.7 % to 95.0 %</td>
+</tr>
+<tr>
+<td>Solar gain of the windows to the rear and sides</td>
+<td>68 %</td>
+<td>93.6 % to 95.0 %</td>
+</tr>
+<tr>
+<td>Solar energy on the PV panels</td>
+<td>67 %</td>
+<td>98.9 % to 99.6 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The share is of what the windows get on the empty plot, balconies included.</strong> The light a window loses to the balcony above it is lost with or without the new building, so it does not count against the plot.</p>
+<p><strong>Develop</strong> allows a coverage of 60 %, with a 4 m ground floor, 3 m floors and an 8 m module. The massing is a building along the street, 19 to 25 m high and lowest in its middle, with 2,088 m² of floors on half of the plot. With it standing, the windows keep 97 % of their daylight and those to the rear and sides 97 % of their solar gain (the three studies of the example).</p>
+<p><strong>Windows or whole facades?</strong> The same walls and roofs as whole surfaces, without balconies or panels, at the same three shares and with the same rules, keep 62 % of the volume in place of 67 %, and leave 1,788 m² of floors in place of 2,088 m². The shares are averages over the test surfaces, so what is drawn as a test surface decides what is averaged: draw what you want to protect.</p>
+<p><strong>The weather file is the packaged one</strong>, of Golden, Colorado, which lies at about the site's latitude, so the example runs as it is. Its winter is sunnier than a Greek one: for a real project add the file of the place. The buildings are a simple model of a real neighborhood in Greece, moved; the example names no place. The windows, balconies and panels are typical ones and no survey. <code>tools/make_apartment_infill.py</code> draws them and writes the files.</p>
+<h2 id="example-brownfield-regeneration-with-development-transfer">Example: brownfield regeneration with development transfer<a class="headerlink" href="#example-brownfield-regeneration-with-development-transfer" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>Brownfield regeneration with development transfer</em> has four sites (6,973 m² together) beside an old industrial complex in a dense city. The question is what the four sites can build while the old complex keeps its daylight and its views, the city around keeps its sun, and the new buildings leave sun and daylight for each other. One site stands in the way of the view and can use little of what it is allowed, so its floor area moves to a site that has room.</p>
+<p><strong>The maximum volume is four drawn sites, 100 m high.</strong> Nobody expects 100 m: the height is set above anything the criteria leave, so that the criteria and the rules decide and not the starting box.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Performance to keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Daylight of the old complex</td>
+<td>Daylight</td>
+<td>its facades, 4,503 m²</td>
+<td>81.7 %</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Solar energy on the roofs around</td>
+<td>Solar energy, the year</td>
+<td>8,854 m² of roofs</td>
+<td>96.7 %</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Solar gain of the facades around</td>
+<td>Solar heating, 1 October to 30 April</td>
+<td>14,292 m² of facades</td>
+<td>86.2 %</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Views from the old complex</td>
+<td>Views of three distant features: the sea, the mountain and the waterfront</td>
+<td>the facades of the old complex</td>
+<td>85 % of the view</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Solar gain of the new facades</td>
+<td>Solar heating, 1 October to 30 April</td>
+<td>the 17 walls of the four sites</td>
+<td>93 %</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Daylight of the new facades</td>
+<td>Daylight</td>
+<td>the same</td>
+<td>94 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The new facades are picked on the maximum volume.</strong> They are no file: the set <em>Facades of the new buildings</em> holds the walls of the sites, picked in Inputs with <strong>Pick</strong> (<a href="../ui/#picking-test-surfaces">how</a>). A site that is moved, reshaped or given another height takes its walls along. The walls are as high as the maximum volume, so the two percentages are averages that include wall above what gets built. An entry of <code>examples.json</code> gives such a set in <code>picked_test_surfaces</code>, with a point on each face, the direction it is picked from, and the criteria that use it.</p>
+<p>With voxels of 1 m:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Share of the maximum volume kept</th>
+<th>Performance before and after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Daylight of the old complex</td>
+<td>51 %</td>
+<td>67.2 % to 81.6 %</td>
+</tr>
+<tr>
+<td>Solar energy on the roofs around</td>
+<td>51 %</td>
+<td>96.7 % already there, 96.8 %</td>
+</tr>
+<tr>
+<td>Solar gain of the facades around</td>
+<td>41 %</td>
+<td>83.1 % to 86.2 %</td>
+</tr>
+<tr>
+<td>Views from the old complex</td>
+<td>29 %</td>
+<td>36 % to 85 % of the view</td>
+</tr>
+<tr>
+<td>Solar gain of the new facades</td>
+<td>26 %</td>
+<td>88.8 % to 93.0 %</td>
+</tr>
+<tr>
+<td>Daylight of the new facades</td>
+<td>26 %</td>
+<td>93.6 % to 93.9 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Develop</strong> gives every site the same rules, each on its own area: a floor area ratio of 3 and a coverage of 60 %, with a 5 m ground floor, 3.5 m floors and an 8 m module. <strong>Transfer development where the envelope allows it</strong> is on:</p>
+<table>
+<thead>
+<tr>
+<th>Site</th>
+<th>Permitted</th>
+<th>Built on the site's own rules</th>
+<th>Received</th>
+<th>Storeys</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Site 1</td>
+<td>2,372 m²</td>
+<td>2,347 m²</td>
+<td></td>
+<td>6</td>
+</tr>
+<tr>
+<td>Site 2</td>
+<td>4,988 m²</td>
+<td>4,978 m²</td>
+<td></td>
+<td>9</td>
+</tr>
+<tr>
+<td>Site 3</td>
+<td>7,432 m²</td>
+<td>1,850 m²</td>
+<td></td>
+<td>3, most of it 1</td>
+</tr>
+<tr>
+<td>Site 4</td>
+<td>6,127 m²</td>
+<td>6,115 m²</td>
+<td>5,643 m²</td>
+<td>8, and 17 with the floors received</td>
+</tr>
+<tr>
+<td>All</td>
+<td>20,919 m²</td>
+<td>15,290 m²</td>
+<td>5,643 m²</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Site 3 lies between the old complex and the sea. The view leaves it an envelope of 7 m on average, which holds 1,850 m², a quarter of what it is permitted. The 5,582 m² it misses go to Site 4, the site with the most room in its envelope, and the four sites together reach their floor area ratio of 3. The floors received stay inside the envelope, so the six criteria hold for them too. Site 4 fills its 60 % coverage with them (from 41 %) and rises from 29.5 to 61 m. <strong>Receiving sites</strong> chooses which sites may take a transfer.</p>
+<p><strong>Simulate</strong> starts with eight studies of the massing. Four are like the first four criteria, and a fifth is of the sea view from the facades around, which no criterion protects. They count the floors received (<a href="../simulate/#geometry">what a study accounts for</a>). As shares of what an empty site gives:</p>
+<table>
+<thead>
+<tr>
+<th>Study</th>
+<th>Massing with the floors received</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Daylight of the old complex</td>
+<td>97.6 %</td>
+</tr>
+<tr>
+<td>Solar energy on the roofs around</td>
+<td>99.7 %</td>
+</tr>
+<tr>
+<td>Solar gain of the facades around</td>
+<td>94.5 %</td>
+</tr>
+<tr>
+<td>Views from the old complex</td>
+<td>91.5 % of the view</td>
+</tr>
+<tr>
+<td>Sea view from the facades around</td>
+<td>81.7 % of the view</td>
+</tr>
+</tbody>
+</table>
+<p>The four like a criterion are above what it asks, since the buildings fill only part of the envelope. Of the old complex's view, the sea keeps 84 %, the mountain 95 % and the waterfront 99 %. The fifth shows what the criteria leave out: with the massing standing the facades around see 26 % of the sea on average, where the empty sites would leave 32 %. To protect that too, add a Views criterion for them. An entry of <code>examples.json</code> gives a study other test surfaces than its criterion's in <code>test_surfaces</code>.</p>
+<p><strong>The new buildings are studied on the massing itself.</strong> Criteria 5 and 6 protect the walls of the 100 m maximum volume, since nothing else exists when they carve, but most of those walls are never built. So the two studies of the new buildings take the faces of the massing as their surfaces, the floors received included. The reduction is what the new buildings take from themselves and from each other:</p>
+<table>
+<thead>
+<tr>
+<th>Study</th>
+<th>Faces of the massing</th>
+<th>Without the new buildings' shade</th>
+<th>With it</th>
+<th>Reduction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solar gain of the new buildings</td>
+<td>all</td>
+<td>200 kWh/m²</td>
+<td>168 kWh/m²</td>
+<td>15.8 %</td>
+</tr>
+<tr>
+<td></td>
+<td>facades only</td>
+<td>173 kWh/m²</td>
+<td>146 kWh/m²</td>
+<td>15.4 %</td>
+</tr>
+<tr>
+<td>Daylight of the new buildings</td>
+<td>all</td>
+<td>48.4 %</td>
+<td>41.6 %</td>
+<td>14.1 %</td>
+</tr>
+<tr>
+<td></td>
+<td>facades only</td>
+<td>37.2 %</td>
+<td>31.7 %</td>
+<td>14.8 %</td>
+</tr>
+</tbody>
+</table>
+<p>An unobstructed wall has an overcast sky component of 39.6 %. <strong>By orientation</strong> in the study's result splits the figures by facade and roof; the east facades have the least daylight, 30 %.</p>
+<p><strong>The last study is of the sun on the ground</strong> around the sites on 21 December, the shortest day, with test points every meter. The massing takes the mean from 6.0 to 5.7 hours, where the maximum volume would leave 5.1.</p>
+<p><strong>The example brings no weather file.</strong> Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings are an approximate model of a real neighborhood, the example names no place, and nothing in it is a proposal for one.</p>
 <h2 id="example-a-tower-beside-a-park">Example: a tower beside a park<a class="headerlink" href="#example-a-tower-beside-a-park" title="Permanent link">&para;</a></h2>
-<p>The app's example <em>Tower beside a park</em> is a chain of four criteria of different kinds: Sun hours on open ground, Views of a distant feature, Daylight on the neighbors' facades and the Angle rule from the streets. A vacant block of 104 by 164 m stands among towers of 85 to 150 m. The whole block is the site, with a maximum volume of 150 m, and a park of 50 by 80 m is drawn in its south-west corner. The question is where on the block a tower can stand, and how wide, while the park keeps its winter midday sun, two neighboring towers keep most of their view of the sea, and the buildings around the block keep their daylight.</p>
-<p><strong>The park is drawn in the app, so it can be moved.</strong> It is a test surface drawn on flat ground, not a file: in Inputs, under Test surfaces, <strong>Edit outline</strong> in the park's row opens it: drag the square handle in its middle to move the whole park, or a corner to reshape it, and the next run shows what the new layout allows. The park lies inside the maximum volume. The sun rule removes what stands above it, since that shades it, so a park drawn anywhere on the block clears its own ground. An entry of <code>examples.json</code> gives such a surface in <code>drawn_test_surfaces</code>, with its outline, its elevation and the criteria that use it.</p>
+<p>The app's example <em>Tower beside a park</em> is a chain of four criteria of different kinds: Sun hours on open ground, Views of a distant feature, Daylight on the neighbors' facades and the Angle rule from the streets. A vacant block of 104 by 164 m stands among towers of 85 to 150 m. The whole block is the site, with a maximum volume of 150 m, and a park of 50 by 80 m is drawn in its south-west corner. The question is where on the block a tower can stand, and how wide, while the park keeps its winter midday sun, two neighboring towers keep most of their view of the sea, and the buildings around the block keep most of their daylight. The fourth criterion starts switched off.</p>
+<p><strong>The park is drawn in the app, so it can be moved.</strong> It is a test surface drawn on flat ground, not a file: in Inputs, under Test surfaces, <strong>Edit outline</strong> in the park's row opens it: drag the square handle in its middle to move the whole park, or a corner to reshape it, and the next run shows what the new layout allows. The park lies inside the maximum volume. The sun rule removes what shades it from 11:00 to 14:00, wherever on the block it is drawn. <strong>Remove everything above a carved voxel</strong> is off for this rule (<code>carve_above: false</code>), so volume that is too high to shade the park at those hours stays, also above the park itself. An entry of <code>examples.json</code> gives such a surface in <code>drawn_test_surfaces</code>, with its outline, its elevation and the criteria that use it.</p>
 <p>The buildings are real: 199 buildings of a waterfront high-rise district in Japan, from <a href="https://www.mlit.go.jp/plateau/">PLATEAU</a>, the open 3D city models of the Ministry of Land, Infrastructure, Transport and Tourism (2024 data), 90 of them with their roof shapes (level of detail 2) and the others as blocks (level of detail 1). The scene holds the buildings within 330 m of the block. The example names no place. Changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, two sheds on the vacant block are removed, buildings both smaller than 60 m² and lower than 4 m are left out, and identifiers and attributes are dropped. The site, the park, the sea horizon and the far sides of the streets are drawn for the example and are not PLATEAU data; the block is vacant in the data and enclosed by its streets, and the site lies 6 m inside its outline.</p>
 <p>Buildings: created by the Urban Solar Carver project by processing the 3D city model of PLATEAU (Ministry of Land, Infrastructure, Transport and Tourism, <a href="https://www.mlit.go.jp/plateau/">mlit.go.jp/plateau</a>). Source: the PLATEAU website, under its <a href="https://www.mlit.go.jp/plateau/site-policy/">site policy</a> and the <a href="https://www.digital.go.jp/resources/open_data/public_data_license_v1.0">Public Data License 1.0</a>, which is compatible with CC BY 4.0. The ministry did not make or check the changed files.</p>
 <p><strong>The example needs no weather file.</strong> Sun hours reads the sun's positions from the location (latitude 35.5, longitude 139.6, time zone +9), and Views, Daylight and the Angle rule read neither.</p>
@@ -1895,25 +2464,25 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 <td>Winter sun on the park</td>
 <td>Sun hours</td>
 <td>the park, drawn on the ground</td>
-<td>no shade on the park from 11:00 to 14:00, 1 November to 28 February (<code>threshold: 0</code>, the starting rule of the mode)</td>
+<td>no shade on the park from 11:00 to 14:00, 1 November to 28 February (<code>threshold: 0</code>, the starting rule of the mode); what stands above a carved voxel stays (<code>carve_above: false</code>)</td>
 </tr>
 <tr>
 <td>2</td>
 <td>View of the sea</td>
 <td>Views</td>
 <td>the facades that face the block of two towers of 100 m, one north of the block and one east of it</td>
-<td>80 % of the view kept (<code>threshold: view_kept</code>, <code>view_kept: 0.8</code>)</td>
+<td>70 % of the view kept (<code>threshold: view_kept</code>, <code>view_kept: 0.7</code>)</td>
 </tr>
 <tr>
 <td>3</td>
 <td>Daylight of the facades around the block</td>
 <td>Daylight</td>
 <td>the facades that face the block, of the buildings within 90 m of it</td>
-<td>the performance to keep, which starts at 70 % of what an empty site gives the facades (<code>performance_kept: 0.7</code>)</td>
+<td>the performance to keep: 80 % of what an empty site gives the facades (<code>performance_kept: 0.8</code>)</td>
 </tr>
 <tr>
 <td>4</td>
-<td>Slant planes from the streets</td>
+<td>Slant planes from the streets, switched off</td>
 <td>Angle rule</td>
 <td>the far side of each street, as an upright strip that faces the block</td>
 <td>everything above a plane that rises 1.5 m per meter from the far side of the street (<code>tilted_plane_angle_deg: 56.31</code>)</td>
@@ -1921,9 +2490,6 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 </tbody>
 </table>
 <p>The sea horizon is a distant feature: a band from bearing 196 to 246 degrees, from the horizon to 4 degrees above it. Its direction is chosen for the example, not taken from the place. The example stores it in the project (Inputs, Distant features), where its squares can be painted anew, and the second criterion picks it. An entry of <code>examples.json</code> gives such features in <code>distant_features</code>, each with its bearings, its altitudes and the criteria that keep it in view.</p>
-<p>The figures below from the Daylight criterion on were measured before the performance setting existed, with another carving rule, so a run of the example as it starts gives others.</p>
-<!-- figures from before the performance setting; to update once the examples' performances are set -->
-
 <p>With voxels of 2 m:</p>
 <table>
 <thead>
@@ -1936,33 +2502,343 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 <tbody>
 <tr>
 <td>Winter sun on the park</td>
-<td>1,811,560 m³</td>
-<td>70 %</td>
+<td>2,367,848 m³</td>
+<td>91 %</td>
 </tr>
 <tr>
 <td>View of the sea</td>
-<td>947,952 m³</td>
-<td>37 %</td>
+<td>1,316,656 m³</td>
+<td>51 %</td>
 </tr>
 <tr>
 <td>Daylight of the facades around the block</td>
-<td>586,104 m³</td>
-<td>23 %</td>
+<td>939,968 m³</td>
+<td>36 %</td>
 </tr>
 <tr>
-<td>Slant planes from the streets</td>
-<td>558,200 m³</td>
-<td>22 %</td>
+<td>Slant planes from the streets, when switched on</td>
+<td>766,656 m³</td>
+<td>30 %</td>
 </tr>
 </tbody>
 </table>
-<p>With the park on the south side the sun rule costs little beyond the park's own ground: the sun stands south of the block at midday, so the volume north of the park casts no shadow on it, and only a wedge east of the park is cut, to 14 m beside it and rising with the distance. The view rule then does most of the shaping. What the sun rule kept leaves the two facades 24 % of their view of the sea horizon; the second criterion removes the least volume that brings it to 80 %, which leaves the full 150 m on about a third of the block, in its north and middle, and 15 to 55 m elsewhere.</p>
-<p>The layout decides the result. An earlier layout had the park in the north-east corner, north of most of the volume: the sun rule then left the full height only on a triangle of about 50 by 55 m in the north-west corner and a wedge of 16 to 50 m elsewhere, and the two criteria kept 350,080 m³. Moving the park to the south, as a designer would after seeing that, keeps 947,952 m³. Moving it in the app shows the same.</p>
-<p><strong>The Daylight criterion protects the facades around the block</strong>: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It is set by the performance to keep and starts at 70 %. The carving of the table took off 38 % of what the first two criteria kept, mostly on the east and north sides, where the volume stood at full height close to the facades across the street. Its performance was 88.1 % of what an empty site gives the test surfaces, against 73.4 % before carving, and the volume left was 22.6 % of the maximum volume, 61.8 % of what the earlier criteria left (see <a href="../modes/#performance-and-volume-of-a-carving">Performance and volume of a carving</a>). It is the only criterion of this example that reports a performance.</p>
-<p><strong>The Angle rule follows the slant planes of the Japanese Building Standards Act</strong> (article 56), which limits a building by planes that rise from the far side of each street it fronts: 1.5 m up per meter of distance in a commercial zone. The streets here are 19 m (north), 40 m (east), 31 m (south) and 33 m (west) from the block's outline to their far side, measured on the road polygons of the same data, so the planes stand 28.5, 60, 46.5 and 49.5 m high at the block's outline. They remove 27,904 m³, mostly along the north side, where the street is the narrowest. Two things differ from the Act. In the Act a plane applies only within 20 to 50 m of the far side of the street, by the zone's floor area ratio, and a building further back is free of it; the Angle rule has no such limit, so the planes here cover the whole block. And the east street is drawn 40 m wide, 2 m less than measured, because a building of 16 m reaches up to 1.6 m over the measured line. The example is an illustration, not a check against the Act.</p>
-<p><strong>Develop</strong>, with its starting values (a 5 m ground floor, 3 m floors, a 10 m module), fills that envelope with 154,980 m² of floor area in 36 floors, 110 m high, a floor area ratio of about 9.1 on the block. After the first two criteria alone it was 269,640 m² in 49 floors.</p>
-<p><strong>Simulate</strong> starts with four studies, one like each criterion, with the envelope standing on the site. They are not run yet.</p>
+<p>With the park on the south side the sun rule costs little, 9 % of the volume: the sun stands south of the block at midday, so the volume north of the park casts no shadow on it, and what stands high enough above it casts its shadow elsewhere. The view rule then does most of the shaping. What the sun rule kept leaves the two facades 24 % of their view of the sea horizon; the second criterion removes the least volume that brings it to 70 %, which leaves the full 150 m on 45 % of the block, nothing on 16 % of it, and 6 to 40 m on the rest.</p>
+<p>The envelope is the volume in which a building may stand, not a building. Some of it hangs over open ground, 9 % of the block at the end of the chain, most of it over the park. With <strong>Floors rest on floors below</strong> on, Develop places no floor there: none stands over the park.</p>
+<p>The layout decides the result. With the park in the north-east corner, north of most of the volume, the sun rule leaves 53 % of the volume in place of 91 %, and the three criteria 28 % in place of 36 %. Develop then reaches 42,330 m² in 8 storeys, about a third of the floor area of the southern layout. Moving the park in the app shows the same.</p>
+<p><strong>The Daylight criterion protects the facades around the block</strong>: the walls toward the block of the buildings within 90 m of its outline, across its four streets and across its corners, 29,851 m² in all. A wall counts when it faces the nearest point of the block (a cosine above 0.3). It is set to keep 80 % of what an empty site gives them. Its carving takes off 29 % of what the first two criteria kept. The facades had 68.8 % before it and have 80.2 % after it, and the volume left is 36.3 % of the maximum volume, 71.4 % of what the earlier criteria left (see <a href="../modes/#performance-and-volume-of-a-carving">Performance and volume of a carving</a>). At 90 % it would leave 25.5 % of the maximum volume. It is the only criterion of this example that reports a performance.</p>
+<p><strong>The Angle rule follows the slant planes of the Japanese Building Standards Act</strong> (article 56), which limits a building by planes that rise from the far side of each street it fronts: 1.5 m up per meter of distance in a commercial zone. The streets here are 19 m (north), 40 m (east), 31 m (south) and 33 m (west) from the block's outline to their far side, measured on the road polygons of the same data, so the planes stand 28.5, 60, 46.5 and 49.5 m high at the block's outline. The criterion starts switched off, so the example first shows what sun, view and daylight allow. Switched on, it removes 173,312 m³ of what the Daylight criterion left, and the same floor area then needs a wider and lower building: 23 storeys, 84 m high, on 6,616 m² of ground. Two things differ from the Act. In the Act a plane applies only within 20 to 50 m of the far side of the street, by the zone's floor area ratio, and a building further back is free of it; the Angle rule has no such limit, so the planes here cover the whole block. And the east street is drawn 40 m wide, 2 m less than measured, because a building of 16 m reaches up to 1.6 m over the measured line. The example is an illustration, not a check against the Act.</p>
+<p><strong>Develop</strong> starts with a floor area ratio of 7 and a site coverage of 50 %, a 7 m ground floor, 3.5 m floors and a 15 m module, with <strong>Vertical vs spread</strong> at Vertical. It places 119,108 of the 119,392 m² allowed in a tower of 41 storeys, 147 m high, on 4,568 m² of ground. At Spread nearly the same floor area takes 18 storeys, 66.5 m high.</p>
+<p><strong>Simulate</strong> starts with four studies, one like each criterion, the slant planes' streets included, with the envelope standing on the site. They are not run yet.</p>
 <p><code>tools/make_tower_by_a_park.py</code> fetches the building tiles and writes the files, with the far sides of the streets drawn from the street widths it holds; it is given the place, which it does not name.</p>
+<h2 id="example-a-densification-scenario">Example: a densification scenario<a class="headerlink" href="#example-a-densification-scenario" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>Densification scenario</em> is a chain of three criteria above a base height. A row of eight houses, 51 m long, stands in a suburb of similar rows with gardens between them. The houses have two storeys and a pitched roof, and nothing around them is higher than 9 m. The roof is taken off and storeys are added in its place: more floor area without new ground. The question is how many storeys the neighbors can take while their facades keep most of their winter sun and daylight, and their roofs stay good for PV panels.</p>
+<p><strong>The maximum volume is a drawn site, 30 m high.</strong> The site is the row's own ground (418 m²), drawn in the app and not read from a file: change its outline or the max height in Inputs to try another proposal. 30 m is far more than the neighbors can take, so the criteria, not the proposal, decide how high the row can go. The base height of 5.6 m, the height of the eaves, keeps the two storeys below it, and the criteria decide only what is above (see <a href="../ui/#base-height-and-max-height">Base height and max height</a>). An entry of <code>examples.json</code> gives the site in <code>drawn_sites</code> and the heights in <code>max_height_m</code> and <code>base_height_m</code>.</p>
+<p>The buildings are real, in the Netherlands, from the <a href="https://3dbag.nl">3DBAG</a>. The example names no place. Changed from the 3DBAG data: the buildings are turned so the row runs along x (north is 54.1 degrees clockwise from +y, <code>north_deg</code>) and moved to the origin, set on level ground, and drawn 2 cm smaller so that neighbors stay separate closed bodies; identifiers and attributes are dropped. Each row of houses is one body with a gable roof, from the eaves and ridge heights in the data (about 5.6 and 9 m) and with the ridge in the middle. Narrow extensions are low blocks of 3 m, and sheds and other buildings are blocks up to their roof height. Trees are not drawn. The floor heights and the max height are chosen for the example.</p>
+<p>Buildings: © 3DBAG by tudelft3d and 3DGI, licensed under CC BY 4.0 (<a href="https://docs.3dbag.nl/en/copyright/">copyright and license</a>).</p>
+<p><strong>The example brings no weather file.</strong> The first and third criterion need one, so add an EPW file in Inputs, under Location, before running. The figures below are with the typical year of De Bilt, near Utrecht (<code>NLD_UT_De.Bilt.062600_TMYx</code>, a free download from <a href="https://climate.onebuilding.org">climate.onebuilding.org</a> under Europe, Netherlands, Utrecht); it is not packaged, for the reason given for the <a href="#example-a-gap-plot-in-a-row-of-townhouses">gap plot</a>. Another weather file gives other figures.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Period</th>
+<th>Performance to keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Solar heating of the neighbors' facades</td>
+<td>Solar heating</td>
+<td>the facades that look toward the row, up to the eaves</td>
+<td>1 October to 30 April</td>
+<td>90 % (<code>performance_kept: 0.9</code>)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Daylight of the neighbors' facades</td>
+<td>Daylight</td>
+<td>the same facades</td>
+<td>none</td>
+<td>95 %</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Solar energy on the roofs around the row</td>
+<td>Solar energy</td>
+<td>the pitched roofs of the same rows</td>
+<td>the whole year</td>
+<td>99 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The facades that count.</strong> The long walls of eight rows are test surfaces: every side of a row that looks toward the row with the added storeys from at most 60 m, with no other row of houses in between. A side is taken whole when at least a quarter of its length does. The nearest one stands 13 m from the northeast end, at a right angle to the row; the rows across the gardens are about 35 m away. Gable ends are left out, as is the part of a wall behind an extension.</p>
+<p><strong>What full storeys cost the neighbors.</strong> The table gives what full storeys on the whole row, not carved, leave of what an empty site gives (storeys of 2.8 m, in whole voxels of 0.4 m, so one storey counts as 3.2 m and three as 8.8 m):</p>
+<table>
+<thead>
+<tr>
+<th>Added on the whole row</th>
+<th>Solar heating of the facades</th>
+<th>Daylight of the facades</th>
+<th>Solar energy on the roofs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One storey</td>
+<td>96 %</td>
+<td>98 %</td>
+<td>99.9 %</td>
+</tr>
+<tr>
+<td>Two storeys</td>
+<td>93 %</td>
+<td>96 %</td>
+<td>99.5 %</td>
+</tr>
+<tr>
+<td>Three storeys</td>
+<td>90 %</td>
+<td>94.6 %</td>
+<td>98.9 %</td>
+</tr>
+<tr>
+<td>Four storeys</td>
+<td>88 %</td>
+<td>93 %</td>
+<td>98.5 %</td>
+</tr>
+<tr>
+<td>Up to 30 m</td>
+<td>78 %</td>
+<td>86 %</td>
+<td>96 %</td>
+</tr>
+</tbody>
+</table>
+<p>Two full storeys meet all three criteria as they are. Three fall just short of the daylight and of the roofs, and four of all three.</p>
+<p>At 0.4 m voxels, of the 11,228 m³ above the base height:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Volume kept above the base height</th>
+<th>Share</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solar heating</td>
+<td>4,012 m³</td>
+<td>36 %</td>
+</tr>
+<tr>
+<td>Daylight</td>
+<td>3,570 m³</td>
+<td>32 %</td>
+</tr>
+<tr>
+<td>Roofs</td>
+<td>3,460 m³</td>
+<td>31 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The volume steps away from the nearest facade.</strong> What is left is highest near the southwest end, about 12 m of added height, and falls to nothing over the last 5 to 10 m at the northeast end, in front of the facade that stands 13 m away. Solar heating makes most of this shape. Daylight then lowers the first 5 m at the southwest end, beside the next row. The highest point is 19.2 m above the ground, well below the 30 m of the site, so a higher site would give much the same result.</p>
+<p><strong>Develop</strong> starts with floors of 3 m, a 6 m module and 20 % of a module's volume allowed outside the envelope, each floor resting on the one below. It builds five floors. The first two are the existing storeys, 835 m² that its totals include; at 3 m each they end at 6 m, 0.4 m above the eaves. The three added floors have 318, 217 and 100 m², so 636 m²: about three quarters more floor area on the same ground.</p>
+<p><strong>The performance to keep is an average over all the test surfaces.</strong> Facades far from the row lose little and raise the average, so some of the near ones keep less than the share asked:</p>
+<table>
+<thead>
+<tr>
+<th>Useful solar energy, October to April, share of an empty site</th>
+<th>The whole site up to 30 m</th>
+<th>Envelope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All facades</td>
+<td>79 %</td>
+<td>92 %</td>
+</tr>
+<tr>
+<td>The facade 13 m from the northeast end</td>
+<td>70 %</td>
+<td>90 %</td>
+</tr>
+<tr>
+<td>The row across the gardens to the northwest</td>
+<td>67 %</td>
+<td>86 %</td>
+</tr>
+<tr>
+<td>The nearer row across the gardens to the southeast</td>
+<td>66 %</td>
+<td>81 %</td>
+</tr>
+</tbody>
+</table>
+<p>Three plain storeys of 2.8 m would add more floor area (1,253 m²) and come close to the same averages. The carving does not look for the most floor area: it removes first what costs the neighbors most. To protect one facade more strictly, give it a criterion of its own.</p>
+<p><strong>Simulate</strong> starts with five studies: solar heating and daylight on the facades, each once with the base volume (<em>with the existing storeys</em>) and once with the envelope (<em>with the added storeys</em>), and the solar energy on the roofs with the envelope. They are not run yet. The base volume is the two storeys without their pitched roof. A study's figures can differ by a point from those of the carving above. An entry of <code>examples.json</code> can name a study (<code>name</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Share of an empty site</th>
+<th>Existing storeys</th>
+<th>The whole site up to 30 m</th>
+<th>Envelope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Useful solar energy on the facades, October to April</td>
+<td>99 %</td>
+<td>79 %</td>
+<td>92 %</td>
+</tr>
+<tr>
+<td>Overcast sky component on the facades</td>
+<td>99.5 %</td>
+<td>87 %</td>
+<td>96 %</td>
+</tr>
+<tr>
+<td>Solar energy on the roofs, the whole year</td>
+<td>not studied</td>
+<td>96 %</td>
+<td>99 %</td>
+</tr>
+</tbody>
+</table>
+<p><code>tools/make_densification_scenario.py</code> fetches the outlines and writes the files; it is given the place, which it does not name.</p>
+<h2 id="example-hillside-houses-above-a-bay">Example: hillside houses above a bay<a class="headerlink" href="#example-hillside-houses-above-a-bay" title="Permanent link">&para;</a></h2>
+<p>The app's example <em>Hillside houses above a bay</em> is a chain of two criteria on sloping ground. Four plots of 20 by 23 m lie side by side on the shore of a bay, between two existing blocks of 34 and 35 m. A steep slope starts right behind them, and the houses on it look over the plots to the water: the nearest stand 9 m above the sea, those farther up 40 m. The question is how high each plot can build while the houses keep most of their view of the bay and all of their midday sun in winter.</p>
+<p><strong>The site is in the southern hemisphere</strong> (latitude -41.3), so the sun is in the north at midday, over the bay. A building on the shore stands in front of both the view and the winter sun of the same facades.</p>
+<p>The buildings and the ground are real. Changed from the data: the scene is turned so the shore runs along x (north is 14 degrees clockwise from +y, <code>north_deg</code>) and moved to the origin; each building is a block from below its lowest ground to its roof elevation, moved from the height datum of the buildings to that of the terrain (0.4 m lower) and drawn 2 cm smaller so that neighbors stay separate closed bodies; the low buildings on the four plots are removed, buildings under 40 m² or 3.5 m are left out, and identifiers are dropped. The terrain is a sheet of about 3,900 triangles, within 0.5 m of the 1 m elevation model near the plots and 1.5 m elsewhere, cut at the shore. The plots are drawn for the example and are not in the data. It is an illustration, not an assessment of a real site.</p>
+<p>Buildings: © Wellington City Council, <a href="https://gis.wcc.govt.nz/arcgis/rest/services/PropertyAndBoundaries/BuildingFootprints/MapServer/0">Wellington Buildings</a>. Terrain: Wellington City Council and Toitū Te Whenua Land Information New Zealand, <a href="https://github.com/linz/elevation">Wellington City LiDAR 1m DEM (2019-2020)</a>. Both are licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and changed as described.</p>
+<p><strong>The example needs no weather file.</strong> Views and Sun hours read none.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>Mode</th>
+<th>Test surfaces</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>View of the bay</td>
+<td>Views</td>
+<td>the walls toward the plots of 22 houses up to 50 m behind them</td>
+<td>66 % of the view kept (<code>threshold: view_kept</code>, <code>view_kept: 0.66</code>)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Midday sun on 21 June</td>
+<td>Sun hours</td>
+<td>the same walls</td>
+<td>no shade from 11:00 to 14:00 on the shortest day (<code>threshold: 0</code>, the starting rule of the mode)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The bay is a distant feature below the horizon</strong>: a band from bearing 280 through north to 50 degrees, from the horizon to 6 degrees under it, where the houses see the water. The slope itself hides part of it from some walls, and the terrain takes care of that. Sight lines that go down over a building to the water give each plot a height cap, not a corridor (see <a href="../modes/#view">view</a>).</p>
+<p><strong>The protected walls follow the slope.</strong> Each wall is cut in panels about 3 m wide, and each panel starts 0.3 m above its own ground. A wall counts when it faces the nearest point of the plots (a cosine above 0.3), 2,992 m² in all. About 11 % of the test points see no water even with the plots empty, because other buildings or the slope stand in front of them; they protect nothing, and the run says so.</p>
+<p><strong>The plots are drawn sites on sloping ground.</strong> Each starts at the level of the street in front of it, 2.5 to 4 m above the sea, and may rise 30 m. The ground climbs 2 to 6 m toward the back of a plot, and the terrain removes the part of the volume below it.</p>
+<p>With voxels of 1 m:</p>
+<table>
+<thead>
+<tr>
+<th>After</th>
+<th>Volume kept</th>
+<th>Share of the maximum volume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>View of the bay</td>
+<td>34,606 m³</td>
+<td>61 %</td>
+</tr>
+<tr>
+<td>Midday sun on 21 June</td>
+<td>24,320 m³</td>
+<td>43 %</td>
+</tr>
+</tbody>
+</table>
+<p>With 30 m on every plot the houses would keep 36 % of their view. The first criterion brings it to 66 %. It holds the first two plots to 13 or 14 m above the street, but few houses see the bay over Plot 4, so the view alone leaves almost all of it at 30 m. The second criterion lowers that plot to about 10 m at the back and 17 m at the street, and takes less from Plot 3. The envelope then ends 13 to 15 m above the street on most of the first three plots, with taller corners on the first and the third.</p>
+<p><strong>The share of the view decides the most.</strong> Both criteria run in each row; the massing is the one below.</p>
+<table>
+<thead>
+<tr>
+<th>View to keep</th>
+<th>Volume kept</th>
+<th>Floor area</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50 %</td>
+<td>50 %</td>
+<td>5,336 m²</td>
+</tr>
+<tr>
+<td>66 % (the example)</td>
+<td>43 %</td>
+<td>4,692 m²</td>
+</tr>
+<tr>
+<td>80 %</td>
+<td>37 %</td>
+<td>4,140 m²</td>
+</tr>
+<tr>
+<td>90 %</td>
+<td>30 %</td>
+<td>3,220 m²</td>
+</tr>
+<tr>
+<td>Whole view</td>
+<td>12 %</td>
+<td>1,564 m²</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Develop</strong> gives each plot 70 % coverage of its own, a 4 m ground floor, 3 m floors and an 8 m module. No floor area ratio is set, so the envelope and the coverage alone decide how much is built: 4,692 m² in four or five storeys, about 2.5 times the area of the plots. In whole modules a floor covers at most 276 m², 60 % of its plot, less than the coverage allows.</p>
+<p><strong>Simulate</strong> starts with six studies of the houses, in pairs: the view of the bay, the sun on 21 June and the daylight, each <em>before</em> and <em>after</em>. <em>Before</em> is the plots with nothing on them (<code>geometry: none</code>), <em>after</em> is with the massing (<code>geometry: massing</code>); the low buildings that stand on the plots in the data are in neither. They are not run yet.</p>
+<table>
+<thead>
+<tr>
+<th>Mean over the walls</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>View of the bay</td>
+<td>35.5 %</td>
+<td>31.3 %</td>
+</tr>
+<tr>
+<td>Sun on 21 June, 11:00 to 14:00</td>
+<td>2.67 h</td>
+<td>2.66 h</td>
+</tr>
+<tr>
+<td>Daylight (overcast sky component)</td>
+<td>27.5 %</td>
+<td>27.3 %</td>
+</tr>
+</tbody>
+</table>
+<p>Daylight is a study and not a criterion because the first two leave it almost whole.</p>
+<p><code>tools/make_hillside_above_a_bay.py</code> fetches the buildings and writes the files; it is given the place.</p>
 <h2 id="in-grasshopper">In Grasshopper<a class="headerlink" href="#in-grasshopper" title="Permanent link">&para;</a></h2>
 <p><strong>USC_ThresholdStage</strong> has an <code>after</code> input, the last one: the <code>thr_result</code> of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different <code>out_dir</code>), Preprocess and ThresholdStage, and connect the first ThresholdStage's <code>thr_result</code> to the second one's <code>after</code>. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See <a href="../grasshopper/#components">Grasshopper</a>.</p>
 <p>The daemon request behind it is a <code>run</code> that starts at <code>thresholding</code> with the <code>after</code> key (<code>RunRequest.after</code>; <code>run_pipeline(..., after=...)</code> in Python). A request with <code>after</code> and a chain file, or with <code>after</code> and a <code>start_from</code> other than <code>thresholding</code>, gets a <code>ConfigError</code> reply: a chain file links its criteria itself, and a stage that does not run thresholding would ignore <code>after</code> without a message. An engine older than this feature would ignore the key and run the second criterion on its own, so the ping reply lists the engine's <code>features</code>, and <code>usc_gh.run_stages</code> pings first when <code>after</code> is given. For an engine without <code>run_after</code> it raises "The UrbanSolarCarver engine running now is older than this definition and cannot chain criteria. Restart it from USC_Session." and sends no run request.</p>
