@@ -380,6 +380,8 @@ test("dimmed and greyed results keep their text at full opacity in the muted col
                           capacity_footprint_m2: 500, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: null,
                           per_storey: [{ storey: 0, bottom_m: 0, top_m: 5, floor_m2: 500, extra_m2: 0, cut_m2: 0, received_m2: 0 }] };
     rendered = renderForTest(<DevelopView {...developProps({ outOfDate: true, platesFile: { ...PLATES, development } })} />);
+    const floorArea = [...rendered.container.querySelectorAll<HTMLButtonElement>(".step-header")].find((header) => header.textContent!.startsWith("Floor area"))!;
+    act(() => floorArea.click());
     const massingResults = rendered.container.querySelector(".envelope-results-out-of-date")!;
     const massingTexts = textBearingElementsIn(massingResults);
     expect(massingTexts.map((element) => element.textContent)).toEqual(expect.arrayContaining(["Massing", "880", "Storeys", "500"]));

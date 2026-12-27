@@ -54,10 +54,6 @@
 .develop-row-room .develop-key-swatch { background: color-mix(in srgb, var(--colour-ready) 30%, transparent); border-color: var(--colour-ready); }
 .develop-row-outside .develop-key-swatch { background: color-mix(in srgb, var(--colour-error) 40%, transparent); border-color: var(--colour-error); }
 .develop-results-table .develop-row-beyond th { color: var(--colour-muted); padding-left: 19px; white-space: normal; }
-/* The floors, folded above the results once a massing is built */
-.develop-floors { margin-bottom: calc(var(--space-unit) * 2); border-bottom: 1px solid var(--colour-line); padding-bottom: var(--space-unit); }
-.develop-floors > summary { cursor: pointer; font-size: var(--text-secondary); color: var(--colour-muted); padding: var(--space-unit) 0; }
-.develop-floors-title { font-weight: 600; color: var(--colour-ink); margin-right: 4px; }
 
 /* The floors received from other sites; the share under a floor area (its FAR) */
 .develop-row-received .develop-key-swatch { background: color-mix(in srgb, var(--colour-received) 50%, transparent); border-color: var(--colour-received); }
@@ -145,5 +141,4 @@
 .develop-storey-head { display: flex; justify-content: space-between; margin-top: var(--space-unit); font-size: 11px; color: var(--colour-muted); }
 .develop-slow { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-out-of-date); }
 /* Above the button while the massing shown no longer matches the settings */
-.develop-empty-sites { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); color: var(--colour-error); }
 .develop-rebuild { margin: 0 0 var(--space-unit); font-size: var(--text-secondary); font-weight: 600; color: var(--colour-out-of-date); }

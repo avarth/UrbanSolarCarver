@@ -430,6 +430,8 @@ test("Build massing in Develop sends only massing and Build envelope in Envelope
   expect(envelopeOutOfDate()).toBe(true);
   await switchMode("develop");
   await settle();
+  const floorArea = [...develop().querySelectorAll<HTMLButtonElement>(".step-header")].find((header) => header.textContent!.startsWith("Floor area"))!;
+  await act(async () => floorArea.click());
   expect(massingOutOfDate()).toBe(true);
   expect(develop().querySelector(".envelope-results-out-of-date")!.textContent).toContain("Out of date");
 

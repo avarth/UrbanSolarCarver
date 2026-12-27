@@ -35,10 +35,10 @@ const PLATES = {
                  per_storey: [{ storey: 0, bottom_m: 0, top_m: 5, floor_m2: 500, extra_m2: 0, cut_m2: 0, received_m2: 0 },
                               { storey: 1, bottom_m: 5, top_m: 8, floor_m2: 380, extra_m2: 0, cut_m2: 0, received_m2: 0 }] },
 };
-/** Opens Develop's Massing step unless it is open. */
-const openDevelopMassing = async () => {
+/** Opens Develop's Floor area step unless it is open. */
+const openDevelopFloorArea = async () => {
   const header = [...container().querySelectorAll<HTMLButtonElement>(".develop-panel .step-header")]
-    .find((candidate) => candidate.querySelector(".step-title")!.textContent === "Massing")!;
+    .find((candidate) => candidate.querySelector(".step-title")!.textContent === "Floor area")!;
   if (header.getAttribute("aria-expanded") !== "true") await act(async () => header.click());
 };
 /** The input of the mesh format field that takes the focus (its first choice). */
@@ -185,7 +185,7 @@ test("Files in Outputs, in Envelope once the envelope is built and in Develop on
   expect(pressedMode()).toBe("outputs");
   switchMode("develop");
   await settle();
-  await openDevelopMassing();
+  await openDevelopFloorArea();
   act(() => buttonIn(container().querySelector(".develop-panel")!, "Download files in Outputs").click());
   expect(pressedMode()).toBe("outputs");
 });

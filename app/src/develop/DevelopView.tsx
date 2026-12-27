@@ -3,11 +3,11 @@
 // - Rules: FAR, coverage and height limit as plain numbers (each empty for no limit) and the plot area (the maximum volume's footprint
 //   or a typed value); with drawn sites, the rules for all sites as one plot or for each site, and their area; then height or spread
 //   in five steps and the keep side;
-// - Massing: the floors (heights, grid module, permitted exceedance, stacking), open until the person folds them; then the massing
-//   built: a status line and one table (what the rules permit, what the envelope holds alone and within the rules, the buildable
+// - Massing: how it is built, the floors (heights, grid module, permitted exceedance, stacking), what to keep and the transfer;
+// - Floor area, once a massing is built: a status line and one table (what the rules permit, what the envelope holds alone and within the rules, the buildable
 //   form, the extra within the envelope, the floors received, the floors cut by it), the sites' table with the block's totals and
 //   what could be transferred (rules per site), the five steps of height or spread compared and the storeys (folded), the downloads.
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { messages } from "../messages";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { settingsForStep, type SettingGroupView } from "../settings_form/presentation";
@@ -26,7 +26,7 @@ import { entriesOfSharedRules, RULE_FIELDS, rulesScope, sharedRulesOf, type Site
 import { SiteTransfer } from "./SiteTransfer";
 import "./develop.css";
 
-export type DevelopStepName = "rules" | "massing";
+export type DevelopStepName = "rules" | "massing" | "floor_area";
 
 /** The setting groups (setting_presentation.json): the plot's and the form's in Rules, the floors' in Massing. */
 const PLOT_GROUP = "Plot";
@@ -110,23 +110,16 @@ export function DevelopView(props: DevelopViewProps) {
   const hasError = (...titles: string[]) => groupsNamed(...titles).flatMap((group) => [...group.essential, ...group.folded])
     .some((view) => form.fieldErrors[view.name] !== undefined);
 
-  // The massing step opens when a massing is built or loaded; the rules stay open while they are changed
+  // A build leaves the open step open, so a setting can be changed and built again; Floor area's summary has the total
   const [openStep, setOpenStep] = useState<DevelopStepName | null>(platesFile === null ? "rules" : "massing");
-  const shownPlates = useRef(platesFile);
-  useEffect(() => {
-    if (platesFile !== null && platesFile !== shownPlates.current) setOpenStep("massing");
-    shownPlates.current = platesFile;
-  }, [platesFile]);
-  // A link to one of these settings (a massing warning's Go to Grid module, a refused value's) opens the step that holds it, and
-  // the floors' fold, in the render that asks, so the focus can land on its field (as SettingGroup opens its fold)
+  // A link to one of these settings (a massing warning's Go to Grid module, a refused value's) opens the step that holds it, in the
+  // render that asks, so the focus can land on its field (as SettingGroup opens its fold)
   const settingToFocus = useContext(SettingToFocusContext);
-  const [floorsFolded, setFloorsFolded] = useState(false);
   useChangedDuringRender(settingToFocus, () => {
     if (settingToFocus === null) return;
     const group = groups.find(({ essential, folded }) => [...essential, ...folded].some((view) => view.name === settingToFocus.name));
     if (group === undefined) return;
     setOpenStep(group.title === PLOT_GROUP ? "rules" : "massing");
-    if (group.title === FLOORS_GROUP) setFloorsFolded(false);
   }, { before: null });
 
   const [unit, setUnit] = useState<DevelopUnit>(storedDevelopUnit);
@@ -151,7 +144,13 @@ export function DevelopView(props: DevelopViewProps) {
   const floorsSummary = messages.developFloorsSummary(metres("min_plate_dimension"), metres("ground_floor_height"), metres("floor_height"));
   const rulesMark: StepMark = hasError(PLOT_GROUP) ? "error"
     : scope === "own" || shared.floor_area_ratio !== null || shared.site_coverage !== null ? "done" : "none";
-  const massingMark: StepMark = hasError(FLOORS_GROUP, FORM_GROUP) ? "error" : platesFile !== null && !props.outOfDate ? "done" : "none";
+  const current = platesFile !== null && !props.outOfDate;
+  const massingMark: StepMark = hasError(FLOORS_GROUP, FORM_GROUP) ? "error" : current ? "done" : "none";
+  // A site left without floors is said in the step's summary, which an error keeps in view while the step is open too
+  const floorAreaMark: StepMark = !current ? "none" : emptySites !== null ? "error" : "done";
+  const floorAreaSummary = platesFile === null ? messages.developNotBuiltShort : props.outOfDate ? messages.outOfDateForSettings
+    : emptySites ?? messages.developFloorAreaSummary(formatNumber(platesFile.total_floor_area_m2),
+                                                     development?.floor_area_target == null ? null : formatNumber(development.floor_area_target));
 
   const steps: AccordionStep<DevelopStepName>[] = [
     {
@@ -168,117 +167,114 @@ export function DevelopView(props: DevelopViewProps) {
     },
     {
       name: "massing", title: messages.developSteps.massing, notUsableYet: null, mark: massingMark,
-      summary: platesFile === null ? messages.developNotBuiltShort : props.outOfDate ? messages.outOfDateForSettings
-        : development?.floor_area_target == null ? messages.developMassingSummary(formatNumber(platesFile.total_floor_area_m2), null)
-          : messages.developMassingSummary(formatNumber(platesFile.total_floor_area_m2), formatNumber(development.floor_area_target)),
+      summary: floorsSummary,
       content: (
         <>
-          <details className="develop-floors" open={!floorsFolded || hasError(FLOORS_GROUP)}
-                   onToggle={(event) => setFloorsFolded(!event.currentTarget.open)}>
-            <summary><span className="develop-floors-title">{messages.developSteps.floors}</span> {floorsSummary}</summary>
-            {groupView(FLOORS_GROUP)}
-          </details>
+          {groupView(FLOORS_GROUP)}
           {groupView(FORM_GROUP)}
           {perSite && sites.length > 1 && (
             <SiteTransfer sites={sites} transfer={transfer} siteRules={siteRules} scope={scope} shared={shared} disabled={disabled}
                           onChange={props.onChange} />
           )}
-          {platesFile === null ? <p className="develop-note">{messages.developNotBuilt}</p> : (
-            <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
-              {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
-              {emptySites !== null && <p className="develop-empty-sites" role="note">{emptySites}</p>}
-              {report !== null && (
+        </>
+      ),
+    },
+    {
+      name: "floor_area", title: messages.developSteps.floorArea, notUsableYet: platesFile === null ? messages.developNotBuilt : null, mark: floorAreaMark,
+      summary: floorAreaSummary,
+      content: platesFile === null ? null : (
+        <section className={props.outOfDate ? "develop-results envelope-results envelope-results-out-of-date" : "develop-results envelope-results"}>
+          {props.outOfDate && <p className="out-of-date-label">{messages.outOfDateForSettings}</p>}
+          {report !== null && (
+            <>
+              {report.units.length > 1 && (
+                <div className="segmented-switch develop-units" role="group" aria-label={messages.developUnitsLabel}>
+                  {report.units.map((choice) => (
+                    <button key={choice} type="button" aria-pressed={choice === report.unit} onClick={() => chooseUnit(choice)}>
+                      {messages.developUnits[choice]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {report.meter !== null ? <FarMeterView meter={report.meter} />
+                : report.limit !== null && <div className="develop-meter"><LimitTag limit={report.limit} /></div>}
+              <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
+                <thead>
+                  <tr>
+                    {messages.developTable.headers.map(([name, columnUnits], index) => {
+                      const [shownName, shownUnits] = index === 1 ? messages.developTable.floorHeader[report.unit] : [name, columnUnits];
+                      return <ColumnHeader key={index} name={shownName} units={shownUnits} />;
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.rows.map((row) => (
+                    <tr key={row.kind} className={`develop-row-${row.kind}`}>
+                      <th scope="row">
+                        {SWATCH_ROWS.includes(row.kind) && <span className="develop-key-swatch" aria-hidden="true" />}
+                        {row.label}
+                      </th>
+                      <td title={row.floorTitle}>{row.floorArea}</td>
+                      <td>{row.footprint}{row.footprintShare !== undefined && <span className="develop-share">{row.footprintShare}</span>}</td>
+                      <td>{row.storeys}</td><td>{row.height}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+              {report.sites !== null && (
                 <>
-                  {report.units.length > 1 && (
-                    <div className="segmented-switch develop-units" role="group" aria-label={messages.developUnitsLabel}>
-                      {report.units.map((choice) => (
-                        <button key={choice} type="button" aria-pressed={choice === report.unit} onClick={() => chooseUnit(choice)}>
-                          {messages.developUnits[choice]}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {report.meter !== null ? <FarMeterView meter={report.meter} />
-                    : report.limit !== null && <div className="develop-meter"><LimitTag limit={report.limit} /></div>}
-                  <div className="develop-table-scroll"><table className="develop-results-table" aria-label={messages.developResultsTable}>
+                  <div className="develop-table-scroll"><table className="develop-sites-table" aria-label={messages.developSitesTable}>
                     <thead>
                       <tr>
-                        {messages.developTable.headers.map(([name, columnUnits], index) => {
-                          const [shownName, shownUnits] = index === 1 ? messages.developTable.floorHeader[report.unit] : [name, columnUnits];
-                          return <ColumnHeader key={index} name={shownName} units={shownUnits} />;
-                        })}
+                        {/* Each site's FAR (or permitted m²) under its name, so the table fits a narrow panel */}
+                        <ColumnHeader name={siteColumns.site} units={[[permitsName, ...permitsUnits].join(" ")]} />
+                        <ColumnHeader name={siteColumns.buildable} units={siteUnit} /><ColumnHeader name={siteColumns.extra} units={siteUnit} />
+                        {report.sites.transfer && <ColumnHeader name={siteColumns.received} units={siteUnit} />}
+                        <ColumnHeader name={siteColumns.cut} units={siteUnit} /><th scope="col">{siteColumns.limit}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {report.rows.map((row) => (
-                        <tr key={row.kind} className={`develop-row-${row.kind}`}>
-                          <th scope="row">
-                            {SWATCH_ROWS.includes(row.kind) && <span className="develop-key-swatch" aria-hidden="true" />}
-                            {row.label}
-                          </th>
-                          <td title={row.floorTitle}>{row.floorArea}</td>
-                          <td>{row.footprint}{row.footprintShare !== undefined && <span className="develop-share">{row.footprintShare}</span>}</td>
-                          <td>{row.storeys}</td><td>{row.height}</td>
+                      {report.sites.rows.map((row) => (
+                        <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
+                          <th scope="row"><span className="develop-site-name">{row.name}</span><span className="develop-site-permits">{row.permits}</span></th>
+                          <td>{row.reached}</td><td>{row.extra}</td>
+                          {report.sites!.transfer && <td>{row.received}</td>}
+                          <td>{row.cut}</td><td>{row.limit}</td>
                         </tr>
                       ))}
                     </tbody>
+                    {report.sites.rows.length > 1 && (
+                      <tfoot>
+                        <tr>
+                          <th scope="row"><span className="develop-site-name">{report.sites.total.name}</span>
+                            <span className="develop-site-permits">{report.sites.total.permits}</span></th><td>{report.sites.total.reached}</td>
+                          <td>{report.sites.total.extra}</td>{report.sites.transfer && <td>{report.sites.total.received}</td>}
+                          <td>{report.sites.total.cut}</td><td />
+                        </tr>
+                      </tfoot>
+                    )}
                   </table></div>
-                  {report.sites !== null && (
-                    <>
-                      <div className="develop-table-scroll"><table className="develop-sites-table" aria-label={messages.developSitesTable}>
-                        <thead>
-                          <tr>
-                            {/* Each site's FAR (or permitted m²) under its name, so the table fits a narrow panel */}
-                            <ColumnHeader name={siteColumns.site} units={[[permitsName, ...permitsUnits].join(" ")]} />
-                            <ColumnHeader name={siteColumns.buildable} units={siteUnit} /><ColumnHeader name={siteColumns.extra} units={siteUnit} />
-                            {report.sites.transfer && <ColumnHeader name={siteColumns.received} units={siteUnit} />}
-                            <ColumnHeader name={siteColumns.cut} units={siteUnit} /><th scope="col">{siteColumns.limit}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {report.sites.rows.map((row) => (
-                            <tr key={row.name} className={row.short ? "develop-site-short" : undefined}>
-                              <th scope="row"><span className="develop-site-name">{row.name}</span><span className="develop-site-permits">{row.permits}</span></th>
-                              <td>{row.reached}</td><td>{row.extra}</td>
-                              {report.sites!.transfer && <td>{row.received}</td>}
-                              <td>{row.cut}</td><td>{row.limit}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                        {report.sites.rows.length > 1 && (
-                          <tfoot>
-                            <tr>
-                              <th scope="row"><span className="develop-site-name">{report.sites.total.name}</span>
-                                <span className="develop-site-permits">{report.sites.total.permits}</span></th><td>{report.sites.total.reached}</td>
-                              <td>{report.sites.total.extra}</td>{report.sites.transfer && <td>{report.sites.total.received}</td>}
-                              <td>{report.sites.total.cut}</td><td />
-                            </tr>
-                          </tfoot>
-                        )}
-                      </table></div>
-                      {report.sites.balance !== null && <BalanceView balance={report.sites.balance} />}
-                    </>
-                  )}
-                  {report.steps !== null && (
-                    <details className="develop-fold develop-steps" open>
-                      <summary>{messages.developStepsTitle}</summary>
-                      <StepsChart steps={report.steps} pickBlocker={props.disabledReason ?? props.pickBlocker}
-                                  onPick={(index) => props.onPickStep(SHAPE_STEPS[index])} />
-                    </details>
-                  )}
-                  {report.storeys !== null && (
-                    <details className="develop-fold develop-storeys">
-                      <summary>{messages.developStoreysTitle}</summary>
-                      <StoreyChart storeys={report.storeys.rows} figureHead={messages.developFloorHead[report.unit]} />
-                    </details>
-                  )}
-                  {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+                  {report.sites.balance !== null && <BalanceView balance={report.sites.balance} />}
                 </>
               )}
-              <button type="button" className="link-button" onClick={props.onGoToOutputs}>{messages.filesInOutputs}</button>
-            </section>
+              {report.steps !== null && (
+                <details className="develop-fold develop-steps" open>
+                  <summary>{messages.developStepsTitle}</summary>
+                  <StepsChart steps={report.steps} pickBlocker={props.disabledReason ?? props.pickBlocker}
+                              onPick={(index) => props.onPickStep(SHAPE_STEPS[index])} />
+                </details>
+              )}
+              {report.storeys !== null && (
+                <details className="develop-fold develop-storeys">
+                  <summary>{messages.developStoreysTitle}</summary>
+                  <StoreyChart storeys={report.storeys.rows} figureHead={messages.developFloorHead[report.unit]} />
+                </details>
+              )}
+              {report.notes.length > 0 && <ul className="develop-notes">{report.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+            </>
           )}
-        </>
+          <button type="button" className="link-button" onClick={props.onGoToOutputs}>{messages.filesInOutputs}</button>
+        </section>
       ),
     },
   ];

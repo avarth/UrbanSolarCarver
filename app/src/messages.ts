@@ -1274,7 +1274,7 @@ export const messages = {
   developSiteArea: (areaText: string, isFootprint: boolean) =>
     isFootprint ? `Site area ${areaText}, the footprint of the maximum volume (no site area is set).` : `Site area ${areaText}.`,
   developSlopedGround: "On sloped ground the figures are approximate, because storeys are measured from the lowest point of the maximum volume.",
-  developNotBuilt: "Build the massing to see it with its floor area.",
+  developNotBuilt: "Build the massing to see its floor area.",
   keepSideChoices: { frontage: "Frontage", interior: "Interior" } as Record<string, string>,
   developPlotAreaFromSites: (area: string) => `Site area: ${area}, from the drawn sites`,
   plotAreaFootprint: "Maximum volume footprint",
@@ -1315,7 +1315,7 @@ export const messages = {
   developRulesWhole: "The sites as a whole",
   developRulesEach: "Each site on its own",
   developEachSiteOwnArea: (area: string) => `Each site keeps to the rules on its own area (${area} in total)`,
-  developSteps: { rules: "Rules", floors: "Floors", massing: "Massing" },
+  developSteps: { rules: "Rules", massing: "Massing", floorArea: "Floor area" },
   developPlotSummary: (far: string | null, coverage: string | null, height: string | null, eachSite: boolean) =>
     far === null && coverage === null && height === null ? "No limits"
       : [far === null ? "no FAR" : `FAR ${far}`, coverage === null ? "no coverage limit" : `coverage ${coverage} %`,
@@ -1325,7 +1325,7 @@ export const messages = {
   developFloorsSummary: (module: string, ground: string, upper: string) =>
     `${module} m module, ground floor ${ground} m, upper floors ${upper} m`,
   developNotBuiltShort: "Not built",
-  developMassingSummary: (reached: string, target: string | null) =>
+  developFloorAreaSummary: (reached: string, target: string | null) =>
     target === null ? `${reached} m² of floor` : `${reached} of ${target} m² permitted by FAR`,
   developSiteColumns: { site: "Site", far: "FAR", coverage: "Coverage, %", height: "Height, m" },
   developSiteRuleLabel: (site: string, rule: string) => `${rule} of ${site}`,

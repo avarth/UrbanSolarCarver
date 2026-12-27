@@ -30,7 +30,7 @@ const PLATES = {
 const panel = () => container().querySelector<HTMLElement>(".develop-view")!;
 const stepHeader = (title: string) =>
   [...panel().querySelectorAll<HTMLButtonElement>(".step-header")].find((header) => header.querySelector(".step-title")!.textContent === title)!;
-/** Opens Develop's step *title* (Rules, Massing) unless it is open. */
+/** Opens Develop's step *title* (Rules, Massing, Floor area) unless it is open. */
 async function openStep(title: string) {
   if (stepHeader(title).getAttribute("aria-expanded") !== "true") await act(async () => stepHeader(title).click());
 }
@@ -49,35 +49,27 @@ async function openDevelop(stages = BUILT, setUp: (service: FakeService) => void
   return service;
 }
 
-test("Develop is in two steps as Envelope: Rules and Massing, one open at a time, with Build massing pinned under them", async () => {
+test("Develop is in steps as Envelope: Rules, Massing and Floor area, one open at a time, with Build massing pinned under them", async () => {
   const service = await openDevelop(CARVED);
-  expect([...panel().querySelectorAll(".step-title")].map((title) => title.textContent)).toEqual(["Rules", "Massing"]);
+  expect([...panel().querySelectorAll(".step-title")].map((title) => title.textContent)).toEqual(["Rules", "Massing", "Floor area"]);
   expect(stepHeader("Rules").getAttribute("aria-expanded")).toBe("true");                // nothing built: the rules first
   for (const label of ["FAR", "Site coverage", "Height limit", "Site area"]) expect(text()).toContain(label);
   expect(text()).not.toContain("Vertical vs spread development");      // picked among the five options once built, not set before
-  expect(stepHeader("Massing").textContent).toContain("Not built");
+  expect(stepHeader("Floor area").textContent).toContain("Not built");
   await openStep("Massing");
   expect(text()).not.toContain("FAR");                                  // one step open at a time
-  const floors = panel().querySelector<HTMLDetailsElement>("details.develop-floors")!;
-  expect(floors.open).toBe(true);                                                          // nothing built: the floors are unfolded
-  for (const label of ["Ground floor height", "Grid module", "Floors rest on floors below"]) expect(floors.textContent).toContain(label);
-  expect(text()).toContain("Build the massing to see it with its floor area.");
+  for (const label of ["Ground floor height", "Grid module", "Floors rest on floors below"]) expect(text()).toContain(label);
+  await openStep("Floor area");
+  expect(text()).toContain("Build the massing to see its floor area.");
   expect(panel().querySelector(".step-pinned-action")!.textContent).toContain("Build massing");
   await act(async () => buttonIn(panel(), "Build massing").click());
   await settle();
   expect(service.runsStarted).toEqual([["massing"]]);
 });
 
-test("the Go to link of a massing warning opens the step and the fold that hold the setting and focuses its field", async () => {
-  await openDevelop();                                                                     // a massing is built: Massing open, with the floors, which the person folds
-  const floors = () => panel().querySelector<HTMLDetailsElement>("details.develop-floors")!;
-  expect(floors().open).toBe(true);
-  await act(async () => { floors().open = false; });
-  await settle();
-  await act(async () => stepHeader("Rules").click());
-  await openStep("Massing");
-  expect(floors().open).toBe(false);                                                       // stays as the person left it
-  await act(async () => stepHeader("Rules").click());
+test("the Go to link of a massing warning opens the step that holds the setting and focuses its field", async () => {
+  await openDevelop();
+  await openStep("Rules");
   await act(async () => buttonIn(panel(), "Build massing").click());
   await settle();
   FakeWebSocket.opened[0].send({ type: "issue", stage: "massing", code: "no_plates_fit", message: "No floor plates fit the envelope." });
@@ -86,7 +78,6 @@ test("the Go to link of a massing warning opens the step and the fold that hold 
   act(() => buttonIn(panel(), "Go to grid module").click());
   await settle();
   expect(stepHeader("Massing").getAttribute("aria-expanded")).toBe("true");
-  expect(floors().open).toBe(true);
   expect(panel().querySelector('[data-setting="min_plate_dimension"]')!.contains(document.activeElement)).toBe(true);
 });
 
@@ -124,6 +115,7 @@ test("on a project never analysed Build massing says to run the analysis, not th
 
 test("floor areas read as a share of what FAR permits until FAR or m² is chosen; the choice is the viewer's, kept in this browser", async () => {
   const service = await openDevelop();
+  await openStep("Floor area");
   const unitButtons = () => [...panel().querySelectorAll<HTMLButtonElement>(".develop-units button")];
   expect(unitButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed")]))
     .toEqual([["% of FAR", "true"], ["FAR", "false"], ["m²", "false"]]);
@@ -154,6 +146,28 @@ test("an out-of-date massing is drawn dimmed, the room, the received floors and 
   expect(container().querySelector(".viewer-out-of-date")).not.toBeNull();
 });
 
+test("a build leaves the open step open, so a floor setting can be changed and built again", async () => {
+  await openDevelop();
+  expect(stepHeader("Massing").getAttribute("aria-expanded")).toBe("true");
+  await act(async () => buttonIn(panel(), "Build massing").click());
+  await settle();
+  FakeWebSocket.opened[0].send({ type: "run_finished", stages: ["massing"], files: [] });
+  await settle();
+  expect(stepHeader("Massing").getAttribute("aria-expanded")).toBe("true");
+  expect(panel().querySelector('[data-setting="min_plate_dimension"]')).not.toBeNull();
+});
+
+test("a site the rules leave without floors is said on Floor area, closed or open, until the settings change", async () => {
+  const emptied = (service: FakeService) => {
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, binding: "coverage", empty_sites: ["Site 2"], by_allocation: [] } };
+  };
+  const said = "Site 2 has no floor area, because the other sites already use all the site coverage that the rules permit.";
+  await openDevelop(BUILT, emptied);
+  expect(stepHeader("Floor area").querySelector(".step-summary-error")!.textContent).toContain(said);
+  await openStep("Floor area");
+  expect(text().split(said)).toHaveLength(2);                              // once
+});
+
 test("a current massing is drawn at full strength", async () => {
   await openDevelop(BUILT, (service) => { service.outsideOnDisk = true; });
   expect(dimmedLayers()).toEqual([]);
@@ -169,7 +183,10 @@ const tableRows = () => [...panel().querySelectorAll(".develop-results-table tbo
 
 test("a built massing shows a status line, one table of its figures and its storeys, and the view draws it; its files are in Outputs", async () => {
   await openDevelop();
-  expect(panel().querySelector("details.develop-floors")!.hasAttribute("open")).toBe(true);      // the floors stay open once built
+  expect(panel().querySelector("details")).toBeNull();                    // Massing is open: its settings, no fold and no figures
+  expect(panel().querySelector(".develop-results-table")).toBeNull();
+  expect(stepHeader("Floor area").textContent!.replace(/\s/g, " ")).toContain("880 of 880 m² permitted by FAR");
+  await openStep("Floor area");
   const meter = panel().querySelector(".develop-meter")!;                 // the floor area against FAR, drawn
   expect(meter.querySelector(".develop-meter-figures")!.textContent!.replace(/\s/g, " ")).toBe("Massing100 %of permittedFAR reached");
   expect(meter.querySelector(".develop-meter-under")).toBeNull();
@@ -211,10 +228,10 @@ test("FAR, coverage and height limit are plain number fields, and each step's su
     expect(panel().querySelector(`[data-setting="${name}"] input[type="range"]`), name).toBeNull();
     expect(panel().querySelector(`[data-setting="${name}"] input[inputmode]`), name).not.toBeNull();
   }
-  await openStep("Massing");
+  await openStep("Floor area");
   expect(stepHeader("Rules").textContent).toContain("FAR 2.5, coverage 60 %, no height limit");
   expect(stepHeader("Rules").textContent).not.toContain("between");      // the form is the massing's, not a rule
-  expect(panel().querySelector(".develop-floors summary")!.textContent).toMatch(/Floors .* m module, ground floor .* m, upper floors .* m/);
+  expect(stepHeader("Massing").textContent).toMatch(/.* m module, ground floor .* m, upper floors .* m/);
 });
 
 const TWO_SITES = [
@@ -302,6 +319,7 @@ test("with rules per site the results add a row per site: what FAR permits, what
     withTwoSites(service);
     service.platesFile = { ...PLATES, development: { ...PLATES.development, sites } };
   }, { rules_per_site: true });
+  await openStep("Floor area");
   const rows = [...panel().querySelectorAll(".develop-sites-table tbody tr")].map((row) =>
     [...row.children].map((cell) => cell.textContent!.replace(/\s/g, " ")));
   expect([...panel().querySelectorAll(".develop-sites-table thead th")].map((cell) => cell.textContent))
@@ -311,6 +329,7 @@ test("with rules per site the results add a row per site: what FAR permits, what
     .toEqual(["All sites2.57", "83 %", "22 %", "17 %", ""]);
   expect(panel().querySelectorAll(".develop-site-short")).toHaveLength(1);
   expect(balanceRows()).toEqual([["Below FAR", "30017 %"], ["Unused", "40022 %"], ["Transferable", "30017 %"]]);   // m², and the share of FAR
+  await openStep("Massing");
   expect(panel().querySelector(".develop-transfer-switch")!.textContent).toBe("Transfer development where the envelope allows it");  // a decision of the massing
   expect(panel().querySelector(".develop-receivers")).toBeNull();
   await openStep("Rules");
@@ -329,6 +348,7 @@ test("a transfer moves the shortfall onto sites with extra: which sites receive 
     service.platesFile = { ...PLATES, development: { ...PLATES.development, sites, transfer: { short_m2: 300, received_m2: 300, still_short_m2: 0 } } };
     service.receivedOnDisk = true;
   }, { rules_per_site: true, transfer_shortfall: true, site_rules: { "Site 1": { floor_area_ratio: 2 }, "Site 2": { floor_area_ratio: 6 } } });
+  await openStep("Floor area");
   expect(tableRows().map((row) => row[0])).not.toContain("Received from other sites");     // the received floors are a part of the meter's bar
   expect(panel().querySelector(".develop-meter .develop-bar-received")).not.toBeNull();
   expect([...panel().querySelectorAll(".develop-sites-table tbody tr")].map((row) => row.children[3].textContent)).toEqual(["25 %", ""]);
@@ -336,6 +356,7 @@ test("a transfer moves the shortfall onto sites with extra: which sites receive 
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("massing_received");
   expect([...container().querySelectorAll(".viewer-massing-legend li")].map((item) => item.textContent!.replace(/\s/g, " ")))
     .toContain("Received from other sites");
+  await openStep("Massing");
   expect(panel().querySelector(".develop-receivers legend")!.textContent).toBe("Receiving sites");
   const receives = [...panel().querySelectorAll<HTMLLabelElement>(".develop-receives")];
   expect(receives.map((label) => [label.textContent, label.querySelector("input")!.checked])).toEqual([["Site 1", true], ["Site 2", true]]);
@@ -356,6 +377,7 @@ test("the five steps from vertical to spread are drawn as blocks with the same r
       by_allocation: [step(0, 700, 180, 200, 4), step(0.25, 760, 120, 240, 4), step(0.5, 800, 280, 300, 3), step(0.75, 860, 20, 360, 3),
                       step(1, 840, 40, 400, 2)] } };
   });
+  await openStep("Floor area");
   const fold = panel().querySelector<HTMLDetailsElement>("details.develop-steps")!;
   expect(fold.querySelector("summary")!.textContent).toBe("Vertical vs spread");
   expect([...fold.querySelectorAll(".develop-step-tags td")].map((cell) => cell.textContent)).toEqual(["", "", "", "current", "", ""]);
@@ -396,6 +418,7 @@ test("a click on one of the five options saves it as vertical vs spread and buil
   const service = await openDevelop(BUILT, (service) => {
     service.platesFile = { ...PLATES, development: { ...PLATES.development, by_allocation: [0, 0.25, 0.5, 0.75, 1].map(step) } };
   });
+  await openStep("Floor area");
   const picks = [...panel().querySelectorAll<HTMLButtonElement>("button.develop-step-pick")];
   expect(picks[4].title).toContain("Click to build this option");
   await act(async () => picks[2].click());                                  // the option built: nothing to do
@@ -429,6 +452,7 @@ test("a height limit alone that keeps the envelope's upper floors out is named a
     service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: null, footprint_cap: null, plot_area: null,
                                                      binding: "height_limit" } };
   }, { height_limit: 8 });
+  await openStep("Floor area");
   const meter = panel().querySelector(".develop-meter")!;
   expect(meter.querySelector(".develop-meter-figures")).toBeNull();
   expect(meter.querySelector(".develop-limit-tag")!.textContent).toBe("Limited by height limit");
@@ -457,6 +481,7 @@ test("FAR beyond the envelope: the status says how much is short, the table give
     service.outsideOnDisk = true;
     service.roomOnDisk = true;
   });
+  await openStep("Floor area");
   const meter = panel().querySelector(".develop-meter")!;
   expect(meter.classList.contains("develop-meter-short")).toBe(true);
   expect(meter.querySelector(".develop-meter-under")!.textContent).toBe("Limited by the envelope");      // why it is short, not again how much
