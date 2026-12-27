@@ -5,6 +5,7 @@ maximum volume, the check of a run, context and terrain, and Ladybug's
 incident radiation."""
 import json
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -752,6 +753,37 @@ def test_touching_bays_of_stacked_floors_leave_only_their_outer_faces():
     inner = ((points.points[:, 0] > 1e-6) & (points.points[:, 0] < 6 - 1e-6) & (points.points[:, 1] > 1e-6)
              & (points.points[:, 1] < 6 - 1e-6) & (points.points[:, 2] < 9 - 1e-6))
     assert not inner.any()
+
+
+@REQUIRES_WARP_CPU
+def test_the_wall_between_two_touching_buildings_is_left_out_without_a_warning():
+    """Two buildings side by side have a face each on the wall they share. With their bottoms gone the two faces are joined along the
+    foot of the wall, back to back, and the sampler used to report them as a degenerate surface that is not protected."""
+    from urbansolarcarver.solar_check import flat_pieces, sample_geometry_faces, without_downward_faces
+    touching = trimesh.util.concatenate([box_between([0, 0, 0], [2, 2, 2]), box_between([2, 0, 0], [4, 2, 2])])
+    touching.merge_vertices()
+    pieces = flat_pieces(without_downward_faces(touching))
+    assert pieces.area == pytest.approx(2 * 4.0 + 6 * 4.0)      # the two roofs and the six outer walls, not the shared one
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        points = sample_geometry_faces(touching, 0.5, frame=np.zeros(3), device="cpu")
+    assert not (np.isclose(points.points[:, 0], 2.0) & (np.abs(points.normals[:, 0]) > 0.9)).any()
+    # the outer walls keep their points
+    for x, normal in ((0.0, -1.0), (4.0, 1.0)):
+        assert (np.isclose(points.points[:, 0], x) & np.isclose(points.normals[:, 0], normal)).sum() > 0
+
+
+@REQUIRES_WARP_CPU
+def test_stacked_floors_give_the_points_of_one_block_each_once():
+    """The line between two floors lies on the sampling grid when the floor height is a whole number of spacings, and the walls of
+    both floors give a point on it: it counted twice in a study's mean."""
+    from urbansolarcarver.solar_check import sample_geometry_faces
+    floors = trimesh.util.concatenate([box_between([0, 0, z], [4, 4, z + 3]) for z in (0, 3, 6)])
+    stacked, block = (sample_geometry_faces(mesh, 0.5, frame=np.zeros(3), device="cpu")
+                      for mesh in (floors, box_between([0, 0, 0], [4, 4, 9])))
+    in_order = [np.unique(np.round(np.hstack([sampled.points, sampled.normals]), 3) + 0.0, axis=0) for sampled in (stacked, block)]
+    np.testing.assert_allclose(in_order[0], in_order[1])
+    assert len(stacked.points) == len(in_order[0]) == len(block.points)
 
 
 def test_faces_of_a_geometry_further_past_its_clip_than_the_clip_depth_are_not_sampled():

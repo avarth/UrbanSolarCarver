@@ -897,9 +897,11 @@ def test_the_result_of_a_study_on_the_envelope_names_the_envelope_not_the_maximu
         assert simulation.result_geometries(Store(), "p", "1") == expected
 
 
-def test_a_study_of_the_envelopes_faces_sampled_by_the_earlier_clip_rule_is_out_of_date(service):
+@pytest.mark.parametrize(("rule", "recorded"), [("face_clip", "distance"), ("face_points", "once")])
+def test_a_study_of_the_envelopes_faces_sampled_by_an_earlier_rule_is_out_of_date(service, rule, recorded):
     # Before 2026-12-17 the faces of the envelope past the maximum volume were told along each point's normal, which dropped
-    # facades beside a slanted face; a result sampled so records no face_clip and is run again, one that samples no face is not.
+    # facades beside a slanted face, and before 2026-12-27 a point on the line between two floors counted twice; a result sampled so
+    # does not record the rule and is run again, one that samples no face is not.
     _client, worker, _engine = service
     store = worker.store
     project_folder = store.open("p")
@@ -914,8 +916,8 @@ def test_a_study_of_the_envelopes_faces_sampled_by_the_earlier_clip_rule_is_out_
     for study, expected in ((faces, "out_of_date"), (no_faces, "current")):
         summary_path = project_folder / "simulate" / study / "check_summary.json"
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        assert summary["fingerprints"]["face_clip"] == ("distance" if study == faces else None)
-        del summary["fingerprints"]["face_clip"]                   # as a summary written before the rule was recorded
+        assert summary["fingerprints"][rule] == (recorded if study == faces else None)
+        del summary["fingerprints"][rule]                   # as a summary written before the rule was recorded
         summary_path.write_text(json.dumps(summary), encoding="utf-8")
         assert state_of(store, "p", study) == (expected, None)
 

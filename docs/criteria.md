@@ -288,10 +288,10 @@ The five steps of Vertical vs spread differ little here, 1.87 to 1.88, since 60 
 
 | Study | Faces of the massing | Without the new buildings' shade | With it | Reduction |
 |---|---|---|---|---|
-| Solar gain of the new buildings | all | 184 kWh/m² | 169 kWh/m² | 8.1 % |
-| | facades only | 144 kWh/m² | 132 kWh/m² | 8.6 % |
-| Daylight of the new buildings | all | 46.9 % | 44.3 % | 5.5 % |
-| | facades only | 31.6 % | 29.3 % | 7.2 % |
+| Solar gain of the new buildings | all | 187 kWh/m² | 172 kWh/m² | 8.2 % |
+| | facades only | 144 kWh/m² | 131 kWh/m² | 8.8 % |
+| Daylight of the new buildings | all | 48.1 % | 45.5 % | 5.5 % |
+| | facades only | 31.6 % | 29.3 % | 7.3 % |
 
 **The example brings no weather file.** Solar heating and Solar energy need one: add an EPW file in Inputs before running it. The figures here are with a weather file of a station near the site. The buildings around are a simple model of a real neighborhood in Greece, turned square to the axes and moved; the example names no place, and the block and its streets are not a proposal for it. `tools/make_new_urban_block.py` writes the files from that model; after a change of a plot's width there, change its outline in `examples.json` too.
 
@@ -388,10 +388,10 @@ The four like a criterion are above what it asks, since the buildings fill only 
 
 | Study | Faces of the massing | Without the new buildings' shade | With it | Reduction |
 |---|---|---|---|---|
-| Solar gain of the new buildings | all | 198 kWh/m² | 167 kWh/m² | 15.8 % |
+| Solar gain of the new buildings | all | 200 kWh/m² | 168 kWh/m² | 15.8 % |
 | | facades only | 173 kWh/m² | 146 kWh/m² | 15.4 % |
-| Daylight of the new buildings | all | 47.6 % | 40.9 % | 14.1 % |
-| | facades only | 37.3 % | 31.8 % | 14.8 % |
+| Daylight of the new buildings | all | 48.4 % | 41.6 % | 14.1 % |
+| | facades only | 37.2 % | 31.7 % | 14.8 % |
 
 An unobstructed wall has an overcast sky component of 39.6 %. **By orientation** in the study's result splits the figures by facade and roof; the east facades have the least daylight, 30 %.
 

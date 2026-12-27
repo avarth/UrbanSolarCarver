@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, LEFT_OUT_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, POINTS_FILE, SKY_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
+from ..check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, LEFT_OUT_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACE_POINTS_RULE, POINTS_FILE, SKY_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
                            ground_cover_rule, run_geometry_files, slopes_of)
 from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
@@ -467,6 +467,7 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             "ground_on": "terrain" if "ground" in settings.surfaces_from and request.terrain_path is not None else None,
             # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
             "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None,
+            "face_points": FACE_POINTS_RULE if settings.sample_geometry and settings.geometry != "none" else None,
             "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
                                               neighbors=settings.view_from is None and request.context_path is not None)}
 
@@ -490,6 +491,7 @@ def _inputs_of_summary(summary: dict) -> dict | None:
             "ground_disc": fingerprints.get("ground_disc"),
             "ground_on": fingerprints.get("ground_on"),
             "face_clip": fingerprints.get("face_clip"),
+            "face_points": fingerprints.get("face_points"),
             "ground_cover": fingerprints.get("ground_cover")}
 
 

@@ -28,6 +28,9 @@ EXACT_SURFACE_TOLERANCE = 0.05
 # true distance to it (2026-12-17; before, along each point's normal, which dropped facades beside a slanted face). The summary
 # records it as fingerprints["face_clip"], so the service finds a result sampled by the earlier rule (none recorded) out of date.
 FACE_CLIP_RULE = "distance"
+# How a study counts the points its geometry's faces give: each once (2026-12-27; before, a point on the line between two floors
+# counted twice). Recorded as fingerprints["face_points"], for the same reason.
+FACE_POINTS_RULE = "once"
 
 # The points of a study on ground under its building or under a neighbor are marked in check_values.npz under this name
 # (solar_check.covered_points), and the app leaves them out of the study's figures. The study records the rule as

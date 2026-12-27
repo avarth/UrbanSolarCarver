@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Union
 
 import numpy as np
 
-from .check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE,
+from .check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACE_POINTS_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE,
                           STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
                           file_fingerprint, ground_cover_rule, run_geometry_files, slopes_of)
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
@@ -607,8 +607,23 @@ def covered_points(points: CheckPoints, geometry: "CheckGeometry", *, origin_off
     return covered
 
 
+#: Test points of a geometry's faces this close, in meters, on surfaces that face the same way are one point given twice; two
+#: points of one panel are a spacing apart.
+REPEATED_WITHIN = 0.001
+
+
 def _keep(points: CheckPoints, keep: np.ndarray) -> CheckPoints:
     return CheckPoints(points.points[keep], points.normals[keep], points.quads[keep])
+
+
+def _each_once(points: CheckPoints) -> CheckPoints:
+    """*points* without those that repeat an earlier one: within :data:`REPEATED_WITHIN` of it on a surface that faces the same way."""
+    from scipy.spatial import cKDTree
+    pairs = cKDTree(points.points).query_pairs(REPEATED_WITHIN, output_type="ndarray")      # the earlier of the two first
+    same_way = np.einsum("ij,ij->i", points.normals[pairs[:, 0]], points.normals[pairs[:, 1]]) > 0.999
+    keep = np.ones(len(points.points), dtype=bool)
+    keep[pairs[same_way, 1]] = False
+    return _keep(points, keep)
 
 
 def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset: float = 0.01, device=None,
@@ -618,7 +633,9 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
 
     The faces that face down are left out (:func:`without_downward_faces`: they stand on the ground or face it).  The rest is
     sampled as flat panels (:func:`flat_pieces`, :func:`sample_test_surfaces`) when at least half its area lies in flat
-    pieces of at least ``spacing**2``, else triangle by triangle (:func:`sample_triangles`; a smoothed envelope).  A point
+    pieces of at least ``spacing**2``, else triangle by triangle (:func:`sample_triangles`; a smoothed envelope).  The sampler
+    keeps the points on a panel's outline, so the walls of two floors both give the points on the line between them; each is
+    kept once (:func:`_each_once`).  A point
     whose position moved *origin_offset* along its normal lies inside *mesh*, or within half that of its surface, is on a
     face covered by another (the top of a floor under the next floor of a massing, or the foot of the wall above it) and is
     dropped; with *clip* (the maximum volume, for the envelope and the massing), so is a point that lies outside *clip* further
@@ -637,7 +654,7 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
     if large >= 0.5 * float(faces.area):
         from .errors import InputError
         try:
-            points = sample_test_surfaces(pieces, spacing, frame)
+            points = _each_once(sample_test_surfaces(pieces, spacing, frame))
         except InputError:      # the sampler's refusal when no flat piece gives a point; another error is a bug and goes up
             points = _no_points()
     else:
@@ -1126,14 +1143,23 @@ def _paths_of(value) -> list:
 def flat_pieces(mesh):
     """*mesh* with no vertex shared between its flat pieces (trimesh's facets, the adjacent coplanar faces, and each other face
     alone), the faces wound as they were.  :func:`sample_test_surfaces` samples each connected part that is flat and skips the
-    others, so a closed body gives points only once its pieces are apart."""
+    others, so a closed body gives points only once its pieces are apart.
+
+    A piece whose faces cancel (their areas times their normals sum to nothing) is left out: the wall two touching bodies share, a
+    face of each, back to back and joined along its foot once the bottoms are gone.  Nothing reaches it, and the sampler would
+    report it as a degenerate surface."""
     import trimesh
     piece = np.full(len(mesh.faces), -1, dtype=np.int64)
     for index, facet in enumerate(mesh.facets):
         piece[facet] = index
     alone = piece < 0
     piece[alone] = len(mesh.facets) + np.arange(int(alone.sum()))
-    keys = np.stack([np.repeat(piece, 3), np.asarray(mesh.faces).ravel()], axis=1)
+    summed = np.zeros((int(piece.max(initial=-1)) + 1, 3))
+    np.add.at(summed, piece, np.asarray(mesh.face_normals) * np.asarray(mesh.area_faces)[:, None])
+    areas = np.bincount(piece, weights=mesh.area_faces, minlength=len(summed))
+    kept = (np.linalg.norm(summed, axis=1) > 1e-6 * areas)[piece]
+    piece = piece[kept]
+    keys = np.stack([np.repeat(piece, 3), np.asarray(mesh.faces)[kept].ravel()], axis=1)
     unique, inverse = np.unique(keys, axis=0, return_inverse=True)
     return trimesh.Trimesh(vertices=np.asarray(mesh.vertices)[unique[:, 1]], faces=np.asarray(inverse).reshape(-1, 3),
                            process=False)
@@ -1341,6 +1367,7 @@ def simulate_study(
         "ground_on": "terrain" if on_terrain else None,
         "settings_digest": digest,
         "face_clip": FACE_CLIP_RULE if sampled is not None and sampled.clip is not None else None,
+        "face_points": FACE_POINTS_RULE if sampled is not None else None,
         "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
                                           neighbors=settings.view_from is None and bool(_paths_of(context_path))),
     }
@@ -1375,8 +1402,9 @@ def _points_key(settings: CheckSettings, test_surface_path, max_volume_path, con
         "terrain": state(terrain_path) if "ground" in sources else None,
         "ground_disc": [round(float(value), 3) for value in ground_disc] if "ground" in sources and ground_disc is not None else None,
         # "distance": the faces past the maximum volume are told by the true distance (2026-12-17); points sampled by the
-        # earlier rule, along each point's normal, have keys without it and are sampled again
-        "geometry": None if sampled is None else [sampled.name, state(sampled.path), float(sampled.surface_tolerance), FACE_CLIP_RULE],
+        # earlier rule, along each point's normal, have keys without it and are sampled again; "once" likewise (2026-12-27)
+        "geometry": None if sampled is None else [sampled.name, state(sampled.path), float(sampled.surface_tolerance), FACE_CLIP_RULE,
+                                                  FACE_POINTS_RULE],
         "spacing": float(settings.sample_spacing),
         "origin_offset": float(settings.origin_offset),
     }
