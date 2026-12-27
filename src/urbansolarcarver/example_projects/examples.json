@@ -1142,7 +1142,7 @@
   {
     "name": "tower_by_a_park",
     "title": "Tower beside a park",
-    "description": "A tower and a small park share an empty city block. The park keeps its winter midday sun, two neighboring towers keep most of their sea view, and the facades around keep their daylight. Slant planes, as in Japanese building law, set the building back from the streets. Move or reshape the park in Inputs and run again to compare. No weather file needed. Real buildings, moved to a new location. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
+    "description": "A tower and a small park share an empty city block. The park keeps its winter midday sun, two neighboring towers keep most of their sea view, and the facades around keep their daylight. Slant planes, as in Japanese building law, are switched off at first: switch them on to see what they change. Move or reshape the park in Inputs and run again to compare. No weather file needed. Real buildings, moved to a new location. Source: PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism of Japan (mlit.go.jp/plateau), processed.",
     "mode": "time-based",
     "criterion_name": "Winter sun on the park",
     "max_volume": [
@@ -1163,7 +1163,14 @@
       "start_hour": 11,
       "end_month": 2,
       "end_day": 28,
-      "end_hour": 14
+      "end_hour": 14,
+      "carve_above": false,
+      "ground_floor_height": 7.0,
+      "floor_height": 3.5,
+      "min_plate_dimension": 15.0,
+      "floor_area_ratio": 7.0,
+      "site_coverage": 0.5,
+      "allocation": 0.0
     },
     "more_criteria": [
       {
@@ -1174,7 +1181,7 @@
         ],
         "settings": {
           "threshold": "view_kept",
-          "view_kept": 0.8
+          "view_kept": 0.7
         }
       },
       {
@@ -1184,7 +1191,7 @@
           "facades_around_the_block.ply"
         ],
         "settings": {
-          "performance_kept": 0.9
+          "performance_kept": 0.8
         }
       },
       {
@@ -1195,7 +1202,8 @@
         ],
         "settings": {
           "tilted_plane_angle_deg": 56.31
-        }
+        },
+        "bypassed": true
       }
     ],
     "distant_features": [

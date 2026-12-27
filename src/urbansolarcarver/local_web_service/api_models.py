@@ -1019,6 +1019,7 @@ class ExampleCriterion(BaseModel):
     mode: str
     test_surfaces: list[str]    # file names in the example's folder; one may also be a test surface of an earlier criterion
     settings: dict = {}         # optional: its settings that differ from the starting values of its mode
+    bypassed: bool = False      # optional: whether it starts switched off, for the person to switch on
 
 
 class ExampleStudy(BaseModel):

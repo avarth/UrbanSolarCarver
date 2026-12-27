@@ -384,7 +384,8 @@ class ProjectStore:
                 surfaces_of_criterion = [(first_id, example.test_surfaces)]
                 for criterion in example.more_criteria:
                     entry = self.add_criterion(name, criterion.mode)
-                    self.update_criterion(name, entry.id, name=criterion.name, values=criterion.settings or None)
+                    self.update_criterion(name, entry.id, name=criterion.name, values=criterion.settings or None,
+                                          bypassed=criterion.bypassed)
                     surfaces_of_criterion.append((entry.id, criterion.test_surfaces))
                 surface_files = {}
                 for role, file_name, data in example_files:

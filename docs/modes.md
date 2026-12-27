@@ -234,12 +234,12 @@ On the two cubes the largest excess is a step between two neighboring scores: a 
 | Outcome | Meaning |
 |---|---|
 | `reached` | The share asked is kept, to within 0.1 point |
-| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. On the packaged examples a share of 70 % would already be there for the Daylight criterion of *Tower beside a park* (78.9 %) and for the Daylight (85.7 %) and roofs criteria of *Gap plot in a row of townhouses*, so these examples come with a higher share |
+| `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. On the packaged examples a share of 70 % would already be there for the Daylight criterion of *Tower beside a park* (73.3 %) and for the Daylight (85.7 %) and roofs criteria of *Gap plot in a row of townhouses*, so these examples come with a higher share |
 | `not_reached` | No cut reaches the share. The result is the least carving that reaches the most, with the issue `performance_kept_not_reached` |
 
 When nothing reaches the test surfaces on an empty site, no score is cut and the run reports `performance_no_open_rays`.
 
-**The least carving.** The slope limit acts at every setting, also when no score is cut. In a chain the least a criterion can carve is therefore what its slope limit alone takes from the volume it received, and that alone can raise the performance above the share asked. In the example *Tower beside a park* the Daylight criterion receives a volume at 73.4 % and its slope limit alone brings it to 78.9 %. `max_slope_deg: 90` switches the slope limit off.
+**The least carving.** The slope limit acts at every setting, also when no score is cut. In a chain the least a criterion can carve is therefore what its slope limit alone takes from the volume it received, and that alone can raise the performance above the share asked. In the example *Tower beside a park* the Daylight criterion receives a volume at 68.8 % and its slope limit alone brings it to 73.3 %. `max_slope_deg: 90` switches the slope limit off.
 
 **What it costs.** Thresholding on the test model `examples/test_inputs/multiple_buildings` (1 m voxels, RTX 3060):
 

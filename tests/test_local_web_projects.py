@@ -1105,8 +1105,15 @@ def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_
     sun, view, daylight, planes = store.criteria("p")
     assert [c.settings["mode"] for c in (sun, view, daylight, planes)] == ["time-based", "view", "daylight", "tilted_plane"]
     # daylight of the facades across the four streets, then planes of 1.5 : 1 from the far sides of those streets
-    assert (daylight.test_surface_files, daylight.settings["performance_kept"]) == (["facades_around_the_block.ply"], 0.9)
+    assert (daylight.test_surface_files, daylight.settings["performance_kept"]) == (["facades_around_the_block.ply"], 0.8)
     assert (planes.test_surface_files, planes.settings["tilted_plane_angle_deg"]) == (["far_sides_of_the_streets.ply"], 56.31)
+    # the planes start switched off: listed in the project, left out of the chain a run carves
+    assert [c.bypassed for c in (sun, view, daylight, planes)] == [False, False, False, True]
+    config = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))
+    assert [c["mode"] for c in config["criteria"]] == ["time-based", "view", "daylight"]
+    assert (sun.settings["carve_above"], view.settings["view_kept"]) == (False, 0.7)
+    assert (config["floor_area_ratio"], config["site_coverage"], config["allocation"]) == (7.0, 0.5, 0.0)
+    assert (config["ground_floor_height"], config["floor_height"], config["min_plate_dimension"]) == (7.0, 3.5, 15.0)
     assert (sun.settings["start_hour"], sun.settings["end_hour"]) == (11, 14)
     # the park is a set drawn on the ground, so Edit outline can move it; the example brings no file for it
     drawn, = example.drawn_test_surfaces
