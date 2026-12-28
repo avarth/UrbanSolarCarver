@@ -312,16 +312,11 @@ def test_the_view_mode_description_covers_distant_features_and_targets():
     assert "Requires view regions." not in description
 
 
-def test_canonical_mode_name_maps_the_alternative_spellings():
-    from urbansolarcarver.mode_registry import MODE_ALIASES, canonical_mode_name
-    assert canonical_mode_name("  TimeBased ") == "time-based"
-    assert canonical_mode_name("time_based") == "time-based"
-    assert canonical_mode_name("tilted-plane") == "tilted_plane"
-    assert canonical_mode_name("radiativecooling") == "radiative_cooling"
-    assert canonical_mode_name("Benefit") == "benefit"
-    assert canonical_mode_name("nonsense") == "nonsense"
-    assert set(MODE_ALIASES.values()) <= set(__import__(
-        "urbansolarcarver.mode_registry", fromlist=["MODES"]).MODES)
+@pytest.mark.parametrize("name", ["moonlight", "Benefit", None, ["benefit"], {"mode": "benefit"}])
+def test_mode_spec_is_none_for_what_is_not_the_name_of_a_mode(name):
+    from urbansolarcarver.mode_registry import MODES, mode_spec
+    assert mode_spec("benefit") is MODES["benefit"]
+    assert mode_spec(name) is None
 
 
 def test_simulated_weights_read_the_archetype_defaults():

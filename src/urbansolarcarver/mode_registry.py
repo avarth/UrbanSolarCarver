@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Dict, FrozenSet, Literal, Mapping, Set
+from typing import Dict, FrozenSet, Literal, Mapping, Optional, Set
 
 
 @dataclass(frozen=True)
@@ -226,23 +226,11 @@ MODES: Dict[str, ModeSpec] = {
     ),
 }
 
-# Alternative spellings accepted for a mode name (after strip and lower).
-MODE_ALIASES: Dict[str, str] = {
-    "timebased": "time-based", "time_based": "time-based",
-    "tiltedplane": "tilted_plane", "tilted-plane": "tilted_plane",
-    "radiativecooling": "radiative_cooling", "radiative-cooling": "radiative_cooling",
-    "views": "view",
-}
 
-
-def canonical_mode_name(name: str) -> str:
-    """The mode name the config schema accepts for *name*.
-
-    Strips and lower-cases *name*, then maps an alternative spelling to its
-    canonical form.  An unknown name comes back stripped and lower-cased.
-    """
-    text = str(name).strip().lower()
-    return MODE_ALIASES.get(text, text)
+def mode_spec(name) -> Optional[ModeSpec]:
+    """The ModeSpec of the mode *name*; None when *name* is not the name of a mode, whatever its type (settings the schema has not
+    checked yet may hold anything)."""
+    return MODES.get(name) if isinstance(name, str) else None
 
 
 # ---- Sets derived from MODES ----

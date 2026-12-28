@@ -1,7 +1,7 @@
 import pytest
 from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
 from urbansolarcarver.load_config import build_config
-from urbansolarcarver.mode_registry import MODES, canonical_mode_name
+from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
 from urbansolarcarver.stage_settings import PreprocessingSettings, ThresholdingSettings, stages_to_rerun
 
@@ -20,7 +20,6 @@ def test_a_view_config_validates_and_keeps_its_regions(base):
     config = build_config({**base, "view_regions": [SEA]})
     assert config.view_regions[0].name == "Sea" and config.view_regions[0].starts_at_m == 400.0
     assert MODES["view"].score_kind == "weighted_sum" and not MODES["view"].needs_epw
-    assert canonical_mode_name("Views") == "view"
 
 
 @pytest.mark.parametrize("regions, word", [

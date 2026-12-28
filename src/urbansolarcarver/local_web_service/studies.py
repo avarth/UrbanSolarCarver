@@ -12,7 +12,7 @@ from typing import Mapping, Sequence
 
 from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, SHOWN_VIEWPOINT_SETTINGS, CheckSettings, build_check_settings
 from ..errors import ConfigError
-from ..mode_registry import MODES, canonical_mode_name
+from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from .api_models import CriterionEntry, MetricInfo, ProjectJson, StudyEntry
 from .criteria import MODE_LABELS, free_colour
@@ -180,7 +180,7 @@ def study_from_criterion(entry: CriterionEntry) -> tuple[str, dict, list[str], s
         settings = {**default_study_settings(FEATURES_METRIC, entry.view_feature_ids),
                     VIEWPOINT: entry.settings.get(VIEWPOINT) or UserConfig.model_fields[VIEWPOINT].default}
         return FEATURES_METRIC, settings, list(entry.test_surface_files), "surfaces"
-    metric = DEFAULT_CHECK_METRIC[canonical_mode_name(entry.settings.get("mode"))]
+    metric = DEFAULT_CHECK_METRIC[entry.settings["mode"]]
     settings = default_study_settings(metric)
     settings.update({key: entry.settings[key] for key in settings if entry.settings.get(key) is not None})
     return metric, settings, list(entry.test_surface_files), None

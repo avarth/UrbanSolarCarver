@@ -16,7 +16,7 @@ from .errors import ConfigError, ConfigFieldError
 from .load_config import (
     _resolve_path_fields, _wrap_value_error, build_config, parse_overrides, read_yaml_mapping, user_config,
 )
-from .mode_registry import MODES, canonical_mode_name
+from .mode_registry import mode_spec
 from .pydantic_schemas import _MODE_SPECIFIC_FIELDS, UserConfig, expand_analysis_period
 from .stage_settings import ThresholdingSettings
 
@@ -96,7 +96,7 @@ def _criterion_id(position: int, item: Mapping[str, Any]) -> str:
 
 def _criterion_name(item: Mapping[str, Any]) -> str:
     given = item.get("name")
-    return str(given) if given is not None else canonical_mode_name(item.get("mode") or "time-based")
+    return str(given) if given is not None else str(item.get("mode") or "time-based")
 
 
 def load_chain(
@@ -168,7 +168,7 @@ def load_chain(
             raise _fail(f"{label}{', '.join(shared_inside)}: shared by every criterion; set it once at the top level",
                         shared_inside[0])
         settings = {**top, **{key: value for key, value in item.items() if key not in ("name", "id")}}
-        spec = MODES.get(canonical_mode_name(settings.get("mode") or "time-based"))
+        spec = mode_spec(settings.get("mode") or "time-based")
         if spec is not None:
             for key in SHARED_MODE_SETTINGS - spec.extra_params:
                 settings.pop(key, None)

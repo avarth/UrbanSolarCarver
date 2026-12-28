@@ -319,9 +319,9 @@ def sky_rays(run: Run, dirs: np.ndarray, pw: np.ndarray):
     (irradiance, benefit) each weight is also multiplied by the cosine
     between the ray and its surface's normal.
     """
-    from urbansolarcarver.mode_registry import MODES, canonical_mode_name
+    from urbansolarcarver.mode_registry import MODES
     from urbansolarcarver.sky_patches import sub_ray_directions, tregenza_patch_cells
-    incidence = MODES[canonical_mode_name(run.cfg["mode"])].incidence
+    incidence = MODES[run.cfg["mode"]].incidence
     count = int(run.cfg.get("rays_per_patch", 4))
     if count == 1:
         o, n, d, _, di = pairs(run.points, run.normals, dirs)

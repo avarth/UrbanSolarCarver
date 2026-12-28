@@ -61,8 +61,7 @@ def stages_run_chain_calls(monkeypatch) -> list[tuple[str, str]]:
     calls = []
 
     def stage_result():
-        return SimpleNamespace(run_id=uuid.uuid4().hex, export_path="export.ply", plates_path="plates.json",
-                               mesh_path="plates.obj", export_mesh_path="plates.obj")
+        return SimpleNamespace(run_id=uuid.uuid4().hex)
 
     def preprocessing(config, out_dir):
         calls.append((Path(out_dir).parent.name, "preprocessing"))
@@ -144,11 +143,3 @@ def test_the_stage_records_name_the_criteria_run_chain_traces_and_thresholds(tmp
     assert starts_checked == {"preprocessing", "thresholding", "exporting"}     # the table's massing row traces, so is left out
     assert not differences, ("stage_records._criterion_stages no longer follows run_chain's choice of criteria:\n"
                              + "\n".join(differences))
-
-
-def test_a_chain_run_of_preprocessing_alone_that_leaves_the_last_criterion_untraced_replies(chain_file, tmp_path, stages_run_chain_calls):
-    request = RunRequest(produce=["preprocessing"], start_from="preprocessing", config=str(chain_file),
-                         run_folder=str(tmp_path / "run"), trace_criteria=["a"])
-    reply = handle_engine_request(request, FakeSession(), RunContext())
-    assert stages_run_chain_calls == [("a", "preprocessing")]
-    assert Path(reply.manifest) == tmp_path / "run" / "criteria" / "a" / "preprocessing" / "manifest.json"

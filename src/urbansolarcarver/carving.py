@@ -84,7 +84,7 @@ import torch
 import numpy as np
 
 from .scoring import get_weights
-from .mode_registry import MODES, canonical_mode_name
+from .mode_registry import MODES
 from .stage_settings import PreprocessingSettings
 from .sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions, patch_facing_margin
 from .site_location import site_of
@@ -535,7 +535,7 @@ def sky_patch_ray_set(device, sample_points, sample_normals, settings: Preproces
     )
     return SkyPatchRaySet(ray_origins, ray_directions, patch_ids, point_idx.to(torch.int32),
                           surface_normals, pw_t, patch_weights, sub_rays,
-                          MODES[canonical_mode_name(settings.mode)].incidence)
+                          MODES[settings.mode].incidence)
 
 
 def _incidence_cosines(directions: torch.Tensor, surface_normals: torch.Tensor, point_ids: torch.Tensor) -> torch.Tensor:

@@ -1,4 +1,5 @@
 """The requests the browser app's service sends to the engine (engine_requests.py)."""
+import json
 from pathlib import Path
 
 import numpy as np
@@ -41,7 +42,7 @@ def _write_daylight_yaml(tmp_path, vol_path, srf_path):
 
 def test_starting_values_fill_what_the_values_leave_out(tmp_path):
     config = build_config_from_mode_starting_values({
-        "mode": "tilted-plane", "max_volume_path": "v.ply", "test_surface_path": "s.ply",
+        "mode": "tilted_plane", "max_volume_path": "v.ply", "test_surface_path": "s.ply",
         "out_dir": str(tmp_path)})
     assert config.mode == "tilted_plane"
     assert config.tilted_plane_angle_deg == 45.0
@@ -104,36 +105,27 @@ def test_memory_is_released_when_a_run_fails(tmp_path):
 
 # ---- handle_engine_request on real runs (CPU, tiny scene) ---------------------
 
-def test_a_run_reply_carries_the_produced_paths(tmp_path, tmp_mesh_files):
-    cfg_path = _write_daylight_yaml(tmp_path, *tmp_mesh_files)
-    with CarverSession(device="cpu") as session:
-        reply = handle_engine_request(RunRequest(config=str(cfg_path), produce=["exporting", "massing"],
-                                                 run_folder=str(tmp_path / "run")), session)
-    assert set(reply.stage_folders) == {"preprocessing", "thresholding", "exporting", "massing"}
-    assert Path(reply.export_path).is_file()
-    assert reply.plates_path.endswith("plates.json")
-    assert Path(reply.mesh_path).name == "plates.obj"
-    assert Path(reply.export_mesh_path).name == "plates.ply"        # final_mesh_format's default
-
-
 def test_the_voxel_grid_cache_and_the_issues_of_a_second_run(tmp_path, tmp_mesh_files):
-    """Two runs on one session: the second reuses the voxel grid, and its reply has the issues of its own stages."""
+    """Two runs on one session: the second reuses the voxel grid, and its context has the issues of its own stages."""
+    from urbansolarcarver.run_context import RunContext
     cfg_path = _write_daylight_yaml(tmp_path, *tmp_mesh_files)
 
-    def run(folder, **changes):
-        return handle_engine_request(RunRequest(config=str(cfg_path), produce=["thresholding"],
-                                                run_folder=str(tmp_path / folder), **changes), session)
+    def issues_of_run(folder, **changes):
+        context = RunContext()
+        handle_engine_request(RunRequest(config=str(cfg_path), produce=["thresholding"],
+                                         run_folder=str(tmp_path / folder), **changes), session, context)
+        return [(issue.stage, issue.code) for issue in context.issues]
 
     with CarverSession(device="cpu") as session:
-        assert run("a").issues == []
+        assert issues_of_run("a") == []
         cached = [k for k in session.tensors if k.startswith("voxelize_mesh:")]
         assert len(cached) == 1
         grid = session.tensors[cached[0]]
-        second = run("b", overrides=["threshold=1e9"])
+        second_issues = issues_of_run("b", overrides=["threshold=1e9"])
         assert session.tensors[cached[0]] is grid  # reused, not rebuilt
     np.testing.assert_array_equal(np.load(tmp_path / "a" / "preprocessing" / "scores.npy"),
                                   np.load(tmp_path / "b" / "preprocessing" / "scores.npy"))
-    assert [(issue.stage, issue.code) for issue in second.issues] == [("thresholding", "nothing_carved")]
+    assert second_issues == [("thresholding", "nothing_carved")]
 
 
 def test_handle_reports_progress_through_a_given_run_context(tmp_path, tmp_mesh_files):
@@ -143,8 +135,7 @@ def test_handle_reports_progress_through_a_given_run_context(tmp_path, tmp_mesh_
     context = RunContext(on_progress=lambda stage, done, total: seen.append((stage, done, total)))
     request = RunRequest(config=str(cfg_path), produce=["thresholding"], run_folder=str(tmp_path / "run"))
     with CarverSession(device="cpu") as session:
-        reply = handle_engine_request(request, session, context=context)
-    assert reply.status == "ok"
+        handle_engine_request(request, session, context=context)
     assert ("preprocessing", 0, 1) in seen and ("thresholding", 1, 1) in seen
 
 
@@ -183,27 +174,29 @@ def test_a_run_request_tracing_no_criterion_of_the_chain_is_refused(tmp_path):
 
 
 @pytest.mark.slow
-def test_a_run_request_on_a_chain_file_replies_from_the_last_criterion_and_takes_shared_overrides(tmp_path):
+def test_a_run_request_on_a_chain_file_runs_its_criteria_and_takes_shared_overrides(tmp_path):
     from _chain_scene import chain_scene, daylight_on_east, daylight_on_south
     chain_scene(tmp_path).chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     run = tmp_path / "chain" / "run"
     config = str(tmp_path / "chain" / "chain.yaml")
+    stage_folders = [run / "criteria" / criterion_id / stage for criterion_id in ("1", "2") for stage in ("preprocessing", "thresholding")]
+
+    def run_ids(folders):
+        return [json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["run_id"] for folder in folders]
+
     with CarverSession(device="cpu") as session:
-        first = handle_engine_request(RunRequest(config=config, produce=["exporting", "massing"], run_folder=str(run)), session)
-        again = handle_engine_request(RunRequest(config=config, produce=["exporting"], start_from="thresholding", run_folder=str(run),
-                                                 overrides=["final_mesh_format=obj"]), session)
+        handle_engine_request(RunRequest(config=config, produce=["exporting", "massing"], run_folder=str(run)), session)
+        first = run_ids(stage_folders)
+        assert (run / "massing" / "plates.json").is_file()
+        assert list((run / "exporting").glob("*.ply")) and not list((run / "exporting").glob("*.obj"))
+        handle_engine_request(RunRequest(config=config, produce=["exporting"], start_from="thresholding", run_folder=str(run),
+                                         overrides=["final_mesh_format=obj"]), session)
+        again = run_ids(stage_folders)
         with pytest.raises(ConfigError):
             handle_engine_request(RunRequest(config=config, produce=["thresholding"], run_folder=str(run),
                                              overrides=["performance_kept=0.9"]), session)
-    assert first.stage_folders == {
-        "preprocessing": str(run / "criteria" / "2" / "preprocessing"),
-        "thresholding": str(run / "criteria" / "2" / "thresholding"),
-        "exporting": str(run / "exporting"), "massing": str(run / "massing")}
-    assert first.manifest == str(run / "massing" / "manifest.json")
-    assert (run / "criteria" / "1" / "thresholding" / "manifest.json").is_file()
-    assert Path(first.export_path).suffix == ".ply" and first.plates_path.endswith("plates.json")
-    assert set(again.stage_folders) == {"thresholding", "exporting"}
-    assert again.export_path.endswith(".obj")
+    assert [old == new for old, new in zip(first, again)] == [True, False, True, False]     # thresholded again, not traced again
+    assert list((run / "exporting").glob("*.obj"))
 
 
 # ---- check ----------------------------------------------------------------------
@@ -226,9 +219,9 @@ def test_a_check_request_writes_the_study_and_reports_its_progress(tmp_path):
     seen = []
     context = RunContext(on_progress=lambda stage, done, total: seen.append((stage, done, total)))
     session = _CountingSession()
-    reply = handle_engine_request(_check_request(tmp_path), session, context=context)
-    assert reply.status == "ok" and reply.issues == []
-    assert Path(reply.summary_path) == tmp_path / "study" / "check_summary.json" and Path(reply.summary_path).is_file()
+    handle_engine_request(_check_request(tmp_path), session, context=context)
+    assert context.issues == []
+    assert (tmp_path / "study" / "check_summary.json").is_file()
     assert seen and all(stage == "check" for stage, _done, _total in seen) and seen[-1][1] == seen[-1][2]
     assert session.release_calls == 1
 

@@ -20,7 +20,6 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from ..errors import ConfigError, ConfigFieldError
-from ..mode_registry import canonical_mode_name
 from ..view_regions import outline_mask
 from . import picked_surfaces
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply
@@ -183,14 +182,14 @@ def squares_inside(outline: Sequence[Sequence[float]]) -> list[tuple[int, int]]:
 
 
 def is_views_criterion(entry: CriterionEntry) -> bool:
-    return canonical_mode_name(entry.settings.get("mode")) == VIEW_MODE
+    return entry.settings.get("mode") == VIEW_MODE
 
 
 def lacks_view_regions(settings: Mapping[str, Any]) -> bool:
     """Whether *settings* (a criterion's, as config.yaml gives them to the engine) are of a Views criterion that has nothing to look
     at: no region and no target. config.yaml gives a criterion only the kind it looks at (criteria.picked_view_settings), so one
     looking at targets that has them lacks nothing."""
-    return (canonical_mode_name(settings.get("mode")) == VIEW_MODE
+    return (settings.get("mode") == VIEW_MODE
             and not settings.get("view_regions") and not settings.get("view_targets"))
 
 

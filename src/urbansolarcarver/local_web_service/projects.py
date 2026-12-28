@@ -30,7 +30,7 @@ from ..errors import ConfigError, ConfigFieldError, InputError
 from ..grid_planning import MAX_GRID_VOXELS, VoxelGridPlan, check_voxel_grid_budget, plan_voxel_grid
 from ..io import load_mesh, save_mesh
 from ..load_config import build_config, build_config_from_mode_starting_values
-from ..mode_registry import MODES, canonical_mode_name
+from ..mode_registry import MODES, mode_spec
 from ..pydantic_schemas import UserConfig
 from ..site_location import SiteLocation, distance_km
 from . import context_blocks, ground_surfaces, location_data, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
@@ -1243,7 +1243,7 @@ class ProjectStore:
             {key: value for key, value in values.items()
              if key not in SERVICE_OWNED_SETTINGS and key not in SETTINGS_LEFT_TO_THE_ENGINE and key not in TIME_ZONE_MARKS})
         # A shared mode setting the criterion's mode does not read is left out, as the chain loader does (no warning about it)
-        spec = MODES.get(canonical_mode_name(values.get("mode"))) if values.get("mode") else None
+        spec = mode_spec(values.get("mode"))
         if spec is not None:
             browser_values = {key: value for key, value in browser_values.items()
                               if key not in LIFTED_TO_SHARED or key in spec.extra_params}
