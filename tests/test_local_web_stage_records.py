@@ -154,6 +154,22 @@ def test_a_massing_that_counts_a_storey_without_floor_area_is_out_of_date_until_
     assert run_and_wait(worker, name, ["massing"]).stages == ["massing"]
 
 
+def test_a_massing_with_a_far_that_does_not_say_what_counts_as_short_is_out_of_date(built_project):
+    """Versions before 2026-12-28 left it to the app to decide whether FAR is reached."""
+    store, name, _worker = built_project
+    plates = store.open(name) / "run" / "massing" / "plates.json"
+
+    def status_with(**development):
+        plates.write_text(json.dumps({"plates": [], "floor_area_m2_per_floor": [62.0],
+                                      "development": {"storeys": 1, "figures_version": 3, **development}}), encoding="utf-8")
+        return stage_status(store, name)["massing"]
+
+    assert status_with(floor_area_target=None, sites=None) == "current"
+    assert status_with(floor_area_target=100.0, sites=None) == "out_of_date"
+    assert status_with(floor_area_target=None, sites=[{"floor_area_target": None}, {"floor_area_target": 50.0}]) == "out_of_date"
+    assert status_with(floor_area_target=100.0, sites=None, counted_short_m2=0.0) == "current"
+
+
 def test_a_massing_with_a_transfer_and_no_mesh_of_what_stands_is_out_of_date(built_project):
     """Versions before 2026-12-27 wrote no mesh of the form with the floors received, so a study would leave those out."""
     store, name, _worker = built_project

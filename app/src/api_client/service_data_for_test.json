@@ -583,6 +583,20 @@
       "sun_steps_per_hour": {
         "default": 12,
         "description": "time-based only: sun positions sampled per hour of the analysis period (Ladybug timestep: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60). The sun moves ~15° of azimuth per hour, so sparse sampling leaves gaps between ray sheets where mass survives while still shading the protected surface between samples. 12 (5 min) closes the gaps for 1 m voxels at ~40 m; ray count grows linearly with this value. Scores are divided by this value, so the m²·h scale (and a numeric threshold) does not depend on it.",
+        "enum": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          10,
+          12,
+          15,
+          20,
+          30,
+          60
+        ],
         "title": "Sun Steps Per Hour",
         "type": "integer"
       },

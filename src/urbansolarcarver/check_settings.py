@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .errors import ConfigError
 from .mode_registry import MODES
 from .pydantic_schemas import (DEFAULT_PERSON_HEIGHT_M, DEFAULT_STANDING_SLOPE_DEG, MAX_PERSON_HEIGHT_M, SkyObstacle, ViewRegion,
-                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, config_field_errors, resolve_grid_step)
+                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, SUN_STEPS_PER_HOUR, config_field_errors, resolve_grid_step)
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
@@ -225,9 +225,8 @@ class CheckSettings(BaseModel):
     @field_validator("sun_steps_per_hour")
     @classmethod
     def _ladybug_timestep(cls, value: int) -> int:
-        allowed = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
-        if value not in allowed:
-            raise ValueError(f"sun_steps_per_hour must be one of {allowed} (Ladybug timesteps)")
+        if value not in SUN_STEPS_PER_HOUR:
+            raise ValueError(f"sun_steps_per_hour must be one of {SUN_STEPS_PER_HOUR} (Ladybug timesteps)")
         return value
 
     @field_validator("surfaces_from")

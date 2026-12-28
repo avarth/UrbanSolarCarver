@@ -28,7 +28,10 @@ MAX_REFILL_ROUNDS = 12         # batches of modules put back after trimming (eac
 # The figures of each site in development.sites (rules per site)
 _SITE_FIGURES = ("plot_area", "floor_area_target", "footprint_cap", "capacity_m2", "capacity_footprint_m2", "capacity_storeys",
                  "footprint_m2", "storeys", "height_m",
-                 "binding", "floor_area_m2", "room_floor_area_m2", "envelope_cut", "within_rules")
+                 "binding", "floor_area_m2", "counted_short_m2", "room_floor_area_m2", "envelope_cut", "within_rules")
+
+# A shortfall under this share of the floor area FAR permits counts as FAR reached (counted_short)
+NEGLIGIBLE_SHORT_SHARE = 0.005
 
 
 def prism_name(prefix, floor, plate, count):
@@ -53,6 +56,15 @@ def short_of(group):
     """What *group* (a plot or a site) misses of its FAR (m2, never negative); None without a FAR."""
     target = group["floor_area_target"]
     return None if target is None else max(0.0, float(target) - float(group["floor_area_m2"]))
+
+
+def counted_short(target, missing, module_area):
+    """What counts as short of *target* (the floor area FAR permits, m2) when *missing* m2 of it are not built: 0, FAR is reached, up to
+    one module's floor area (*module_area*: trimming lands on whole modules) or under NEGLIGIBLE_SHORT_SHARE of the target, else
+    *missing*; None without a target. The app shows the results of this rule and has no rule of its own."""
+    if target is None:
+        return None
+    return 0.0 if missing <= module_area or missing < NEGLIGIBLE_SHORT_SHARE * target else float(missing)
 
 
 def smallest_bay_area(bay_area):
@@ -192,14 +204,17 @@ def summed_development(per_site, settings, footprint_area, form_figures):
         return None if any(value is None for value in values) else float(sum(values))
     cuts = [site["envelope_cut"] for site in per_site if site["envelope_cut"] is not None]
     bindings = {site["binding"] for site in per_site}
+    target = total("floor_area_target")
     return {
         "plot_area": total("plot_area"), "max_volume_footprint_m2": footprint_area,
-        "floor_area_target": total("floor_area_target"), "footprint_cap": total("footprint_cap"),
+        "floor_area_target": target, "footprint_cap": total("footprint_cap"),
         "capacity_m2": total("capacity_m2"), "capacity_footprint_m2": total("capacity_footprint_m2"),
         "capacity_storeys": max(site["capacity_storeys"] for site in per_site),
         **form_figures,
         "module_m": settings.min_plate_dimension, "binding": bindings.pop() if len(bindings) == 1 else None,
         "floor_area_m2": float(sum(site["floor_area_m2"] for site in per_site)),
+        "counted_short_m2": counted_short(target, sum(site["counted_short_m2"] or 0.0 for site in per_site),
+                                          settings.min_plate_dimension ** 2),
         "room_floor_area_m2": float(sum(site["room_floor_area_m2"] for site in per_site)),
         "envelope_cut": None if not cuts else {"floor_area_m2": float(sum(c["floor_area_m2"] for c in cuts)),
                                                "still_short_m2": float(sum(c["still_short_m2"] for c in cuts))},
@@ -392,6 +407,8 @@ class MassingPlan:
             inside = form | self.on_drawn_floors(room, room_areas)
         reached_area = float(sum(form_areas))
         development["floor_area_m2"] = reached_area
+        module_area = settings.min_plate_dimension ** 2
+        development["counted_short_m2"] = counted_short(target, short_of(development), module_area)
         development["within_rules"] = {"floor_area_m2": reached_area + development["room_floor_area_m2"],
                                        **self.stack_figures(group_full, inside)}
         if target is not None and reached_area < target - 0.5 * self.smallest:
@@ -402,11 +419,11 @@ class MassingPlan:
             added_inside = self.drawn_modules(site_base, added & envelope_kept, "inside")[1]
             if cut_area > 0.0:
                 cut = added & ~envelope_kept
-            still_short = max(0.0, target - reached_area - cut_area - added_inside)
+            still_short = counted_short(target, max(0.0, target - reached_area - cut_area - added_inside), module_area)
             # With nothing cut it is still written when something other than FAR stops the form (the maximum volume, the
-            # coverage cap or the height limit holds no more) and more than a module is missing: all of that is still short,
+            # coverage cap or the height limit holds no more) and the form counts as short: all of that is still short,
             # and a reader must not take it for cut. A form FAR trimmed landed on whole bays under its target and misses nothing.
-            stopped_short = development["binding"] != "far" and still_short > settings.min_plate_dimension ** 2
+            stopped_short = development["binding"] != "far" and still_short > 0.0
             if cut_area > 0.0 or stopped_short:
                 development["envelope_cut"] = {"floor_area_m2": cut_area, "still_short_m2": still_short}
         return group_floors, development, room, cut, form, inside
@@ -480,15 +497,12 @@ class MassingPlan:
 
     def transfer(self, development, room, site_runs):
         """Rules per site: what the sites short of FAR miss, moved onto the extra of the sites that receive (the most extra
-        first). Writes ``development["transfer"]`` and each site's ``received_m2`` and remaining room; returns the modules
-        received and the room left ((F, B) masks)."""
+        first). Writes ``development["transfer"]``, each site's ``received_m2`` and remaining room, and what still counts as short
+        of the FAR of all sites; returns the modules received and the room left ((F, B) masks)."""
         settings, bay_area = self.settings, self.bay_area
         received = np.zeros_like(room)
         per_site = development["sites"]
-        # Trimming lands on whole modules, so a site within one module's floor area of its FAR reaches it (as the app reads it)
-        module_area = settings.min_plate_dimension ** 2
-        shorts = [short_of(site) for site in per_site]
-        shorts = [0.0 if short is None or short <= module_area else short for short in shorts]
+        shorts = [site["counted_short_m2"] or 0.0 for site in per_site]
         remaining = total_short = float(sum(shorts))
         for site in per_site:
             site["received_m2"] = 0.0
@@ -509,6 +523,7 @@ class MassingPlan:
             remaining = max(0.0, remaining - area)
         development["room_floor_area_m2"] = float(sum(site["room_floor_area_m2"] for site in per_site))
         received_total = float(sum(site["received_m2"] for site in per_site))
-        development["transfer"] = {"short_m2": total_short, "received_m2": received_total,
-                                   "still_short_m2": max(0.0, total_short - received_total)}
+        still_short = max(0.0, total_short - received_total)
+        development["transfer"] = {"short_m2": total_short, "received_m2": received_total, "still_short_m2": still_short}
+        development["counted_short_m2"] = counted_short(development["floor_area_target"], still_short, settings.min_plate_dimension ** 2)
         return received, room & ~received

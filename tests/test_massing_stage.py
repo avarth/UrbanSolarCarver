@@ -859,7 +859,8 @@ def test_each_step_of_height_or_spread_says_what_it_builds_and_what_it_misses(tm
     assert steps[2]["floor_area_m2"] == pytest.approx(res.total_floor_area)               # the step built is one of them
     for step in steps:
         assert step["short_m2"] == pytest.approx(1800.0 - step["floor_area_m2"])
-        assert step["cut_m2"] > 0.0
+        assert step["counted_short_m2"] == pytest.approx(step["short_m2"]) and step["cut_m2"] > 0.0
+    assert dev["counted_short_m2"] == steps[2]["counted_short_m2"]
     assert _plates(_massing(cfg, thr, tmp_path / "n", min_plate_dimension=6.0))["development"]["by_allocation"] is None
 
 
@@ -943,6 +944,8 @@ def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that
     assert dev["transfer"]["short_m2"] == pytest.approx(west_short)
     assert east["received_m2"] == pytest.approx(moved, abs=36.0) and west["received_m2"] == 0.0
     assert dev["transfer"]["still_short_m2"] == pytest.approx(west_short - east["received_m2"])
+    assert before["counted_short_m2"] == before["sites"][0]["counted_short_m2"] == pytest.approx(west_short)
+    assert dev["counted_short_m2"] == dev["transfer"]["still_short_m2"] and west["counted_short_m2"] == pytest.approx(west_short)
     assert east["room_floor_area_m2"] == pytest.approx(east_extra - east["received_m2"], abs=1e-6)
     # a study of the massing traces the form and the floors received together
     form, received, standing = (trimesh.load(res.out_dir / name, force="mesh") for name in ("plates.obj", "received.obj", "standing.obj"))
@@ -957,6 +960,38 @@ def test_a_transfer_moves_what_a_short_site_misses_onto_the_extra_of_a_site_that
     assert dev["transfer"]["received_m2"] == 0.0 and dev["transfer"]["still_short_m2"] == pytest.approx(west_short)
     assert not (res.out_dir / "received.obj").exists() and not (res.out_dir / "standing.obj").exists()
     assert [geometry.path for geometry in run_geometry_files(tmp_path / "run", only="massing")] == [res.mesh_path]
+
+
+@pytest.mark.parametrize("target, missing, counted", [
+    (None, 0.0, None),
+    (1000.0, 0.0, 0.0),
+    (1000.0, 36.0, 0.0),            # one module of 6 m
+    (1000.0, 36.1, 36.1),
+    (10000.0, 49.9, 0.0),           # more than a module, under half a percent of the target
+    (10000.0, 50.0, 50.0),
+])
+def test_a_shortfall_of_one_module_or_under_half_a_percent_counts_as_far_reached(target, missing, counted):
+    from urbansolarcarver.api_core.massing_plan import counted_short
+    assert counted_short(target, missing, module_area=36.0) == counted
+
+
+def test_a_site_under_half_a_percent_short_of_its_far_has_reached_it_and_gives_nothing_to_a_transfer(tmp_path):
+    """The west site misses 30 m2 of 7,230: more than a module (25 m2), and 0.4 % of what its FAR permits."""
+    cfg, thr = _run_upstream(tmp_path, _box([60, 40, 20]))
+    _set_mask(thr, lambda occ: occ)
+    sites = [{"name": "West", "outline": [[-30, -20], [0, -20], [0, 20], [-30, 20]]},
+             {"name": "East", "outline": [[0, -20], [30, -20], [30, 20], [0, 20]]}]
+    res = _massing_with(cfg, thr, tmp_path / "run" / "massing", min_plate_dimension=5.0, rules_per_site=True, development_sites=sites,
+                        site_rules={"West": {"floor_area_ratio": 7230.0 / 1200.0}, "East": {"floor_area_ratio": 0.5}},
+                        transfer_shortfall=True)
+    dev = _plates(res)["development"]
+    west, east = dev["sites"]
+    assert west["floor_area_target"] - west["floor_area_m2"] == pytest.approx(30.0, abs=0.5) and east["room_floor_area_m2"] > 1000.0
+    assert [west["counted_short_m2"], east["counted_short_m2"], dev["counted_short_m2"]] == [0.0, 0.0, 0.0]
+    assert dev["transfer"] == {"short_m2": 0.0, "received_m2": 0.0, "still_short_m2": 0.0}
+    assert not (res.out_dir / "received.obj").exists()
+    assert west["envelope_cut"] is None
+    assert all(step["counted_short_m2"] == 0.0 for step in dev["by_allocation"])
 
 
 def test_the_build_reports_its_progress_through_the_steps_compared_and_its_seconds(tmp_path):

@@ -22,7 +22,7 @@ const PLATES = {
   plates: [{ floor: 0, z_bottom: 0, z_top: 5, area_m2: 500 }, { floor: 1, z_bottom: 5, z_top: 8, area_m2: 380 }],
   floor_area_m2_per_floor: [500, 380], total_floor_area_m2: 880,
   development: { plot_area: 400, max_volume_footprint_m2: 600, floor_area_target: 880, footprint_cap: 300, capacity_m2: 1200,
-                 capacity_footprint_m2: 600, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: "far",
+                 capacity_footprint_m2: 600, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: "far", counted_short_m2: 0,
                  room_floor_area_m2: 0, within_rules: { floor_area_m2: 880, footprint_m2: 500, storeys: 2, height_m: 8 },
                  per_storey: [{ storey: 0, bottom_m: 0, top_m: 5, floor_m2: 500, extra_m2: 0, cut_m2: 0, received_m2: 0 },
                               { storey: 1, bottom_m: 5, top_m: 8, floor_m2: 380, extra_m2: 0, cut_m2: 0, received_m2: 0 }] },
@@ -310,9 +310,9 @@ test("a single drawn site has nothing to choose between: the fields alone", asyn
 
 test("with rules per site the results add a row per site: what FAR permits, what its form reaches, what the envelope cuts, the limit", async () => {
   const sites = [
-    { name: "Site 1", plot_area: 600, floor_area_target: 1200, footprint_cap: null, floor_area_m2: 1190, binding: "far", envelope_cut: null,
+    { name: "Site 1", plot_area: 600, floor_area_target: 1200, footprint_cap: null, floor_area_m2: 1190, binding: "far", counted_short_m2: 0, envelope_cut: null,
       room_floor_area_m2: 400 },
-    { name: "Site 2", plot_area: 100, floor_area_target: 600, footprint_cap: null, floor_area_m2: 300, binding: "envelope",
+    { name: "Site 2", plot_area: 100, floor_area_target: 600, footprint_cap: null, floor_area_m2: 300, binding: "envelope", counted_short_m2: 300,
       envelope_cut: { floor_area_m2: 300, still_short_m2: 0 } },
   ];
   await openDevelop(BUILT, (service) => {
@@ -338,9 +338,9 @@ test("with rules per site the results add a row per site: what FAR permits, what
 
 test("a transfer moves the shortfall onto sites with extra: which sites receive is chosen under it, the received floors a row, a column and a colour", async () => {
   const sites = [
-    { name: "Site 1", plot_area: 600, floor_area_target: 1200, footprint_cap: null, floor_area_m2: 1190, binding: "far", envelope_cut: null,
+    { name: "Site 1", plot_area: 600, floor_area_target: 1200, footprint_cap: null, floor_area_m2: 1190, binding: "far", counted_short_m2: 0, envelope_cut: null,
       room_floor_area_m2: 100, received_m2: 300 },
-    { name: "Site 2", plot_area: 100, floor_area_target: 600, footprint_cap: null, floor_area_m2: 300, binding: "envelope",
+    { name: "Site 2", plot_area: 100, floor_area_target: 600, footprint_cap: null, floor_area_m2: 300, binding: "envelope", counted_short_m2: 300,
       envelope_cut: { floor_area_m2: 300, still_short_m2: 0 }, room_floor_area_m2: 0, received_m2: 0 },
   ];
   const service = await openDevelop(BUILT, (service) => {
@@ -476,7 +476,7 @@ test("emptying FAR in Develop saves it as null, so the stored FAR is cleared, no
 test("FAR beyond the envelope: the status says how much is short, the table gives the cut (red) and the extra (green), the legend names them", async () => {
   const envelope_cut = { floor_area_m2: 920, still_short_m2: 0 };
   await openDevelop(BUILT, (service) => {
-    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: 1800, capacity_m2: 1200, binding: "envelope", envelope_cut,
+    service.platesFile = { ...PLATES, development: { ...PLATES.development, floor_area_target: 1800, capacity_m2: 1200, binding: "envelope", counted_short_m2: 920, envelope_cut,
                                                      room_floor_area_m2: 320 } };
     service.outsideOnDisk = true;
     service.roomOnDisk = true;

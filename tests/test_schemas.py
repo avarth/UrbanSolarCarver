@@ -93,6 +93,17 @@ class TestGridStepValidation:
     def test_the_schema_lists_the_mesh_formats(self):
         from urbansolarcarver.pydantic_schemas import UserConfig
         assert UserConfig.model_json_schema()["properties"]["final_mesh_format"]["enum"] == ["ply", "obj", "stl", "glb"]
+
+    def test_the_schema_lists_the_sun_positions_per_hour_the_config_accepts(self):
+        from urbansolarcarver.pydantic_schemas import UserConfig
+        listed = UserConfig.model_json_schema()["properties"]["sun_steps_per_hour"]["enum"]
+        accepted = []
+        for steps in range(-1, 121):
+            try:
+                accepted.append(_make_config(sun_steps_per_hour=steps).sun_steps_per_hour)
+            except ValidationError:
+                pass
+        assert listed == accepted == [1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60]
         with pytest.raises(ValidationError, match="final_mesh_format"):
             _make_config(final_mesh_format="fbx")
 

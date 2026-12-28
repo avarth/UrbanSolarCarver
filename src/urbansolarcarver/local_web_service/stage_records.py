@@ -313,18 +313,18 @@ def _leaf_state(store: ProjectStore, name: str, project_json: ProjectJson, input
     if not _reads_current_run(*last_thresholding, manifest.get("upstream_run_id")):
         return "out_of_date"
     if stage == "massing":
-        counts_storeys_not_drawn, has_floors_received = _what_plates_tell(
+        figures_out_of_date, has_floors_received = _what_plates_tell(
             resolve_stored_path(stage_folder(store.open(name) / RUN_FOLDER, stage), manifest.get("plates_path") or "plates.json"))
         # A version before 2026-12-27 wrote no mesh of the form with the floors received, so a study would leave those out
-        if counts_storeys_not_drawn or (has_floors_received and not manifest.get("standing_mesh_path")):
+        if figures_out_of_date or (has_floors_received and not manifest.get("standing_mesh_path")):
             return "out_of_date"
     return "current"
 
 
 def _what_plates_tell(plates_path: Path) -> tuple[bool, bool]:
-    """Whether a massing of a version before 2026-12-18 counted a storey that has no floor area (modules too narrow to draw a floor
-    plate), so its storeys and height are wrong and it has to be built again (a later one names its figures_version); and whether
-    it has floors received from other sites."""
+    """Whether a massing has figures of an earlier version and has to be built again, and whether it has floors received from other
+    sites. Before 2026-12-18 a storey without floor area (modules too narrow to draw a floor plate) was counted, so the storeys and the
+    height are wrong (a later one names its figures_version); before 2026-12-28 a massing with a FAR did not say what counts as short."""
     try:
         stat = plates_path.stat()
     except OSError:
@@ -341,6 +341,9 @@ def _read_what_plates_tell(plates_path: Path, _modified_ns: int, _size: int) -> 
         if not development:
             return False, False
         received = ((development.get("transfer") or {}).get("received_m2") or 0.0) > 0.0
+        targets = [group.get("floor_area_target") for group in (development, *(development.get("sites") or []))]
+        if any(target is not None for target in targets) and "counted_short_m2" not in development:
+            return True, received
         if "figures_version" in development or "storeys" not in development or areas is None:
             return False, received
         return development["storeys"] != sum(area > 0.0 for area in areas), received

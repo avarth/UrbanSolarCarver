@@ -134,16 +134,17 @@ as it is imported.
 
 ## Rules written in both languages
 
-Two sets of rules exist in Python and again in TypeScript, because the app needs the answer at once, without asking the service: the
-checks of a site's outline and heights, and the figures of a study's result card. One file of cases with the expected results holds
+Three sets of rules exist in Python and again in TypeScript, because the app needs the answer at once, without asking the service: the
+checks of a site's outline and heights, the figures of a study's result card, and the flat piece of a surface picked in the view. One file of cases with the expected results holds
 both to the same answer.
 
 | Cases | Python | App |
 |---|---|---|
 | `tests/data/site_check_cases.json` | `check_site` (`sites.py`) and `site_reasons` (`local_web_service/site_input.py`) | `siteProblems` (`app/src/sites/site_geometry.ts`) |
 | `tests/data/study_figure_cases.json` | `study_figures` (`local_web_service/study_figures.py`) | `app/src/simulate/study_card.ts` and `view_study_card.ts` |
+| `tests/data/flat_piece_cases.json` | `flat_piece` (`local_web_service/picked_surfaces.py`) | `flatPieceFaces` (`app/src/viewer/context_pieces.ts`) |
 
-`tests/test_shared_cases.py` reads both files; in the app, `shared_site_cases.test.ts` and `shared_figure_cases.test.ts` read one each.
+`tests/test_shared_cases.py` reads the three files; in the app, `shared_site_cases.test.ts`, `shared_figure_cases.test.ts` and `shared_flat_piece_cases.test.ts` read one each.
 After a deliberate change of a rule, change the case first: the tests of both sides fail until both follow. For a site a case gives the
 number of reasons to refuse it, not their wording, which each side tests on its own.
 

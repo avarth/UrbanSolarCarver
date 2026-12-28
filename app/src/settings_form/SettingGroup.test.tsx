@@ -267,6 +267,13 @@ test("Drop pieces smaller than is shown and typed in m³ at the voxel size the f
   expect(rendered.container.querySelector("[role='tooltip']")!.textContent).toContain("default 37.5\u00a0m³");
 });
 
+test("Sun positions per hour offers the choices of the schema", () => {
+  const start = formFor("time-based"), { sun_steps_per_hour } = start.schemaProperties;
+  const schemaProperties = { ...start.schemaProperties, sun_steps_per_hour: { ...sun_steps_per_hour, enum: [1, 4, 12] } };
+  rendered = renderForTest(<SettingField view={viewOf("settings", "time-based", "sun_steps_per_hour")} form={{ ...start, schemaProperties }} onChange={() => {}} />);
+  expect([...rendered.container.querySelectorAll("option")].map((option) => option.value)).toEqual(["1", "4", "12"]);
+});
+
 test("Sun positions per hour says per hour in each choice", () => {
   rendered = renderForTest(<SettingField view={viewOf("settings", "time-based", "sun_steps_per_hour")} form={formFor("time-based")} onChange={() => {}} />);
   const options = [...rendered.container.querySelectorAll("option")].map((option) => option.textContent);

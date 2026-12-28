@@ -258,6 +258,8 @@ DEFAULT_MAX_STUDY_POINTS = 5_000_000
 LARGEST_MAX_STUDY_POINTS = 10_000_000
 # An unset grid_step samples the test surfaces at this share of the voxel size.
 GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET = 0.5
+# The sun positions per hour a config and a study accept (Ladybug's timesteps); the settings schema lists them for the app
+SUN_STEPS_PER_HOUR = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
 
 
 def resolve_grid_step(grid_step: Optional[float], voxel_size: float) -> float:
@@ -532,7 +534,7 @@ class UserConfig(BaseModel):
         12,
         description=(
             "time-based only: sun positions sampled per hour of the analysis "
-            "period (Ladybug timestep: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60). "
+            f"period (Ladybug timestep: {', '.join(map(str, SUN_STEPS_PER_HOUR))}). "
             "The sun moves ~15° of azimuth per hour, so sparse sampling leaves "
             "gaps between ray sheets where mass survives while still shading "
             "the protected surface between samples. 12 (5 min) closes the gaps "
@@ -540,6 +542,7 @@ class UserConfig(BaseModel):
             "Scores are divided by this value, so the m²·h scale (and a numeric "
             "threshold) does not depend on it."
         ),
+        json_schema_extra={"enum": list(SUN_STEPS_PER_HOUR)},
     )
     time_basis: Literal["standard", "daylight_saving", "solar"] = Field(
         "standard",
@@ -942,9 +945,8 @@ class UserConfig(BaseModel):
 
     @field_validator('sun_steps_per_hour')
     def _validate_sun_steps(cls, v: int) -> int:
-        allowed = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
-        if v not in allowed:
-            raise SettingsCheckError(f"sun_steps_per_hour must be one of {allowed} (Ladybug timesteps)", ("sun_steps_per_hour",))
+        if v not in SUN_STEPS_PER_HOUR:
+            raise SettingsCheckError(f"sun_steps_per_hour must be one of {SUN_STEPS_PER_HOUR} (Ladybug timesteps)", ("sun_steps_per_hour",))
         return v
 
     @field_validator('device')

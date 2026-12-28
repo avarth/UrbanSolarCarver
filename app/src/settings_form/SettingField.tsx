@@ -257,7 +257,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       );
       break;
     case "sun_steps_per_hour":
-      controlElement = <SunStepsPerHour {...control} value={shown as number | null} onSteps={changeTo} />;
+      controlElement = <SunStepsPerHour {...control} value={shown as number | null} choices={(property?.enum ?? []).map(Number)} onSteps={changeTo} />;
       break;
     case "mesh_format":
       controlElement = <MeshFormat {...control} value={shown as string | null} formats={(property?.enum ?? []).map(String)} onFormat={changeTo} />;

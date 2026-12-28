@@ -1,16 +1,19 @@
 """Rules written in Python and again in TypeScript, on the same cases as the app's tests.
 
 The cases are JSON files in ``tests/data`` with the result both sides have to give. The app reads them in
-``app/src/sites/shared_site_cases.test.ts`` and ``app/src/simulate/shared_figure_cases.test.ts``.
+``app/src/sites/shared_site_cases.test.ts``, ``app/src/simulate/shared_figure_cases.test.ts`` and
+``app/src/viewer/shared_flat_piece_cases.test.ts``.
 """
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
+import trimesh
 
 from urbansolarcarver.check_files import COVERED_POINTS, LEFT_OUT_POINTS, POINTS_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE
-from urbansolarcarver.local_web_service.api_models import HeightsJson, SiteJson, StudyEntry
+from urbansolarcarver.local_web_service.api_models import HeightsJson, SiteJson, StudyEntry, SurfacePick
+from urbansolarcarver.local_web_service.picked_surfaces import JOINED_MASS, flat_piece, load_picked_masses
 from urbansolarcarver.local_web_service.site_input import site_reasons
 from urbansolarcarver.local_web_service.study_figures import study_figures
 from urbansolarcarver.sites import check_site, site_from_dict
@@ -49,3 +52,13 @@ def test_a_result_has_the_figures_the_app_shows(case, tmp_path):
     assert list(figures) == list(case["figures"])
     for name, expected in case["figures"].items():
         assert figures[name] == pytest.approx(expected), name
+
+
+@pytest.mark.parametrize("case", cases_of("flat_piece_cases.json"))
+def test_a_click_picks_the_flat_piece_the_view_draws(case, tmp_path):
+    corners = np.array(case["triangles"], dtype=float).reshape(-1, 3)
+    stored = tmp_path / JOINED_MASS["context"]
+    stored.parent.mkdir(parents=True)
+    trimesh.Trimesh(corners, np.arange(len(corners)).reshape(-1, 3), process=False).export(stored)
+    mesh = load_picked_masses(tmp_path, [SurfacePick(point=[0, 0, 0], ray=[0, 0, -1], on="context")])["context"]
+    assert [flat_piece(mesh, face).tolist() for face in range(len(mesh.faces))] == case["pieces"]
