@@ -6,7 +6,8 @@ working.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Mapping
 
 
 class UrbanSolarCarverError(Exception):
@@ -17,10 +18,29 @@ class UrbanSolarCarverError(Exception):
 class ConfigFieldError:
     """One configuration problem: the field it concerns and what is wrong.
 
-    ``field`` is ``None`` for checks that involve several fields at once.
+    ``field`` is ``None`` for checks that involve several fields at once;
+    ``settings`` then names them. ``message`` is for people. A program that
+    says the problem in its own words (the browser app) goes by ``code`` and
+    ``values``, as with an issue; ``code`` is empty for a problem without one.
     """
     field: str | None
     message: str
+    code: str = ""
+    settings: tuple[str, ...] = ()
+    values: Mapping[str, int | str] = field(default_factory=dict, hash=False)
+
+
+class SettingsCheckError(ValueError):
+    """Raised by a check of a config's settings; ``ConfigFieldError`` says what *settings*, *code* and *values* are.
+
+    Whoever builds a config gets it as an entry of ``ConfigError.errors``.
+    """
+
+    def __init__(self, message: str, settings: tuple[str, ...] = (), code: str = "", **values: int | str):
+        super().__init__(message)
+        self.settings = settings
+        self.code = code
+        self.values = values
 
 
 class ConfigError(UrbanSolarCarverError, ValueError):
@@ -33,6 +53,10 @@ class ConfigError(UrbanSolarCarverError, ValueError):
 
 class InputError(UrbanSolarCarverError, ValueError):
     """An input file or input data is missing, unreadable or unusable."""
+
+
+class OutlinesNotFacesError(InputError):
+    """A DXF file given as a mesh has polylines but no faces: outlines, which can be imported as sites."""
 
 
 class StageChainError(UrbanSolarCarverError, ValueError):

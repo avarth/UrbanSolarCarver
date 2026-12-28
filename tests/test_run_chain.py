@@ -112,13 +112,18 @@ def test_progress_and_issues_name_the_criterion(tmp_path, monkeypatch):
         return real_preprocessing(config, folder)
 
     monkeypatch.setattr(chain_module, "preprocessing", preprocessing_that_reports)
-    events = []
-    context = RunContext(on_progress=lambda stage, done, total: events.append((stage, done, total)))
+    events, running = [], set()
+
+    def on_progress(stage, done, total):
+        events.append((stage, done, total))
+        running.add((stage, context.current_criterion))
+
+    context = RunContext(on_progress=on_progress)
     result = run_chain(_two_criteria(tmp_path), tmp_path / "run", produce=("thresholding",), context=context)
-    assert ("criterion 1", 0, 2) in events and ("criterion 2", 2, 2) in events
-    assert [issue.stage for issue in result.issues] == ["criterion 1 (preprocessing)", "criterion 2 (preprocessing)"]
-    assert [issue.stage for r in result.criteria for issue in r.issues] == [
-        "criterion 1 (preprocessing)", "criterion 2 (preprocessing)"]
+    assert [event[1:] for event in events if event[0] == "criteria"] == [(0, 2), (1, 2), (1, 2), (2, 2)]
+    assert {("preprocessing", "1"), ("preprocessing", "2")} <= running
+    assert [(issue.stage, issue.criterion) for issue in result.issues] == [("preprocessing", "1"), ("preprocessing", "2")]
+    assert [issue.criterion for r in result.criteria for issue in r.issues] == ["1", "2"]
     assert len(result.criteria[1].preprocessing.issues) == 1     # not the first criterion's issue as well
 
 

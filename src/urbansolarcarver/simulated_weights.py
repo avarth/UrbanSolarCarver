@@ -47,6 +47,19 @@ from .archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, OPERA
 from .site_location import SiteLocation, solar_irradiance_wea_at
 from .weather_file import read_weather_file
 
+
+class NoWindowsError(ValueError):
+    """The room has no window on any side, so the sun does nothing in it."""
+
+
+class OpaqueHeatLossError(ValueError):
+    """The walls (and an exposed roof and floor) lose more heat than the thermal mass can pass on: H_tr,op >= H_tr,ms."""
+
+
+class NoAirChangeError(ValueError):
+    """The room has no fresh air and no infiltration, in some hour or in all."""
+
+
 log = logging.getLogger(__name__)
 
 HOURS = 8760
@@ -141,10 +154,10 @@ class ZoneParams:
 
         Raises ValueError for an unknown ``mass_class``, for both
         ``mass_class`` and ``mass_capacity_kj_m2k``, for a capacity that
-        is not positive, when H_tr,op >= H_tr,ms (the serial split would
-        be negative or infinite), for an ``ach_vent`` that is neither one
-        value nor 8760, or when the total air change rate is not positive
-        (in any hour).
+        is not positive, and for an ``ach_vent`` that is neither one value
+        nor 8760; OpaqueHeatLossError when H_tr,op >= H_tr,ms (the serial
+        split would be negative or infinite); NoAirChangeError when the
+        total air change rate is not positive (in any hour).
         """
         if mass_capacity_kj_m2k is not None:
             if mass_class is not None:
@@ -171,7 +184,7 @@ class ZoneParams:
         h_tr_ms = H_MS * a_m
         h_tr_op = u_opaque * area_opaque
         if h_tr_op >= h_tr_ms:
-            raise ValueError(
+            raise OpaqueHeatLossError(
                 f"Opaque conductance H_tr,op = {h_tr_op:g} W/K must be "
                 f"below H_tr,ms = {h_tr_ms:g} W/K for the serial split "
                 f"(§12.2.2). Check U-values/areas or pick a heavier "
@@ -183,7 +196,7 @@ class ZoneParams:
             ach_vent = float(vent)
             ach_tot = ach_vent + ach_infiltration
             if ach_tot <= 0:
-                raise ValueError("Total air change rate must be positive")
+                raise NoAirChangeError("Total air change rate must be positive")
             b_ek = 1.0 - (ach_vent / ach_tot) * heat_recovery
             h_ve = 1200.0 * b_ek * volume * ach_tot / 3600.0
         elif vent.shape == (HOURS,):
@@ -191,8 +204,8 @@ class ZoneParams:
             # ventilation follows its schedule.
             ach_tot = vent + ach_infiltration
             if (ach_tot <= 0).any():
-                raise ValueError("Total air change rate must be positive "
-                                 "in every hour")
+                raise NoAirChangeError("Total air change rate must be positive "
+                                       "in every hour")
             b_ek = 1.0 - (vent / ach_tot) * heat_recovery
             h_ve = 1200.0 * b_ek * volume * ach_tot / 3600.0
         else:
@@ -1051,8 +1064,8 @@ def expand_shoebox(archetype: dict) -> dict:
             windows.append([(azimuth + orientation) % 360.0, area, g_value])
             window_area += area
     if not windows:
-        raise ValueError("shoebox archetype has no windows: set wwr for at "
-                         "least one facade")
+        raise NoWindowsError("shoebox archetype has no windows: set wwr for at "
+                             "least one facade")
 
     floor_area = width * length
     arch["floor_area"] = floor_area

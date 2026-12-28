@@ -103,7 +103,7 @@ test("a run's field errors go to the form of the setting each names, one naming 
   const forms = bothForms(shared.hook, criterion.hook, CRITERION_KEYS);
   forms.dispatch({ type: "save_rejected", reply: { grid_plan: null, field_errors: [
     { field: "voxel_size", message: "Input should be greater than 0.01" }, { field: "threshold.value", message: "Cutoff threshold must be >= 0" },
-    { field: null, message: "Value error, something the form cannot place" }] } });
+    { field: null, message: "something the form cannot place" }] } });
   expect(shared.hook.form.fieldErrors).toEqual({ voxel_size: "Input should be greater than 0.01" });
   expect(shared.hook.form.stepErrors).toEqual([]);
   expect(criterion.hook.form.fieldErrors).toEqual({ threshold: "Cutoff threshold must be >= 0" });
@@ -127,7 +127,7 @@ test("the shared form holds back a change while its save waits for nothing: refu
   expect(sharedChangeHeldBack(shared)).toBe(false);
   shared = formReducer(shared, { type: "values_changed", values: { voxel_size: 3 } });
   expect(sharedChangeHeldBack(shared)).toBe(false);                // its save is on its way
-  shared = formReducer(shared, { type: "save_rejected", reply: { field_errors: [{ field: null, message: "Value error, mode 'time-based' requires epw_path" }], grid_plan: null } });
+  shared = formReducer(shared, { type: "save_rejected", reply: { field_errors: [{ field: null, message: "no weather file", code: "weather_file_missing", values: { mode: "time-based" } }], grid_plan: null } });
   expect(sharedChangeHeldBack(shared)).toBe(true);
   shared = formReducer(shared, { type: "values_changed", values: {} });
   shared = formReducer(shared, { type: "save_succeeded", reply: { settings: { voxel_size: 3 }, grid_plan: null } });

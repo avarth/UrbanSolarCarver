@@ -303,7 +303,7 @@ def _add_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ConfigError)
     async def config_error_handler(request: Request, error: ConfigError) -> JSONResponse:
-        field_errors = [FieldErrorReply(field=field_error.field, message=field_error.message) for field_error in error.errors]
+        field_errors = [FieldErrorReply.model_validate(field_error) for field_error in error.errors]
         reply = ConfigErrorReply(
             field_errors=field_errors or [FieldErrorReply(field=None, message=str(error))],
             grid_plan=error.grid_plan if isinstance(error, GridOverBudget) else None,

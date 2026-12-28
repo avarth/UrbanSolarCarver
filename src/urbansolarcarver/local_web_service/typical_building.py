@@ -44,8 +44,8 @@ import numpy as np
 import yaml
 
 from ..errors import ConfigError, ConfigFieldError
-from ..simulated_weights import (FREE_RUNNING_DEFAULTS, HOURS, ZoneParams, _shading_factors, expand_shoebox,
-                                 read_simulated_weights)
+from ..simulated_weights import (FREE_RUNNING_DEFAULTS, HOURS, NoAirChangeError, NoWindowsError, OpaqueHeatLossError, ZoneParams,
+                                 _shading_factors, expand_shoebox, read_simulated_weights)
 from ..site_location import SiteLocation
 from . import user_preferences
 from .api_models import ProjectJson, TypicalBuildingEntry, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingWeightsReply
@@ -300,22 +300,23 @@ def _check_with_the_engine(values: dict) -> None:
         expanded = expand_shoebox({key: value for key, value in archetype.items()
                                    if key not in ("internal_gains_w_m2", "shading_hot", "shading_hot_period", "operation",
                                                   *FREE_RUNNING_DEFAULTS)})
+    except NoWindowsError as error:
+        raise ConfigError(str(error), [ConfigFieldError("wwr", "Give at least one side a window share.")]) from error
     except ValueError as error:
-        message = "Give at least one side a window share." if "no windows" in str(error) else str(error)
-        raise ConfigError(str(error), [ConfigFieldError("wwr", message)]) from error
+        raise ConfigError(str(error), [ConfigFieldError("wwr", str(error))]) from error
     windows = expanded.pop("windows")
     try:
         ZoneParams.from_archetype(**expanded)
+    except OpaqueHeatLossError as error:
+        raise ConfigError(str(error), [ConfigFieldError(
+            "u_wall", "The walls, and the roof and floor when exposed, lose too much heat for the thermal mass: "
+                      "lower their U values or give a larger thermal capacity.")]) from error
+    except NoAirChangeError as error:
+        raise ConfigError(str(error), [ConfigFieldError(
+            "ach_infiltration", "Some hours have no air change (no fresh air and no infiltration): "
+                                "give the infiltration a value above 0.")]) from error
     except ValueError as error:
-        if "H_tr,op" in str(error):
-            field_error = ConfigFieldError("u_wall", "The walls, and the roof and floor when exposed, lose too much heat for the "
-                                                     "thermal mass: lower their U values or give a larger thermal capacity.")
-        elif "air change" in str(error):
-            field_error = ConfigFieldError("ach_infiltration", "Some hours have no air change (no fresh air and no infiltration): "
-                                                               "give the infiltration a value above 0.")
-        else:
-            field_error = ConfigFieldError(None, str(error))
-        raise ConfigError(str(error), [field_error]) from error
+        raise ConfigError(str(error), [ConfigFieldError(None, str(error))]) from error
     try:
         _shading_factors(windows, None, archetype.get("shading_hot"), None, archetype.get("shading_hot_period"))
     except ValueError as error:

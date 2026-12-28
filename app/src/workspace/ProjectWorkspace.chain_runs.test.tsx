@@ -317,9 +317,8 @@ test("a run refused for criterion 2's settings, seen from criterion 1, names cri
 test("a carving rule refused in a weighted criterion leads to its performance to keep; with the analysis out of date a share set there is saved in its place", async () => {
   const oldRule = { ...ROOFS, settings: { ...ROOFS.settings!, threshold: { method: "headtail" } } };
   await openChain([FACADES, oldRule], { [FACADES.id]: CURRENT, [ROOFS.id]: OUT_OF_DATE });
-  const message = "Value error, threshold method 'headtail' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
-    + "or in the view mode 'view_kept' or 'view_from_height'.";
-  chainService.runRefusal = { status: 422, body: { field_errors: [{ field: "threshold", message }], grid_plan: null, criterion: ROOFS.id } };
+  const refusedRule = { field: "threshold", message: "any words", code: "threshold_method_removed", settings: ["threshold"], values: { method: "headtail" } };
+  chainService.runRefusal = { status: 422, body: { field_errors: [refusedRule], grid_plan: null, criterion: ROOFS.id } };
   await pressRunAnalysis();
   await select(FACADES.name);                       // from a Sun hours criterion the link still names the setting of the other one
   await act(async () => buttonIn(pinnedBar(), `Go to performance to keep of ${ROOFS.name}`).click());

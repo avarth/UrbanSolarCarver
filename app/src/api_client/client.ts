@@ -30,8 +30,9 @@ export type OutlinesReply = Schemas["OutlinesReply"];
 export type MaxVolumeSource = SitesReply["source"];
 export type Heights = Schemas["HeightsJson"];
 export type ConfigReply = Schemas["ConfigReply"];
-export type ConfigErrorReply = Schemas["ConfigErrorReply"];
-export type FieldErrorReply = Schemas["FieldErrorReply"];
+/** One invalid setting; code, settings and values are left out by an error the app makes itself (sharedRefusalShown). */
+export type FieldErrorReply = Pick<Schemas["FieldErrorReply"], "field" | "message"> & Partial<Schemas["FieldErrorReply"]>;
+export type ConfigErrorReply = Omit<Schemas["ConfigErrorReply"], "field_errors"> & { field_errors: FieldErrorReply[] };
 export type GridPlanReply = Schemas["GridPlanReply"];
 export type StageStatusReply = Schemas["StageStatusReply"];
 export type InputFileChange = Schemas["InputFileChange"];

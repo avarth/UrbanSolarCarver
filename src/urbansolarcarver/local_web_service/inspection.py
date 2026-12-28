@@ -457,11 +457,7 @@ def _inspect_or_refuse(path: Path, role: str, digest: str | None = None) -> File
     try:
         return inspect_file(path, role, digest)
     except (InputError, OSError) as error:
-        raise ProjectError(f"The {role} file '{path.name}' cannot be read: {_reason(error)}", status_code=422) from error
-
-
-def _reason(error: Exception) -> str:
-    return str(error).removeprefix("load_mesh: ")
+        raise ProjectError(f"The {role} file '{path.name}' cannot be read: {error}", status_code=422) from error
 
 
 def _unreadable_summary(role: str, path: Path, error: Exception) -> InspectedFile:
@@ -471,7 +467,7 @@ def _unreadable_summary(role: str, path: Path, error: Exception) -> InspectedFil
     except OSError:
         version = ""
     return InspectedFile(role=role, file_name=path.name, triangle_count=0, area_m2=0.0, bounds=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
-                         body_count=0, closed_body_count=0, problem=_reason(error), version=version)
+                         body_count=0, closed_body_count=0, problem=str(error), version=version)
 
 
 def _inspect_mesh(mesh: trimesh.Trimesh, file_name: str, role: str, version: str) -> FileInspection:

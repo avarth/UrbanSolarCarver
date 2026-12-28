@@ -182,18 +182,6 @@ def test_every_decimal_setting_with_an_engine_range_has_a_slider():
     assert [name for name in settings if "slider" in settings[name] and decimal_bounds_of(name) is None] == []
 
 
-def test_the_automatic_values_the_form_reads_are_in_the_engine_descriptions():
-    """An empty slope limit or score smoothing slider starts at the value the engine uses, which the front end reads from these
-    descriptions (SettingField.tsx: SLOPE_LIMIT_OFF_IN_DESCRIPTION, AUTOMATIC_SMOOTHING_IN_DESCRIPTION): a change of their
-    wording must change those patterns too. AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION is checked, for every mode, in
-    test_schemas.py (TestSlopeLimit)."""
-    properties = UserConfig.model_json_schema()["properties"]
-    slope, smoothing = properties["max_slope_deg"]["description"], properties["score_smoothing"]["description"]
-    off = re.search(r"(\d+(?:\.\d+)?): off\b", slope)
-    assert off and float(off[1]) == 90.0 == properties["max_slope_deg"]["anyOf"][0]["maximum"]
-    assert re.search(r"auto: (\d+(?:\.\d+)?) × voxel_size", smoothing)[1] == "1.1"
-
-
 def test_each_slider_lies_within_the_engine_limits():
     """The slider is the range people normally use: inside what the engine accepts, low below high, a whole number of steps
     from one end to the other. balance_offset's slider is there for the test above only: both handles of the balance slider run on

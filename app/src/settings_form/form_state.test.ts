@@ -86,7 +86,7 @@ test("a 422 puts each field error under its field, and an error of the whole con
   state = formReducer(state, {
     type: "save_rejected",
     reply: { field_errors: [{ field: "voxel_size", message: "Input should be greater than or equal to 0.01" },
-                            { field: null, message: "ray_batch_size must be larger than voxel_size" }], grid_plan: null },
+                            { field: null, message: "ray_batch_size must be larger than voxel_size", settings: ["ray_batch_size", "voxel_size"] }], grid_plan: null },
   });
   expect(state.fieldErrors).toEqual({ voxel_size: "Input should be greater than or equal to 0.01 Rays per batch must be larger than voxel size",
                                       ray_batch_size: "Rays per batch must be larger than voxel size" });
@@ -359,37 +359,37 @@ test("changeAndSave sets values and saves them at once with the changes before t
   vi.unstubAllGlobals();
 });
 
-const reject = (state: ReturnType<typeof storedProjectState>, fieldErrors: { field: string | null; message: string }[]) =>
+const reject = (state: ReturnType<typeof storedProjectState>, fieldErrors: ConfigErrorReply["field_errors"]) =>
   formReducer(state, { type: "save_rejected", reply: { field_errors: fieldErrors, grid_plan: null } });
 
 test("an error of the whole config is put, in the interface's words, under each setting it names; the last grid plan stays", () => {
   let state = storedProjectState({ mode: "time-based" });
   state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "time-based" }, grid_plan: GRID_PLAN } });
   state = formReducer(state, { type: "values_changed", values: { voxel_size: 0.5 } });
-  state = reject(state, [{ field: null, message: "Value error, ray_batch_size (5) must be larger than voxel_size (0.5 m)" }]);
+  state = reject(state, [{ field: null, message: "ray_batch_size (5) must be larger than voxel_size (0.5 m)", settings: ["ray_batch_size", "voxel_size"] }]);
   const tooShort = "Rays per batch (5) must be larger than voxel size (0.5 m)";
   expect(state.fieldErrors).toEqual({ ray_batch_size: tooShort, voxel_size: tooShort });
   expect(state.stepErrors).toEqual([]);
   expect(state.gridPlan).toEqual(GRID_PLAN);
 
-  state = reject(state, [{ field: null, message: "Value error, start_day=31 is invalid for month 2 (max 28 days)" }]);
+  state = reject(state, [{ field: null, message: "no such day", code: "day_not_in_month", settings: ["start_day"], values: { day: 31, month: 2, days_in_month: 28 } }]);
   expect(state.fieldErrors).toEqual({ start_day: "February has 28 days, so the start day cannot be 31." });
-  state = reject(state, [{ field: null, message: "Value error, end_day=30 is invalid for month 2 (max 28 days)" }]);
+  state = reject(state, [{ field: null, message: "no such day", code: "day_not_in_month", settings: ["end_day"], values: { day: 30, month: 2, days_in_month: 28 } }]);
   expect(state.fieldErrors).toEqual({ end_day: "February has 28 days, so the end day cannot be 30." });
-  state = reject(state, [{ field: null, message: "Value error, mode 'time-based' requires analysis period fields: start_day, end_day" }]);
+  state = reject(state, [{ field: null, message: "no period", code: "analysis_period_incomplete", settings: ["start_day", "end_day"], values: { mode: "time-based" } }]);
   expect(state.fieldErrors).toEqual({ start_month: "Sun hours needs the whole analysis period: every day, month and hour." });
-  state = reject(state, [{ field: null, message: "Value error, mode 'time-based' requires epw_path" }]);
+  state = reject(state, [{ field: null, message: "no weather file", code: "weather_file_missing", values: { mode: "time-based" } }]);
   expect(state.fieldErrors).toEqual({});
   expect(state.stepErrors).toEqual(["Add a weather file in Inputs to run this mode"]);
 });
 
-test("any other engine message loses the 'Value error' prefix and has the labels in place of the config names", () => {
+test("any other engine message has the labels in place of the config names", () => {
   let state = storedProjectState({ mode: "tilted_plane" });
-  state = reject(state, [{ field: null, message: "Value error, tilted_plane_angle_deg must have length 8 [N, NE, E, SE, S, SW, W, NW]" }]);
+  state = reject(state, [{ field: null, message: "tilted_plane_angle_deg must have length 8 [N, NE, E, SE, S, SW, W, NW]", settings: ["tilted_plane_angle_deg"] }]);
   expect(state.fieldErrors).toEqual({ tilted_plane_angle_deg: "Plane angle must have length 8 [N, NE, E, SE, S, SW, W, NW]" });
-  state = reject(state, [{ field: "north_deg", message: "Value error, north_deg is out of range" }]);
+  state = reject(state, [{ field: "north_deg", message: "north_deg is out of range" }]);
   expect(state.fieldErrors).toEqual({ north_deg: "North direction is out of range" });
-  state = reject(state, [{ field: null, message: "Value error, something the form cannot place" }]);
+  state = reject(state, [{ field: null, message: "something the form cannot place" }]);
   expect(state.stepErrors).toEqual(["Something the form cannot place"]);
   expect(state.fieldErrors).toEqual({});
 });
@@ -397,7 +397,7 @@ test("any other engine message loses the 'Value error' prefix and has the labels
 test("choosing a mode leaves no error of the mode before: its save brings the new mode's own", () => {
   let state = storedProjectState({ mode: "daylight" });
   state = reject(state, [{ field: "edge_taper", message: "Input should be greater than or equal to 0" },
-                         { field: null, message: "Value error, the settings do not fit together" }]);
+                         { field: null, message: "the settings do not fit together" }]);
   state = formReducer(state, { type: "mode_chosen", mode: "time-based" });
   expect(state.fieldErrors).toEqual({});
   expect(state.stepErrors).toEqual([]);
@@ -445,7 +445,7 @@ test("the form knows when its mode or analysis settings are not the stored ones:
   expect(analysisDiffersFromStored(state)).toBe(false);
   state = formReducer(state, { type: "mode_chosen", mode: "time-based" });
   expect(analysisDiffersFromStored(state)).toBe(true);           // the save waits
-  state = reject(state, [{ field: null, message: "Value error, the settings do not fit together" }]);
+  state = reject(state, [{ field: null, message: "the settings do not fit together" }]);
   expect(analysisDiffersFromStored(state)).toBe(true);           // refused: the service still holds Daylight
   expect(state.storedAnalysisRevision).toBe(0);
   state = formReducer(state, { type: "save_succeeded", reply: { settings: { mode: "time-based" }, grid_plan: null } });

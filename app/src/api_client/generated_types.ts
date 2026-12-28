@@ -2458,13 +2458,30 @@ export interface components {
         };
         /**
          * FieldErrorReply
-         * @description One invalid setting.
+         * @description One invalid setting, read from an errors.ConfigFieldError.
          */
         FieldErrorReply: {
             /** Field */
             field: string | null;
             /** Message */
             message: string;
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /**
+             * Settings
+             * @default []
+             */
+            settings: string[];
+            /**
+             * Values
+             * @default {}
+             */
+            values: {
+                [key: string]: number | string;
+            };
         };
         /**
          * GridPlanReply

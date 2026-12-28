@@ -36,6 +36,14 @@ PRIVATE_NOTE = re.compile(r"\bdesign/[\w./-]+\.md|\bUX \d|\bR2 \d")
 WHO_ASKED = re.compile(r"\b(?:user|author),? 20\d\d-\d\d", re.IGNORECASE)
 
 
+# A text looked for in the message of an error ("no windows" in str(error)) or in the description of a setting
+READS_A_MESSAGE = re.compile(
+    r"""["'] (?:not )?in (?:str\(|message\b|detail\b|description\b)"""
+    r"""|\bstr\(\w+\)\.(?:startswith|endswith|removeprefix|split|find)\("""
+    r"""|\.(?:test|exec)\((?:\w+\.)*(?:message|detail|description)\b"""
+    r"""|\b(?:message|detail|description)\.(?:match|search|includes|startsWith|endsWith)\(["'`/A-Z]""")
+
+
 def _source_lines_with(pattern: re.Pattern) -> list[str]:
     folders = (PACKAGE, ROOT / "app" / "src", ROOT / "tests", ROOT / "tools")
     sources = [path for folder in folders for path in sorted(folder.rglob("*"))
@@ -55,6 +63,12 @@ def test_no_comment_says_who_asked():
     """A comment says what was decided and why, not who asked for it."""
     found = _source_lines_with(WHO_ASKED)
     assert not found, 'write "decided" and the date, and the reason:\n' + "\n".join(found)
+
+
+def test_no_code_finds_out_what_happened_by_reading_an_error_message():
+    """A message is for people and can be reworded; code goes by the class of an error, or by its code and values."""
+    found = [line for line in _source_lines_with(READS_A_MESSAGE) if not line.startswith("tests/") and ".test.ts" not in line]
+    assert not found, "give the error a class, or a code and values, and go by those:\n" + "\n".join(found)
 
 
 def test_every_module_starts_with_a_docstring():

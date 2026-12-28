@@ -111,9 +111,16 @@ def _performance_text(thresholded, config) -> Optional[str]:
     return text
 
 
+def _where_noticed(issue) -> str:
+    """The stage of an issue as a prefix of its line, with the criterion of a chain: ``criterion 2 (thresholding): ``."""
+    if issue.criterion is not None:
+        return f"criterion {issue.criterion} ({issue.stage}): "
+    return f"{issue.stage}: " if issue.stage else ""
+
+
 def _echo_issues(issues: Iterable) -> None:
     """Print the :class:`~urbansolarcarver.run_context.Issue` objects of a run."""
-    lines = [f"    {f'{issue.stage}: ' if issue.stage else ''}{issue.code}: {issue.message}" for issue in issues]
+    lines = [f"    {_where_noticed(issue)}{issue.code}: {issue.message}" for issue in issues]
     if lines:
         typer.secho("  Issues:", fg="yellow", bold=True)
         for line in lines:

@@ -172,7 +172,7 @@ test("a shared change refused for the criterion's mode is saved again once the f
   service = new FakeService(NOTHING_RUN, null);
   // The service checks the shared settings with the criterion: Sun hours needs the location the project lacks.
   service.configErrorsOf = (values) => ("voxel_size" in values && service.criterionSettings.mode === "time-based"
-    ? [{ field: null, message: "Value error, mode 'time-based' requires epw_path or latitude, longitude and time_zone" }] : null);
+    ? [{ field: null, message: "no location", code: "location_missing", values: { mode: "time-based" } }] : null);
   await openWorkspace(service, { ...project(NOTHING_RUN), inputs: { ...project(NOTHING_RUN).inputs, weather: [] }, weather_location: null, weather_latitude: null, ...NO_LOCATION, mode_to_choose: true });
   openProjectSettings();
   type(voxelSizeField(), "2");

@@ -1,6 +1,6 @@
 """RunContext: issues with their stage, progress, cancelling, and the error classes."""
 import warnings, pytest
-from urbansolarcarver.run_context import (RunContext, Issue, run_context, report_issue,
+from urbansolarcarver.run_context import (RunContext, Issue, criterion_context, run_context, report_issue,
                                           report_progress, stage_context, active_context)
 from urbansolarcarver.errors import (RunCancelled, ConfigError, ConfigFieldError, InputError,
                                      StageChainError, UrbanSolarCarverError, UrbanSolarCarverWarning)
@@ -19,6 +19,19 @@ def test_an_issue_keeps_the_values_of_its_message_by_name():
     issue, = context.issues
     assert issue.values == {"height_m": "3.00"} and issue != Issue("massing", issue.code, issue.message)
     assert len({issue, issue}) == 1         # an issue can still be put in a set
+
+def test_an_issue_names_the_criterion_being_run_and_a_stage_reads_only_the_issues_of_its_own_criterion():
+    context = RunContext()
+    with run_context(context):
+        for criterion_id in ("1", "2"):
+            with criterion_context(criterion_id), stage_context("thresholding"):
+                report_issue("nothing_carved", "all kept")
+                of_the_stage = context.issues_of("thresholding")
+                assert [issue.criterion for issue in of_the_stage] == [criterion_id]
+        with stage_context("exporting"):
+            report_issue("no_mesh", "nothing to export")
+    assert [(issue.stage, issue.criterion) for issue in context.issues] == [("thresholding", "1"), ("thresholding", "2"), ("exporting", None)]
+    assert context.current_criterion is None
 
 def test_without_a_context_an_issue_is_a_warning():
     with pytest.warns(UrbanSolarCarverWarning, match="all kept"):

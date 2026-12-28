@@ -1407,6 +1407,7 @@ def test_a_save_of_a_criterion_that_carries_carve_fraction_is_refused_on_it(clie
     assert reply.status_code == 422 and reply.json()["criterion"] == "1"
     [error] = reply.json()["field_errors"]
     assert "carve_fraction was removed." in error["message"] and "performance_kept" in error["message"]
+    assert (error["code"], error["settings"], error["values"]) == ("setting_removed", ["carve_fraction"], {})
 
 
 def test_an_opened_project_lists_its_criteria_and_their_status(client_with_inputs):

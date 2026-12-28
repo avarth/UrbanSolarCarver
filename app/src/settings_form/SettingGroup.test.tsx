@@ -10,14 +10,12 @@ import { SettingField } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
 import { SettingToFocusContext } from "./setting_to_focus";
 
-// The service's schema, with the slope limit's description holding a number of the test's own (60, where the engine says 75), so
-// a test sees SettingField read the automatic slope limit from the description and not from a number it knows.
+// The service's schema, with an automatic slope limit of the test's own (60, where the engine says 75), so a test sees SettingField
+// take it from the schema and not from a number it knows.
 const SCHEMA = {
   ...SERVICE_SCHEMA,
   properties: { ...SERVICE_SCHEMA.properties,
-    max_slope_deg: { ...SERVICE_SCHEMA.properties.max_slope_deg,
-                     description: "It only ever removes voxels. None (default): 60 for the weighted modes (irradiance, benefit, daylight, " +
-                       "radiative_cooling), off for time-based and tilted_plane. 90: off." } },
+    max_slope_deg: { ...SERVICE_SCHEMA.properties.max_slope_deg, automatic_value: 60 } },
 };
 
 const MODES = serviceModes("time-based", "daylight", "tilted_plane", "view");

@@ -292,6 +292,10 @@ def test_the_key_follows_the_values_and_the_weather_file(tmp_path):
                 typical_building.weights_key(DEFAULT, other_weather), typical_building.weights_key(DEFAULT, None)}) == 4
 
 
+def field_messages(reply) -> list[tuple[str, str]]:
+    return [(error["field"], error["message"]) for error in reply.json()["field_errors"]]
+
+
 # ---- The library ----
 
 def test_the_library_lists_the_examples_then_the_own_entries(client, home_folder):
@@ -338,11 +342,11 @@ def test_a_name_in_use_or_a_bad_value_is_refused_and_nothing_is_saved(client, ho
         assert refused.status_code == 409 and name in refused.json()["detail"]
     assert client.put(f"/api/typical-building-library/{entry_id}", json={"name": "MINE"}).status_code == 200     # its own name
     refused = client.post("/api/typical-building-library", json={"name": " ", "values": DEFAULT})
-    assert refused.status_code == 422 and refused.json()["field_errors"] == [{"field": "name", "message": "Give the building a name."}]
+    assert refused.status_code == 422 and field_messages(refused) == [("name", "Give the building a name.")]
     refused = client.post("/api/typical-building-library", json={"name": "x" * 81, "values": DEFAULT})
     assert refused.json()["field_errors"][0]["field"] == "name"
     refused = client.put(f"/api/typical-building-library/{entry_id}", json={"values": changed(DEFAULT, wwr_se=0.95)})
-    assert refused.status_code == 422 and refused.json()["field_errors"] == [{"field": "wwr.se", "message": "Give a number from 0 to 0.9."}]
+    assert refused.status_code == 422 and field_messages(refused) == [("wwr.se", "Give a number from 0 to 0.9.")]
     assert len(list((home_folder / ".urbansolarcarver" / "typical_buildings").iterdir())) == 1
     assert typical_building.library_entry(entry_id).values == DEFAULT
 
@@ -392,8 +396,7 @@ def test_choosing_an_entry_and_editing_the_copy(client):
     detached = client.put("/api/projects/p/typical-building", json={"values": OFFICE, "library_id": None}).json()
     assert (detached["library_id"], detached["library_name"], detached["changed"]) == (None, None, False)
     refused = client.put("/api/projects/p/typical-building", json={"values": OFFICE, "library_id": "kenak-office-z"})
-    assert refused.status_code == 422 and refused.json()["field_errors"] == [
-        {"field": "library_id", "message": "Not a building in the library."}]
+    assert refused.status_code == 422 and field_messages(refused) == [("library_id", "Not a building in the library.")]
 
 
 def test_the_copy_survives_a_change_and_a_deletion_of_its_entry(client):
@@ -435,7 +438,7 @@ def test_a_bad_value_is_refused_by_the_route_and_nothing_changes(client):
     choose_building(client)
     refused = client.put("/api/projects/p/typical-building", json={"values": changed(DEFAULT, wwr_sw=0.95)})
     assert refused.status_code == 422
-    assert refused.json()["field_errors"] == [{"field": "wwr.sw", "message": "Give a number from 0 to 0.9."}]
+    assert field_messages(refused) == [("wwr.sw", "Give a number from 0 to 0.9.")]
     assert client.get("/api/projects/p/typical-building").json()["values"] == DEFAULT
 
 

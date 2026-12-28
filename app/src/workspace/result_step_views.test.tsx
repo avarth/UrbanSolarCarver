@@ -1,6 +1,6 @@
 import { act, useMemo, useReducer } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { PerformanceSummary, RunSummary } from "../api_client/client";
+import type { ConfigErrorReply, PerformanceSummary, RunSummary } from "../api_client/client";
 import { SERVICE_CRITERION_KEYS, SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { formReducer, initialFormState, type FormState } from "../settings_form/form_state";
 import { settingView } from "../settings_form/presentation";
@@ -165,13 +165,12 @@ test("an analysis out of date dims the carving, disables its controls and says s
   expect([...rendered.container.querySelectorAll("button")].some((button) => button.textContent === "Run analysis")).toBe(false);
 });
 
-const REMOVED_RULE = "Value error, threshold method 'headtail' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
-  + "or in the view mode 'view_kept' or 'view_from_height'.";
+const REMOVED_RULE = { field: "threshold", message: "any words", code: "threshold_method_removed", settings: ["threshold"], values: { method: "headtail" } };
 const REPLACES_RULE = "This criterion has a carving rule that no longer exists or does not fit its mode. Set a performance here to replace it.";
 
-/** A Daylight criterion whose stored rule the engine refused with *message*. */
-function withRefusedRule(method: string, message: string): FormState {
-  return formReducer(formFor("daylight", { threshold: { method } }), { type: "save_rejected", reply: { field_errors: [{ field: "threshold", message }], grid_plan: null } });
+/** A Daylight criterion whose stored rule the engine refused with *error*. */
+function withRefusedRule(method: string, error: ConfigErrorReply["field_errors"][number]): FormState {
+  return formReducer(formFor("daylight", { threshold: { method } }), { type: "save_rejected", reply: { field_errors: [error], grid_plan: null } });
 }
 
 test("a refused carving rule of a weighted criterion shows on its performance to keep, and a share typed there replaces it", () => {
@@ -189,7 +188,7 @@ test("a refused carving rule of a weighted criterion shows on its performance to
 
 test("with the analysis out of date the performance to keep stays open while the stored rule is refused; a share typed is saved and runs nothing", () => {
   const onThresholdCommit = vi.fn(), onChange = vi.fn();
-  const form = withRefusedRule("view_kept", "Value error, threshold method 'view_kept' is only for the view mode, not for mode 'daylight': it measures the view.");
+  const form = withRefusedRule("view_kept", { field: null, message: "threshold method 'view_kept' is only for the view mode, not for mode 'daylight'", settings: ["threshold"] });
   rendered = renderForTest(<CarvingStep {...carvingProps({ form, isWeightedMode: true, analysisOutOfDate: true, onThresholdCommit, onChange })} />);
   const input = rendered.container.querySelector<HTMLInputElement>('[data-setting="performance_kept"] input[inputmode]')!;
   expect(input.disabled).toBe(false);
@@ -536,7 +535,7 @@ test("an error or a warning on the threshold links to the performance to keep of
   const onGoToSetting = vi.fn();
   const everything = "Thresholding produced an all-False mask (everything carved). Threshold value 0.12 may be too low.";
   const refused = runReducer(initialRunState(["preprocessing"]), {
-    type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [{ field: "threshold", message: REMOVED_RULE }],
+    type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [REMOVED_RULE],
   });
   const warned = runReducer(initialRunState(["thresholding"]), { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved", message: everything,
                                                                         values: { rule: "cutoff" } });

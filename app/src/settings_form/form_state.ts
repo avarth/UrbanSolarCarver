@@ -29,6 +29,11 @@ export interface SchemaProperty {
   exclusiveMaximum?: number;
   description?: string;
   $ref?: string;
+  /** What the engine uses for an empty value: the value itself, or a multiple of the voxel size. */
+  automatic_value?: number;
+  automatic_voxels?: number;
+  /** The value that switches the setting off. */
+  off_value?: number;
 }
 
 export interface FormState {
@@ -190,7 +195,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
                stored, storedAnalysisRevision: state.storedAnalysisRevision + (analysisChanged ? 1 : 0) };
     }
     case "save_rejected": {
-      const shownErrors = action.reply.field_errors.map(({ field, message }) => shownConfigErrorOf(field, message, state.mode));
+      const shownErrors = action.reply.field_errors.map((error) => shownConfigErrorOf(error, state.mode));
       // The first save after a mode change: a value it carried over that the new mode refuses goes back to the mode's own,
       // and the form saves again without it.
       const carriedAndRefused = [...new Set(shownErrors.flatMap((shown) => shown.settings))].filter((name) =>
@@ -203,7 +208,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         // as is one on a setting this mode does not show, with the setting's name.
         if (shown.settings.length === 0) stepErrors.push(shown.message);
         for (const setting of shown.settings) {
-          if (!settingIsShownIn(setting, state.mode)) stepErrors.push(errorOfHiddenSetting(setting, shown.message, state.mode));
+          if (!settingIsShownIn(setting, state.mode)) stepErrors.push(errorOfHiddenSetting(setting, shown, state.mode));
           else fieldErrors[setting] = setting in fieldErrors ? `${fieldErrors[setting]} ${shown.message}` : shown.message;
         }
       }

@@ -20,6 +20,8 @@ from .errors import RunCancelled, UrbanSolarCarverWarning
 
 # A value of an issue: a count, a truth value, a name, or a rounded quantity as the text its message has.
 IssueValue = int | bool | str | list[str]
+# The stage under which a chain reports its progress over the criteria: how many are done, of how many.
+CRITERIA_PROGRESS = "criteria"
 
 
 @dataclass(frozen=True)
@@ -27,12 +29,14 @@ class Issue:
     """A user-facing condition noticed during a run (not an error).
 
     ``message`` is for people who read the command line or a log. A program that says the condition in its own words (the browser
-    app) goes by ``code`` and ``values``, so that a message can be reworded freely.
+    app) goes by ``code`` and ``values``, so that a message can be reworded freely. ``criterion`` is the id of the criterion of a
+    chain whose stage noticed it, None outside a criterion.
     """
     stage: str | None
     code: str
     message: str
     values: Mapping[str, IssueValue] = field(default_factory=dict, hash=False)
+    criterion: str | None = None
 
 
 class RunContext:
@@ -47,6 +51,7 @@ class RunContext:
         self.forward_issues_to_warnings = forward_issues_to_warnings
         self.issues: list[Issue] = []
         self.current_stage: str | None = None
+        self.current_criterion: str | None = None      # the id of the criterion of a chain that is being run
         self.cancel_event = threading.Event()
 
     def cancel(self) -> None:
@@ -59,8 +64,8 @@ class RunContext:
             raise RunCancelled("The run was cancelled.")
 
     def issues_of(self, stage: str) -> tuple[Issue, ...]:
-        """The issues reported while *stage* was the current stage."""
-        return tuple(issue for issue in self.issues if issue.stage == stage)
+        """The issues reported while *stage* was the current stage, of the criterion being run."""
+        return tuple(issue for issue in self.issues if issue.stage == stage and issue.criterion == self.current_criterion)
 
 
 _ACTIVE_CONTEXT: contextvars.ContextVar[RunContext | None] = contextvars.ContextVar(
@@ -91,7 +96,7 @@ def report_issue(code: str, message: str, **values: IssueValue) -> None:
     """
     context = _ACTIVE_CONTEXT.get()
     if context is not None:
-        context.issues.append(Issue(context.current_stage, code, message, values))
+        context.issues.append(Issue(context.current_stage, code, message, values, context.current_criterion))
     if context is None or context.forward_issues_to_warnings:
         warnings.warn(message, UrbanSolarCarverWarning, stacklevel=3)
 
@@ -101,6 +106,21 @@ def report_progress(done: int, total: int) -> None:
     context = _ACTIVE_CONTEXT.get()
     if context is not None and context.on_progress is not None:
         context.on_progress(context.current_stage, done, total)
+
+
+@contextlib.contextmanager
+def criterion_context(criterion_id: str) -> Iterator[None]:
+    """Run a block as the criterion *criterion_id* of a chain: the active context's issues name it."""
+    context = _ACTIVE_CONTEXT.get()
+    if context is None:
+        yield
+        return
+    previous_criterion = context.current_criterion
+    context.current_criterion = criterion_id
+    try:
+        yield
+    finally:
+        context.current_criterion = previous_criterion
 
 
 @contextlib.contextmanager

@@ -57,7 +57,7 @@ def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
     mesh = _read_triangles(path, fix_normals)
     if mesh is None:
         raise InputError(
-            f"load_mesh: no triangle geometry found in {path!r}; the file is "
+            f"no triangle geometry found in {path!r}; the file is "
             f"empty, contains only points/curves, or could not be parsed as a mesh."
         )
     return mesh
@@ -72,16 +72,13 @@ def _read_triangles(path: str, fix_normals: bool = True):
     Raises InputError if *path* is not a file or trimesh cannot parse it.
     """
     if not os.path.isfile(path):
-        raise InputError(f"load_mesh: file not found: {path}")
+        raise InputError(f"file not found: {path}")
     if os.path.getsize(path) == 0:
         return None
     if path.lower().endswith(".dxf"):
         # trimesh reads DXF as curves only; the faces are read with ezdxf (outlines.dxf_faces)
         from .outlines import dxf_faces
-        try:
-            mesh = dxf_faces(path)
-        except InputError as exc:
-            raise InputError(f"load_mesh: {exc}") from exc
+        mesh = dxf_faces(path)
         if mesh is None or len(mesh.faces) == 0:
             return None
         if fix_normals:
@@ -93,7 +90,7 @@ def _read_triangles(path: str, fix_normals: bool = True):
         # trimesh's parsers fail with many unrelated exception types
         # (IndexError, KeyError, struct.error...); callers get one.
         raise InputError(
-            f"load_mesh: could not read {path!r} as a mesh "
+            f"could not read {path!r} as a mesh "
             f"({type(exc).__name__}: {exc})"
         ) from exc
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:

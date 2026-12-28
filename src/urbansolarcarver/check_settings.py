@@ -16,10 +16,10 @@ from typing import Dict, List, Literal, Mapping, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from .errors import ConfigError, ConfigFieldError
+from .errors import ConfigError
 from .mode_registry import MODES
 from .pydantic_schemas import (DEFAULT_PERSON_HEIGHT_M, DEFAULT_STANDING_SLOPE_DEG, MAX_PERSON_HEIGHT_M, SkyObstacle, ViewRegion,
-                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, resolve_grid_step)
+                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, config_field_errors, resolve_grid_step)
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
@@ -339,8 +339,7 @@ def build_check_settings(values: Mapping[str, object]) -> CheckSettings:
     try:
         return CheckSettings(**dict(values))
     except ValidationError as exc:
-        field_errors = [ConfigFieldError(".".join(map(str, error["loc"])) or None, error["msg"].removeprefix("Value error, "))
-                        for error in exc.errors()]
+        field_errors = config_field_errors(exc)
         lines = [f"{error.field}: {error.message}" if error.field else error.message for error in field_errors]
         raise ConfigError("Study settings are not valid:\n  " + "\n  ".join(lines), field_errors) from exc
 

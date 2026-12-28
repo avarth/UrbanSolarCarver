@@ -78,7 +78,7 @@ export class FakeService {
   /** Every stage asked for is current already (a run the page did not follow made them so). */
   everythingUpToDate = false;
   /** The field errors a save of these values is refused with (422), or null when it is stored. */
-  configErrorsOf: (values: Record<string, unknown>) => { field: string | null; message: string }[] | null = () => null;
+  configErrorsOf: (values: Record<string, unknown>) => ConfigErrorReply["field_errors"] | null = () => null;
   /** The criterion a refused shared settings save names (the one whose settings refused the shared values); null: none. */
   sharedRefusalCriterion: string | null = null;
   /** What GET run/files/massing/plates.json answers (the Develop workspace's figures and storeys); 404 while null. */

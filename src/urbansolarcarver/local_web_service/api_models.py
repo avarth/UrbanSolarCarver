@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 COLOUR_PATTERN = re.compile(r"#[0-9A-Fa-f]{6}")     # how a colour is written in project.json: "#RRGGBB"
 
@@ -710,9 +710,15 @@ class CriterionSettingsReply(BaseModel):
 
 
 class FieldErrorReply(BaseModel):
-    """One invalid setting."""
+    """One invalid setting, read from an errors.ConfigFieldError."""
+    model_config = ConfigDict(from_attributes=True)
+
     field: str | None           # None for a check that involves several settings
     message: str
+    # What the app says the problem by, in place of reading the message (errors.ConfigFieldError)
+    code: str = ""
+    settings: list[str] = []
+    values: dict[str, int | str] = {}
 
 
 class ConfigErrorReply(BaseModel):

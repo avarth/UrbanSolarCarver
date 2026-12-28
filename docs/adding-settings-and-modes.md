@@ -15,9 +15,10 @@ Commit `b7700601` adds one (`max_study_points`) and is a good example to read be
 | 4. If only some modes read it | `extra_params` of those modes in `mode_registry.py`, and the same list in `app/src/settings_form/engine_modes.ts` | `engine_modes.test.ts` fails |
 | 5. If all criteria of a project share it | A setting that only some modes read, or that thresholding reads, belongs to each criterion; every other one is shared. An exception goes in `chain_config.py` (`SHARED_MODE_SETTINGS`, `CRITERION_KEYS`) | **No test.** |
 | 6. Its label, unit, help and place in the app | `app/src/settings_form/setting_presentation.json`, with a slider if it is a decimal number with limits; or `NOT_IN_THE_FORM` in `test_local_web_packaging.py` if the app does not show it | `test_local_web_packaging.py` fails |
-| 7. The schema the app tests read | run `tools/write_app_test_service_data.py` | `test_local_web_api_types.py` fails |
-| 8. The reference configuration | `configs/REFERENCE_all_options.yaml` | **No test.** |
-| 9. The documentation and `CHANGELOG.md` | the page of the feature | **No test.** |
+| 7. If a check ties it to another setting | a validator of `UserConfig` that raises `SettingsCheckError` with the settings it is about, so the app marks their fields. With a `code`, the app says it in its own words: `WORDING_BY_CODE` in `app/src/settings_form/engine_errors.ts` | `engine_errors.test.ts` fails for a code without a sentence |
+| 8. The schema the app tests read | run `tools/write_app_test_service_data.py` | `test_local_web_api_types.py` fails |
+| 9. The reference configuration | `configs/REFERENCE_all_options.yaml` | **No test.** |
+| 10. The documentation and `CHANGELOG.md` | the page of the feature | **No test.** |
 
 Then write the test that matters most: the setting changes the result it is meant to change, and nothing else.
 

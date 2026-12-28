@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from ezdxf import units
 
-from urbansolarcarver.errors import InputError
+from urbansolarcarver.errors import InputError, OutlinesNotFacesError
 from urbansolarcarver.io import load_mesh
 from urbansolarcarver.outlines import ARC_TOLERANCE, read_outlines
 
@@ -166,7 +166,7 @@ def test_load_mesh_reads_dxf_3dfaces_polyfaces_and_meshes_in_metres(tmp_path):
 def test_load_mesh_refuses_a_dxf_of_outlines(tmp_path):
     document = _document()
     document.modelspace().add_lwpolyline(SQUARE, close=True)
-    with pytest.raises(InputError, match="has polylines but no faces"):
+    with pytest.raises(OutlinesNotFacesError):
         load_mesh(str(_save(document, tmp_path, "plots.dxf")))
 
 

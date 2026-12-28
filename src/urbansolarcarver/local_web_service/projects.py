@@ -31,7 +31,7 @@ from ..grid_planning import MAX_GRID_VOXELS, VoxelGridPlan, check_voxel_grid_bud
 from ..io import load_mesh, save_mesh
 from ..load_config import build_config, build_config_from_mode_starting_values
 from ..mode_registry import MODES, mode_spec
-from ..pydantic_schemas import UserConfig
+from ..pydantic_schemas import UserConfig, config_field_errors
 from ..site_location import SiteLocation, distance_km
 from . import context_blocks, ground_surfaces, location_data, picked_surfaces, site_input, stored_files, test_surfaces, uploads, view_features
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson, ViewFeatureJson, ViewFeaturesBody
@@ -166,7 +166,7 @@ def _validated_field(key: str, value):
         annotation = Annotated[(field.annotation, *field.metadata)] if field.metadata else field.annotation     # with its bounds
         return TypeAdapter(annotation).validate_python(value)
     except ValidationError as error:
-        message = error.errors()[0].get("msg", str(error))
+        message = config_field_errors(error)[0].message
         raise ConfigError(f"{key}: {message}", [ConfigFieldError(key, message)]) from error
 
 

@@ -19,7 +19,7 @@ from .errors import ConfigError, ConfigFieldError
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .mode_registry import mode_spec
 from .pydantic_schemas import UserConfig as user_config
-from .pydantic_schemas import expand_analysis_period
+from .pydantic_schemas import config_field_errors, expand_analysis_period
 
 # Config fields holding file or folder paths. Relative values in a YAML file
 # are resolved against the YAML's own folder, so a config means the same
@@ -154,13 +154,8 @@ def build_config(
     try:
         return user_config(**data)
     except ValidationError as exc:
-        field_errors = []
-        lines = []
-        for err in exc.errors():
-            loc = ".".join(map(str, err.get("loc", ())))
-            msg = err.get("msg", "")
-            field_errors.append(ConfigFieldError(loc or None, msg))
-            lines.append(f"{loc}: {msg}" if loc else msg)
+        field_errors = config_field_errors(exc)
+        lines = [f"{error.field}: {error.message}" if error.field else error.message for error in field_errors]
         raise ConfigError(
             "Configuration validation error:\n  " + "\n  ".join(lines), field_errors
         ) from exc

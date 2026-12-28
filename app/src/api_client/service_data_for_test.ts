@@ -19,6 +19,9 @@ export const SERVICE_CRITERION_KEYS: ReadonlySet<string> = new Set(serviceData.c
  */
 export const SERVICE_ISSUES = serviceData.issues as unknown as { code: string; values: Record<string, string | boolean | null> }[];
 
+/** Every code a check of the settings can give an error (FieldErrorReply.code). */
+export const SERVICE_SETTING_ERROR_CODES: readonly string[] = serviceData.setting_error_codes;
+
 /** The service's schema with only the settings named (its $defs kept, for threshold's $ref); a name it does not have throws. */
 export function serviceSchemaWith(...names: string[]): { properties: Record<string, Record<string, unknown>>; [key: string]: unknown } {
   const missing = names.filter((name) => !(name in SERVICE_SCHEMA.properties));

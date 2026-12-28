@@ -8,9 +8,10 @@ them. The app tests run without the service, so they read these replies from app
 which this script writes by calling the functions of those routes (no server is started).
 
 The file also lists every call of report_issue in the package with the names of its values, so that the app test of the warnings
-(issue_text.test.ts) fails when a warning is added, or loses a value the app's sentence needs.
+(issue_text.test.ts) fails when a warning is added, or loses a value the app's sentence needs; and the codes a check of a config
+gives (SettingsCheckError), for the app test of the errors of the settings (engine_errors.test.ts).
 
-Run it after changing UserConfig, a mode, CRITERION_KEYS or a call of report_issue, and commit the file;
+Run it after changing UserConfig, a mode, CRITERION_KEYS, a call of report_issue or the code of a check, and commit the file;
 tests/test_local_web_api_types.py fails while the file is out of date.
 """
 import ast
@@ -40,12 +41,12 @@ def _api_routes(routes, prefix: str = ""):
 
 
 def _written_code(argument: ast.expr) -> str:
-    """The code a report_issue call is written with: its text, with "<name>" for the part filled in at run time."""
+    """The code a report_issue or SettingsCheckError call is written with: its text, with "<name>" for the part filled in at run time."""
     if isinstance(argument, ast.Constant):
         return argument.value
     if isinstance(argument, ast.JoinedStr):
         return "".join(part.value if isinstance(part, ast.Constant) else f"<{ast.unparse(part.value)}>" for part in argument.values)
-    raise ValueError(f"report_issue takes its code as a text, so that it can be found: {ast.unparse(argument)}")
+    raise ValueError(f"write the code as a text, so that it can be found: {ast.unparse(argument)}")
 
 
 def reported_issues() -> list[dict]:
@@ -63,11 +64,23 @@ def reported_issues() -> list[dict]:
     return sorted(found, key=lambda call: (call["code"], json.dumps(call["values"], sort_keys=True)))
 
 
+def setting_error_codes() -> list[str]:
+    """The codes with which the package raises SettingsCheckError: its third argument, or ``code=``."""
+    codes = set()
+    for path in sorted(PACKAGE.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "SettingsCheckError":
+                written = node.args[2:3] + [keyword.value for keyword in node.keywords if keyword.arg == "code"]
+                codes.update(_written_code(argument) for argument in written)
+    return sorted(codes)
+
+
 def service_data() -> dict:
-    """The replies of the routes in ROUTES, as the service sends them (JSON values), and the package's issues."""
+    """The replies of the routes in ROUTES, as the service sends them (JSON values), the package's issues and its setting errors."""
     app = create_app(Path("."), "x", 0)
     endpoints = {path: route.endpoint for path, route in _api_routes(app.routes)}
-    return {**{key: jsonable_encoder(endpoints[path]()) for key, path in ROUTES.items()}, "issues": reported_issues()}
+    return {**{key: jsonable_encoder(endpoints[path]()) for key, path in ROUTES.items()}, "issues": reported_issues(),
+            "setting_error_codes": setting_error_codes()}
 
 
 def service_data_text() -> str:

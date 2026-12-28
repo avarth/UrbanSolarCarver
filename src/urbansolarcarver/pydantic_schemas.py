@@ -18,7 +18,9 @@ import math
 import os
 from pathlib import Path
 from typing import Annotated, Optional, Union, List, Tuple, Literal
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, field_validator, model_validator
+from pydantic import (BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_serializer, field_validator,
+                      model_validator)
+from .errors import ConfigFieldError, SettingsCheckError
 from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .run_context import report_issue
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
@@ -40,9 +42,29 @@ def schema_to_json(model: BaseModel, *, indent: int = 2) -> str:
     """Serialize a Pydantic model to a JSON string."""
     return model.model_dump_json(indent=indent)
 
+def config_field_errors(exc: ValidationError) -> List[ConfigFieldError]:
+    """The problems pydantic found, each with its field (None for a check of the whole model) and, when one of this package's
+    checks raised it (SettingsCheckError), its settings, code and values."""
+    found = []
+    for error in exc.errors():
+        location = ".".join(map(str, error["loc"])) or None
+        raised = error.get("ctx", {}).get("error")      # what a validator raised; None for pydantic's own checks
+        message = error["msg"] if raised is None else str(raised)
+        if isinstance(raised, SettingsCheckError):
+            found.append(ConfigFieldError(location, message, raised.code, raised.settings, raised.values))
+        else:
+            found.append(ConfigFieldError(location, message))
+    return found
+
+
 # ---------- Viewpoint of a standing person (the view mode and the view studies) ----------
 DEFAULT_PERSON_HEIGHT_M, MAX_PERSON_HEIGHT_M = 1.5, 10.0
 DEFAULT_STANDING_SLOPE_DEG = 20.0
+
+# What an unset score_smoothing (in voxels) and an unset max_slope_deg of the weighted modes mean, and the slope that means no limit.
+# The schema gives them beside the descriptions, for the settings form.
+AUTOMATIC_SMOOTHING_VOXELS = 1.1
+AUTOMATIC_SLOPE_LIMIT_DEG, SLOPE_LIMIT_OFF_DEG = 75.0, 90.0
 
 # Settings that were removed, each with the message that refuses a config that still carries it.
 REMOVED_SETTINGS = {
@@ -136,9 +158,10 @@ def _normalize_threshold(v):
         return {"method": "cutoff", "value": float(v)}
     removed = _removed_method_named_by(v)
     if removed is not None:
-        raise ValueError(
+        raise SettingsCheckError(
             f"threshold method '{removed}' was removed. Use 'performance_kept' (the weighted modes), a number "
-            f"(a score cutoff), or in the view mode 'view_kept' or 'view_from_height'."
+            f"(a score cutoff), or in the view mode 'view_kept' or 'view_from_height'.",
+            ("threshold",), "threshold_method_removed", method=removed,
         )
     if isinstance(v, str):
         key = v.strip().lower()
@@ -174,31 +197,35 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
     if MODES[mode].score_kind == "violation_count":
         spec = threshold if threshold is not None else ThresholdSpec(method="cutoff", value=0.0)
         if spec.method != "cutoff":
-            raise ValueError(
+            raise SettingsCheckError(
                 f"threshold method '{spec.method}' is not valid for mode "
                 f"'{mode}': its scores count blocked rays instead of "
                 f"weighting sky patches. Use a non-negative number (for "
                 f"time-based, the tolerated shading in m²·h; 0 = none) or "
-                f"leave threshold unset."
+                f"leave threshold unset.",
+                ("threshold",),
             )
         if mode == "tilted_plane" and spec.value != 0.0:
             # tilted_plane is binary: a voxel either protrudes above a
             # plane or it does not, so a tolerance has no meaning.
-            raise ValueError(
+            raise SettingsCheckError(
                 "tilted_plane mode is binary: threshold must be unset or 0. "
                 "A voxel either protrudes above the daylight plane (culled) "
-                "or it does not (kept)."
+                "or it does not (kept).",
+                ("threshold",),
             )
         return spec
     if threshold is not None and threshold.method in ("view_kept", "view_from_height") and mode != "view":
-        raise ValueError(
+        raise SettingsCheckError(
             f"threshold method '{threshold.method}' is only for the view mode, not for mode '{mode}': "
-            f"it measures the view the test points keep toward view regions."
+            f"it measures the view the test points keep toward view regions.",
+            ("threshold",),
         )
     if mode == "view" and threshold is not None and threshold.method == "performance_kept":
-        raise ValueError(
+        raise SettingsCheckError(
             f"threshold method 'performance_kept' is not for mode '{mode}', which measures the view kept instead of a "
-            f"performance: use view_from_height or view_kept."
+            f"performance: use view_from_height or view_kept.",
+            ("threshold",),
         )
     if mode == "view" and (threshold is None or (threshold.method == "view_from_height" and threshold.value is None)):
         return ThresholdSpec(method="view_from_height", value=view_from_height_m)
@@ -219,8 +246,8 @@ def resolve_max_slope_deg(mode: str, max_slope_deg: Optional[float]) -> Optional
     that a slope limit would turn into ramps.
     """
     if max_slope_deg is not None:
-        return None if max_slope_deg >= 90.0 else float(max_slope_deg)
-    return 75.0 if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
+        return None if max_slope_deg >= SLOPE_LIMIT_OFF_DEG else float(max_slope_deg)
+    return AUTOMATIC_SLOPE_LIMIT_DEG if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
 
 
 # The most test points a Simulate study samples: the default of max_study_points, and the most it can be set to. A study keeps one sum
@@ -398,7 +425,7 @@ class UserConfig(BaseModel):
         if removed:
             method = _removed_method_named_by(data.get("threshold"))
             also = "" if method is None else f" Take out threshold: {method} as well."
-            raise ValueError(" ".join(REMOVED_SETTINGS[key] for key in removed) + also)
+            raise SettingsCheckError(" ".join(REMOVED_SETTINGS[key] for key in removed) + also, tuple(removed), "setting_removed")
         return data
 
     @model_validator(mode="before")
@@ -571,7 +598,7 @@ class UserConfig(BaseModel):
             "thresholding; it is used as the Gaussian sigma and averages over occupied "
             "voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner "
             "at fine voxel sizes. "
-            "None (default) = auto: 1.1 × voxel_size, recommended for most runs. "
+            f"None (default) = auto: {AUTOMATIC_SMOOTHING_VOXELS} × voxel_size, recommended for most runs. "
             "0 = disabled (no smoothing). "
             "Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; "
             "above 2× voxel_size features get noticeably rounded). The radius is clipped "
@@ -580,6 +607,7 @@ class UserConfig(BaseModel):
             "Violation-count modes (time-based, tilted_plane) are unaffected, and so is the "
             "view mode's view_from_height threshold, which cuts heights, not scores."
         ),
+        json_schema_extra={"automatic_voxels": AUTOMATIC_SMOOTHING_VOXELS},
     )
 
     # postprocessing
@@ -618,11 +646,12 @@ class UserConfig(BaseModel):
             "columns of the kept volume, applied after carve_above. Taller columns are "
             "cut down until they rise at most this steeply above a median-filtered "
             "height map, which turns one-voxel spires and tall cliffs into ramps. It "
-            "only ever removes voxels. None (default): 75 for the weighted modes "
+            f"only ever removes voxels. None (default): {AUTOMATIC_SLOPE_LIMIT_DEG:g} for the weighted modes "
             "(irradiance, benefit, daylight, radiative_cooling), off for view, time-based "
-            "and tilted_plane. 90: off. Lower values give gentler ramps and remove "
+            f"and tilted_plane. {SLOPE_LIMIT_OFF_DEG:g}: off. Lower values give gentler ramps and remove "
             "more volume."
         ),
+        json_schema_extra={"automatic_value": AUTOMATIC_SLOPE_LIMIT_DEG, "off_value": SLOPE_LIMIT_OFF_DEG},
     )
 
     # massing (floor plates; see docs/massing.md)
@@ -915,14 +944,14 @@ class UserConfig(BaseModel):
     def _validate_sun_steps(cls, v: int) -> int:
         allowed = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
         if v not in allowed:
-            raise ValueError(f"sun_steps_per_hour must be one of {allowed} (Ladybug timesteps)")
+            raise SettingsCheckError(f"sun_steps_per_hour must be one of {allowed} (Ladybug timesteps)", ("sun_steps_per_hour",))
         return v
 
     @field_validator('device')
     def _validate_device(cls, v: str) -> str:
         opts = {'auto', 'cpu', 'cuda'}
         if v not in opts:
-            raise ValueError(f"device must be one of {opts}")
+            raise SettingsCheckError(f"device must be one of {opts}", ("device",))
         return v
 
     def resolved_threshold(self) -> ThresholdSpec:
@@ -945,9 +974,10 @@ class UserConfig(BaseModel):
         """
         spec = self.resolved_threshold()  # raises for a method the mode cannot use
         if spec.method == "performance_kept" and not self.performance_readout:
-            raise ValueError(
+            raise SettingsCheckError(
                 f"mode '{self.mode}' carves by the performance to keep (performance_kept), which needs the performance "
-                f"measure. Switch performance_readout on, or give a numeric threshold (a score cutoff)."
+                f"measure. Switch performance_readout on, or give a numeric threshold (a score cutoff).",
+                ("performance_kept", "performance_readout"),
             )
         if (spec.method == "performance_kept" and self.threshold is not None and self.threshold.value is not None
                 and "performance_kept" in self.model_fields_set and spec.value != self.performance_kept):
@@ -1009,9 +1039,10 @@ class UserConfig(BaseModel):
         if self.mode in MODES_NEEDING_EPW and not self.epw_path:
             if MODES[self.mode].sun_position_only:
                 if site_of(self) is None:
-                    raise ValueError(f"mode '{self.mode}' requires epw_path or latitude, longitude and time_zone")
+                    raise SettingsCheckError(f"mode '{self.mode}' requires epw_path or latitude, longitude and time_zone",
+                                             code="location_missing", mode=self.mode)
             else:
-                raise ValueError(f"mode '{self.mode}' requires epw_path")
+                raise SettingsCheckError(f"mode '{self.mode}' requires epw_path", code="weather_file_missing", mode=self.mode)
         if self.mode in MODES_NEEDING_PERIOD:
             period_fields = {
                 'start_month': self.start_month, 'start_day': self.start_day,
@@ -1020,8 +1051,9 @@ class UserConfig(BaseModel):
             }
             missing = [k for k, v in period_fields.items() if v is None]
             if missing:
-                raise ValueError(
-                    f"mode '{self.mode}' requires analysis period fields: {', '.join(missing)}"
+                raise SettingsCheckError(
+                    f"mode '{self.mode}' requires analysis period fields: {', '.join(missing)}",
+                    tuple(missing), "analysis_period_incomplete", mode=self.mode,
                 )
         return self
 
@@ -1048,9 +1080,10 @@ class UserConfig(BaseModel):
         """
         if (self.time_basis != "standard" and self.mode in MODES_NEEDING_PERIOD
                 and "time_basis" not in MODES[self.mode].extra_params):
-            raise ValueError(
+            raise SettingsCheckError(
                 f"time_basis '{self.time_basis}' is only valid for mode 'time-based' (got mode "
-                f"'{self.mode}', whose hourly EPW records are in local standard time)"
+                f"'{self.mode}', whose hourly EPW records are in local standard time)",
+                ("time_basis",),
             )
         return self
 
@@ -1058,9 +1091,10 @@ class UserConfig(BaseModel):
     def _check_simulated_weights_path(self) -> 'UserConfig':
         if self.simulated_weights_path is not None:
             if self.mode != "benefit":
-                raise ValueError(
+                raise SettingsCheckError(
                     "simulated_weights_path is only valid for mode 'benefit' "
-                    f"(got mode '{self.mode}')"
+                    f"(got mode '{self.mode}')",
+                    ("simulated_weights_path",),
                 )
             if {"balance_temperature", "balance_offset"} & self.model_fields_set:
                 report_issue(
@@ -1080,9 +1114,10 @@ class UserConfig(BaseModel):
             if month is not None and day is not None:
                 max_day = calendar.monthrange(2001, month)[1]  # non-leap year
                 if day > max_day:
-                    raise ValueError(
+                    raise SettingsCheckError(
                         f"{prefix}_day={day} is invalid for month {month} "
-                        f"(max {max_day} days)"
+                        f"(max {max_day} days)",
+                        (f"{prefix}_day",), "day_not_in_month", day=day, month=month, days_in_month=max_day,
                     )
         return self
 
@@ -1091,16 +1126,18 @@ class UserConfig(BaseModel):
         if self.mode == 'tilted_plane':
             spec = self.tilted_plane_angle_deg
             if spec is None:
-                raise ValueError("tilted_plane requires tilted_plane_angle_deg as a float or a list of 8 floats")
+                raise SettingsCheckError("tilted_plane requires tilted_plane_angle_deg as a float or a list of 8 floats",
+                                         ("tilted_plane_angle_deg",))
             if isinstance(spec, (list, tuple)):
                 if len(spec) != 8:
-                    raise ValueError("tilted_plane_angle_deg must have length 8 [N, NE, E, SE, S, SW, W, NW]")
+                    raise SettingsCheckError("tilted_plane_angle_deg must have length 8 [N, NE, E, SE, S, SW, W, NW]",
+                                             ("tilted_plane_angle_deg",))
                 try:
                     self.tilted_plane_angle_deg = [float(x) for x in spec]
                 except (TypeError, ValueError):
-                    raise ValueError("tilted_plane_angle_deg list must contain numeric values")
+                    raise SettingsCheckError("tilted_plane_angle_deg list must contain numeric values", ("tilted_plane_angle_deg",))
             elif not isinstance(spec, (int, float)):
-                raise ValueError("tilted_plane_angle_deg must be a number or an 8-length list")
+                raise SettingsCheckError("tilted_plane_angle_deg must be a number or an 8-length list", ("tilted_plane_angle_deg",))
         return self
 
     @model_validator(mode='after')
@@ -1109,19 +1146,21 @@ class UserConfig(BaseModel):
         if self.mode != 'view':
             return self
         if self.view_regions and self.view_targets:
-            raise ValueError("view mode takes view_regions or view_targets, not both: a criterion looks either at distant "
-                             "regions or at target surfaces; put the other kind in a criterion of its own")
+            raise SettingsCheckError("view mode takes view_regions or view_targets, not both: a criterion looks either at distant "
+                                     "regions or at target surfaces; put the other kind in a criterion of its own",
+                                     ("view_regions", "view_targets"))
         if not self.view_regions and not self.view_targets:
-            raise ValueError("view mode requires view_regions (at least one region with an outline) or view_targets "
-                             "(at least one target surface)")
+            raise SettingsCheckError("view mode requires view_regions (at least one region with an outline) or view_targets "
+                                     "(at least one target surface)", ("view_regions", "view_targets"))
         return self
 
     @model_validator(mode='after')
     def _check_sampling_and_batches(self) -> 'UserConfig':
         if self.grid_step is not None and self.grid_step > self.voxel_size:
-            raise ValueError(
+            raise SettingsCheckError(
                 f"grid_step ({self.grid_step:g} m) must be ≤ voxel_size ({self.voxel_size:g} m). "
-                "Increase voxel_size or decrease grid_step."
+                "Increase voxel_size or decrease grid_step.",
+                ("grid_step", "voxel_size"),
             )
         try:
             safe_max = int(os.environ.get("USC_MAX_RAY_BATCH", "2000000"))

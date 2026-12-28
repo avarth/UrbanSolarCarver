@@ -305,6 +305,15 @@ def test_error_without_manifest_to_start_from_is_clean(tmp_path):
     assert "Error:" in result.output and "Traceback" not in result.output
 
 
+def test_an_issue_is_printed_with_its_stage_and_the_criterion_of_a_chain(capsys):
+    from urbansolarcarver.carver_cli import _echo_issues
+    from urbansolarcarver.run_context import Issue
+    _echo_issues([Issue("thresholding", "nothing_carved", "All kept.", criterion="2"), Issue("exporting", "no_mesh", "Empty."),
+                  Issue(None, "unused", "Ignored.")])
+    assert [line.strip() for line in capsys.readouterr().out.strip().splitlines()[1:]] == [
+        "criterion 2 (thresholding): nothing_carved: All kept.", "exporting: no_mesh: Empty.", "unused: Ignored."]
+
+
 def test_thresholding_prints_the_issues_of_the_stage(tmp_path):
     config = _write_cube_config(tmp_path)
     assert _invoke(["preprocessing", "-c", str(config)]).exit_code == 0

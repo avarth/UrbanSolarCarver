@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict
 
 from .mode_registry import MODES
 from .pydantic_schemas import (
-    _MODE_SPECIFIC_FIELDS, DevelopmentSite, SiteRules, SkyObstacle, ThresholdSpec, UserConfig, ViewRegion, ViewTarget,
+    _MODE_SPECIFIC_FIELDS, AUTOMATIC_SMOOTHING_VOXELS, DevelopmentSite, SiteRules, SkyObstacle, ThresholdSpec, UserConfig,
+    ViewRegion, ViewTarget,
     resolve_grid_step, resolve_max_slope_deg, resolve_threshold,
 )
 from .view_regions import outlines_of
@@ -69,7 +70,7 @@ def requested_smoothing_radius_m(kind: str, voxel_size: float, score_smoothing: 
     if kind != "weighted_sum" or not voxel_size or voxel_size <= 0:
         return 0.0
     if score_smoothing is None:
-        return 1.1 * voxel_size
+        return AUTOMATIC_SMOOTHING_VOXELS * voxel_size
     if score_smoothing > 0:
         return float(score_smoothing)
     return 0.0
