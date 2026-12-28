@@ -63,10 +63,10 @@ def _lowest_scored(scores):
 
 def test_sight_lines_start_at_the_persons_eyes(tmp_path):
     """Views at and above the horizon go through the voxels from the eye up: none below it scores. The street is 1 m above the base
-    and the grid starts half a voxel below it, so eyes 2 m and 5 m high lie in the fourth and the seventh layer of voxels."""
+    and the grid starts a voxel below it, so eyes 2 m and 5 m high, 3 and 6 m above the base, look into the fifth and the eighth layer."""
     _r, _m, low, at_2 = _run(tmp_path, [_street()], "a", viewpoint="standing", person_height_m=2.0)
     _r, _m, high, at_5 = _run(tmp_path, [_street()], "b", viewpoint="standing", person_height_m=5.0)
-    assert (_lowest_scored(at_2), _lowest_scored(at_5)) == (3, 6)
+    assert (_lowest_scored(at_2), _lowest_scored(at_5)) == (4, 7)
     assert (low.points[0, 2], high.points[0, 2]) == pytest.approx((3.0, 6.0), abs=1e-5)
 
 
@@ -112,7 +112,7 @@ def test_only_walls_warn_for_a_standing_person_and_the_run_carves_nothing(tmp_pa
     carved = thresholding(result, config, folder / "out" / "thresholding")
     assert "view_no_open_rays" in _issues(carved)
     mask = np.load(next((folder / "out" / "thresholding").glob("*mask*.npy")))
-    assert mask.sum() == 11 ** 3        # every voxel of the maximum volume
+    assert mask.sum() == 10 ** 3        # every voxel of the maximum volume
 
 
 def test_ground_seen_from_the_surface_still_counts_and_warns(tmp_path):

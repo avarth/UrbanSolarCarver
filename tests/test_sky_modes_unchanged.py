@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from _plot_scene import FACADE_NORTHING, PLOT_HALF_WIDTH, plot_scene
+from _plot_scene import FACADE_NORTHING, PLOT_HALF_WIDTH, grid_before_2026_12_28, plot_scene
 
 DATA = Path(__file__).parent / "data"
 MODES = ("daylight", "radiative_cooling", "irradiance", "benefit")
@@ -39,4 +39,6 @@ def scores_of(mode, folder, epw_path):
 @pytest.mark.parametrize("mode", MODES)
 def test_sky_mode_scores_are_those_before_the_view_mode(mode, tmp_path, example_epw_path):
     before = np.load(DATA / "sky_mode_scores_plot_scene.npz")[mode]
-    assert np.array_equal(scores_of(mode, tmp_path, example_epw_path), before)
+    with grid_before_2026_12_28():
+        scores = scores_of(mode, tmp_path, example_epw_path)
+    assert np.array_equal(scores, before)

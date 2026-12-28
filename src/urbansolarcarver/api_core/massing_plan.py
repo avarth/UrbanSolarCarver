@@ -157,26 +157,30 @@ def to_the_drawn_target(trimmed, removed, floors, target, footprint_cap, bay_are
             candidate[batch.pop()] = False
             candidate_floors = relabel(candidate)
             candidate_area = drawn_area(candidate_floors)
-        if not batch:
-            # Even the first module of the batch draws more than the target: it is left out for good (the area only grows),
-            # and the others are tried again, since a smaller one may still fit.
-            to_put_back = tried[1:] + to_put_back
-            continue
-        mask, floors, area = candidate, candidate_floors, candidate_area
+        if len(batch) < len(tried):
+            # The first module after those that fit draws more than the target: it is left out for good (the area only grows),
+            # and the ones after it are tried again, since a smaller one may still fit.
+            to_put_back = tried[len(batch) + 1:] + to_put_back
+        if batch:
+            mask, floors, area = candidate, candidate_floors, candidate_area
     return floors
 
 
-def bays_by_site(sites, origin, xy, bay, n_bays):
-    """(B,) index of the drawn site each bay lies in (by its columns' centre; a bay in none goes to the nearest site), and each
-    site's plot area (its outline minus its holes, m2). *xy* are the columns' centres in local coordinates."""
+def site_polygons(sites, origin):
+    """The outline of each drawn site minus its holes, in local coordinates."""
     shift = np.asarray(origin[:2], dtype=np.float64)
-    polygons = [shapely.Polygon(np.asarray(site.outline, dtype=np.float64)[:, :2] - shift,
-                                [np.asarray(hole, dtype=np.float64)[:, :2] - shift for hole in site.holes]) for site in sites]
+    return [shapely.Polygon(np.asarray(site.outline, dtype=np.float64)[:, :2] - shift,
+                            [np.asarray(hole, dtype=np.float64)[:, :2] - shift for hole in site.holes]) for site in sites]
+
+
+def bays_by_site(polygons, xy, bay, n_bays):
+    """(B,) index of the drawn site each bay lies in (by its columns' centre; a bay in none goes to the nearest site).
+    *polygons* are the sites' (:func:`site_polygons`), *xy* the columns' centres in local coordinates."""
     counts = np.maximum(np.bincount(bay, minlength=n_bays), 1)
     centres = np.stack([np.bincount(bay, weights=xy[:, k], minlength=n_bays) / counts for k in range(2)], axis=1)
     points = shapely.points(centres)
     distance = np.stack([shapely.distance(polygon, points) for polygon in polygons], axis=1)
-    return np.argmin(distance, axis=1), [float(polygon.area) for polygon in polygons]
+    return np.argmin(distance, axis=1)
 
 
 def summed_development(per_site, settings, footprint_area, form_figures):
@@ -242,16 +246,17 @@ class MassingPlan:
             # leaves its own upper floors empty.
             self.base, self.site_base = self.floors_on(all_levels), self.site_fill_on(all_levels)
             self.envelope_all, self.max_volume_all = self.mask_of(self.base), self.mask_of(self.site_base)
-            self.site_of_bay, self.site_areas = bays_by_site(self.sites, grid_origin, xy, bay, self.n_bays)
+            polygons = site_polygons(self.sites, grid_origin)
+            self.site_of_bay, self.site_areas = bays_by_site(polygons, xy, bay, self.n_bays), [float(p.area) for p in polygons]
             self.relabel_all = self.relabel_on(self.base)
         else:
             self.base, self.site_base = self.full_fill, self.site_fill_on(self.levels)
-        # With one set of rules over two drawn sites or more, which site each bay lies in, to name the sites the form leaves empty
+        # With one set of rules over two drawn sites or more, the sites the envelope draws a floor on, to name those the form leaves empty
         self.drawn_sites = settings.development_sites or []
         self.pooled = not self.sites and len(self.drawn_sites) > 1
         if self.pooled:
-            self.pooled_site_of_bay = bays_by_site(self.drawn_sites, grid_origin, xy, bay, self.n_bays)[0]
-            self.envelope_bays = self.mask_of(self.full_fill).any(axis=0)
+            self.drawn_site_polygons = site_polygons(self.drawn_sites, grid_origin)
+            self.sites_with_envelope = self.sites_with_floors(self.full_fill)
 
     # ------------------------------------------------------------- floors of the envelope and of the maximum volume
 
@@ -406,14 +411,24 @@ class MassingPlan:
                 development["envelope_cut"] = {"floor_area_m2": cut_area, "still_short_m2": still_short}
         return group_floors, development, room, cut, form, inside
 
+    def sites_with_floors(self, some_floors):
+        """(S,) bool: the drawn sites on which the plates of *some_floors* draw at least a module (its smallest). A module can be
+        kept and draw nothing, when it is narrower than a plate may be; a plate can reach a few centimeters into the next site."""
+        areas = np.zeros(len(self.drawn_site_polygons))
+        for floor in some_floors:
+            for _p, poly in self.polygons_of(floor):
+                areas += shapely.area(shapely.intersection(self.drawn_site_polygons, poly))
+            if (areas >= self.smallest).all():
+                break                                      # every site has floors: the floors above need no drawing
+        return areas >= self.smallest
+
     def empty_sites_of(self, plan_floors):
-        """With the rules over all drawn sites as one plot, the sites where the form keeps no floor although the envelope holds
+        """With the rules over all drawn sites as one plot, the sites where the form draws no floor although the envelope holds
         some (the other sites took up the coverage or FAR first); None with rules per site or fewer than two sites."""
         if not self.pooled:
             return None
-        kept = self.mask_of(plan_floors).any(axis=0)
-        return [site.name for index, site in enumerate(self.drawn_sites)
-                if self.envelope_bays[self.pooled_site_of_bay == index].any() and not kept[self.pooled_site_of_bay == index].any()]
+        empty = self.sites_with_envelope & ~self.sites_with_floors(plan_floors)
+        return [site.name for site, is_empty in zip(self.drawn_sites, empty) if is_empty]
 
     def planned(self, plan_settings, with_room=True):
         """The massing of *plan_settings* (the plan's own settings, or the same with another step of height or spread): its

@@ -20,6 +20,10 @@ from .errors import ConfigError, ConfigFieldError
 MAX_GRID_VOXELS = 500_000_000
 
 
+# A side longer than whole voxels by less than this share of a voxel counts as whole voxels (rounding of the coordinates).
+WHOLE_VOXEL_TOLERANCE = 1e-4
+
+
 @dataclass(frozen=True)
 class VoxelGridPlan:
     """The cubic voxel grid built for a mesh: *resolution* voxels per side
@@ -38,19 +42,22 @@ def plan_voxel_grid(bounds, voxel_size: float, margin_frac: float) -> VoxelGridP
     """Plan the grid for a mesh with axis-aligned *bounds* ``[min, max]``.
 
     The grid is cubic: its side is the longest side of the bounding box plus
-    *margin_frac* of it on each side, rounded up to whole voxels, and it is
-    centred on the bounding box.
+    *margin_frac* of it on each side, each rounded up to whole voxels.  The
+    lower corner of the bounding box lies on a voxel corner, so a model whose
+    sides are whole voxels fills whole voxels; along each axis the box is in
+    the middle of the grid, to within a voxel.
 
     Raises ValueError if voxel_size <= 0 or margin_frac < 0.
     """
     if voxel_size <= 0 or margin_frac < 0:
         raise ValueError("plan_voxel_grid: invalid voxel_size or margin_frac")
     bounds_min, bounds_max = np.asarray(bounds, dtype=np.float64)
-    longest_side = float(np.max(bounds_max - bounds_min))
-    side = longest_side + 2 * longest_side * margin_frac
-    resolution = int(np.ceil(side / voxel_size))
+    sides = bounds_max - bounds_min
+    voxels_of_sides = np.ceil(sides / voxel_size - WHOLE_VOXEL_TOLERANCE).astype(int)
+    margin = int(np.ceil(float(sides.max()) * margin_frac / voxel_size - WHOLE_VOXEL_TOLERANCE))
+    resolution = max(int(voxels_of_sides.max()), 1) + 2 * margin
+    origin = bounds_min - (resolution - voxels_of_sides) // 2 * float(voxel_size)
     extent = resolution * voxel_size
-    origin = (bounds_min + bounds_max) / 2.0 - extent / 2.0
     return VoxelGridPlan(resolution=resolution, voxel_size=float(voxel_size),
                          origin=origin, extent=extent)
 

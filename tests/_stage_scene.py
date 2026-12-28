@@ -7,8 +7,8 @@ import trimesh
 
 from _cutoffs import SKY_PATCH_MODES
 
-# Daylight on the cube as cube_config gives it, in m²: keeps 369 of the 1,331 voxels (the score above it is 70 % of the
-# total, with what carve_above takes). After a deliberate change of the scene or of the scoring, take another cutoff
+# Daylight on the cube as cube_config gives it, in m²: keeps 104 of the 1,000 voxels (the voxels above it hold 85 % of the
+# score). After a deliberate change of the scene or of the scoring, take another cutoff
 # midway between two scores of scores_compared_with_cutoff.npy.
 CUBE_CUTOFF = 0.6477
 

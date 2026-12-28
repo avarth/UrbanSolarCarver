@@ -68,9 +68,9 @@ simulation input (one closed prism per floor and plate).
    a strip one module deep, `min_plate_dimension`, is kept.
    The ground floor starts at the maximum volume's lowest point, and the top
    floor ends at or below its highest point; preprocessing records both in
-   its manifest. The voxel grid is not aligned with these points, so the
-   lowest occupied voxel layer can lie mostly below the base (its centre below
-   it) and the highest mostly above the roof. Such a layer is filled only
+   its manifest. The voxel grid starts at the lowest point, but the ground or
+   an older run's grid can cut the lowest layer, and the highest occupied layer
+   can lie mostly above the roof. A layer whose centre lies past the base or the roof is filled only
    where rays hit the base or the roof, which they miss in columns along
    facades that are not aligned with the grid, so it does not count: a floor's
    height and its share outside the envelope are measured over the layers
@@ -210,9 +210,9 @@ area and is not counted as a storey, nor in the footprint or the height. `room_f
   massing setting but `allocation` and `final_mesh_format`): a run in the same folder with the same key builds only its own
   step and takes the other four rows from the run before, so changing only the step takes about 1.7 s instead of 4.2 s on
   a brownfield of four sites (2.9 s instead of 9.8 s with rules per site).
-- `empty_sites`: with two drawn sites or more and one set of rules for all of them, the sites where the form keeps no
+- `empty_sites`: with two drawn sites or more and one set of rules for all of them, the sites where the form draws no
   floor although the envelope holds floors there (the other sites took up the coverage or FAR first, as the tallest step does
-  where the envelope is lower on one site); an empty list when every site keeps some, null with rules per site or fewer than
+  where the envelope is lower on one site); an empty list when every site has some, null with rules per site or fewer than
   two sites.
 - `per_storey`: each storey with floor area: its bottom and top over the lowest point, the form's floor area, the room, the
   floors cut and the floors received on it.

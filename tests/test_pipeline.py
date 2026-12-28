@@ -33,9 +33,9 @@ def test_full_pipeline_benefit(tmp_path, example_epw_path):
     voxels = scene.voxels(thr.out_dir)
     assert_carves_the_north_side(voxels)
     # Every hour of the January day lies below the balance point, so benefit weighs the sky as irradiance does and
-    # removes the same voxels (test_modes.py pins irradiance at 1272). Measured 2026-11-02; after a deliberate change
+    # removes the same voxels (test_modes.py pins irradiance at 1089). Measured 2026-12-28; after a deliberate change
     # of the scene or the scoring, take the new value from the thresholding diagnostics.
-    assert int(voxels.removed.sum()) == pytest.approx(1272, rel=0.02)
+    assert int(voxels.removed.sum()) == pytest.approx(1089, rel=0.02)
 
     # The diagnostics each stage writes for the run report.
     pre_summary = json.loads((pre.out_dir / "diagnostics" / "diagnostic.json").read_text())
@@ -174,13 +174,15 @@ def test_benefit_with_weights_artifact(tmp_path, example_epw_path):
     result = run("weighted", 0.8)
     scores = np.load(result.volume_path).astype(np.float64)
     full = np.load(run("all_ones", 1.0).volume_path).astype(np.float64)
-    assert (full > 0).all(), "every voxel of the cube lies between the surface and the sky"
+    cube = np.load(result.out_dir / "voxel_grid.npy").astype(bool).ravel()
+    assert (full[cube] > 0).all(), "every voxel of the cube lies between the surface and the sky"
     # Every hour of 1 to 5 January in Golden is below the balance point, so the balance-point filter gives weight 1
     # to each hour, as the all-ones artifact does: an ignored artifact gives a ratio of 1.00. The Perez sky of an
     # hour depends on its direct and diffuse irradiance nonlinearly, so scaling both by 0.8 scales the patch weights
     # by about 0.8, not exactly (measured: 0.793 of the total, 0.747 to 0.852 per voxel).
-    assert scores.sum() / full.sum() == pytest.approx(0.8, abs=0.02)
-    assert ((scores / full > 0.7) & (scores / full < 0.9)).all()
+    assert scores[cube].sum() / full[cube].sum() == pytest.approx(0.8, abs=0.02)
+    ratio = scores[cube] / full[cube]
+    assert ((ratio > 0.7) & (ratio < 0.9)).all()
     diag = json.loads(
         (result.out_dir / "diagnostics" / "diagnostic.json").read_text())
     assert diag["simulated_weights"]["method"] == "test-schedule"

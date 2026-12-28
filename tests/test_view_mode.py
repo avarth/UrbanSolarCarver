@@ -72,7 +72,7 @@ def test_a_region_the_context_hides_scores_nothing(tmp_path):
 
 @pytest.mark.slow
 def test_a_site_turned_by_north_deg_carves_the_same_side(tmp_path):
-    voxels = _carve(tmp_path, "view", north_deg=40.0, view_regions=[SOUTH], threshold=0.92664)       # 70 % of its score
+    voxels = _carve(tmp_path, "view", north_deg=40.0, view_regions=[SOUTH], threshold=0.95202)       # 50 % of its score
     assert_carves_the_north_side(voxels)
 
 

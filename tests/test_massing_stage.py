@@ -149,28 +149,26 @@ def _south_kinked_box(centre_xy, kink):
     return mesh
 
 
-def _bays_per_plate(tmp_path, volume):
-    tmp_path.mkdir()
-    cfg, thr = _run_upstream(tmp_path, volume)
-    _set_mask(thr, lambda occ: occ)
-    return [plate["bays"] for plate in json.loads(_massing(cfg, thr, tmp_path / "m").plates_path.read_text())["plates"]]
-
-
 @pytest.mark.parametrize("centre_xy, kink, straight", [
     ((0.0, 0.0), 0.1, False),               # near the origin 1 cm counts as straight: a 10 cm kink is a real bend
     ((500000.0, 0.0), 0.1, True),           # four float32 steps at 500 000 m are 24 cm: the kink is rounding noise
     ((500000.0, 4200000.0), 1.0, False),    # four steps at 4 200 000 m are 2 m, but at most half a voxel (0.5 m) counts
 ], ids=["origin", "utm x", "utm half voxel"])
 def test_a_kink_in_a_facade_is_straight_only_within_the_float32_precision_of_the_footprint(
-        tmp_path, centre_xy, kink, straight):
-    """A facade counted as straight is cut into bays as the box without the kink is; a bend cuts more of them."""
-    bays = _bays_per_plate(tmp_path / "kinked", _south_kinked_box(centre_xy, kink))
-    without_kink = _bays_per_plate(tmp_path / "plain", _south_kinked_box(centre_xy, 0.0))
-    if straight:
-        assert bays == without_kink
-    else:
-        assert bays != without_kink
-        assert bays == _bays_per_plate(tmp_path / "at_origin", _south_kinked_box((0.0, 0.0), kink))
+        tmp_path, monkeypatch, centre_xy, kink, straight):
+    """The massing cuts modules on the facades it is given as straight or bent; the kinked south facade is the bent one of four."""
+    from urbansolarcarver import floor_plates
+    split, facades_cut = floor_plates.split_facades, []
+
+    def spy(*args, **kwargs):
+        facades, corners = split(*args, **kwargs)
+        facades_cut.append([facade.straight for facade in facades])
+        return facades, corners
+    monkeypatch.setattr(floor_plates, "split_facades", spy)
+    cfg, thr = _run_upstream(tmp_path, _south_kinked_box(centre_xy, kink))
+    _set_mask(thr, lambda occ: occ)
+    _massing(cfg, thr, tmp_path / "m")
+    assert [sorted(straight_ones) for straight_ones in facades_cut] == [[straight, True, True, True]]
 
 
 def test_a_six_degree_bend_in_a_facade_near_the_origin_stays_a_bend():
@@ -294,13 +292,9 @@ def test_uneven_base_still_builds_plates(tmp_path):
     assert res.floor_areas[0] == pytest.approx(30 * 12, rel=0.02)
 
 
-def test_ground_floor_starts_at_the_lowest_point_of_a_volume_not_aligned_with_the_grid(tmp_path):
-    """A box turned 30 degrees in plan: columns along its facades are filled only where a wall passes through them.
-
-    At 19.5 m high, the lowest occupied voxel layer spans z -0.75..0.25: it lies mostly below the box's base and is
-    filled only where rays hit the base, which they miss in those facade columns. The ground floor starts at the base
-    (z 0), and that layer does not count against it.
-    """
+def test_ground_floor_starts_at_the_base_of_a_volume_turned_against_the_grid(tmp_path):
+    """A box turned 30 degrees in plan, 19.5 m high: the grid starts at its base (z 0), and so does the ground floor, which draws
+    the whole footprint although the columns along the walls are only partly inside it."""
     volume = _box([30, 12, 19.5])
     volume.apply_transform(trimesh.transformations.rotation_matrix(np.radians(30.0), [0, 0, 1]))
     cfg, thr = _run_upstream(tmp_path, volume)
@@ -308,8 +302,7 @@ def test_ground_floor_starts_at_the_lowest_point_of_a_volume_not_aligned_with_th
     pre_manifest = json.loads((preprocessing_folder / "manifest.json").read_text(encoding="utf-8"))
     occupancy = np.load(preprocessing_folder / pre_manifest["voxel_grid_path"]).astype(bool)
     lowest_layer = np.flatnonzero(occupancy.any(axis=(0, 1))).min()
-    assert pre_manifest["origin"][2] + (lowest_layer + 0.5) * pre_manifest["voxel_size"] < 0.0    # the scene this test is about
-    assert (occupancy.any(axis=2) & ~occupancy[:, :, lowest_layer]).any()
+    assert pre_manifest["origin"][2] + lowest_layer * pre_manifest["voxel_size"] == pytest.approx(0.0)
     _set_mask(thr, lambda occ: occ)
     res = _massing(cfg, thr, tmp_path / "m")
     ground_floor_plates = [p for p in json.loads(res.plates_path.read_text())["plates"] if p["floor"] == 0]
@@ -318,7 +311,7 @@ def test_ground_floor_starts_at_the_lowest_point_of_a_volume_not_aligned_with_th
 
 
 def test_the_top_floor_ends_at_or_below_the_highest_point_of_the_volume(tmp_path):
-    """A 19.5 m box: the highest occupied voxel layer spans 19.25..20.25, and every column has it (rays hit the roof).
+    """A 19.5 m box: the highest occupied voxel layer spans 19..20, and every column has it (rays hit the roof).
 
     Floors of 5 m, then 3 m, from z 0 end at 5, 8, 11, 14, 17 and 20 m; the floor 17..20 would stand 0.5 m above the box.
     """
@@ -760,21 +753,25 @@ def test_modules_where_slanted_facades_meet_are_drawn_with_their_whole_floor_are
         assert floor_area == pytest.approx(dev["footprint_m2"], rel=0.1)
 
 
-def test_a_plan_gives_each_sites_form_without_writing_a_run(tmp_path):
-    """The plan of a carved envelope answers for a set of rules directly (api_core/massing_plan.py): each site's modules, drawn
-    alone, hold the floor area the site's figures name."""
+def _plan(tmp_path, volume, **values):
+    """The plan of *volume* with nothing carved, and its settings."""
     from urbansolarcarver.api_core._util import load_thresholded_grid
     from urbansolarcarver.api_core.massing import plan_of
     from urbansolarcarver.load_config import load_config
     from urbansolarcarver.stage_settings import MassingSettings
-    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    cfg, thr = _run_upstream(tmp_path, volume)
     _set_mask(thr, lambda occ: occ)
     path = cfg.with_name("config_plan.yaml")
-    path.write_text(yaml.safe_dump({**yaml.safe_load(cfg.read_text(encoding="utf-8")), "min_plate_dimension": 6.0,
-                                    "floor_area_ratio": 1.0, "rules_per_site": True, "development_sites": TWO_SITES,
-                                    "site_rules": {"West": {"floor_area_ratio": 3.0}}}), encoding="utf-8")
+    path.write_text(yaml.safe_dump({**yaml.safe_load(cfg.read_text(encoding="utf-8")), **values}), encoding="utf-8")
     settings = MassingSettings.from_config(load_config(str(path)))
-    plan, source = plan_of(settings, load_thresholded_grid(thr))
+    return (*plan_of(settings, load_thresholded_grid(thr)), settings)
+
+
+def test_a_plan_gives_each_sites_form_without_writing_a_run(tmp_path):
+    """The plan of a carved envelope answers for a set of rules directly (api_core/massing_plan.py): each site's modules, drawn
+    alone, hold the floor area the site's figures name."""
+    plan, source, settings = _plan(tmp_path, _box([30, 12, 20]), min_plate_dimension=6.0, floor_area_ratio=1.0, rules_per_site=True,
+                                   development_sites=TWO_SITES, site_rules={"West": {"floor_area_ratio": 3.0}})
     floors, development, _room, _cut, site_runs = plan.planned(settings)
     assert source == "mesh" and not (tmp_path / "out" / "massing").exists()
     assert plan.drawn_area(floors) == pytest.approx(development["floor_area_m2"])
@@ -803,6 +800,20 @@ def test_rules_over_all_sites_as_one_plot_name_a_site_the_form_leaves_empty(tmp_
     per_site = _massing_with(cfg, thr, tmp_path / "s", min_plate_dimension=6.0, floor_area_ratio=2.0, site_coverage=0.8,
                              allocation=0.0, development_sites=TWO_SITES, rules_per_site=True)
     assert _plates(per_site)["development"]["empty_sites"] is None     # each site its own rules: none is left to the others
+
+
+def test_a_site_whose_only_modules_are_too_narrow_to_draw_is_named_as_empty(tmp_path):
+    """One module kept on West is 5 m deep where a plate is at least 6 m wide: no floor is drawn there although a module is kept."""
+    from urbansolarcarver import floor_plates as mg
+    from urbansolarcarver.api_core.massing_plan import bays_by_site, site_polygons
+    plan, _source, _settings = _plan(tmp_path, _box([30, 10, 20]), min_plate_dimension=6.0, development_sites=TWO_SITES)
+    xy = (plan.cells_ij + 0.5) * plan.voxel_size
+    in_west = bays_by_site(site_polygons(plan.drawn_sites, plan.grid_origin), xy, plan.bay, plan.n_bays) == 0
+    kept = plan.mask_of(plan.full_fill)
+    kept[:, np.flatnonzero(in_west)[1:]] = False
+    floors = mg.floors_of_mask(plan.full_fill, kept, plan.cells_ij, plan.bay, plan.grid_shape)
+    assert plan.mask_of(floors)[:, in_west].any() and plan.empty_sites_of(floors) == ["West"]
+    assert plan.empty_sites_of(plan.full_fill) == []
 
 
 def test_a_sites_height_limit_leaves_its_own_upper_floors_empty(tmp_path):

@@ -219,25 +219,24 @@ def test_many_bodies_along_a_row_do_not_hide_context_inside_the_grid(cube_grid):
 
 
 @pytest.fixture
-def cube_grid_default_margin():
-    """The 10 m cube at the default grid margin: voxel centres lie on its faces (whole metres)."""
+def cube_grid_with_faces_on_centres():
+    """The 10 m cube on a grid whose voxel centres lie on its faces, as a wall inside a larger model can."""
     cube = box_between((0, 0, 0), (10, 10, 10))
-    plan = plan_voxel_grid(cube.bounds, VOXEL, 0.01)
-    grid = voxelize_solid_warp(cube.vertices, cube.faces, plan.origin, VOXEL, plan.resolution, DEVICE)
-    assert np.isclose(plan.origin[0] + 0.5 * VOXEL, 0.0)
-    return grid.astype(np.uint8), plan.origin, plan.resolution
+    origin, resolution = np.array([-0.5, -0.5, -0.5]), 11
+    grid = voxelize_solid_warp(cube.vertices, cube.faces, origin, VOXEL, resolution, DEVICE)
+    return grid.astype(np.uint8), origin, resolution
 
 
-def test_party_wall_on_voxel_centres_removes_no_site_voxel(cube_grid_default_margin):
-    removal = _removal(cube_grid_default_margin, box_between((10, 2, 0), (14, 8, 10)))
+def test_party_wall_on_voxel_centres_removes_no_site_voxel(cube_grid_with_faces_on_centres):
+    removal = _removal(cube_grid_with_faces_on_centres, box_between((10, 2, 0), (14, 8, 10)))
     assert removal.voxels_removed == 0
 
 
 @pytest.mark.parametrize("far_height", [13.3, 51.7, 123.456])
-def test_flat_ground_on_voxel_centres_with_high_ground_far_away_removes_nothing(cube_grid_default_margin, far_height):
+def test_flat_ground_on_voxel_centres_with_high_ground_far_away_removes_nothing(cube_grid_with_faces_on_centres, far_height):
     """Ground at z = 0 (the bottom voxel centres) in one terrain mesh with higher ground outside the grid: the height read
     from above the terrain's top must not land a hair above the voxel centres."""
     ground = _sheet(-100, 100, -100, 100, lambda x, y: 0.0)
     far = _sheet(500, 510, 500, 510, lambda x, y: far_height)
-    _heights, (_reduced, removed) = _below_ground(cube_grid_default_margin, trimesh.util.concatenate([ground, far]))
+    _heights, (_reduced, removed) = _below_ground(cube_grid_with_faces_on_centres, trimesh.util.concatenate([ground, far]))
     assert removed == 0

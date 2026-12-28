@@ -47,9 +47,9 @@ def test_preprocessing_dry_run_prints_the_grid_estimate_and_writes_nothing(tmp_p
     config = _write_cube_config(tmp_path)
     result = _invoke(["preprocessing", "-c", str(config), "--dry-run"])
     assert result.exit_code == 0, result.output
-    # The 10 m cube at 1 m voxels, half a voxel of margin on each side: the (11, 11, 11) grid preprocessing builds.
+    # The 10 m cube at 1 m voxels, one voxel of margin on each side: the (12, 12, 12) grid preprocessing builds.
     assert "Dry-run estimate (daylight)" in result.output
-    assert "Grid: 11 x 11 x 11" in result.output and "Voxels: 1,331" in result.output
+    assert "Grid: 12 x 12 x 12" in result.output and "Voxels: 1,728" in result.output
     assert "Preprocessing complete" not in result.output
     assert not (tmp_path / "run").exists()
 
@@ -57,7 +57,7 @@ def test_preprocessing_dry_run_prints_the_grid_estimate_and_writes_nothing(tmp_p
 @pytest.mark.parametrize("suffix", [".obj", ".glb", ".dxf"])
 def test_preprocessing_dry_run_reads_the_maximum_volume_as_a_run_does(tmp_path, suffix):
     """The dry run reads the maximum volume with io.load_mesh, as preprocessing does: a DXF's faces (trimesh reads DXF as
-    curves only) in metres from its units, a GLB turned to Z-up. The 10 m cube gives the (11, 11, 11) grid in every format."""
+    curves only) in metres from its units, a GLB turned to Z-up. The 10 m cube gives the (12, 12, 12) grid in every format."""
     import ezdxf
     from _stage_scene import cube_volume
     from ezdxf import units
@@ -74,7 +74,7 @@ def test_preprocessing_dry_run_reads_the_maximum_volume_as_a_run_does(tmp_path, 
     config = _write_cube_config(tmp_path, max_volume_path=str(path))
     result = _invoke(["preprocessing", "-c", str(config), "--dry-run"])
     assert result.exit_code == 0, result.output
-    assert "Grid: 11 x 11 x 11" in result.output and "Voxels: 1,331" in result.output
+    assert "Grid: 12 x 12 x 12" in result.output and "Voxels: 1,728" in result.output
 
 
 def test_preprocessing_dry_run_of_a_maximum_volume_without_triangles_says_so(tmp_path):
