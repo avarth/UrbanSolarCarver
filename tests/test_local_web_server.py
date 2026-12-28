@@ -13,6 +13,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 import pytest
@@ -444,6 +445,25 @@ def test_files_outside_the_run_folder_are_404(client_after_fake_run):
     for path in ("..%2Fproject.json", "..%2Fconfig.yaml", "%2E%2E%2F%2E%2E%2Fp%2Fproject.json", "C:%5CWindows%5Cwin.ini",
                  "%2Fetc%2Fpasswd", "massing", "nothing.txt"):
         assert client.get(f"/api/projects/p/run/files/{path}").status_code == 404, path
+
+
+@pytest.mark.parametrize("path", ["//elsewhere/share/x", r"\\elsewhere\share\x", r"\\?\UNC\elsewhere\share\x", "Z:/x", "massing/../../project.json"])
+def test_a_path_out_of_the_folder_is_refused_before_it_is_looked_up(client_after_fake_run, projects_folder, static_folder, tmp_path, monkeypatch, path):
+    """Windows contacts the computer a network path names as soon as the path is looked up. The lookup is replaced here: nothing is contacted."""
+    page = build_client(projects_folder, static_folder=static_folder)[0]
+    looked_up, realpath = [], os.path.realpath
+
+    def lookup(asked, **keywords):
+        inside = str(asked).startswith(str(tmp_path)) and ".." not in str(asked)
+        if not inside and any(part in str(asked) for part in ("elsewhere", "Z:", "..")):
+            looked_up.append(str(asked))
+            raise OSError("not looked up in a test")
+        return realpath(asked, **keywords)
+    monkeypatch.setattr(os.path, "realpath", lookup)
+    assert client_after_fake_run.get(f"/api/projects/p/run/files/{quote(path, safe='')}").status_code == 404
+    if ".." not in path:        # the page's files: '..' is taken out of the address before the lookup
+        assert page.get("/" + quote(path, safe="")).status_code == 404
+    assert looked_up == []
 
 
 def test_stage_status_summary_and_sky_dome_routes(projects_folder):

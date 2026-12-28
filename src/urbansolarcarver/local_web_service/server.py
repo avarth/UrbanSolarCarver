@@ -230,9 +230,20 @@ class _ProjectsFolderInUse:
             return project_move.move_projects(self._store_before, self.store)
 
 
+def _leaves_the_folder(path: str) -> bool:
+    """Whether *path*, sent by a client for a file under a folder, names a place outside it: a network path, a drive or a '..'.
+
+    Told from the text alone, before anything looks the path up: Windows contacts the computer a network path names, and offers it
+    the user's login, as soon as a program asks where the path leads."""
+    return path.startswith(("/", "\\")) or ":" in path or ".." in path.replace("\\", "/").split("/")
+
+
 class _FrontEndFiles(StaticFiles):
     """The built front-end. The browser asks for the start page each time, because it names the script files of one build; those
     have a new name in every build, so the browser may keep them."""
+
+    def lookup_path(self, path):
+        return ("", None) if _leaves_the_folder(path) else super().lookup_path(path)
 
     def file_response(self, full_path, *args, **kwargs):
         response = super().file_response(full_path, *args, **kwargs)
@@ -1252,11 +1263,11 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     @router.get("/projects/{name}/run/files/{path:path}")
     def run_file(name: str, path: str) -> FileResponse:
         run_folder = run_folder_of(name).resolve()
-        try:
-            file_path = (run_folder / path).resolve()    # an absolute or '..' path ends up outside the run folder
-            inside_run_folder = file_path.is_relative_to(run_folder) and file_path.is_file()
-        except (OSError, ValueError):
-            inside_run_folder = False
+        file_path, inside_run_folder = run_folder, False
+        if not _leaves_the_folder(path):        # before the lookup, not after it
+            with contextlib.suppress(OSError, ValueError):
+                file_path = (run_folder / path).resolve()       # a link in the run folder could still lead out of it
+                inside_run_folder = file_path.is_relative_to(run_folder) and file_path.is_file()
         if not inside_run_folder:
             raise ProjectError(f"There is no result file '{path}'.", status_code=404)
         return FileResponse(file_path, headers=NO_CACHE)
