@@ -1490,6 +1490,7 @@ def carve_with_planes(
             f"direction for a tilted plane. On exactly horizontal surfaces the ray "
             f"goes straight up and protects only the sky directly above; on nearly "
             f"horizontal ones it follows the small horizontal tilt of the normal.",
+            points=int(flat.sum()), all_points=len(lens),
         )
     np.maximum(lens, 1e-9, out=lens)
     n_xy[:, :2] /= lens

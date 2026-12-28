@@ -25,8 +25,9 @@ from typing import Iterable, Union
 from pydantic import BaseModel
 
 from ..errors import StageChainError
+from ..package_version import __version__
 from ..pydantic_schemas import (
-    ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdingManifest,
+    ExportingManifest, MassingManifest, PreprocessingManifest, StageManifest, ThresholdingManifest,
     schema_from_json, schema_to_json,
 )
 
@@ -72,8 +73,9 @@ def begin_stage(out_dir: Union[Path, str], output_names: Iterable[str]) -> Path:
     return folder
 
 
-def commit_manifest(folder: Path, manifest: BaseModel) -> None:
-    """Write *manifest* as ``manifest.json`` in *folder*; a stage does this last."""
+def commit_manifest(folder: Path, manifest: StageManifest) -> None:
+    """Write *manifest*, with the version of this package, as ``manifest.json`` in *folder*; a stage does this last."""
+    manifest = manifest.model_copy(update={"usc_version": __version__})
     (Path(folder) / MANIFEST_NAME).write_text(schema_to_json(manifest), encoding="utf-8")
 
 

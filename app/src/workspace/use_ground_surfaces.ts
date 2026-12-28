@@ -1,4 +1,4 @@
-// Test surfaces drawn on the ground (design/test-surfaces-on-ground.md): the tool of the site editor that draws them, and the drawn set
+// Test surfaces drawn on the ground: the tool of the site editor that draws them, and the drawn set
 // it edits. Draw saves the closed outline at once as a new set ("Ground n") and turns to editing it; Edit outline reads a set's outline
 // and edits it; every change (a vertex moved, a hole drawn) is shown at once and saved over the set, the saves sent one after another so
 // quick changes build on each other. Undo and Redo step through this editing session's outlines, each saved again; closing the editor

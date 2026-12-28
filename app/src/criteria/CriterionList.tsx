@@ -1,4 +1,4 @@
-// The criteria of a project (spec 7.2), also one: their cards in carving order, the selected one marked, then Add criterion, which
+// The criteria of a project, also one: their cards in carving order, the selected one marked, then Add criterion, which
 // opens a short menu of the modes. With several cards, a card moves by dragging its handle onto another card, or with the arrow keys on its
 // handle; its menu renames (in a dialog), duplicates, or deletes (after a confirmation; never the only criterion). A change the
 // service refuses is said under the cards.

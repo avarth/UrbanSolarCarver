@@ -1,4 +1,4 @@
-// The window of an outline import (design/site-import.md): the count and wording, Place on terrain only with terrain, and what Import sends.
+// The window of an outline import: the count and wording, Place on terrain only with terrain, and what Import sends.
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { OutlinesReply } from "../api_client/client";

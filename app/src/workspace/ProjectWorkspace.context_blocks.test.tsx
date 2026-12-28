@@ -1,4 +1,4 @@
-// Drawn context blocks in the workspace (design/context-blocks.md): read from the service, drawn in the Context layer with the
+// Drawn context blocks in the workspace: read from the service, drawn in the Context layer with the
 // context files, drawn and edited in the Site section with the site editor, saved whole.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -309,7 +309,7 @@ test("a click inside both a site and a block edits the smaller of the two", asyn
   expect(editor()!.textContent).toContain("Editing Large block");
 });
 
-// --- A site or block shown while its row is pointed at (design/site-block-hover.md)
+// --- A site or block shown while its row is pointed at
 
 /** The size [x, y, z] of the shape the view highlights, in metres; null while nothing is highlighted. */
 function highlightedSize(): number[] | null {

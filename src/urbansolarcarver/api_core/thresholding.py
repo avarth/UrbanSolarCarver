@@ -116,6 +116,7 @@ def _apply_score_smoothing(raw, kind, voxel_size, score_smoothing, occ=None):
             "smoothing_radius_clipped",
             f"score_smoothing={requested_m:g} m is {requested_m / voxel_size:.2g} voxels; clipped to "
             f"{sigma_voxels:g} voxels ({radius_m:g} m).",
+            radius_m=f"{radius_m:g}",
         )
     # A NaN or Inf score has no score mass (it is carved on its own, as check_finite_scores warns): it adds 0 to the blur of
     # its neighbours and keeps its own value, instead of spreading to every voxel the kernel reaches.
@@ -752,12 +753,17 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     no_open_rays = curve_rule and not no_decision and open_empty_total <= 0.0
     if no_open_rays:
         if view_measure.targets is not None:
-            message = ("thresholding: no test point sees any view target on an empty site, so there is no view to "
-                       "keep. Nothing is carved. Check the side the targets' faces face.")
+            report_issue(
+                "view_no_open_rays",
+                "thresholding: no test point sees any view target on an empty site, so there is no view to "
+                "keep. Nothing is carved. Check the side the targets' faces face.",
+                looking_at="targets")
         else:
-            message = ("thresholding: no test point sees any view region on an empty site, so there is no view to "
-                       "keep. Nothing is carved. A test surface facing up sees no region below the horizon.")
-        report_issue("view_no_open_rays", message)
+            report_issue(
+                "view_no_open_rays",
+                "thresholding: no test point sees any view region on an empty site, so there is no view to "
+                "keep. Nothing is carved. A test surface facing up sees no region below the horizon.",
+                looking_at="regions")
 
     # The other weighted modes measure the performance: its curve comes before the cutoff, which performance_kept reads from it.
     measure = curve_of_performance = performance_key = None
@@ -803,14 +809,16 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                                progress=performance_part(curve_part, 1.0))
         thr_val = taken.cutoff
         if taken.outcome == "not_reached":
-            most = taken.open_now / float(measure.open_empty.sum())
             asked = asked_percent(float(spec.value))
-            in_the_way = (" The kept volume holds voxels that stand in the way and are never carved." if kept_voxels.any()
+            most = percent_below(taken.open_now / float(measure.open_empty.sum()), float(asked))
+            kept_volume_in_the_way = bool(kept_voxels.any())
+            in_the_way = (" The kept volume holds voxels that stand in the way and are never carved." if kept_volume_in_the_way
                           else "")
             report_issue(
                 "performance_kept_not_reached",
-                f"thresholding: the performance is {percent_below(most, float(asked))}% at most, less than the {asked}% "
+                f"thresholding: the performance is {most}% at most, less than the {asked}% "
                 f"asked for. The result carves the least that keeps this much.{in_the_way}",
+                most_percent=most, kept_volume_in_the_way=kept_volume_in_the_way,
             )
     elif spec.method == "view_kept":
         target = float(spec.value)
@@ -836,6 +844,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 "view_kept_not_reached",
                 f"thresholding: the view kept is {100 * most:.1f}% at most, less than the {100 * target:.1f}% asked for. "
                 "The result carves the least that keeps this much.",
+                most_percent=f"{100 * most:.1f}",
             )
             if candidates.size and most > kept_without_carving + _VIEW_KEPT_TOLERANCE:
                 # Of the cutoffs that keep the most view, the largest carves least: no voxel is carved that opens nothing.
@@ -872,6 +881,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             "view_height_above_points",
             f"thresholding: views are to be kept from {float(spec.value):g} m up, above the highest test point "
             f"({points_top_m:g} m above the lowest), so no test point is counted and no voxel is carved for the views.",
+            from_height_m=f"{float(spec.value):g}", highest_point_m=f"{points_top_m:g}",
         )
     if curve_of_performance is not None and taken is None:
         taken = figures_at(thr_val, curve_of_performance, measure, mask_at, device=options.device,
@@ -888,35 +898,58 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         pass    # the performance block says it: the share asked is already there
     elif (mask & decide).sum() == decide.sum():
         if spec.method == "view_kept":
-            message = (f"The view asked for is already kept without carving: "
-                       f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept.")
+            report_issue(
+                "nothing_carved",
+                f"The view asked for is already kept without carving: "
+                f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept.",
+                rule="view_kept")
         elif height_rule:
             # With a kept volume, voxels may stand on the sight lines and stay (view_counted_points_lose_view says so)
-            which = "No voxel this criterion decides stands" if kept_voxels.any() else "No voxel stands"
-            message = (f"{which} on a sight line of the test points from {float(spec.value):g} m up, so "
-                       f"nothing is carved.")
+            beside_kept_volume = bool(kept_voxels.any())
+            which = "No voxel this criterion decides stands" if beside_kept_volume else "No voxel stands"
+            report_issue(
+                "nothing_carved",
+                f"{which} on a sight line of the test points from {float(spec.value):g} m up, so "
+                f"nothing is carved.",
+                rule="view_from_height", from_height_m=f"{float(spec.value):g}", beside_kept_volume=beside_kept_volume)
         else:
-            message = (f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "
-                       f"may be too high.")
-        report_issue("nothing_carved", message)
+            report_issue(
+                "nothing_carved",
+                f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "
+                f"may be too high.",
+                rule="cutoff")
     elif not ((masks.final if height_rule or keeps_performance else mask) & decide).any():
         # Under the height rule and performance_kept the envelope is what the user gets, after carve-above and the slope
         # limit; the other methods report the cut of the cutoff itself.
         if spec.method == "view_kept" and mask.any():
             # Voxels this criterion does not decide (a kept volume, another criterion's) stay
-            message = ("Keeping the view asked for carves every voxel this criterion decides. "
-                       "Only the voxels it does not decide are kept.")
+            report_issue(
+                "everything_carved",
+                "Keeping the view asked for carves every voxel this criterion decides. "
+                "Only the voxels it does not decide are kept.",
+                rule="view_kept", others_remain=True)
         elif spec.method == "view_kept":
-            message = "Keeping the view asked for removes the whole volume. Every voxel is carved."
+            report_issue(
+                "everything_carved",
+                "Keeping the view asked for removes the whole volume. Every voxel is carved.",
+                rule="view_kept", others_remain=False)
         elif keeps_performance:
-            message = "Keeping the performance asked for carves every voxel this criterion decides."
+            report_issue(
+                "everything_carved",
+                "Keeping the performance asked for carves every voxel this criterion decides.",
+                rule="performance_kept")
         elif height_rule:
-            message = (f"Keeping every view from {float(spec.value):g} m up removes the whole volume. "
-                       f"Every voxel is carved. A greater height counts fewer test points and keeps more.")
+            report_issue(
+                "everything_carved",
+                f"Keeping every view from {float(spec.value):g} m up removes the whole volume. "
+                f"Every voxel is carved. A greater height counts fewer test points and keeps more.",
+                rule="view_from_height", from_height_m=f"{float(spec.value):g}")
         else:
-            message = (f"Thresholding produced an all-False mask (everything carved). Threshold value {thr_val:.4g} "
-                       f"may be too low.")
-        report_issue("everything_carved", message)
+            report_issue(
+                "everything_carved",
+                f"Thresholding produced an all-False mask (everything carved). Threshold value {thr_val:.4g} "
+                f"may be too low.",
+                rule="cutoff")
     carve_above_removed = int(masks.by_cutoff.sum()) - int(masks.before_slope.sum()) if carve_above else 0
     mask_before_slope, mask = masks.before_slope, masks.final
     slope_removed = int(mask_before_slope.sum()) - int(mask.sum())
@@ -950,6 +983,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 f"thresholding: the test points from {float(spec.value):g} m up keep {_percent_short_of_all(counted_kept)}% "
                 f"of their view, not all of it. The kept volume holds voxels on their sight lines, and these are "
                 f"never carved.",
+                from_height_m=f"{float(spec.value):g}", kept_percent=_percent_short_of_all(counted_kept),
             )
 
     performance = None

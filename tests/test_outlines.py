@@ -1,4 +1,4 @@
-"""Outlines from DXF and OBJ files, and the faces of DXF files for mesh inputs (outlines.py, design/site-import.md)."""
+"""Outlines from DXF and OBJ files, and the faces of DXF files for mesh inputs (outlines.py)."""
 import ezdxf
 import numpy as np
 import pytest

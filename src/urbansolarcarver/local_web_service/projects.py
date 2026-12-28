@@ -37,7 +37,7 @@ from . import context_blocks, ground_surfaces, location_data, picked_surfaces, s
 from .api_models import GroundOutline, SurfacePick, SurfaceSetJson, ViewFeatureJson, ViewFeaturesBody
 from .api_models import (
     ColdPeriodDates, ColdPeriodReply, ConfigReply, CriterionEntry, ExampleProject, GridPlanReply, HeightsJson, InputFileInfo, InputFilesReply,
-    NEW_PROJECT_HEIGHTS, NearestCityReply, ProjectJson, ProjectSummary, SiteJson, SiteLocationReply, StudyEntry, TimeZoneOrigin,
+    NEW_PROJECT_HEIGHTS, PROJECT_FORMAT, NearestCityReply, ProjectJson, ProjectSummary, SiteJson, SiteLocationReply, StudyEntry, TimeZoneOrigin,
 )
 from .criteria import (
     kept_volume_service_path, has_typed_location, LOCATION_KEYS,
@@ -46,6 +46,7 @@ from .criteria import (
     reads_weather_file, LIFTED_TO_SHARED, lifted_from_config, set_criterion_settings, split_settings, with_lifted_settings,
 )
 from .example_catalog import read_examples
+from .project_file import ProjectFromNewerVersion, parse_project_json
 from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, check_not_a_windows_device_name, validate_project_name
 from .project_removal import ProjectRemovalRefused, check_project_folder_can_be_removed, discard_folder, move_to_recycle_bin
 from ..check_files import run_geometry_files
@@ -69,7 +70,7 @@ NEW_PROJECT_MODULE_M = 10.0
 WEATHER_FILE_NAME = "weather.epw"
 INPUTS_FOLDER = "inputs"
 # Where a removed input's stored file goes, one folder per role (inputs/removed/<role>/): removing a file takes it out of the
-# project and its calculations but keeps it, so an accidental removal is undone by adding it again (user, 2026-11-09).
+# project and its calculations but keeps it, so an accidental removal is undone by adding it again (decided 2026-11-09).
 REMOVED_INPUTS_FOLDER = "removed"
 # Beside a removed surface set's file, its name and picks (SurfaceSetJson), so that an undo brings the set back as it was.
 SET_RECORD_SUFFIX = ".set.json"
@@ -318,7 +319,7 @@ class ProjectStore:
         self.write_project_json(project_name, ProjectJson(name=project_name, created=created, example=example, mode_to_choose=mode_to_choose,
                                                           heights=HeightsJson.model_validate(NEW_PROJECT_HEIGHTS)))
         try:
-            # A 10 m module: the user found 8 to 12 m floor modules read as rooms and flats (design/develop-workspace.md);
+            # A 10 m module: floor modules of 8 to 12 m read as rooms and flats;
             # the engine's default for the CLI and Python stays 3 m.
             self.write_config_from_values(project_name, {"mode": mode, "min_plate_dimension": NEW_PROJECT_MODULE_M, **(settings or {})})
         except BaseException:
@@ -348,6 +349,7 @@ class ProjectStore:
         could have made: no project.json, a name the service would not accept, or a project.json
         or config.yaml that cannot be read. One bad folder must not hide the other projects.
         A config.yaml with a YAML syntax error is read as holding no settings, so its project is listed without a mode.
+        A project saved by a newer version is listed without a mode too: opening it says that it needs that version.
         """
         if not self._projects_folder.is_dir():
             return []
@@ -357,6 +359,10 @@ class ProjectStore:
                 continue
             try:
                 summaries.append(self.summary(project_folder.name))
+            except ProjectFromNewerVersion:
+                modified = self._modified(project_folder)
+                summaries.append(ProjectSummary(name=project_folder.name, created=modified, modified=modified, mode="",
+                                                picture=_picture_fingerprint(project_folder)))
             except ProjectError:
                 continue
         return summaries
@@ -558,6 +564,7 @@ class ProjectStore:
 
         On Windows a file that is open cannot be replaced, so a read without the lock can make a concurrent
         write_project_json fail with PermissionError (for example the record a finished run writes).
+        ProjectFromNewerVersion when a later version saved it: its file is not touched.
 
         A project made on the branch of the Views mode, whose Views criteria store typed view_regions, has them turned into view
         features here (view_features.features_from_typed_regions), and project.json and config.yaml are written then, still under
@@ -566,7 +573,7 @@ class ProjectStore:
         with self.project_lock(name):
             project_json_path = self.open(name) / PROJECT_JSON_FILE_NAME
             try:
-                project_json = ProjectJson.model_validate_json(project_json_path.read_text(encoding="utf-8"))
+                project_json = parse_project_json(project_json_path.read_text(encoding="utf-8"), name)
             except (ValidationError, OSError, UnicodeDecodeError) as error:
                 raise ProjectError(f"{PROJECT_JSON_FILE_NAME} of '{name}' cannot be read: {error}", status_code=422) from error
             if view_features.features_from_typed_regions(project_json):
@@ -575,7 +582,9 @@ class ProjectStore:
             return project_json
 
     def write_project_json(self, name: str, data: ProjectJson) -> None:
-        """Write project.json through a temporary file in the same folder, so a reader never sees a partial file."""
+        """Write project.json, in the format of this version, through a temporary file in the same folder, so a reader never sees
+        a partial file."""
+        data.format_version = PROJECT_FORMAT
         project_folder = self._project_folder(name)
         descriptor, temporary_path = tempfile.mkstemp(dir=project_folder, prefix=PROJECT_JSON_FILE_NAME, suffix=".tmp")
         try:
@@ -733,7 +742,7 @@ class ProjectStore:
         """Remove a criterion, its run folder (run/criteria/<id>/) and its joined test surface file; 404 for an unknown one, and
         ProjectError(422) for the only one (a project holds at least one criterion). Nothing changes then.
 
-        Its test surface files stay in the project as surface sets, used or not (design/test-surfaces-on-context.md). Its id is not
+        Its test surface files stay in the project as surface sets, used or not. Its id is not
         used again.
         The criteria left keep their switches: one left that is bypassed stays so (a run then refuses to start until it is on).
         """
@@ -836,7 +845,7 @@ class ProjectStore:
 
     def delete_study(self, name: str, study_id: str) -> None:
         """Remove a study, its joined test surface file and its results folder (simulate/<id>, to the recycle bin); 404 for an unknown
-        one. Its id is not used again. Its test surface files stay in the project: a study owns none (user, 2026-11-07). A folder that
+        one. Its id is not used again. Its test surface files stay in the project: a study owns none (decided 2026-11-07). A folder that
         cannot be moved (a program has it open) stays, and the study is gone from the list all the same."""
         with self.project_lock(name):
             project_folder = self.open(name)
@@ -898,7 +907,7 @@ class ProjectStore:
         """Take a test surface file out of the study *study_id* and build its joined file again (none when no file is left).
 
         The stored file stays in the project even when no criterion or other study lists it: a study picks among the project's test
-        surface files and owns none (user, 2026-11-07). ProjectError 404 for an unknown study or a file the study does not list.
+        surface files and owns none (decided 2026-11-07). ProjectError 404 for an unknown study or a file the study does not list.
         Nothing is removed unless the joined file could be built.
         """
         with self.project_lock(name):
@@ -1104,7 +1113,7 @@ class ProjectStore:
         was kept at, or None.
 
         ProjectError 404 for an unknown set, 422 while a criterion or study uses it as a test surface (the reason names them): it is
-        switched off there first (user, 2026-11-09). A set that criteria pick as a target asks first: 422 naming them unless
+        switched off there first (decided 2026-11-09). A set that criteria pick as a target asks first: 422 naming them unless
         *drop_target_picks*, with which the set leaves their targets and config.yaml is written again."""
         with self.project_lock(name):
             project_folder = self.open(name)
@@ -1793,7 +1802,7 @@ class ProjectStore:
             return self._file_info(project_json, test_surfaces.ROLE, file_name)
 
     def draw_surface_set(self, name: str, outline: GroundOutline, set_name: str | None, replace: str | None) -> InputFileInfo:
-        """Make a surface set from *outline* drawn on the ground (design/test-surfaces-on-ground.md): a new stored test surface file
+        """Make a surface set from *outline* drawn on the ground: a new stored test surface file
         (ground_<n>.ply, named *set_name* or "Ground n"), or the drawn set *replace*, whose outline it becomes; the criteria and
         studies that use it are joined again.
 

@@ -1,5 +1,5 @@
 // The tools that align the base image in the view: two-point match, Scale, Turn and Move. This is the order of their clicks, without
-// the view: which click is due, what a click does, and the alignment the finished clicks give. Task 7's tool feeds it the clicks.
+// the view: which click is due, what a click does, and the alignment the finished clicks give. BaseImageAligner feeds it the clicks.
 import { messages } from "../messages";
 import {
   movedTo, scaledAbout, turnedToBearing, turnedToLine, twoPointMatch, TOO_CLOSE_METRES, TOO_CLOSE_PIXELS,

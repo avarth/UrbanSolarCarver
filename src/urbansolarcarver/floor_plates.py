@@ -971,8 +971,8 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
     whole module.
 
     *ground* ((nx, ny, nz) bool, the cells below the terrain; None: no
-    terrain) lets a floor reach into sloped ground (user, 2026-10-28: "partly
-    buried floor plates should be ok"): a cell below the ground counts as
+    terrain) lets a floor reach into sloped ground (decided 2026-10-28: a
+    building on a slope has partly buried floors): a cell below the ground counts as
     filled and as inside the envelope, so a module is built when its part
     above the ground stays in the maximum volume; a module wholly below the
     ground over the floor's height is not built; and a module whose columns
@@ -1022,9 +1022,10 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
 
 
 # ----------------------------------------------------------------- trimming to FAR and coverage
-# The Develop workspace (design/develop-workspace.md) trims the full fill: whole stacks go while the footprint exceeds its
+# The Develop workspace trims the full fill: whole stacks go while the footprint exceeds its
 # target, then the top built modules of the tallest stacks while the floor area exceeds the FAR target. A stack is a bay over
-# its floors; kept is (F, B) bool. Ties go by the keep side: "frontage" removes the bays deepest behind their facade first,
+# its floors; kept is (F, B) bool. The lowest stacks go first, so the floor area stays where the envelope is tall; the top module goes
+# first, so what is left still stands on built modules. Ties go by the keep side: "frontage" removes the bays deepest behind their facade first,
 # "interior" those nearest it; then the lower bay index.
 
 def _removal_order(depth, keep_side):

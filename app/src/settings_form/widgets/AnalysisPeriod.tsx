@@ -1,4 +1,4 @@
-// The analysis period (R2 4.3): the six period settings as one control. A year strip of twelve months with a start and an end date
+// The analysis period: the six period settings as one control. A year strip of twelve months with a start and an end date
 // handle, an hour strip of 0 to 23 h with a start and an end hour handle, each handle with its value in a bubble over it ("21 Dec",
 // "10 h"), and a row of presets that set the dates and keep the hours. A click on a bubble, or Enter on its handle, lets the value be
 // typed ("21 Dec", "21/12", "10", "10:00"; ScaleStrip). The strips are drawn by ScaleStrip, which the balance

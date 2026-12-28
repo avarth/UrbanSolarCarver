@@ -1,4 +1,4 @@
-"""The form the massing stage builds from the modules of a carved envelope (design/develop-workspace.md).
+"""The form the massing stage builds from the modules of a carved envelope.
 
 :class:`MassingPlan` holds the modules (bays) of one envelope and answers, for a set of massing settings, which modules
 are built on which floor: the full fill trimmed to the floor area ratio, the site coverage and the height limit, on the
@@ -62,7 +62,7 @@ def smallest_bay_area(bay_area):
 
 def trimmed_to_the_rules(floors, settings, *, bay_area, bay_depth, relabel, drawn_area, uncapped, footprint_area):
     """*floors* trimmed to the floor area ratio and site coverage of *settings* (unchanged when neither is set), and the
-    figures of the ``development`` block of plates.json (design/develop-workspace.md).
+    figures of the ``development`` block of plates.json.
 
     The trimming orders modules by their bay area (floor_plates.trim_bays); the floor area that counts is that of the plates
     as drawn (*drawn_area* of a list of floors), which the narrow-part pass and the drawing of plates make differ. So after
@@ -364,7 +364,7 @@ class MassingPlan:
         *group_full* is the envelope's full fill on the plot, *site_kept*
         the maximum volume's on it, on the floors of *site_base*.
 
-        What the rules leave around the form (design/develop-workspace.md): the room, the envelope's modules the form could still
+        What the rules leave around the form: the room, the envelope's modules the form could still
         take within coverage and the height limit if FAR allowed it (room.obj); and the cut, the floors the form would need beyond
         the envelope to reach FAR, still within coverage, the height limit and the maximum volume (outside.obj)."""
         settings, bay_area, bay_depth = self.settings, self.bay_area, self.bay_depth

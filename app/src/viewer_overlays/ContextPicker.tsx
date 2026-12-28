@@ -1,4 +1,4 @@
-// Picking test surfaces on the existing surroundings or on the maximum volume (design/test-surfaces-on-context.md, step 1): a scene tool,
+// Picking test surfaces on the existing surroundings or on the maximum volume: a scene tool,
 // as the site editor is. A switch in the bar says which of the two the clicks go to, while the project has both: the see-through maximum
 // volume often stands in front of the surroundings. A click picks the flat piece under the pointer (context_pieces.ts), drawn in the criterion's colour; a click
 // on a picked piece drops it. The bar at the top of the view says what to do and holds the set the picks go to: a new set (its name,

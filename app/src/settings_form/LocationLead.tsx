@@ -1,4 +1,4 @@
-// The Location group of Settings (design/place-on-planet.md, 4.5): what it draws first (the weather file, how far it is from the
+// The Location group of Settings: what it draws first (the weather file, how far it is from the
 // site, and the switch that takes the location from it) and what it adds to the three fields. The fields themselves are the
 // form's (setting_presentation.json); the location is saved through the same saver as every shared setting, as three values or as
 // three nulls (the service derives the source: typed when it holds the three, the weather file's when it holds none), with

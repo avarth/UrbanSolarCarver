@@ -1,4 +1,4 @@
-// One setting in the form (UX 7, 11): its plain label with the "i" of its tooltip, the control with the unit beside the value,
+// One setting in the form: its plain label with the "i" of its tooltip, the control with the unit beside the value,
 // and, after a rejected save, the message under it with a warning icon and the field outlined in the error colour.
 import { useId, useState, type ReactNode } from "react";
 import { messages } from "../messages";

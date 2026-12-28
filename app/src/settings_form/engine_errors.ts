@@ -1,4 +1,4 @@
-// The engine's config errors in the interface's words (UX 11). The engine writes its messages for the YAML and the command
+// The engine's config errors in the interface's words. The engine writes its messages for the YAML and the command
 // line: config names ("voxel_size"), and for an error of the whole config (a model validator) no field and Pydantic's
 // "Value error, " in front. Here such an error goes under every setting it names, so their fields are outlined and their
 // folds open; the known ones are said in the interface's own sentences, and any other has the labels in place of the names.

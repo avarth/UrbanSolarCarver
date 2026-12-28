@@ -174,7 +174,7 @@ def test_a_massing_with_a_transfer_and_no_mesh_of_what_stands_is_out_of_date(bui
 
 
 def test_massing_alone_runs_while_the_envelope_is_out_of_date_and_the_envelope_keeps_its_mark(built_project):
-    """Review Focus 5 (R2 5): Build massing and Build envelope each run their own stage; the other part keeps its out-of-date mark."""
+    """Build massing and Build envelope each run their own stage; the other part keeps its out-of-date mark."""
     store, name, worker = built_project
     change_settings(store, name, performance_kept=0.3)
     assert run_and_wait(worker, name, ["thresholding"]).stages == ["thresholding"]

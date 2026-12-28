@@ -1,4 +1,4 @@
-// Develop (design/develop-workspace.md): a panel over the 3D view with the development settings (FAR, coverage, height limit, plot
+// Develop: a panel over the 3D view with the development settings (FAR, coverage, height limit, plot
 // area, allocation, keep side) and the building massing's, Build massing, the figures from plates.json, the storeys and the downloads.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";

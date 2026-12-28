@@ -1,4 +1,4 @@
-// The compass ring of R2 2, one of the ground aids: a circle on the ground around the whole scene, with a tick every 10 degrees
+// The compass ring, one of the ground aids: a circle on the ground around the whole scene, with a tick every 10 degrees
 // and a longer tick and the letters N, E, S and W every 90 degrees, turned by North direction. It lies on the rim of the scene
 // hemisphere (sky_dome.ts), the one the sun path and the sky dome are drawn on. Its azimuths are degrees clockwise from +Y, the
 // north_deg convention the compass overlay reads (compass.ts), so the ring's N and the overlay's needle always agree.

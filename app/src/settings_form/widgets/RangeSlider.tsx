@@ -1,4 +1,4 @@
-// A ranged number setting (R2 4.1): a slider over the range people normally use, with a number field beside it that takes any
+// A ranged number setting: a slider over the range people normally use, with a number field beside it that takes any
 // value the engine accepts. A value outside the slider's range pins the handle at the end of its track, and the slider still says
 // the value itself to a screen reader. An empty value (automatic) shows a hollow handle at the value the engine uses when it is
 // known, else in the middle of the track; the value stays empty until the slider is moved. Every move is passed on; the form saves

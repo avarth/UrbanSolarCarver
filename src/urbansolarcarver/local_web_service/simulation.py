@@ -58,7 +58,7 @@ SET_LOCATION = "Set the location in Inputs"
 BUILD_ENVELOPE = "Build the envelope first, in Envelope"
 BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
-# A study that traces the base volume waits for a base height (design/base-height.md).
+# A study that traces the base volume waits for a base height.
 SET_BASE_HEIGHT = "Set a base height in Project settings"
 # A study of distant features in view waits for one that is painted, and picked.
 PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"

@@ -1,4 +1,4 @@
-// The base image in the open project (design/base-image.md): the Base image panel of the view toolbar against the fake service, the
+// The base image in the open project: the Base image panel of the view toolbar against the fake service, the
 // plane in the view's base_image slot, the starting placement saved once, and Reset. jsdom cannot decode an image, so loadImageBitmap answers a bitmap of 1201 x 833.
 import * as THREE from "three";
 import { act } from "react";

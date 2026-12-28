@@ -1,4 +1,4 @@
-"""Sites imported from DXF and OBJ files, and the terrain's heights for Place on terrain (design/site-import.md).
+"""Sites imported from DXF and OBJ files, and the terrain's heights for Place on terrain.
 
 The service reads a file's closed polylines (the engine's outlines.py), places them in the model and keeps the file in inputs/sites/;
 it adds no site: the page adds the outlines it is given with PUT sites, as a drawing adds one, so the sites' checks and the page's undo
@@ -9,9 +9,9 @@ lowest vertex of all outlines in the file, so outlines keep their levels relativ
 level, and survey elevations do not move the model. The drawing level is the one drawing uses (app/src/sites/site_drawing.ts): the
 lowest vertex of the sites already there; for the first sites the lowest level of the existing surroundings and terrain, else 0.
 
-Nesting (design/site-holes.md): an outline wholly inside another becomes a hole of the smallest outline around it; one inside a hole
+Nesting: an outline wholly inside another becomes a hole of the smallest outline around it; one inside a hole
 is a site again (an island), and so on: outlines inside an even number of others are sites, inside an odd number holes. Sites may not
-overlap (user, 2026-11-12): an outline that shares an area with an earlier one of the file, or with a site already in the project, is
+overlap (decided 2026-11-12): an outline that shares an area with an earlier one of the file, or with a site already in the project, is
 left out with the reason.
 """
 from __future__ import annotations

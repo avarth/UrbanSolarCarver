@@ -124,7 +124,7 @@ test("Sun hours with a typed location and no weather file is not held back for a
   expect(reasonId === null ? "" : document.getElementById(reasonId)!.textContent).not.toMatch(/location|weather file/i);
 });
 
-test("Solar heating's Open Inputs switches to Inputs, opens Location and focuses the weather file's Import, not the location (Review Focus 2)", async () => {
+test("Solar heating's Open Inputs switches to Inputs, opens Location and focuses the weather file's Import, not the location", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), withoutWeatherFile(true, { mode: "benefit" }));
   openStep("Criteria");
   act(() => buttonIn(pinnedBar(), "Open Inputs").click());

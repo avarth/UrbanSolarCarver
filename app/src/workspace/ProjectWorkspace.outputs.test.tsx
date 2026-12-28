@@ -1,4 +1,4 @@
-// Outputs (design/workspace-modes.md, stage 1): the workspace that holds every file to take away and the mesh format. Envelope has no
+// Outputs: the workspace that holds every file to take away and the mesh format. Envelope has no
 // Export step and Develop no download list; Files in Outputs, a format setting to fix and a format run's warnings lead there.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -153,7 +153,7 @@ test("a format change with only the massing built rebuilds the massing", async (
   expect(service.runsStarted).toEqual([["massing"]]);
 });
 
-test("while the carving is locked, a mesh format change is stored but builds nothing, and Outputs says why (M10)", async () => {
+test("while the carving is locked, a mesh format change is stored but builds nothing, and Outputs says why", async () => {
   const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
   service = new FakeService(built, CARVING);
   await openWorkspace(service, project(built, { final_mesh_format: "ply" }));

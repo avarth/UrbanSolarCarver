@@ -1,4 +1,4 @@
-// The runs and saves of a project with several criteria (spec 7.3), against a fake service of a chain: progress per criterion and on
+// The runs and saves of a project with several criteria, against a fake service of a chain: progress per criterion and on
 // the cards, refusals at their card, the carving lock per criterion and the live rethreshold from an earlier criterion.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -288,7 +288,7 @@ test("the selected criterion's carving locks only while its own analysis is out 
   await waitForTheSave();
   await settle();
   expect(chainService.patches.map((patch) => patch.id)).toEqual(["1"]);
-  expect(chainService.count("POST /runs")).toBe(0);          // tracing criterion 2 is for Run analysis to start (M10)
+  expect(chainService.count("POST /runs")).toBe(0);          // tracing criterion 2 is for Run analysis to start
   expect(panel().textContent).toContain("Run the analysis for Spring sun on windows first");
   await select("Spring sun on windows");
   expect(thresholdField().disabled).toBe(true);

@@ -1,4 +1,4 @@
-// Sun positions per hour (UX 7): a choice of the timesteps the engine accepts, each with the interval it gives.
+// Sun positions per hour: a choice of the timesteps the engine accepts, each with the interval it gives.
 import { messages } from "../../messages";
 import type { ControlProps } from "./NumberInput";
 

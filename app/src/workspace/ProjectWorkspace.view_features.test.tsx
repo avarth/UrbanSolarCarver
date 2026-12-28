@@ -212,7 +212,7 @@ test("a run stopped for a feature too small to hold a direction cell says so and
   service.viewFeatures = [SEA, HILLS];
   await openPicks(service, [1, 2]);
   await pressRunAnalysis();
-  FakeWebSocket.opened[0].send({ type: "run_failed", error_type: "ValueError", message: "preprocessing: view region 'Hills' holds no cell at a cell size of 0.5 by 0.5 degrees", field_errors: [] });
+  FakeWebSocket.opened[0].send({ type: "run_failed", error_type: "ViewRegionTooSmallError", message: "too small", field_errors: [], values: { region: "Hills" } });
   await settle();
   expect(container().textContent).toContain("The feature Hills is too small for this run. Paint more squares for it.");
   await act(async () => linkButton("Go to features to keep in view").click());
@@ -230,7 +230,8 @@ test("a warning about the ground of one feature opens the pane with that feature
   await pressRunAnalysis();
   const run = FakeWebSocket.opened[0];
   run.send({ type: "issue", stage: "preprocessing", code: "view_below_horizon_without_ground",
-            message: "preprocessing: view region 'Hills' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance." });
+            message: "preprocessing: view region 'Hills' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance.",
+            values: { region: "Hills", terrain_blocks_nothing: false } });
   run.send({ type: "run_finished", stages: ["preprocessing"], files: [] });
   await settle();
   await act(async () => linkButton("1 warning").click());           // the pinned bar folds the warnings behind one line
@@ -350,7 +351,8 @@ async function warnAbout(featureName: string) {
   await pressRunAnalysis();
   const run = FakeWebSocket.opened[0];
   run.send({ type: "issue", stage: "preprocessing", code: "view_below_horizon_without_ground",
-            message: `preprocessing: view region '${featureName}' goes below the horizon, but the run has no terrain and the region has no "starts at" distance.` });
+            message: `preprocessing: view region '${featureName}' goes below the horizon, but the run has no terrain and the region has no "starts at" distance.`,
+            values: { region: featureName, terrain_blocks_nothing: false } });
   run.send({ type: "run_finished", stages: ["preprocessing"], files: [] });
   await settle();
   await act(async () => linkButton("1 warning").click());
@@ -928,7 +930,7 @@ test("unticking a target set hides its outline and its patches", async () => {
   expect(targetsShading("View remaining")!.getAttribute("aria-pressed")).toBe("true");        // the switch stays, for when the set is ticked again
 });
 
-// --- The section and the other modes (design/inputs-panels.md)
+// --- The section and the other modes
 
 /** A ray from the band's eye at *bearing* and *altitude* (degrees): it meets the band on that square. */
 function rayToBand(bearing: number, altitude: number) {

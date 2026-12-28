@@ -101,7 +101,7 @@ export function useStageStatus({ project, criteria, form, runs, onInputFilesChan
 
   // The stage status describes the stored settings. While the form's mode or analysis settings are not those (a save waits or
   // was refused), or a save changed them and the stage status since is still to come, the analysis is out of date for the
-  // settings shown: every stage counts as out of date, so the carving rule is locked and its results are dimmed (UX 5.5), and no
+  // settings shown: every stage counts as out of date, so the carving rule is locked and its results are dimmed, and no
   // carving change can start the analysis of a mode the form does not show.
   const analysisOfOtherSettings = analysisDiffersFromStored(form) || revisionOfStageStatus < form.storedAnalysisRevision;
   const shownAs = <Stage extends string>(stagesOf: Record<Stage, StageState>): Record<Stage, StageState> => (analysisOfOtherSettings

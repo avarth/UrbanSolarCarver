@@ -341,7 +341,7 @@ class FakeEngine:
             report_progress(0, 1)
             context.raise_if_cancelled()
             if stage == "preprocessing":
-                report_issue("fake_issue", "preprocessing noticed something")
+                report_issue("fake_issue", "preprocessing noticed something", count=2)
             write_fake_stage_output(run_folder, stage, criteria, [criterion_id])
             report_progress(1, 1)
 

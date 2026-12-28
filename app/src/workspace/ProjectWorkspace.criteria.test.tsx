@@ -385,7 +385,7 @@ test("deleting criteria down to one leaves the step on the list", async () => {
   expect(editorName()).toBeNull();
 });
 
-test("the workspace made again after a rename opens on the same criterion, in the editor (Review Focus 3)", async () => {
+test("the workspace made again after a rename opens on the same criterion, in the editor", async () => {
   const stepsReported = vi.fn();
   await openChain([FACADES, WINDOWS], undefined, () => {}, [], (opened) => opened,
                   { startSteps: { open: "criteria", view: "criteria", criteria: { shows: "editor", criterionId: "2" } }, onStepsChange: stepsReported });

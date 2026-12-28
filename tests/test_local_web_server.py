@@ -1147,7 +1147,7 @@ def test_rename_delete_and_reset_are_409_and_open_folder_is_not_during_a_run_of_
         assert client.delete("/api/projects/p", params={"confirm_name": "p"}).status_code == 409
         assert client.post("/api/projects/p/reset-to-example").status_code == 409
         assert recycle_bin.folders == [] and project_names(client) == ["p"]
-        assert client.post("/api/projects/p/open-folder").status_code == 204        # R2 7.2 refuses only rename, delete and reset
+        assert client.post("/api/projects/p/open-folder").status_code == 204        # a run refuses only rename, delete and reset
         assert opener.folders == [(projects_folder / "p").resolve()]
     finally:
         worker.cancel(run_id)

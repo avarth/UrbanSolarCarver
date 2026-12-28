@@ -1,4 +1,4 @@
-// The one-line summary and the state mark of each step row (UX 4.1), and the summary of the project settings that the Settings
+// The one-line summary and the state mark of each step row, and the summary of the project settings that the Settings
 // button's tooltip gives, from what the app knows of the open project.
 import type { SiteLocationReply } from "../api_client/client";
 import { messages } from "../messages";
@@ -102,7 +102,7 @@ function criteriaSummary(state: ProjectViewState): string {
     .reduce((earlier, later) => messages.criteriaThen(earlier, later));
 }
 
-/** Whether the envelope is built (UX 4.1): "Envelope built", "Out of date" or "Not built yet". The massing is built in Develop. */
+/** Whether the envelope is built: "Envelope built", "Out of date" or "Not built yet". The massing is built in Develop. */
 function envelopeAndMassingSummary(state: ProjectViewState): string {
   const { exporting } = state.stages;
   if (exporting === "missing") return messages.notBuiltYet;
@@ -134,7 +134,7 @@ export function stepMark(step: StepName, state: ProjectViewState): StepMark {
 }
 
 /**
- * Why an open step cannot be used yet, or null when it can (UX 4.1: steps are never locked, they explain). Criteria always can:
+ * Why an open step cannot be used yet, or null when it can (steps are never locked, they explain). Criteria always can:
  * it holds the mode and Run analysis, and says itself that the carving waits for an analysis.
  */
 export function stepNotUsableYet(step: StepName, state: ProjectViewState): string | null {

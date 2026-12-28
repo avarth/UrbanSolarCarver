@@ -1,4 +1,4 @@
-// The setup window of a new project (design/new-project-setup.md, section 3), in the open project against a fake service: when it
+// The setup window of a new project, in the open project against a fake service: when it
 // opens, its three pages (Location, the way in, the heights), and what Start, Skip setup and Escape leave behind.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";

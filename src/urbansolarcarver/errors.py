@@ -39,6 +39,15 @@ class StageChainError(UrbanSolarCarverError, ValueError):
     """A stage's upstream output is missing, stale or from a different run."""
 
 
+class ViewRegionTooSmallError(UrbanSolarCarverError, ValueError):
+    """A view region is smaller than one direction cell, so a run could not look at it. ``values`` names it, for a program that
+    says the failure in its own words, as the values of an issue do."""
+
+    def __init__(self, message: str, region: str):
+        super().__init__(message)
+        self.values: dict[str, str] = {"region": region}
+
+
 class WarpBackendUnavailableError(UrbanSolarCarverError, RuntimeError):
     """NVIDIA Warp cannot run on the device, so rays cannot be traced; the
     message says why and how to repair the installation."""

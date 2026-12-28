@@ -597,7 +597,7 @@ test("the line under the skipped surfaces counts them by reason", () => {
     .toBe("3 of 43 surfaces not protected: 2 not flat, 1 too small for the grid.");
 });
 
-// The view features' band (design/preserve-views.md, "The main 3D view") ---------------------------------------------------------
+// The view features' band ---------------------------------------------------------
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] as [number, number][] };
 const BAND = { eye: [0, 0, 50] as [number, number, number], radius: 100, groundZ: 0, bottomDeg: -30 };
@@ -623,7 +623,7 @@ test("the sun's panel lies in the tool column", () => {
   expect([...column.children].map((child) => child.className)).toEqual(["test-sun-panel"]);
 });
 
-// --- The toolbar's Backdrop (design/backdrop-menu.md)
+// --- The toolbar's Backdrop
 
 const openBackdrop = () => click(rendered!.container.querySelector<HTMLButtonElement>(".viewer-backdrop-button")!);
 /** The row of the Backdrop panel named *name*. */
@@ -825,7 +825,7 @@ test("the pointer text is cleared when the features change or the layer is hidde
   expect(scene.pointerRayListenerCount()).toBe(0);
 });
 
-// What is still seen (design/preserve-views.md, "What is still seen (after carving)") ----------------------------------------------
+// What is still seen ----------------------------------------------
 
 const RUN_SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13], [101, 13]] as [number, number][] };
 const STILL_SEEN = { runFeatures: [RUN_SEA], shades: new Map<string, number | null>([["100,13", 0.8], ["101,13", null]]) };
@@ -927,7 +927,7 @@ test("the choice of Still seen is kept per criterion: another criterion starts o
   expect(shadingButtons()[1].getAttribute("aria-pressed")).toBe("true");
 });
 
-// Painting the view features (design/view-features-in-main-view.md): the pane's painting, as the editor gives it
+// Painting the view features: the pane's painting, as the editor gives it
 const SUN_PATH = { path: { days: [{ date: "12-21", day_path: [[1, 0, 0.1], [0, -1, 0.4], [-1, 0, 0.1]], period_path: [[0.3, -1, 0.4], [-0.3, -1, 0.4]],
                                     markers: [{ hour: 12, vector: [0, -1, 0.45] }] }] }, northDegrees: 0 } as unknown as NonNullable<ViewerPaneProps["sunPath"]>;
 function painting(changes: Partial<BandPainting> = {}): ViewPainting {
@@ -1045,7 +1045,7 @@ test("the layers menu and the legend share the right-hand column of the view, th
     .toEqual(["menu", "legend"]);
 });
 
-// The targets of a Views criterion (design/view-targets.md, "App"; design/geometry-visibility.md, "View targets after a run") -------
+// The targets of a Views criterion -------
 
 const targetWall = () => new THREE.PlaneGeometry(10, 4).rotateX(Math.PI / 2);        // in the plane y = 0, 10 m wide
 const CHURCH = () => ({ name: "Church", file: "church.obj", colour: "#4477aa", geometry: targetWall() });

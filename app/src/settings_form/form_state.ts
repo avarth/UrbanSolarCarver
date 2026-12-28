@@ -57,7 +57,7 @@ export interface FormState {
   saveFailure: unknown;
   /**
    * The values the user set that the last mode change carried over, until the new mode's first save answers: a value it
-   * refuses goes back to the new mode's own (UX 5.3, choosing a mode fills its starting values).
+   * refuses goes back to the new mode's own (choosing a mode fills its starting values).
    */
   carriedValues: Record<string, unknown>;
   /** The settings the user emptied: a save sends them as null, since PUT shared-settings merges and would keep the stored value. */
@@ -230,7 +230,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
 }
 
 // The settings of the Settings step that change how the computer runs the analysis (how rays are batched) or how much a study may take,
-// not the results (R2 4.5).
+// not the results.
 const SETTINGS_OF_THE_COMPUTER = new Set(["ray_batch_size", "max_study_points"]);
 
 // The settings preprocessing reads: those of the Settings step but the computer's.
@@ -248,7 +248,7 @@ function sameAnalysisSettings(state: FormState, first: SettingsOfMode, second: S
 
 /**
  * Whether the form's mode or analysis settings differ from the stored ones (a save waits, or was refused): the analysis the
- * stage status calls current is then not the one of the settings shown, and the carving is locked as out of date (UX 5.5).
+ * stage status calls current is then not the one of the settings shown, and the carving is locked as out of date.
  */
 export function analysisDiffersFromStored(state: FormState): boolean {
   return !sameAnalysisSettings(state, state.stored, { mode: state.mode, values: state.userValues });

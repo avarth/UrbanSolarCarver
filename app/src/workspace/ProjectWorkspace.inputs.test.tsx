@@ -1,4 +1,4 @@
-// The Inputs workspace (design/workspace-modes.md, "Inputs"): its sections, the Site files that were in Carve before, the links that lead
+// The Inputs workspace: its sections, the Site files that were in Carve before, the links that lead
 // there from Envelope, and the steps reported for a rename.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -130,7 +130,7 @@ test("Location in Inputs holds the weather box and the coordinates, and a typed 
   expect(service.savedValues.at(-1)).toMatchObject({ latitude: 41 });
 });
 
-test("a run in progress makes the location fields, the weather box and the boxes of Site wait, with the reason (Review Focus 1)", async () => {
+test("a run in progress makes the location fields, the weather box and the boxes of Site wait, with the reason", async () => {
   await openWorkspace(new FakeService(NOTHING_RUN, null), typedLocationProject());
   await pressRunAnalysis();
   openLocation();

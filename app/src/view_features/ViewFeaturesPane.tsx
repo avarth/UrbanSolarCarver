@@ -1,5 +1,5 @@
-// The Distant features section of Inputs (design/inputs-panels.md), where the project's view features are made, whichever Views
-// criterion keeps them in view; the main view paints them, with the tools in a bar over it (DrawingBar.tsx; use_view_features_editor.ts gives
+// The Distant features section of Inputs, where the project's view features are made, whichever Views
+// criterion keeps them in view; the main view paints them (a view of its own would need a second renderer and a copy of every layer), with the tools in a bar over it (DrawingBar.tsx; use_view_features_editor.ts gives
 // this section, the bar and that painting). Top to bottom: how many features there are with an (i) that says what they are and Add feature,
 // the list with the active feature's details under its row, and the eye height.
 // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo while the pointer or the focus is in the pane or in the bar and the focus is not in a text field, or

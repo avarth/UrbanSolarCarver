@@ -1,4 +1,4 @@
-// The project menu and its dialogs (R2 7.2), against fake actions: what each item opens, the name rule of Rename, the typed name
+// The project menu and its dialogs, against fake actions: what each item opens, the name rule of Rename, the typed name
 // of Delete, Reset only for an example's project, the items that wait while a run is active, and the keyboard.
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";

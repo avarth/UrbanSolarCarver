@@ -236,6 +236,8 @@ def test_massing_from_a_thresholding_manifest_writes_the_plates(tmp_path):
     manifest = json.loads((tmp_path / "run" / "massing" / "manifest.json").read_text(encoding="utf-8"))
     upstream = json.loads((elsewhere / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["upstream_run_id"] == upstream["run_id"]
+    from urbansolarcarver import __version__
+    assert manifest["usc_version"] == upstream["usc_version"] == __version__       # each result says which version made it
     assert plates["plates"] and f"Floor plates: {len(plates['plates'])}" in result.output
     assert plates["total_floor_area_m2"] == pytest.approx(sum(p["area_m2"] for p in plates["plates"]))
 

@@ -1,5 +1,5 @@
 // What a cutoff on the histogram of a criterion's carving rule would carve, worked out in the browser from the score points of the last
-// carving (UX proposal 1), before any run: the share of the volume it keeps. The points are ranked by the score the engine compared
+// carving, before any run: the share of the volume it keeps. The points are ranked by the score the engine compared
 // with the cutoff, highest first.
 // The run gives the exact numbers: it applies the slope limit and sees every voxel where the points are thinned (over a million voxels).
 

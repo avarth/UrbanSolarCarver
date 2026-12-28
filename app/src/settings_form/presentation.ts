@@ -1,6 +1,6 @@
-// Where each setting appears and how it reads (UX 5.4 to 5.7 and 7), from setting_presentation.json: the steps and their
+// Where each setting appears and how it reads, from setting_presentation.json: the steps and their
 // groups, the essential settings shown at once and the ones folded under "More <group> settings", the displays in other units than
-// the engine's (a share in percent, a count of voxels in m³), and the slider of each ranged setting (R2 4.1).
+// the engine's (a share in percent, a count of voxels in m³), and the slider of each ranged setting.
 import { messages } from "../messages";
 import presentationFile from "./setting_presentation.json";
 
@@ -13,7 +13,7 @@ export type WidgetName = "analysis_period" | "threshold" | "tilted_plane_angles"
   | "segmented" | "plot_area";
 
 /**
- * The slider of a ranged setting (R2 4.1), in the engine's units: the range people normally use, inside the engine's limits
+ * The slider of a ranged setting, in the engine's units: the range people normally use, inside the engine's limits
  * (the packaging test checks it against the schema). The number field beside it takes any value the engine accepts.
  */
 export interface SliderRange {
@@ -97,7 +97,7 @@ export const SETTING_PRESENTATIONS: Readonly<Record<string, SettingPresentation>
 /** The six period settings, drawn as one widget under the name of the first. */
 export const ANALYSIS_PERIOD_FIELDS = ["start_month", "start_day", "start_hour", "end_month", "end_day", "end_hour"] as const;
 
-/** The balance temperature and its dead band, drawn as one slider with two handles under the name of the first (R2 4.2). */
+/** The balance temperature and its dead band, drawn as one slider with two handles under the name of the first. */
 export const BALANCE_TEMPERATURE_FIELDS = ["balance_temperature", "balance_offset"] as const;
 
 const SETTINGS_DRAWN_AS_ONE_FIELD: readonly (readonly string[])[] = [ANALYSIS_PERIOD_FIELDS, BALANCE_TEMPERATURE_FIELDS];

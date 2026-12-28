@@ -6,7 +6,7 @@ triggers the heavy imports (torch, warp, api_core) on first access, but
 ``import urbansolarcarver`` alone does not. This keeps CLI commands like
 ``urbansolarcarver --help`` and ``urbansolarcarver schema`` fast.
 """
-from importlib.metadata import PackageNotFoundError, version as _distribution_version
+from .package_version import __version__  # noqa: F401
 
 __all__ = [
     "run_pipeline",
@@ -29,13 +29,6 @@ __all__ = [
     "build_config",
     "user_config",
 ]
-
-# The version is written once, in pyproject.toml, and read from the
-# installed distribution's metadata.
-try:
-    __version__ = _distribution_version("urbansolarcarver")
-except PackageNotFoundError:  # a source tree that was never installed
-    __version__ = "0+unknown"
 
 # Light imports that don't touch torch/warp
 from .chain_config import ChainConfig, Criterion, load_chain  # noqa: E402,F401

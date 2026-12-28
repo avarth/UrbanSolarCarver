@@ -1,4 +1,4 @@
-"""Surface sets picked on the surroundings, and the names of surface sets (picked_surfaces.py, design/test-surfaces-on-context.md)."""
+"""Surface sets picked on the surroundings, and the names of surface sets (picked_surfaces.py)."""
 import numpy as np
 import pytest
 import trimesh

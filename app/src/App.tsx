@@ -1,4 +1,4 @@
-// The page (UX 4, 5.1, 6.1, 11, R2 7): the top bar with the device status, then the start screen or the open project. The device
+// The page: the top bar with the device status, then the start screen or the open project. The device
 // status is polled every second while the GPU warms up; beside it, once a run of the open project has finished in this page, how
 // long the last one took (a pipeline run or a simulation). A request that finds no engine is checked against GET health a few
 // times before the page says the engine stopped, so one lost request does not end the session. The runs are followed here, one
@@ -159,7 +159,7 @@ export function App() {
   const [projectsFolder, setProjectsFolder] = useState<ProjectsFolderReply | null>(null);
   // Counts the resets of the open project: the workspace is made again for the fresh copy, which keeps the project's name.
   const [openProjectResets, setOpenProjectResets] = useState(0);
-  // A project Create project has just made opens with its setup window, until that closes (design/new-project-setup.md)
+  // A project Create project has just made opens with its setup window, until that closes
   const [newProjectSetup, setNewProjectSetup] = useState(false);
   // The workspace is made again for a renamed project too, and then opens with the steps and the Inputs section it had open.
   const openWorkspaceSteps = useRef<WorkspaceSteps | undefined>(undefined);
@@ -412,7 +412,7 @@ export function App() {
                        onCreateProject={(name) => openFrom(createProject(accessToken, name), true)}
                        onOpenProject={(name) => openFrom(getProject(accessToken, name))}
                        onTryExample={(example) => openFrom(example.project
-                         ? getProject(accessToken, example.project)       // made from this example before (R2 7.4)
+                         ? getProject(accessToken, example.project)       // made from this example before
                          : createProjectFromExample(accessToken, freeProjectName(example.title, (projects ?? []).map((project) => project.name)), example.name))}
                        onChangeProjectsFolder={changeProjectsFolder} onMoveProjects={moveProjectsHere} onShowAbout={() => setAboutOpen(true)} />
         )}

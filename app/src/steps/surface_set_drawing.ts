@@ -1,5 +1,6 @@
-// What each surface set is for the criterion in question, and the meshes the 3D view draws from it (design/geometry-visibility.md,
-// "Design" and "How a set is drawn"): one row per set, and the shown sets joined by use.
+// What each surface set is for the criterion in question, and the meshes the 3D view draws from it:
+// one row per set, and the shown sets joined by use. The uses are the criterion's current choices, not those of its last run: the Out of
+// date mark says that the two differ.
 import type * as THREE from "three";
 import type { CriterionEntry, InputFileInfo } from "../api_client/client";
 import type { JoinedFile, SetUse, SurfaceSetRow, SurfaceSetsDrawing } from "../viewer_overlays/ViewerPane";

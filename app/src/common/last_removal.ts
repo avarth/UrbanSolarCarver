@@ -1,4 +1,4 @@
-// The undo of the last removal of an input file (user, 2026-11-09): a removed file is kept under inputs/removed/<role>/ of the
+// The undo of the last removal of an input file (decided 2026-11-09): a removed file is kept under inputs/removed/<role>/ of the
 // project folder, and the box it was removed from says so with an Undo until the next change of the inputs. The workspace gives the
 // last removal to every InputBox through this context, so the boxes inside the Site card and the settings need no prop for it.
 import { createContext } from "react";

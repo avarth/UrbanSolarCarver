@@ -1,9 +1,9 @@
 // The Inputs / Envelope / Develop / Simulate / Outputs switch of the top bar: Inputs holds the site's files and the location, Envelope is the
 // pipeline (the steps beside the 3D view), Develop and Outputs have a panel of their own (the massing; every file to take away), Simulate
 // gives the view the whole window (the studies). The check of the geometry ("inspect", the orientation of the test surfaces) is part of
-// Inputs: opened from its Check geometry, it has no button, and Inputs stays pressed while it is shown; pressing Inputs leaves it
-// (design/workspace-modes.md, "Inputs"). A group of toggle buttons, the pressed one is the mode in use; a mode that holds settings to fix
-// shows the red mark of a step row, and its name says how many (design/workspace-modes.md, "Marks on the mode switch").
+// Inputs: opened from its Check geometry, it has no button, and Inputs stays pressed while it is shown; pressing Inputs leaves it.
+// A group of toggle buttons, the pressed one is the mode in use; a mode that holds settings to fix
+// shows the red mark of a step row, and its name says how many.
 import { messages } from "../messages";
 
 export type WorkspaceMode = "inputs" | "design" | "develop" | "simulate" | "inspect" | "outputs";

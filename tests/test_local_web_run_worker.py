@@ -9,7 +9,7 @@ from local_web_test_support import (
     ALL_CURRENT, ALL_MISSING, FakeEngine, WaitsForCancel, box_bytes, change_settings, make_worker, run_and_wait,
     run_id_in, wait_until_finished,
 )
-from urbansolarcarver.errors import ConfigError, ConfigFieldError, InputError, StageChainError
+from urbansolarcarver.errors import ConfigError, ConfigFieldError, InputError, StageChainError, ViewRegionTooSmallError
 from urbansolarcarver.local_web_service import run_worker as run_worker_module
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import MissingInputs, RunConflict, RunWorker
@@ -100,7 +100,8 @@ def test_events_reach_a_late_reader_in_order(project_with_inputs):
     events = state.wait_for_events(0, 0)
     assert events == [
         {"type": "stage_progress", "stage": "preprocessing", "criterion": "1", "done": 0, "total": 1},
-        {"type": "issue", "stage": "preprocessing", "criterion": "1", "code": "fake_issue", "message": "preprocessing noticed something"},
+        {"type": "issue", "stage": "preprocessing", "criterion": "1", "code": "fake_issue", "message": "preprocessing noticed something",
+         "values": {"count": 2}},
         {"type": "stage_progress", "stage": "preprocessing", "criterion": "1", "done": 1, "total": 1},
         {"type": "stage_progress", "stage": "thresholding", "criterion": "1", "done": 0, "total": 1},
         {"type": "stage_progress", "stage": "thresholding", "criterion": "1", "done": 1, "total": 1},
@@ -483,6 +484,7 @@ def test_the_session_is_created_once_and_released_after_every_run(project_with_i
     (ConfigError("m", [ConfigFieldError("voxel_size", "too small")]), "ConfigError"),
     (InputError("broken mesh"), "InputError"),
     (StageChainError("rerun preprocessing"), "StageChainError"),
+    (ViewRegionTooSmallError("view region 'Sea' holds no cell", region="Sea"), "ViewRegionTooSmallError"),
     (RuntimeError("boom"), "RuntimeError"),
 ])
 def test_failures_become_run_failed_events(project_with_inputs, error, error_type):
@@ -502,6 +504,7 @@ def test_failures_become_run_failed_events(project_with_inputs, error, error_typ
         assert last_event["message"] == "m"
     else:
         assert last_event["field_errors"] == []
+    assert last_event["values"] == ({"region": "Sea"} if error_type == "ViewRegionTooSmallError" else {})
     if isinstance(error, StageChainError):
         assert last_event["message"] == "Results are out of date; run again from the start."
         assert stage_status(store, name) == ALL_MISSING

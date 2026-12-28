@@ -90,7 +90,7 @@ test("a year strip and an hour strip with two handles each, named apart, saying 
   expect(rendered!.container.querySelector(".period-control")!.getAttribute("aria-labelledby")).toBe(rendered!.container.querySelector(".setting-label")!.id);
 });
 
-test("dragged across the new year: the engine receives the start after the end, the strip is drawn wrapped, one change per drag (Review Focus 4)", () => {
+test("dragged across the new year: the engine receives the start after the end, the strip is drawn wrapped, one change per drag", () => {
   renderPeriod();
   const [yearStrip] = strips();
   // The two date handles of 21 December lie on one spot: the drag to the left moves the start.
@@ -103,7 +103,7 @@ test("dragged across the new year: the engine receives the start after the end, 
   expect(rangePiecesIn(yearStrip)).toBe(2);
 });
 
-test("dragged across midnight on one date: the end date becomes the next day in the same change, and its bubble says so (Review Focus 4)", () => {
+test("dragged across midnight on one date: the end date becomes the next day in the same change, and its bubble says so", () => {
   renderPeriod();
   const [, hourStrip] = strips();
   pointer(hourStrip, "pointerdown", 100);           // the start hour, 10 h

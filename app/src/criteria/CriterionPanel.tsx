@@ -1,4 +1,4 @@
-// A criterion's panel (spec 7.1, 7.2), in three folded sections (PanelSection): Test surfaces (SurfaceSetSwitches), Settings (the criterion's mode by name, a note on it,
+// A criterion's panel, in three folded sections (PanelSection): Test surfaces (SurfaceSetSwitches), Settings (the criterion's mode by name, a note on it,
 // the weather box and the values reset by the mode, then the analysis settings that are criterion keys, SettingsStep) and Carving rule
 // (CarvingStep, put together in result_steps.tsx). Run analysis is in the bar pinned under the steps
 // (CriteriaRunBar). The shared settings are in the project settings window (ProjectSettingsDialog). The open sections are the workspace's (usePanelSections); a section opens
@@ -41,7 +41,7 @@ export interface CriterionPanelProps extends PanelSections {
   criterionOn?: boolean;
   /** The files of the test surfaces the 3D view cannot draw. */
   testSurfaceDrawingProblems?: string[];
-  /** The project's surface sets, each with a switch (design/test-surfaces-on-context.md). */
+  /** The project's surface sets, each with a switch. */
   surfaceSets: InputFileInfo[];
   /** Switches a set on or off for the criterion; resolves with the reason it could not, or null. */
   onToggleTestSurface: (fileName: string, on: boolean) => Promise<string | null>;

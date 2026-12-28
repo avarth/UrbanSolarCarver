@@ -7,7 +7,7 @@ height. Its volume is the closed mesh of
 - a flat top at the site's lowest elevation plus its height;
 - the walls from the boundary ground up to the top.
 
-A site may have holes (design/site-holes.md): closed outlines strictly inside its outline, whose vertices carry the ground's elevation
+A site may have holes: closed outlines strictly inside its outline, whose vertices carry the ground's elevation
 too. The volume leaves them out from the ground to the top: the ground's boundary follows every ring, and walls go up every ring.
 
 The service joins the volumes of a project's sites into the maximum volume file the engine carves, so carving needs nothing new.

@@ -1,11 +1,11 @@
-// The studies panel of Simulate (simulate design, section 3): small, floating over the top left of the 3D view, collapsible to an
+// The studies panel of Simulate: small, floating over the top left of the 3D view, collapsible to an
 // icon button. One row per study: its colour swatch, its name and a line (its study surfaces while its result is current: its files and
 // the project's surfaces it samples, else
 // "Out of date", "Not run yet" or why it cannot run). A press on a row selects the study for the view; its settings button opens the
 // popover beside the panel. Under the rows, Add study (AddStudyMenu) and, once there is a study, Run with its progress: Run runs the
 // studies not run yet or out of date (a current result is not computed again), and Run selected, beside it while more than one
 // study needs a run, runs the selected one alone. Beside the
-// title a switch shows or hides the selected study on the view (its colours, the legend and the result card; user, 2026-10-28). While a run
+// title a switch shows or hides the selected study on the view (its colours, the legend and the result card; decided 2026-10-28). While a run
 // of the project goes on the service refuses changes, so Add study waits, with the reason Run says.
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { CriterionEntry, MetricInfo, StudySource, StudyWithState } from "../api_client/client";

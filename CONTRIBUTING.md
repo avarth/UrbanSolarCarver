@@ -17,10 +17,26 @@ Open an issue describing the use case and expected behavior. For new carving mod
 ## Pull Requests
 
 1. Fork the repository and create a branch from `main`.
-2. Install in development mode: `pip install -e .[dev]`
-3. Make your changes and add tests if applicable.
-4. Run the tests as [docs/testing.md](docs/testing.md) describes: `pytest -m "not slow" -n 8` after each change (about 45 s on 8 cores), `pytest -m "not sweep" -n 8` before each commit (about 1.5 minutes) and `pytest -n 8` before opening the PR (about 2 minutes). Tests marked `gpu` are skipped automatically without CUDA. There is no CI: the engine runs on the GPU, which hosted runners do not have, so the tests run locally.
-5. Open a PR with a clear description of the changes.
+2. Install in development mode: `pip install -e .[dev]`. [docs/project-map.md](docs/project-map.md) shows how the code is laid out.
+3. Make your changes and add tests. For a new setting or carving mode, follow [docs/adding-settings-and-modes.md](docs/adding-settings-and-modes.md).
+4. Run the tests as [docs/testing.md](docs/testing.md) describes: `pytest -m "not slow" -n 8` after each change (about 100 s on 8 cores), `pytest -m "not sweep" -n 8` before each commit (about 3 minutes) and `pytest -n 8` before opening the PR (about 4 minutes). Tests marked `gpu` are skipped automatically without CUDA. There is no CI: the engine runs on the GPU, which hosted runners do not have, so the tests run locally.
+5. If you changed the app, build it as described below.
+6. Open a PR with a clear description of the changes.
+
+## Changing the app
+
+The source of the browser app is in `app/` (React and three.js) and needs [Node.js](https://nodejs.org). `usc ui` serves the built files in
+`src/urbansolarcarver/ui_static/`, which are in git, so a change in `app/` shows only after a build:
+
+```bash
+cd app
+npm install        # once, and after package.json changes
+npm test           # about 60 s
+npm run build      # type check, then writes ui_static (about 20 s)
+```
+
+Commit `ui_static` with the source. A test compares the two, so a change in `app/src` without a build fails, also when it is only in a test file. After a change of the service's routes or models, run `npm run api-types` first; after a change of a setting or an engine
+warning, `python tools/write_app_test_service_data.py`.
 
 ## Checking a fresh install
 
@@ -44,7 +60,7 @@ example projects with the locked versions, because a new torch can move numbers 
 
 Releases are made at milestones, not after every merge. Each GitHub release becomes a citable version on Zenodo.
 
-1. Set the version in `pyproject.toml` and `CITATION.cff` (with `date-released`), and turn `[Unreleased]` in `CHANGELOG.md`
+1. Take `.dev0` off the version in `pyproject.toml`, set the same version in `CITATION.cff` (with `date-released`), and turn `[Unreleased]` in `CHANGELOG.md`
    into the new version with a short **Highlights** list. Reinstall the package (`pip install -e . --no-deps`) so the version
    test sees it, run the whole suite, merge and push.
 2. Tag and publish: `git tag -a v0.13.0 -m v0.13.0`, `git push origin v0.13.0`, then `gh release create v0.13.0 --notes-file ...`.
@@ -60,12 +76,17 @@ Releases are made at milestones, not after every merge. Each GitHub release beco
    CUDA libraries the Linux build of torch needs; it asks `uv pip compile` for them, so uv must be on PATH.
 
 4. Redeploy the docs: `.venv/Scripts/python.exe -m mkdocs gh-deploy --strict`.
+5. Set the next version with `.dev0` in `pyproject.toml` (`0.14.0.dev0`) and reinstall as in step 1. Every result records the version that
+   made it, so work after a release must not carry the released number.
 
 ## Code Style
 
 - Follow existing patterns in the codebase.
 - Use numpy-style docstrings for public functions and classes.
 - Keep commits focused and descriptive.
+- A comment gives the reason itself. Do not point to notes that are not in the repository.
+- "(decided 2026-11-09)" in a comment marks a decision the author made on that date after trying the app: ask before you reverse it. Write what
+  was decided and why, not who asked for it.
 
 ## License
 

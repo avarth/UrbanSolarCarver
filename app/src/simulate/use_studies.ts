@@ -63,7 +63,7 @@ export function useStudies(): StudiesHook {
       const reply = await getStudies(token, project);
       if (read !== readsAskedFor.current) return;
       const { selectedId } = latest.current;
-      // A study is always on the view when there is one: the selected one, else the first with a result, else the first (user,
+      // A study is always on the view when there is one: the selected one, else the first with a result, else the first (decided
       // 2026-10-28: a run showed nothing until a study was pressed).
       const kept = reply.studies.some((study) => study.entry.id === selectedId) ? selectedId : null;
       const withResult = reply.studies.find((study) => study.state === "current" || study.state === "out_of_date");

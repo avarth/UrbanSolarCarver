@@ -1,7 +1,7 @@
-// The volume of a site or a drawn block as the view draws it while its row is pointed at (design/site-block-hover.md): walls from each
+// The volume of a site or a drawn block as the view draws it while its row is pointed at: walls from each
 // ring vertex's elevation to a flat top at the lowest vertex plus the height, as the engine builds it (docs/ui.md, "The rule"), the
 // holes cut through. The bottom is the outline triangulated at its vertices' elevations, close enough to the engine's membrane ground
-// for a highlight.
+// for a highlight. It is built here, from what the app already holds, so pointing at a row sends no request.
 import * as THREE from "three";
 import type { Point3 } from "../viewer/local_origin";
 import { allPoints, holesOf, outlinePoints, type Site, type SitePoint } from "./site_geometry";

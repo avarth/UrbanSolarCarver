@@ -1,6 +1,6 @@
 # Engine requests
 
-`urbansolarcarver.engine_requests` is how the browser app's service calls the engine. It has two requests, `RunRequest` and `CheckRequest`, and `handle_engine_request(request, session, context=None)`, which runs one inside a run context and returns a reply model; engine errors propagate. A given `RunContext` receives progress, issues and cancellation. The module does not import torch until a request runs, and a request with a key it does not have is refused.
+`urbansolarcarver.engine_requests` is how the browser app's service calls the engine. It has two requests, `RunRequest` and `CheckRequest`, and `handle_engine_request(request, session, context=None)`, which runs one inside a run context. It returns nothing: the results are the files in the request's folder, a given `RunContext` receives progress, issues and cancellation, and engine errors propagate. The module does not import torch until a request runs, and a request with a key it does not have is refused.
 
 ## Requests
 
@@ -16,9 +16,9 @@
 | `trace_criteria` | Chain files only: list of criterion ids to trace again when starting from `preprocessing`; the others reuse their existing preprocessing. Default: all |
 | `threshold_from_criterion` | Chain files only: the id of the criterion thresholding starts at. With `trace_criteria` it applies when that criterion comes before the first traced one (its preprocessing is read as it is); with `start_from: "thresholding"` the criteria before it keep their thresholding folders. Default: thresholding starts at the first traced criterion, or at the first criterion when nothing is traced |
 
-When `config` is a chain file (a `criteria:` list), the request runs the chain through `run_chain` and `overrides` set the shared settings only; `run_folder` then holds `criteria/<id>/...`, `exporting` and `massing` (see [Criteria](../criteria.md)). The reply's `stage_folders` and `manifest` point at the last criterion's folders and at the chain's exporting and massing. With `trace_criteria`, every criterion from the first traced one on is thresholded again; the ones before it keep their thresholding, unless `threshold_from_criterion` names an earlier one, from which thresholding then starts. With `start_from: "thresholding"`, every criterion is thresholded again unless `threshold_from_criterion` names one; thresholding then starts there and reads the earlier criteria's thresholding folders (a missing one is a `StageChainError` naming it).
+When `config` is a chain file (a `criteria:` list), the request runs the chain through `run_chain` and `overrides` set the shared settings only; `run_folder` then holds `criteria/<id>/...`, `exporting` and `massing` (see [Criteria](../criteria.md)). With `trace_criteria`, every criterion from the first traced one on is thresholded again; the ones before it keep their thresholding, unless `threshold_from_criterion` names an earlier one, from which thresholding then starts. With `start_from: "thresholding"`, every criterion is thresholded again unless `threshold_from_criterion` names one; thresholding then starts there and reads the earlier criteria's thresholding folders (a missing one is a `StageChainError` naming it).
 
-The reply holds `stage_folders` (stage name to folder, only for the stages that ran in this call), `manifest` (the manifest of the last of them), `issues`, and `export_path` (exporting), `plates_path`, `mesh_path` (the OBJ) and `export_mesh_path` (the plates in `final_mesh_format`) (massing) for the stages that produced them.
+Each stage writes its files and a `manifest.json` in its subfolder of `run_folder` (see [Pipeline](pipeline.md)).
 
 **`CheckRequest`** runs one Simulate study: the sun and sky check (`solar_check.simulate_study`) of a test surface file against the project's geometries, written to `out_dir`. It samples the test surface in the maximum volume's local frame (its minimum corner rounded to 1 µm, as preprocessing does) and traces every sun or sky direction against each geometry with Warp, without a carving run.
 
@@ -33,8 +33,10 @@ The reply holds `stage_folders` (stage name to folder, only for the stages that 
 | `voxel_size` | Surface tolerance of the envelope and massing when the run folder does not record the voxel size they were built with (default 1.0) |
 | `device` | `auto` (default), `cpu` or `cuda` |
 
-The columns are `open` (no geometry), `max_volume`, then `envelope` and `massing` when built; the summary compares them with `max_volume`. Progress is reported per kernel launch under the stage `check`, and a cancel raises `RunCancelled` between launches. More test points than `max_study_points` in the settings (5 million unless set, estimated from the test surfaces' area and `sample_spacing`) is an `InputError` naming the spacing that fits. The summary records under `fingerprints` what the result was computed from: `test_surface`, `max_volume`, `geometries` (the envelope's and massing's meshes, only those built), `weather` (only for a metric that reads it), `context` and `terrain` (each `{path, size, modified_ns}`, or null) and `settings_digest` (sha256 of the settings' JSON, sorted keys, without `epw_path`, which `weather` records), so a client can tell that a result is out of date. The reply has `summary_path` and `issues`.
+The columns are `open` (no geometry), `max_volume`, then `envelope` and `massing` when built; the summary compares them with `max_volume`. Progress is reported per kernel launch under the stage `check`, and a cancel raises `RunCancelled` between launches. More test points than `max_study_points` in the settings (5 million unless set, estimated from the test surfaces' area and `sample_spacing`) is an `InputError` naming the spacing that fits. The summary records under `fingerprints` what the result was computed from: `test_surface`, `max_volume`, `geometries` (the envelope's and massing's meshes, only those built), `weather` (only for a metric that reads it), `context` and `terrain` (each `{path, size, modified_ns}`, or null) and `settings_digest` (sha256 of the settings' JSON, sorted keys, without `epw_path`, which `weather` records), so a client can tell that a result is out of date.
 
-Both replies have `issues`, a list of `{stage, code, message}`.
+## Issues
+
+The issues of a request are in `context.issues`, each with `stage`, `code`, `message` and `values`: the numbers and names of the message, for a program that words it itself.
 
 ::: urbansolarcarver.engine_requests

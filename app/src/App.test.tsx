@@ -827,7 +827,7 @@ async function inspectWithTurnsNotSaved() {
   expect(workspaceMode()).toBe("inspect");
 }
 
-test("from the check with turns not saved, the Inputs and Envelope buttons ask first, and leave on Discard (Review Focus 3)", async () => {
+test("from the check with turns not saved, the Inputs and Envelope buttons ask first, and leave on Discard", async () => {
   const service = new FakeService();
   await renderApp(service);
   await inspectWithTurnsNotSaved();

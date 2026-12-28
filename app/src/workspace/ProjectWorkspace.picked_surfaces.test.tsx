@@ -1,4 +1,4 @@
-// Test surfaces picked on the context (design/test-surfaces-on-context.md), in the open workspace against a fake service: From
+// Test surfaces picked on the context, in the open workspace against a fake service: From
 // context in the Site section's Test surfaces box (Inputs only), the picker over the view, Use making a surface set (new, added to, or
 // edited) that no criterion or study uses until it is switched on there, and Rename.
 import { act } from "react";

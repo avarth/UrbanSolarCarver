@@ -21,8 +21,8 @@ from .pydantic_schemas import _MODE_SPECIFIC_FIELDS, UserConfig, expand_analysis
 from .stage_settings import ThresholdingSettings
 
 # Mode-specific settings that the whole chain shares: one weather file serves every criterion that reads it, and the rays per sky
-# patch are a detail of the ray tracing, the same for every criterion that traces the sky (user, 2026-11-09), and a standing person is the same in every view criterion and
-# view study (user, 2026-12-19). A criterion whose mode
+# patch are a detail of the ray tracing, the same for every criterion that traces the sky (decided 2026-11-09), and a standing person is the same in every view criterion and
+# view study (decided 2026-12-19). A criterion whose mode
 # does not read one is given none, so it is not warned about a setting it ignores.
 SHARED_MODE_SETTINGS = frozenset({"epw_path", "rays_per_patch", "person_height_m", "standing_max_slope_deg"})
 

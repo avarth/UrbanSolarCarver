@@ -1,4 +1,4 @@
-// The start screen (UX 5.1, R2 7.1, 7.2): the GPU's warm-up while it lasts; the projects there are as tiles with their pictures, newest first
+// The start screen: the GPU's warm-up while it lasts; the projects there are as tiles with their pictures, newest first
 // and the newest large, each with its menu, under a New project button, with the projects folder and its Change folder below them; the bundled examples as tiles
 // too, each with its description behind an "i"; and a footer with the version, About and the device. The top bar shows the device's state,
 // so the footer only names the GPU, or says why the CPU is used. Choosing a project opens it at its Inputs step.

@@ -1,6 +1,6 @@
 // The band the view features are drawn on: the wall of a cylinder round the eye, standing on the rim of the scene hemisphere (the compass
-// ring, which the sun path and the sky dome stand on too), a screen of sight lines (design/preserve-views.md,
-// "After the user's try (2026-11-29): the band as a screen of sight lines" and what the author asked after his second look). A direction
+// ring, which the sun path and the sky dome stand on too), a screen of sight lines (decided 2026-11-29).
+// A direction
 // (bearing clockwise from true north, the model's azimuth being the bearing plus North; altitude) is drawn where a sight line from the eye
 // in that direction meets the wall: at the eye's height plus the radius times tan(altitude). The horizon is at the eye's height; the wall
 // runs from -30 degrees up to 46, so its lower rows may be below the ground, and are drawn there. The painting of the features can start

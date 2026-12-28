@@ -12,6 +12,14 @@ def test_issues_are_collected_with_their_stage_and_repeats_kept():
         report_issue("nothing_carved", "all kept")
     assert context.issues == [Issue("thresholding", "nothing_carved", "all kept")] * 2
 
+def test_an_issue_keeps_the_values_of_its_message_by_name():
+    context = RunContext()
+    with run_context(context), stage_context("massing"):
+        report_issue("raised_part", "a part starts 3.00 m above the lowest point", height_m="3.00")
+    issue, = context.issues
+    assert issue.values == {"height_m": "3.00"} and issue != Issue("massing", issue.code, issue.message)
+    assert len({issue, issue}) == 1         # an issue can still be put in a set
+
 def test_without_a_context_an_issue_is_a_warning():
     with pytest.warns(UrbanSolarCarverWarning, match="all kept"):
         report_issue("nothing_carved", "all kept")

@@ -162,7 +162,7 @@ def test_a_study_is_changed_by_its_target_and_its_settings(project_with_inputs):
 
 
 def test_new_settings_or_a_new_metric_clear_the_colour_range_so_the_next_run_shows_its_own(project_with_inputs):
-    """The ends are in the study's unit: a range set on a year's result would not fit a day's (user, 2026-11-01)."""
+    """The ends are in the study's unit: a range set on a year's result would not fit a day's (decided 2026-11-01)."""
     store, name = _with_weather(project_with_inputs)
     study = store.add_study(name, metric="solar_energy")
     store.update_study(name, study.id, target=100.0, target_max=900.0)
@@ -454,7 +454,7 @@ def test_a_file_a_criterion_uses_stays_when_the_study_is_deleted(project_with_in
 
 
 def test_a_file_a_study_takes_out_or_a_deleted_study_listed_stays_in_the_project(project_with_inputs, monkeypatch):
-    """A study picks among the project's test surface files with switches (user, 2026-11-07): switching one off, or deleting the
+    """A study picks among the project's test surface files with switches (decided 2026-11-07): switching one off, or deleting the
     study, never puts the file in the recycle bin, even when no criterion and no other study lists it."""
     store, name = project_with_inputs
     recycle_bin = _with_recycle_bin(monkeypatch)

@@ -37,7 +37,7 @@ def checked_upload(folder: Path, clean_name: str, data: bytes, fix_normals: bool
             message = str(error).removeprefix("load_mesh: ")
             message = message.replace(repr(str(upload_path)), repr(clean_name)).replace(str(upload_path), clean_name)
             message = message.replace(upload_path.name, clean_name)
-            if "has polylines but no faces" in message:      # a DXF of outlines (design/site-import.md)
+            if "has polylines but no faces" in message:      # a DXF of outlines
                 message += " To use its closed polylines as sites, use Import in the Sites box."
             raise ProjectError(message, status_code=422) from error
     except BaseException:

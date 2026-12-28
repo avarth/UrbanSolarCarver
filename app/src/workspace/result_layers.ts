@@ -1,4 +1,4 @@
-// How the 3D view shows the layers of the run results (UX 6.3, 8.2): the layers each stage's results are drawn in, which of them are
+// How the 3D view shows the layers of the run results: the layers each stage's results are drawn in, which of them are
 // dimmed (out of date, being brought up to date by a run, or being fetched again), which are listed as missing after a run that
 // stopped before their stage, and which could not be read. Pure functions of the run record, the stage status and the results;
 // result_steps.tsx hands what they find to the view.
@@ -38,7 +38,7 @@ function layerHasData(layer: LayerName, results: RunResults): boolean {
  * Whether a stage's layers are dimmed: while a run of the project brings the stage up to date, until the run has done it;
  * after a run of a value the user has since left, whose results were not fetched (the run that follows brings them); while
  * the stage's results are fetched again (*stagesBeingFetched*), since what is on screen may be older; otherwise while its stage
- * status is not current (UX 6.3).
+ * status is not current.
  */
 export function isStageDimmed(stage: PipelineStage, record: RunRecord | null, stages: Record<PipelineStage, StageState>,
                               stagesBeingFetched: readonly PipelineStage[] = [], criterion?: string): boolean {
@@ -73,7 +73,7 @@ export function unreadableLayerNotes(results: RunResults): Partial<Record<LayerN
     (layer) => [layer, name === "skyDome" ? messages.skyDomeUnreadable : messages.resultUnreadable]))) as Partial<Record<LayerName, string>>;
 }
 
-/** The layers of a run that was cancelled or failed whose stage left no data: listed with the missing-result note (UX 8.2). */
+/** The layers of a run that was cancelled or failed whose stage left no data: listed with the missing-result note. */
 export function missingLayersOf(record: RunRecord | null, results: RunResults, isWeightedMode: boolean): LayerName[] {
   if (record === null || (record.state.final !== "cancelled" && record.state.final !== "failed")) return [];
   // layerHasData has no case for the by-criterion layer, which exists only with several criteria: useResultSteps lists it as missing then.

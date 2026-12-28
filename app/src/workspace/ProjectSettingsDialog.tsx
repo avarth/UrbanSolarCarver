@@ -1,6 +1,6 @@
-// The project settings (UX 5.4, 11): the analysis settings every criterion shares, those that are not criterion keys (GET
+// The project settings: the analysis settings every criterion shares, those that are not criterion keys (GET
 // criterion-keys) and not the location: the surroundings switch, the voxel size with the grid budget line under it, and, folded, the
-// rays per batch; the location, north and the weather file are in Inputs (design/workspace-modes.md). The Settings button in the top
+// rays per batch; the location, north and the weather file are in Inputs. The Settings button in the top
 // bar opens the window, in every workspace of an open project; its tooltip gives the voxel size, and it carries the "!" of a step row
 // while a setting of the window is to fix (settingsToFixByPlace). The window is the frame of the
 // project dialogs, with × and Done; each change is saved as the form saves (no Apply), and while a run is in progress the fields

@@ -1,4 +1,4 @@
-// The layers the 3D view of an open project shows by default (UX 8.2): for Inputs, for each step of Envelope, for Simulate by the geometry
+// The layers the 3D view of an open project shows by default: for Inputs, for each step of Envelope, for Simulate by the geometry
 // the selected study stands on, for Develop, for Inspect and for Outputs.
 // ProjectWorkspace picks among them for the workspace and step shown; the Layers menu changes what is shown from there.
 import type { StepName } from "../stages";
@@ -7,7 +7,7 @@ import type { StudyStand } from "../viewer/study_values";
 
 // The layers Inputs shows by default, the maximum volume solid (Envelope's steps draw it as a ghost): the inputs, no result.
 export const LAYERS_SHOWN_IN_INPUTS: readonly LayerName[] = ["max_volume", "test_surfaces", "context", "terrain", "base_image"];
-// The layers each step of Envelope shows by default (UX 8.2); the later step adds its result layers. The carved voxels start hidden, as
+// The layers each step of Envelope shows by default; the later step adds its result layers. The carved voxels start hidden, as
 // they cover the kept ones; the Layers menu shows them. Criteria shows what the Mode and Carving steps showed together, the maximum
 // volume as a ghost. Envelope and massing shows the base volume (only listed with a base height), so the built mass reads against
 // the level below which nothing is carved.
@@ -32,7 +32,7 @@ export const LAYERS_SHOWN_IN_DEVELOP: readonly LayerName[] = ["context", "terrai
 const LAYERS_SHOWN_IN_DEVELOP_BEFORE_MASSING: readonly LayerName[] = [...LAYERS_SHOWN_IN_DEVELOP, "envelope"];
 
 /** The layers Develop shows by default: before a massing is built, the envelope it will be built in too, so the view does not open on
- *  the surroundings alone (audit 2026-12-17, item 8); once built, the massing in its place. */
+ *  the surroundings alone; once built, the massing in its place. */
 export function layersShownInDevelop(massingBuilt: boolean): readonly LayerName[] {
   return massingBuilt ? LAYERS_SHOWN_IN_DEVELOP : LAYERS_SHOWN_IN_DEVELOP_BEFORE_MASSING;
 }

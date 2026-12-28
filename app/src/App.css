@@ -1,4 +1,4 @@
-/* The page layout (UX 4): the top bar, then the start screen or the step panel (340 px, its own scroll) beside the 3D view.
+/* The page layout: the top bar, then the start screen or the step panel (340 px, its own scroll) beside the 3D view.
    Below 1100 px wide the panel lies over the view instead of pushing it. Every colour and size comes from tokens.css. */
 
 .app {
@@ -206,7 +206,7 @@
   .top-bar { gap: calc(var(--space-unit) * 2); }
 }
 
-/* A spinner that turns, and stands still under reduced motion (UX 5.1, 10.3). */
+/* A spinner that turns, and stands still under reduced motion. */
 .spinner {
   flex: none;
   box-sizing: border-box;

@@ -1,4 +1,4 @@
-// Leaving Inspect with turns not saved, or while a save or restore is under way (inspect design, section 6): the app asks to save or
+// Leaving Inspect with turns not saved, or while a save or restore is under way: the app asks to save or
 // discard the turns first, or to stay. The workspace says whether Inspect holds turns not saved or has a save under way
 // (onInspectUnsavedChange) and hands the app what saves, drops and waits for them (onInspectTurnsReady); useLeavingInspect puts these
 // together for the page's switch, and its dialog waits for the answer. Save writes every file with turns, one request each, after the

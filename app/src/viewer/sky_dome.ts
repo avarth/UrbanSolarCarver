@@ -1,4 +1,4 @@
-// The hemisphere the sun path, the sky dome and the compass ring are drawn on (UX 8.2, R2 2), and the outline of each of the 145
+// The hemisphere the sun path, the sky dome and the compass ring are drawn on, and the outline of each of the 145
 // Tregenza sky patches.
 import type { Bounds3, Point3 } from "./local_origin";
 

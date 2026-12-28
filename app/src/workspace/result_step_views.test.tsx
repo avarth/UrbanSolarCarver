@@ -320,7 +320,7 @@ test("the storey table: one row per storey from the ground up, heights from the 
   ]);
 });
 
-test("Envelope: its settings, Build envelope and its volume, no massing; the run report link at the bottom (UX 5.6)", () => {
+test("Envelope: its settings, Build envelope and its volume, no massing; the run report link at the bottom", () => {
   rendered = renderForTest(<EnvelopeAndMassingStep {...envelopeAndMassingProps()} />);
   const envelope = rendered.container.querySelector(".build-part")!;
   expect(envelope.querySelector('[data-setting="apply_smoothing"]')).not.toBeNull();
@@ -361,7 +361,7 @@ function fadingOpacitiesOf(element: Element, root: Element): string[] {
   return opacities;
 }
 
-test("dimmed and greyed results keep their text at full opacity in the muted colour, and fade only the bars and swatches (UX 5.5, 5.6, 12)", () => {
+test("dimmed and greyed results keep their text at full opacity in the muted colour, and fade only the bars and swatches", () => {
   const removeStyleSheet = addStyleSheetForTest("src/theme/panels.css");
   try {
     rendered = renderForTest(<CarvingStep {...carvingProps({ carvingDimmed: true })} />);
@@ -413,7 +413,7 @@ test("the Outputs downloads in the format chosen, out-of-date files labelled", (
   expect(downloads[3].address).toBe("/api/projects/my%20project/config.yaml");
 });
 
-test("Outputs offers each file once its stage exists: the envelope without the massing, the massing without the envelope (R2 5)", () => {
+test("Outputs offers each file once its stage exists: the envelope without the massing, the massing without the envelope", () => {
   const labelsWith = (envelope: "current" | "missing", massing: "current" | "missing") =>
     exportDownloads({ project: "p", meshFormat: "ply", envelopeFile: "export.ply", envelope, massingFile: "plates.ply", massing }).map((download) => named(download));
   expect(labelsWith("current", "missing")).toEqual(["Envelope (PLY)", "Settings (YAML)", "Whole project (ZIP)"]);
@@ -538,7 +538,8 @@ test("an error or a warning on the threshold links to the performance to keep of
   const refused = runReducer(initialRunState(["preprocessing"]), {
     type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [{ field: "threshold", message: REMOVED_RULE }],
   });
-  const warned = runReducer(initialRunState(["thresholding"]), { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved", message: everything });
+  const warned = runReducer(initialRunState(["thresholding"]), { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved", message: everything,
+                                                                        values: { rule: "cutoff" } });
   const view = (state: RunState, mode: string, modeOfOther: string) => (
     <RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null })} project="p" origin="carving_run_analysis"
                  mode={mode} onGoToSetting={onGoToSetting} shownCriterionId="1" criterionNames={{ 1: "Facades", 2: "Windows" }}
@@ -581,7 +582,7 @@ test("a run refused for want of a feature with painted squares says so, with a l
 });
 
 test("a run stopped because a feature holds no direction cell says which feature is too small, and the link opens the window on it", () => {
-  const { loop } = failedRunOf({ criterion: "2", error_type: "ValueError", message: "preprocessing: view region 'Sea' holds no cell at a cell size of 0.5 by 0.5 degrees" });
+  const { loop } = failedRunOf({ criterion: "2", error_type: "ViewRegionTooSmallError", message: "too small", values: { region: "Sea" } });
   const onGoToSetting = vi.fn();
   rendered = renderForTest(<RunProgress runs={loop} project="p" origin="carving_run_analysis" mode="view" onGoToSetting={onGoToSetting} shownCriterionId="2"
                                         criterionKeys={SERVICE_CRITERION_KEYS} />);
@@ -594,6 +595,7 @@ test("a warning about a feature below the horizon without a terrain is said in t
   const state = runReducer(initialRunState(["preprocessing"]), {
     type: "issue", stage: "preprocessing", criterion: null, code: "view_below_horizon_without_ground",
     message: "preprocessing: view region 'Sea' goes below the horizon, but the run has no terrain and the region has no \"starts at\" distance.",
+    values: { region: "Sea", terrain_blocks_nothing: false },
   });
   const onGoToSetting = vi.fn();
   rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state: { ...state, final: "finished" }, refusal: null })}
@@ -661,7 +663,8 @@ test("a warning is said in plain words with a link to its setting; the engine's 
   const onGoToSetting = vi.fn();
   let state = initialRunState(["preprocessing"]);
   state = runReducer(state, { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved",
-                              message: "Thresholding produced an all-False mask (everything carved). Threshold value 0.1 may be too low." });
+                              message: "Thresholding produced an all-False mask (everything carved). Threshold value 0.1 may be too low.",
+                              values: { rule: "cutoff" } });
   const view = (shown: string) => (
     <RunProgress runs={runs({ serial: 1, project: "p", origin: "build", runId: "r", state: runReducer(state, { type: "run_finished", stages: [], files: [] }), refusal: null })}
                  project="p" origin="build" mode="time-based" onGoToSetting={onGoToSetting} shownCriterionId={shown}
@@ -734,7 +737,7 @@ test("with auto-update off, carving settings only change the form", () => {
 });
 
 test("disabled carving controls say why, outside the dimmed carving: the run in progress over the controls", () => {
-  // The carving is dimmed while its run is under way, which is when these reasons show: dimmed, their text would fall below AA (UX 12).
+  // The carving is dimmed while its run is under way, which is when these reasons show: dimmed, their text would fall below AA.
   rendered = renderForTest(<CarvingStep {...carvingProps({ autoUpdate: false, carvingDimmed: true, thresholdDisabledReason: "A run is in progress",
                                                            settingsDisabledReason: "A run is in progress" })} />);
   expect(rendered.container.querySelector(".carving-content-dimmed")).not.toBeNull();
@@ -781,7 +784,7 @@ const releaseHandleKey = (container: HTMLElement, key: string) => act(() => {
 });
 
 test("a warning that names a setting the form does not show gives its config name", () => {
-  const state = { ...initialRunState(["thresholding"]), issues: [{ code: "settings_unused_by_mode", message: "mode 'daylight' does not use: performance_readout (ignored)", stage: "thresholding" }] } as unknown as RunRecord["state"];
+  const state = { ...initialRunState(["thresholding"]), issues: [{ code: "settings_unused_by_mode", message: "mode 'daylight' does not use: performance_readout (ignored)", values: { settings: ["performance_readout"] }, stage: "thresholding" }] } as unknown as RunRecord["state"];
   rendered = renderForTest(<RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_update", runId: "r", state, refusal: null })} project="p"
                                         origin="carving_update" mode="daylight" onGoToSetting={vi.fn()} />);
   expect(rendered.container.textContent).toContain(messages.issues.settingsUnused(["performance_readout"]));

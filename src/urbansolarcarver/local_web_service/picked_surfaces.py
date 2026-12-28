@@ -1,5 +1,4 @@
-"""Test surfaces picked on the existing surroundings or on the maximum volume, and the names of surface sets
-(design/test-surfaces-on-context.md).
+"""Test surfaces picked on the existing surroundings or on the maximum volume, and the names of surface sets.
 
 A **surface set** is a stored test surface file (inputs/test_surfaces/), as before; project.json's ``surface_sets`` gives it a name to
 show (none: the file name without its extension) and, for a set picked in the view, its **picks**: the point clicked on the

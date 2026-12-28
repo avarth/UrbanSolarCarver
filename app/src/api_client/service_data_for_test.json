@@ -44,7 +44,7 @@
       },
       "SiteRules": {
         "additionalProperties": false,
-        "description": "Develop's rules of one drawn site while they are set per site (design/develop-workspace.md); each empty: no limit.",
+        "description": "Develop's rules of one drawn site while they are set per site; each empty: no limit.",
         "properties": {
           "floor_area_ratio": {
             "anyOf": [
@@ -1238,5 +1238,335 @@
     "view_regions",
     "view_targets",
     "viewpoint"
+  ],
+  "issues": [
+    {
+      "code": "<name>_empty",
+      "values": {}
+    },
+    {
+      "code": "balance_point_unused",
+      "values": {}
+    },
+    {
+      "code": "context_not_closed",
+      "values": {}
+    },
+    {
+      "code": "dew_point_outside_fit",
+      "values": {
+        "dew_point_celsius": null
+      }
+    },
+    {
+      "code": "edge_taper_excluded_component",
+      "values": {}
+    },
+    {
+      "code": "edge_taper_ignored",
+      "values": {}
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "view_from_height",
+        "from_height_m": null
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "view_kept",
+        "others_remain": false
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "view_kept",
+        "others_remain": true
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "cutoff"
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "performance_kept"
+      }
+    },
+    {
+      "code": "experimental_mode",
+      "values": {}
+    },
+    {
+      "code": "float32_coordinates",
+      "values": {}
+    },
+    {
+      "code": "footprint_mismatch",
+      "values": {
+        "percent_outside": null
+      }
+    },
+    {
+      "code": "footprint_unreadable",
+      "values": {}
+    },
+    {
+      "code": "geometry_manifest_unusable",
+      "values": {}
+    },
+    {
+      "code": "horizontal_test_surfaces",
+      "values": {
+        "points": null,
+        "all_points": null
+      }
+    },
+    {
+      "code": "kept_volume_not_closed",
+      "values": {}
+    },
+    {
+      "code": "mesh_cleanup_kept_largest_part",
+      "values": {}
+    },
+    {
+      "code": "no_plates_fit",
+      "values": {}
+    },
+    {
+      "code": "no_sun_positions",
+      "values": {}
+    },
+    {
+      "code": "no_sun_vectors",
+      "values": {}
+    },
+    {
+      "code": "nonfinite_scores",
+      "values": {
+        "percent": null
+      }
+    },
+    {
+      "code": "nothing_carved",
+      "values": {
+        "rule": "view_from_height",
+        "from_height_m": null,
+        "beside_kept_volume": null
+      }
+    },
+    {
+      "code": "nothing_carved",
+      "values": {
+        "rule": "cutoff"
+      }
+    },
+    {
+      "code": "nothing_carved",
+      "values": {
+        "rule": "view_kept"
+      }
+    },
+    {
+      "code": "nothing_left_to_carve",
+      "values": {}
+    },
+    {
+      "code": "nothing_left_to_decide",
+      "values": {}
+    },
+    {
+      "code": "performance_kept_not_reached",
+      "values": {
+        "most_percent": null,
+        "kept_volume_in_the_way": null
+      }
+    },
+    {
+      "code": "performance_kept_unused",
+      "values": {}
+    },
+    {
+      "code": "performance_no_open_rays",
+      "values": {}
+    },
+    {
+      "code": "raised_part",
+      "values": {
+        "height_m": null
+      }
+    },
+    {
+      "code": "ray_batch_size_clamped",
+      "values": {
+        "lowered_to": null
+      }
+    },
+    {
+      "code": "score_smoothing_unused",
+      "values": {}
+    },
+    {
+      "code": "settings_unused_by_mode",
+      "values": {
+        "settings": null
+      }
+    },
+    {
+      "code": "smoothing_radius_clipped",
+      "values": {
+        "radius_m": null
+      }
+    },
+    {
+      "code": "study_surfaces_without_points",
+      "values": {
+        "spacing_m": null,
+        "points": null
+      }
+    },
+    {
+      "code": "test_points_blocked",
+      "values": {
+        "points": null,
+        "all_points": null,
+        "looking_at": null,
+        "context_hides": null
+      }
+    },
+    {
+      "code": "test_surface_components_skipped",
+      "values": {
+        "counts": null
+      }
+    },
+    {
+      "code": "threshold_value_disagrees",
+      "values": {
+        "setting": "performance_kept"
+      }
+    },
+    {
+      "code": "threshold_value_disagrees",
+      "values": {
+        "setting": "view_from_height_m"
+      }
+    },
+    {
+      "code": "threshold_value_disagrees",
+      "values": {
+        "setting": "view_kept"
+      }
+    },
+    {
+      "code": "view_below_horizon_without_ground",
+      "values": {
+        "region": null,
+        "terrain_blocks_nothing": null
+      }
+    },
+    {
+      "code": "view_cells_coarsened",
+      "values": {}
+    },
+    {
+      "code": "view_counted_points_lose_view",
+      "values": {
+        "from_height_m": null,
+        "kept_percent": null
+      }
+    },
+    {
+      "code": "view_from_height_unused",
+      "values": {}
+    },
+    {
+      "code": "view_height_above_points",
+      "values": {
+        "from_height_m": null,
+        "highest_point_m": null
+      }
+    },
+    {
+      "code": "view_kept_not_reached",
+      "values": {
+        "most_percent": null
+      }
+    },
+    {
+      "code": "view_kept_unused",
+      "values": {}
+    },
+    {
+      "code": "view_no_open_rays",
+      "values": {
+        "looking_at": "regions"
+      }
+    },
+    {
+      "code": "view_no_open_rays",
+      "values": {
+        "looking_at": "targets"
+      }
+    },
+    {
+      "code": "view_no_surface_to_stand_on",
+      "values": {
+        "max_slope_deg": null
+      }
+    },
+    {
+      "code": "view_surfaces_suit_standing",
+      "values": {
+        "points": null,
+        "all_points": null,
+        "max_slope_deg": null
+      }
+    },
+    {
+      "code": "view_surfaces_too_steep",
+      "values": {
+        "points": null,
+        "all_points": null,
+        "max_slope_deg": null
+      }
+    },
+    {
+      "code": "view_target_in_max_volume",
+      "values": {}
+    },
+    {
+      "code": "view_target_unseen",
+      "values": {}
+    },
+    {
+      "code": "view_targets_coarsened",
+      "values": {}
+    },
+    {
+      "code": "zero_patch_weights",
+      "values": {
+        "cause": "harm_exceeds_benefit"
+      }
+    },
+    {
+      "code": "zero_patch_weights",
+      "values": {
+        "cause": "no_benefit"
+      }
+    },
+    {
+      "code": "zero_patch_weights",
+      "values": {
+        "cause": "no_cold_hours"
+      }
+    }
   ]
 }

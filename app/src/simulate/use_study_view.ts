@@ -5,11 +5,11 @@
 // per target. The result card has the points on the study's geometry (the service puts them last) apart from the others, and those
 // by the way they face.
 //
-// The colour range (user, 2026-10-28): a low and a high end; the palette runs between them and values beyond either end take that
+// The colour range (decided 2026-10-28): a low and a high end; the palette runs between them and values beyond either end take that
 // end's colour. By value the ends are the study's target (the low end, which the result card's "at target" reads) and target_max,
 // saved with the study, by default 0 and the 99th percentile of the values shown (a few high values, a roof turned to the sun, would
 // otherwise leave the rest in the middle of the palette; the bar still runs to the highest). By share they are percentages of the no-build value, 0 and 100 by
-// default, kept for each study while the app is open. The palettes are pinned (user, 2026-10-28): magma by value (sky for a view
+// default, kept for each study while the app is open. The palettes are pinned (decided 2026-10-28): magma by value (sky for a view
 // study), viridis by share.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ApiError, getStudySkyPatches, getStudyValues, reportServiceProblem, type SkyDome, type StudyChange } from "../api_client/client";

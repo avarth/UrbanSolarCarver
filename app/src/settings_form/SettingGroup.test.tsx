@@ -83,7 +83,7 @@ test("the analysis period is one widget that changes the six period settings", (
   const onChange = vi.fn();
   rendered = renderForTest(<SettingField view={viewOf("settings", "time-based", "start_month")} form={formFor("time-based")} onChange={onChange} />);
   expect(rendered.container.textContent).toContain("Analysis period");
-  // A date handle moves the start date (R2 4.3); a preset sets both dates.
+  // A date handle moves the start date; a preset sets both dates.
   const startDate = rendered.container.querySelector<HTMLElement>("[role='slider'][aria-label='Start date']")!;
   press(startDate, "ArrowLeft");
   expect(onChange).toHaveBeenLastCalledWith({ start_day: 20 });

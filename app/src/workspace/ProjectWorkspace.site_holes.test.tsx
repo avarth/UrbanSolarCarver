@@ -1,4 +1,4 @@
-// Holes in sites (design/site-holes.md): Draw hole in a site's editor draws its hole, a hole's vertices are edited as the outline's,
+// Holes in sites: Draw hole in a site's editor draws its hole, a hole's vertices are edited as the outline's,
 // the row says how many holes a site has, the menus turn a site inside another into its hole and delete a hole,
 // imported holes come with their outlines, and overlapping sites are warned about under the table.
 import { act } from "react";

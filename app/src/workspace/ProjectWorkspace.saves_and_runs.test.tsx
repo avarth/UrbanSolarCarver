@@ -416,7 +416,7 @@ test("closing the Carving rule while a threshold value waits for the carving run
   expect(service.count("POST /runs")).toBe(2);                      // run B, for 3
 });
 
-test("Build massing in Develop sends only massing and Build envelope in Envelope only exporting; each leaves the other part's out-of-date mark (Review Focus 5)", async () => {
+test("Build massing in Develop sends only massing and Build envelope in Envelope only exporting; each leaves the other part's out-of-date mark", async () => {
   // A threshold change and Run analysis since the last build: the envelope and the massing are both out of date.
   const stagesAfterAnalysis: Record<PipelineStage, StageState> = { ...CARVED, exporting: "out_of_date", massing: "out_of_date" };
   service = new FakeService(stagesAfterAnalysis, CARVING);
@@ -464,7 +464,7 @@ test("Build massing in Develop sends only massing and Build envelope in Envelope
   await settle();
   expect(massingOutOfDate()).toBe(false);
 });
-test("while the carving is locked, Build envelope, the Build envelope of Criteria and Develop's Build massing are disabled and say why (M10)", async () => {
+test("while the carving is locked, Build envelope, the Build envelope of Criteria and Develop's Build massing are disabled and say why", async () => {
   const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
   service = new FakeService(built, CARVING);
   await openWorkspace(service, project(built));

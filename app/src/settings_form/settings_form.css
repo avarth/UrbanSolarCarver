@@ -1,4 +1,4 @@
-/* The settings form in the left panel (UX 5.4 to 5.7, 7, 10, 11). Every colour, size and radius comes from tokens.css. */
+/* The settings form in the left panel. Every colour, size and radius comes from tokens.css. */
 
 .setting-group {
   display: flex;
@@ -90,8 +90,8 @@
 .setting-number { width: 96px; }
 .setting-number-short { width: 64px; }
 
-/* An invalid field: a 2 px edge in the error colour (UX 11), the 1 px border and a 1 px inner ring. It leaves the outline
-   to the focus mark of tokens.css, so focusing an invalid field still shows (UX 12). */
+/* An invalid field: a 2 px edge in the error colour, the 1 px border and a 1 px inner ring. It leaves the outline
+   to the focus mark of tokens.css, so focusing an invalid field still shows. */
 .setting-number[aria-invalid="true"],
 .setting-select[aria-invalid="true"],
 .setting-switch[aria-invalid="true"] {
@@ -107,7 +107,7 @@
 .setting-number:disabled,
 .setting-select:disabled { color: var(--colour-muted); background: var(--colour-chrome); }
 
-/* A slider (R2 4.1): a thin track in the line colour and a round handle in the accent colour. Drawn by the stylesheet, not the
+/* A slider: a thin track in the line colour and a round handle in the accent colour. Drawn by the stylesheet, not the
    browser, so it reads the same in every browser and an empty (automatic) value can show a hollow handle. */
 .setting-range {
   --slider-handle: 16px;
@@ -158,11 +158,11 @@
 
 .setting-slider-control { align-self: stretch; flex-wrap: nowrap; }
 
-/* The balance temperature (R2 4.2): a strip of 10 to 30 °C (a scale strip, below) whose two handles are the two ends of the dead
+/* The balance temperature: a strip of 10 to 30 °C (a scale strip, below) whose two handles are the two ends of the dead
    band, which lies on both sides of the balance temperature (its middle). */
 .balance-slider { display: flex; flex-direction: column; align-self: stretch; }
 
-/* The analysis period (R2 4.3): a year strip and an hour strip (scale strips, below), the presets, and a note under the strips
+/* The analysis period: a year strip and an hour strip (scale strips, below), the presets, and a note under the strips
    for a period not set yet or one the engine runs on every day. */
 .period-control { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--space-unit) * 2); align-self: stretch; }
 
@@ -355,7 +355,7 @@
 
 .setting-error-icon { flex: none; margin-top: 2px; }
 
-/* The "i" and its tooltip (UX 7, screens). */
+/* The "i" and its tooltip. */
 .setting-info-anchor { display: inline-flex; }
 
 .setting-info {
@@ -430,7 +430,7 @@
 
 .setting-tooltip code { font-family: var(--font-family-code); }
 
-/* A quiet line under a field, such as the grid and the sample spacing under Voxel size (UX 5.4). */
+/* A quiet line under a field, such as the grid and the sample spacing under Voxel size. */
 
 .setting-note {
   margin: 0;

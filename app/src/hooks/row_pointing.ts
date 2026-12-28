@@ -1,4 +1,4 @@
-// The row of a list that the pointer or the keyboard focus is in (design/surface-set-hover.md): a surface set's row in the Site box, in
+// The row of a list that the pointer or the keyboard focus is in: a surface set's row in the Site box, in
 // a criterion's lists or in the Layers menu says so, and the 3D view draws that set while it does.
 import { useEffect, useRef, type FocusEvent } from "react";
 import { useLatest } from "./use_latest";

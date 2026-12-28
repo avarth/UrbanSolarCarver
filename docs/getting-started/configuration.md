@@ -226,7 +226,7 @@ outputs/
   run_report.md
 ```
 
-Every manifest carries a `run_id`, new on each run of its stage, and the manifests after preprocessing record the `run_id` they were built from. A stage refuses an upstream that was re-run since (`StageChainError`, naming the stage to re-run), so re-run preprocessing once for a run folder written by an earlier version.
+Every manifest carries `usc_version`, the version of Urban Solar Carver that made it, and a `run_id`, new on each run of its stage; the manifests after preprocessing record the `run_id` they were built from. A stage refuses an upstream that was re-run since (`StageChainError`, naming the stage to re-run), so re-run preprocessing once for a run folder written by an earlier version.
 
 Weighted modes also write `preprocessing/patch_weights.npy`. With `performance_readout` on, `daylight`, `irradiance`, `benefit` and `radiative_cooling` also write `preprocessing/performance_measure.npz`: the test points, the value of each sky patch, the rays the surroundings block and what reaches each test point on an empty site, so that thresholding can measure the performance without a mesh.
 

@@ -1,4 +1,4 @@
-// Numbers in the interface (UX 9): digits grouped by a narrow no-break space ("31 400"), the unit after a no-break space
+// Numbers in the interface: digits grouped by a narrow no-break space ("31 400"), the unit after a no-break space
 // ("31 400 m³"), so neither a number nor its unit is split across lines; percentages whole in the panel.
 
 const DIGIT_GROUP_SEPARATOR = "\u202f";     // narrow no-break space

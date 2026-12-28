@@ -1,4 +1,4 @@
-"""Inspect's check for test surfaces facing into a mass, run only when the user asks for it (design/inspect-facing-into-mass.md).
+"""Inspect's check for test surfaces facing into a mass, run only when the user asks for it.
 
 A test surface that faces into the context gives a run no error, but its points are always shaded (the context drops every ray
 that meets it) and the criterion barely protects them. For each triangle of a test surface file, as ``load_mesh`` reads it (the

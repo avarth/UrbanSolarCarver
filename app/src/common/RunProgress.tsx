@@ -1,5 +1,5 @@
-// What a run shows under the button that started it (UX 6.3, 11): while it runs, each stage in plain words with its state (a
-// criterion's stages named with the criterion when the project has several, spec 7.3),
+// What a run shows under the button that started it: while it runs, each stage in plain words with its state (a
+// criterion's stages named with the criterion when the project has several),
 // the batch count during the ray tracing, the elapsed time and Cancel; once it ended, how it ended (a failure with a Details
 // fold and a link to the setting it names, "Cancelled.") and the warnings it reported, listed or, in the Criteria step's pinned bar,
 // folded behind one line ("2 warnings"); a carving update also says which criteria it carved. A notice of the run loop shows for three seconds: "Results are up to date" when the
@@ -126,7 +126,7 @@ function RunFailure({ record, mode: shownMode, onGoToSetting, shownCriterionId, 
   // The sentences about the criterion's features are the app's own, and are said at once: the refusal's, and the stop of a run whose
   // feature is too small.
   const featureSentences = failure.field_errors.filter((fieldError) => fieldError.field === VIEW_FEATURES_SETTING).map((fieldError) => fieldError.message);
-  const stopped = viewFeatureFailureOf(failure.message);
+  const stopped = viewFeatureFailureOf(failure);
   if (stopped !== null) featureSentences.push(stopped.text);
   const aboutCriterion = namedSettings.length === 0 || namedSettings.some(isCriterionSetting);
   const otherName = criterion !== null && criterion !== shownCriterionId && aboutCriterion ? criterionNames?.[criterion] ?? null : null;

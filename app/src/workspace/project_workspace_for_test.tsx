@@ -165,16 +165,16 @@ export class FakeService {
   /** What GET sites answers, and what PUT sites and PUT max-volume-source change. */
   siteSource: "mesh" | "sites" = "mesh";
   sites: SiteJson[] = [];
-  /** The overlapping pairs of sites GET and PUT sites report (design/site-holes.md). */
+  /** The overlapping pairs of sites GET and PUT sites report. */
   siteOverlaps: NonNullable<SitesReply["overlaps"]> = [];
-  /** What PUT heights stored (design/base-height.md). */
+  /** What PUT heights stored. */
   heights: Heights = { max: { for_all_sites: false, value: null }, base: { for_all_sites: true, value: null } };
   savedHeights: Heights[] = [];
   /** The bodies of every PUT sites. */
   readonly savedSites: SiteJson[][] = [];
   /** While set, PUT sites is refused (422) with this reason, as the service refuses a site that cannot make a volume. */
   sitesRefusal: string | null = null;
-  /** What GET context-blocks answers and PUT context-blocks stores (design/context-blocks.md). */
+  /** What GET context-blocks answers and PUT context-blocks stores. */
   contextBlocks: SiteJson[] = [];
   /** The bodies of every PUT context-blocks. */
   readonly savedContextBlocks: SiteJson[][] = [];
@@ -198,7 +198,7 @@ export class FakeService {
   picksAfterFeatureSave: number[] | null = null;
   /** The number a new feature may take at the least: a deleted feature's number is not given again. */
   nextViewFeatureId = 1;
-  /** What POST outlines answers (design/site-import.md): the outlines read, or a refusal with its status and reason. */
+  /** What POST outlines answers: the outlines read, or a refusal with its status and reason. */
   outlinesReply: OutlinesReply | { status: number; detail: string } = { file: "plots.dxf", unit: "metres", outlines: [], left_out: [], distance_from_inputs: null };
   /** The name of the file of every POST outlines. */
   readonly outlineFilesRead: string[] = [];
@@ -213,7 +213,7 @@ export class FakeService {
   /** The body of every PUT report-view; refused with 500 while *refusesReportViews*. */
   readonly reportViews: { view: { position: number[]; target: number[] } | null }[] = [];
   refusesReportViews = false;
-  // Surface sets (design/test-surfaces-on-context.md)
+  // Surface sets
   /** The picks of each picked set by its stored file, as GET surface-sets/{file}/picks gives them and POST surface-sets/picked stores them. */
   surfacePicks: Record<string, SurfacePick[]> = {};
   /** The body of every POST surface-sets/picked. */
@@ -222,7 +222,7 @@ export class FakeService {
   pickRefusal: string | null = null;
   /** The file and the name of every PUT surface-sets/{file}/name. */
   readonly setRenames: { fileName: string; name: string }[] = [];
-  // Surface sets drawn on the ground (design/test-surfaces-on-ground.md)
+  // Surface sets drawn on the ground
   /** The outline of each drawn set by its stored file, as GET surface-sets/{file}/outline gives it and POST surface-sets/drawn stores it. */
   groundOutlines: Record<string, GroundOutline> = {};
   /** The body of every POST surface-sets/drawn. */
@@ -231,7 +231,7 @@ export class FakeService {
   drawRefusal: string | null = null;
   /** Replies held back (holdReply) until their promise resolves: GET surface-sets/{file}/outline by file, and POST surface-sets/drawn ("drawn"). */
   readonly heldReplies: Record<string, Promise<void>> = {};
-  // The base image (design/base-image.md)
+  // The base image
   /** The image as stored, which every base-image route answers with; null: none. An upload stores one of 1201 x 833 px. */
   baseImage: BaseImageInfo | null = null;
   /** The alignment of every PUT base-image/alignment (null: the starting placement). */

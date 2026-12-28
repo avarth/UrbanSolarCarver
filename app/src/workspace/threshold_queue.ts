@@ -1,7 +1,7 @@
-// Threshold updates while a carving run is under way (UX 5.5, 6.4). The engine checks for cancel only between stages, so
+// Threshold updates while a carving run is under way. The engine checks for cancel only between stages, so
 // cancelling a one-stage carving run saves nothing: the run in progress is left to end, values that arrive meanwhile replace
 // each other, and exactly one more run follows with the last of them. Values are kept by key (the criterion they were given
-// for, spec 7.3): a value of one criterion never replaces another criterion's waiting value, and each waiting value runs in turn.
+// for): a value of one criterion never replaces another criterion's waiting value, and each waiting value runs in turn.
 
 export interface ThresholdUpdateQueue<Value> {
   /** Applies *value* and runs the carving now, or after the run in progress when there is one. *key*: whose value it is. */

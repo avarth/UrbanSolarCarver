@@ -1,8 +1,8 @@
-// The result card of a view study (design/view-study.md), in the place of the other studies' card: a table of the empty site, the maximum
+// The result card of a view study, in the place of the other studies' card: a table of the empty site, the maximum
 // volume and what the study has on the site, with the mean, the reduction against the empty site and, with a target, the share of points
 // at or above it; how that loss is spread; for the new building its faces by the way they face; and, for two or more distant features, a
 // table of their means. The viewpoint is chosen in the study's settings. The rules of the calculation, what it leaves out and the case
-// without neighbors are in the project report and the documentation (user, 2026-12-27); a warning is left here only for figures that
+// without neighbors are in the project report and the documentation (decided 2026-12-27); a warning is left here only for figures that
 // are missing or too high.
 import { messages } from "../messages";
 import { FiguresTable } from "./FiguresTable";

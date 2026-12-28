@@ -1,5 +1,5 @@
-// A criterion's carving rule (UX 5.5, 11; once the Carving step, now in the criterion's panel, CriterionPanel). Every kind of criterion
-// reads in the same order (design/carving-rule-frame.md): the rule and its setting; "With current settings", the result block (ResultBlock),
+// A criterion's carving rule (once the Carving step, now in the criterion's panel, CriterionPanel). Every kind of criterion
+// reads in the same order: the rule and its setting; "With current settings", the result block (ResultBlock),
 // whose large figures are what the carving gives and which always has the volume left; the kind's chart; its breakdowns; a closed
 // Details; and the other carving settings folded last.
 // A weighted criterion but Views has one setting, the performance to keep: a number field and, once it has been carved, the block with
@@ -221,7 +221,7 @@ interface ViewRuleChoiceProps {
   onChoose: (rule: ViewRule) => void;
 }
 
-/** The carving rule of a view criterion (UX 5.5): Whole view or Share of the view, side by side at the top. */
+/** The carving rule of a view criterion: Whole view or Share of the view, side by side at the top. */
 function ViewRuleChoice({ rule, disabled, onChoose }: ViewRuleChoiceProps) {
   const labelId = useId();
   const view = settingView("threshold", VIEW_MODE);
@@ -459,8 +459,8 @@ export function CarvingStep(props: CarvingStepProps) {
         </div>
       )}
       {disabledReason !== null && (props.showsDisabledReason ?? true) && <p className="step-reason">{disabledReason}</p>}
-      {/* Only the results of the carving are dimmed (UX 5.5, 6.3); the controls are disabled instead, so their labels, the reasons
-          and the messages of settings to fix keep their contrast next to what they explain (UX 12). */}
+      {/* Only the results of the carving are dimmed; the controls are disabled instead, so their labels, the reasons
+          and the messages of settings to fix keep their contrast next to what they explain. */}
       {performanceControl !== null ? (
         <PerformanceToKeep key={`${props.criterionId ?? ""}/${form.mode}`} view={performanceControl} form={form} performance={performance} volume={volume} curveHolds={props.curveHolds && !analysisOutOfDate}
                            formDiffersFromCarving={formDiffersFromCarving} disabled={thresholdDisabled} analysisOutOfDate={analysisOutOfDate}

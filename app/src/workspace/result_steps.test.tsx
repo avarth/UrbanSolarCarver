@@ -78,7 +78,7 @@ test("a run that stopped early lists the layers its stages left without data; a 
 test("each stage names the results it writes; the score points follow the carving, not the analysis", () => {
   expect(resultsOfStages(["preprocessing"])).toEqual(["skyDome", "skippedSurfaces"]);
   expect(resultsOfStages(["thresholding", "exporting", "massing"])).toEqual(["summary", "scorePoints", "viewSquares", "viewTargets", "envelope", "massing", "massingOutside", "massingRoom", "massingReceived", "platesFile"]);
-  expect(resultsOfStages(["exporting"])).toEqual(["summary", "envelope"]);       // the envelope volume is in the run summary (R2 5)
+  expect(resultsOfStages(["exporting"])).toEqual(["summary", "envelope"]);       // the envelope volume is in the run summary
 });
 
 test("at open the score points and sky dome are asked for only when the selected criterion's own stages wrote them", () => {
@@ -130,7 +130,7 @@ test("a run that had ended before the project opened is not followed again; the 
   expect(onRunEnded).toHaveBeenCalledOnce();
 });
 
-// ---- Review Focus 5: threshold moves during a carving run, through the queue, the run loop and the results ----
+// ---- Threshold moves during a carving run, through the queue, the run loop and the results ----
 
 const STARTED = (runId: string) => ({ status: "started", run_id: runId, stages: ["thresholding"] });
 

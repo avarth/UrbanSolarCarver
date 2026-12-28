@@ -206,7 +206,7 @@ def _sloped_terrain(tmp_path, rise):
 
 
 def test_on_sloped_ground_a_partly_buried_ground_floor_is_built_with_its_whole_plate(tmp_path):
-    # User, 2026-10-28: "partly buried floor plates should be ok because logically this happens". The ground rises 3 m under the
+    # A building on a slope has partly buried floors (decided 2026-10-28). The ground rises 3 m under the
     # 5 m ground floor: before, no module reaching into the ground was built, and stacked, nothing above: no plates at all.
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]), terrain_path=_sloped_terrain(tmp_path, 3.0))
     _set_mask(thr, lambda occ: occ)
@@ -453,7 +453,7 @@ def test_no_development_settings_give_todays_plates(tmp_path):
 @pytest.mark.slow
 def test_without_rules_the_envelope_and_the_form_have_the_same_floor_area(tmp_path):
     """Develop's Envelope row and Buildable form row measure the same floors the same way, on the plates as drawn: a module
-    sum gave the envelope a few m² less than the form that fills it (audit 2026-12-17, item 9)."""
+    sum gave the envelope a few m² less than the form that fills it."""
     # The maximum volume of examples/test_inputs/new_building, whose angled faces make plates that differ from their modules
     volume = trimesh.load(Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "new_building" / "max_volume.ply", force="mesh")
     cfg, thr = _run_upstream(tmp_path, volume)

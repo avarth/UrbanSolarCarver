@@ -1,4 +1,4 @@
-// The results of the Develop workspace (design/develop-workspace.md), from the development block of the massing's plates.json: a
+// The results of the Develop workspace, from the development block of the massing's plates.json: a
 // FAR meter (the buildable form, the floors received, the extra, the cut and what not even the maximum volume holds, against the
 // floor area FAR permits; the limit that binds) and one table: what the
 // rules permit, what the envelope holds alone and within the rules, the buildable form, the extra the envelope still holds within the

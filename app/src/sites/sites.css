@@ -1,4 +1,4 @@
-/* Sites (design/site-input.md): the input tiles and the Site card in Inputs, and the drawing overlay over the 3D view. */
+/* Sites: the input tiles and the Site card in Inputs, and the drawing overlay over the 3D view. */
 
 .input-choice { display: grid; gap: calc(var(--space-unit) * 2); }
 .input-choice-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space-unit) * 2); }
@@ -32,7 +32,7 @@
 .site-table-head small { font-size: inherit; }
 .site-row { padding: var(--space-unit) 0; border-bottom: 1px solid var(--colour-line); }
 .site-row .action-menu, .site-hole-row .action-menu, .site-table-head > :last-child { justify-self: center; }
-/* A hole's line under its site (design/site-holes.md): its name indented over the height columns, then its menu */
+/* A hole's line under its site: its name indented over the height columns, then its menu */
 .site-hole-row { padding: calc(var(--space-unit) / 2) 0; border-bottom: 1px solid var(--colour-line); }
 .site-hole-name { grid-column: 1 / -2; padding-left: calc(var(--space-unit) * 3); color: var(--colour-muted); font-size: var(--text-secondary); }
 .site-row-warning { display: inline-flex; vertical-align: middle; margin-left: var(--space-unit); color: var(--colour-error); }
@@ -96,7 +96,7 @@
 .site-editor-field input[aria-invalid="true"] { border-color: var(--colour-error); }
 .site-editor-relative { color: var(--colour-muted); }
 
-/* The Heights group of the project settings window and the heights of a site row (design/base-height.md). */
+/* The Heights group of the project settings window and the heights of a site row. */
 .height-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-unit) calc(var(--space-unit) * 2); margin-bottom: calc(var(--space-unit) * 2); }
 .height-row-label { min-width: 7em; }
 .height-row-value { display: flex; align-items: center; gap: var(--space-unit); }
@@ -104,7 +104,7 @@
 .height-row-unused .height-row-name, .height-row-unused .height-row-value { opacity: 0.55; }
 .site-row-height { width: 100%; box-sizing: border-box; font: inherit; text-align: right; }
 
-/* Drawn context blocks in the Context box (design/context-blocks.md), as the Sites table: the name, the height in m, the menu */
+/* Drawn context blocks in the Context box, as the Sites table: the name, the height in m, the menu */
 .context-blocks { margin-top: calc(var(--space-unit) * 2); }
 .context-blocks-table { --site-table-columns: minmax(0, 1fr) 6.2em 1.8em; }
 .context-blocks-table .site-table-head > :first-child { justify-items: start; }

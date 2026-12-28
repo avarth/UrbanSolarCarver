@@ -722,7 +722,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.get("/projects/{name}/context-blocks", responses=_ERROR_RESPONSES)
     def context_blocks_list(name: str) -> ContextBlocksReply:
-        """The drawn context blocks (design/context-blocks.md), and whether their mesh can be read."""
+        """The drawn context blocks, and whether their mesh can be read."""
         return context_blocks.blocks_reply(folder_in_use.store, name)
 
     @router.put("/projects/{name}/context-blocks", responses=_ERROR_RESPONSES)
@@ -752,7 +752,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.post("/projects/{name}/outlines", responses=_ERROR_RESPONSES)
     def read_outlines(name: str, file: UploadFile = File(...)) -> OutlinesReply:
-        """Read the closed polylines of a DXF or OBJ file as outlines placed in the model (design/site-import.md) and keep the file in
+        """Read the closed polylines of a DXF or OBJ file as outlines placed in the model and keep the file in
         inputs/sites/; no site is added (the page adds them with PUT sites). 422 for a file with none, or that cannot be read."""
         data = file.file.read()
         with writable_project(name) as store:
@@ -766,7 +766,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.put("/projects/{name}/heights", responses=_ERROR_RESPONSES)
     def set_heights(name: str, request: HeightsJson) -> SitesReply:
-        """Store the max height and the base height of the sites, each one for all sites or each site's own (design/base-height.md).
+        """Store the max height and the base height of the sites, each one for all sites or each site's own.
         422 names every site the heights refuse, and nothing is stored. A base height change puts thresholding out of date only."""
         with writable_project(name) as store:
             return site_input.set_heights(store, name, request)
@@ -805,14 +805,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.post("/projects/{name}/surface-sets/picked", responses=_ERROR_RESPONSES)
     def pick_surface_set(name: str, request: PickedSurfacesRequest) -> InputFileInfo:
-        """Make a surface set from picks on the surroundings (design/test-surfaces-on-context.md): a new stored test surface file, or
+        """Make a surface set from picks on the surroundings: a new stored test surface file, or
         the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT."""
         with writable_project(name) as store:
             return store.pick_surface_set(name, request.picks, request.name, request.replace)
 
     @router.post("/projects/{name}/surface-sets/drawn", responses=_ERROR_RESPONSES)
     def draw_surface_set(name: str, request: DrawnSurfaceRequest) -> InputFileInfo:
-        """Make a surface set from an outline drawn on the ground (design/test-surfaces-on-ground.md): a new stored test surface file,
+        """Make a surface set from an outline drawn on the ground: a new stored test surface file,
         or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT."""
         with writable_project(name) as store:
             return store.draw_surface_set(name, request.outline, request.name, request.replace)

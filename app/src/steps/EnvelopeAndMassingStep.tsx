@@ -1,4 +1,4 @@
-// The Envelope step (UX 5.6): its settings, Build envelope and the volume of the last envelope, greyed and saying so when built from
+// The Envelope step: its settings, Build envelope and the volume of the last envelope, greyed and saying so when built from
 // settings or a carving that changed since. The link that opens the run report ends the step. The building massing is built in the
 // Develop workspace (DevelopView), which uses the table of storeys below (storeys numbered from 1, a swatch of each storey's colour in
 // the 3D view, a bold total).

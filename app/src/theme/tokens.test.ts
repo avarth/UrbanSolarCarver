@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 const tokensCss = readFileSync("src/theme/tokens.css", "utf8");
 
-test("every token of UX 10 is defined", () => {
+test("every token the interface uses is defined", () => {
   const names = ["chrome", "panel", "ink", "muted", "line", "accent", "accent-soft", "sun", "carved", "ready", "error",
                  "viewport-light", "viewport-dark", "grid-minor-light", "grid-major-light", "grid-minor-dark", "grid-major-dark",
                  "overlay-on-dark", "ink-on-dark", "muted-on-dark", "line-on-dark", "test-surface-on-dark",

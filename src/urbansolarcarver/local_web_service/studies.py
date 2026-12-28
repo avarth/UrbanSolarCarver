@@ -285,7 +285,7 @@ def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | No
             del merged[SAMPLE_SPACING]
         settings = checked_study_settings(new_metric, merged, entry.view_from)
     # The ends of the colour range are in the study's unit and fit its last result: new settings or a new metric clear them, so
-    # the next run shows its own range (user, 2026-11-01). An end sent with the change is set below.
+    # the next run shows its own range (decided 2026-11-01). An end sent with the change is set below.
     # The viewpoint shown changes no value, so the range stays.
     if new_metric != entry.metric or _computed(settings) != _computed(entry.settings):
         entry.target = entry.target_max = None

@@ -16,10 +16,10 @@ import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
-from ..errors import ConfigError, InputError, RunCancelled, StageChainError
-from ..run_context import RunContext
+from ..errors import ConfigError, InputError, RunCancelled, StageChainError, ViewRegionTooSmallError
+from ..run_context import IssueValue, RunContext
 from ..stage_settings import PIPELINE_STAGES
 from . import simulation, stored_files, test_surfaces, typical_building, view_features
 from .api_models import StartRunReply
@@ -292,7 +292,7 @@ class RunWorker:
         except Exception as error:
             _log.exception("A run of project '%s' failed", state.project)
             self._keep_finished_stages(state, choice, settings, run_ids_before)
-            return _run_failed_event(type(error).__name__, str(error))
+            return _event_of_error(error)
 
     def _keep_finished_stages(self, state: RunState, choice: StageChoice, settings: RunSettings, run_ids_before: dict) -> None:
         """Record what a stopped run finished. A failure here leaves those stages missing and does not change how the run ended."""
@@ -325,7 +325,7 @@ class RunWorker:
             return {"type": "run_cancelled"}
         except Exception as error:
             _log.exception("A simulation failed")
-            return _run_failed_event(type(error).__name__, str(error))
+            return _event_of_error(error)
 
     def _calculate_typical_building(self, state: RunState, context: RunContext, choice: StageChoice, settings: RunSettings) -> None:
         """Calculate the typical building's weights, as they were when the run started, when a criterion the run preprocesses uses them
@@ -422,7 +422,8 @@ class _IssuesForwarder:
                 criterion, stage = criterion_label.groups()
             else:   # not named by the engine yet (it names a criterion's issues when the criterion is done): the criterion running
                 criterion = self._criterion if stage in ANALYSIS_STAGES else None
-            self._state.emit({"type": "issue", "stage": stage, "criterion": criterion, "code": issue.code, "message": issue.message})
+            self._state.emit({"type": "issue", "stage": stage, "criterion": criterion, "code": issue.code, "message": issue.message,
+                              "values": dict(issue.values)})
         self._issues_sent = len(self._context.issues)
 
 
@@ -458,20 +459,26 @@ class _StudyEventsForwarder:
     def refused_by_the_engine(self, code: str, message: str) -> None:
         with self._lock:
             self._send_new_issues()
-            self._emit_issue(code, message)
+            self._emit_issue(code, message, {})
 
     def _send_new_issues(self) -> None:
         for issue in self._context.issues[self._issues_sent:]:
-            self._emit_issue(issue.code, issue.message)
+            self._emit_issue(issue.code, issue.message, issue.values)
         self._issues_sent = len(self._context.issues)
 
-    def _emit_issue(self, code: str, message: str) -> None:
+    def _emit_issue(self, code: str, message: str, values: Mapping[str, IssueValue]) -> None:
         self._state.emit({"type": "issue", "stage": simulation.SIMULATE_STAGE, "criterion": None, "study": self._study,
-                          "code": code, "message": message})
+                          "code": code, "message": message, "values": dict(values)})
 
 
-def _run_failed_event(error_type: str, message: str, field_errors: list[dict] | None = None) -> dict:
-    return {"type": "run_failed", "error_type": error_type, "message": message, "field_errors": field_errors or []}
+def _run_failed_event(error_type: str, message: str, field_errors: list[dict] | None = None,
+                      values: Mapping[str, IssueValue] | None = None) -> dict:
+    """*values*: the names and numbers the app words the failure with, as an issue's values; empty for most errors."""
+    return {"type": "run_failed", "error_type": error_type, "message": message, "field_errors": field_errors or [], "values": dict(values or {})}
+
+
+def _event_of_error(error: Exception) -> dict:
+    return _run_failed_event(type(error).__name__, str(error), values=error.values if isinstance(error, ViewRegionTooSmallError) else None)
 
 
 def _result_files(run_folder: Path) -> list[str]:

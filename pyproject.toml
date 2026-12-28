@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "urbansolarcarver"
-version = "0.12.3"
+version = "0.13.0.dev0"
 description = "GPU-accelerated generation of maximum buildable volumes that respect solar access, daylight, and thermal comfort constraints in urban environments."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -113,7 +113,7 @@ layers = [
   "api_core | solar_check | access_evaluation | sites",
   "performance_measure : view_measure : view_curve : view_targets : carving : scoring : context_geometry : voxelization : floor_plates : meshing : surface_sampling : sun : sky_patches : sky_obstacles : simulated_weights : ray_tracing : warp_kernels : io : column_postprocessing : cold_period : session : check_files",
   "outlines",
-  "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : site_location : archetype_defaults : grid_planning : view_regions",
+  "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : site_location : archetype_defaults : grid_planning : view_regions : package_version",
   "weather_file",
 ]
 

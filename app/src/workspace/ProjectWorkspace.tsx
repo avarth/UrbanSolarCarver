@@ -1,4 +1,4 @@
-// An open project (UX 4, spec 7.1): in Inputs, the sections of the inputs in the left panel (Location, Site, Base image, Distant features);
+// An open project: in Inputs, the sections of the inputs in the left panel (Location, Site, Base image, Distant features);
 // in Envelope, the step accordion (Criteria, Result); the 3D view beside either. It holds what the steps share: the input files and their meshes (use_input_files.ts), the criteria (useCriteria)
 // and their cards' requests, the two settings forms (the shared settings, shown in the project settings window that the Settings
 // button in the top bar opens, ProjectSettingsDialog, and the selected criterion's, shown in its panel; the steps read them as one),
@@ -131,7 +131,7 @@ interface ProjectWorkspaceProps {
   onSettingsSaverReady?: (saver: OpenProjectSettingsSaver | null) => void;
   /** The steps and the Inputs section to open with (the workspace made again for a renamed project); absent: Criteria and Site. */
   startSteps?: WorkspaceSteps;
-  /** A project Create project has just made: the setup window opens over it (design/new-project-setup.md). */
+  /** A project Create project has just made: the setup window opens over it. */
   startsWithSetup?: boolean;
   /** The setup window closed (Start, Skip setup): it is not shown again for this project. */
   onSetupClosed?: () => void;
@@ -337,20 +337,20 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const hasLocation = siteLocation !== null;
   const modeLacksWeatherInput = modeNeedsWeatherFile && !(modeSunPositionOnly ? hasLocation : hasWeatherFile);
   const maxVolumeMesh = meshes.max_volume, testSurfacesMesh = meshes.test_surfaces, contextMesh = meshes.context, terrainMesh = meshes.terrain;
-  // The Context layer draws the context files and the drawn blocks together (design/context-blocks.md)
+  // The Context layer draws the context files and the drawn blocks together
   const contextGeometry = useMemo(() => joinedOrNull([contextMesh.geometry, contextBlocksMesh.geometry]), [contextMesh.geometry, contextBlocksMesh.geometry]);
   const hasContext = files.context.length > 0 || contextBlocks.blocks.length > 0;
   const maxVolume = maxVolumeMesh.geometry, testSurfaces = testSurfacesMesh.geometry;
-  // The bounds of the maximum volume and the test surfaces loaded so far: the sun path and the sky dome are drawn around them (R2 2)
+  // The bounds of the maximum volume and the test surfaces loaded so far: the sun path and the sky dome are drawn around them
   const inputsBounds = useMemo(() => boundsOf([maxVolume, testSurfaces]), [maxVolume, testSurfaces]);
-  // The criterion whose use of the surface sets the 3D view shows (design/geometry-visibility.md, "How a set is drawn"): the shown one
+  // The criterion whose use of the surface sets the 3D view shows: the shown one
   // in Envelope's steps and in Develop; none in Inputs, Simulate, Inspect and Outputs, where every set is drawn alike, with no view targets
   // and no cut.
   const criterionInQuestion = props.mode === "design" || props.mode === "develop" ? criterion : null;
   const { surfaceSets, setSurfaceSetsShown, pointedSet, pointSurfaceSet } = useSurfaceSetDrawing(files.test_surfaces, criterionInQuestion, testSurfacesMesh.byFile);
   const sceneSphere = useMemo(() => (inputsBounds === null ? null : sceneHemisphere(inputsBounds)), [inputsBounds]);
   const northDegrees = Number(shownValue(form, "north_deg") ?? 0);
-  // The user's own map or plan under the model (design/base-image.md), first placed on the plan of the maximum volume's bounds
+  // The user's own map or plan under the model, first placed on the plan of the maximum volume's bounds
   const planBounds = useMemo(() => planBoundsOf(joinedBounds), [joinedBounds]);
   const baseImage = useBaseImage({ project: project.name, planBounds, northDeg: northDegrees, origin });
   const baseImagePlaced = baseImage.preview ?? baseImage.alignment;
@@ -363,7 +363,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     if (form.saveFailure !== null) reportSaveProblem(form.saveFailure);
   }, [form.saveFailure]);
 
-  // The sun path of the stored period (UX 8.2), as soon as the weather file and the period are there, before any run.
+  // The sun path of the stored period, as soon as the weather file and the period are there, before any run.
   const sunPath = useSunPathOfStoredPeriod({ form, siteLocation, northDegrees, criterionId: resultsCriterionId });
   const { coldPeriod, answeredWeatherFileRevision } = useColdPeriod({ form, hasWeatherFile, weatherFileRevision: weather.fileRevision });
   const modeReadsPeriod = modeInfo?.needs_period ?? false;
@@ -556,7 +556,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} weatherNeeded showsDisabledReason={false} />
   );
-  // The weather file in the Location group, in Inputs and in the setup (design/new-project-setup.md)
+  // The weather file in the Location group, in Inputs and in the setup
   const locationWeatherBox = (
     <InputBox role="weather" files={files.weather} weatherLocation={weather.location} weatherHint={weatherHint} onAddFiles={addFiles}
               onRemoveFile={removeFile} disabledReason={inputsDisabledReason} showsDisabledReason={false} />
@@ -636,7 +636,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     siteInput, contextBlocks, files, origin, contextGeometry, terrain: terrainMesh.geometry, disabledReason: inputsDisabledReason,
     toolsOpen: inputsToolsOpen, carvedFurther: (project.carving_chain ?? []).length > 0, onImported: frameAllInputs,
   });
-  // Test surfaces drawn on the ground (design/test-surfaces-on-ground.md), with the site editor; one tool open at a time
+  // Test surfaces drawn on the ground, with the site editor; one tool open at a time
   const ground = useGroundSurfaces({
     token, project: project.name, sets: files.test_surfaces, onServiceProblem,
     onSaved: async () => {

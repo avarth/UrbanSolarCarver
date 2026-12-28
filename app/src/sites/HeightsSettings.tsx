@@ -1,4 +1,4 @@
-// The Heights group of the project settings window (design/base-height.md): the base height, below which nothing is carved, and the
+// The Heights group of the project settings window: the base height, below which nothing is carved, and the
 // max height of the sites. Each has a switch, Global (its value here) or Per site (set in each site's row of the Site
 // card). In a project with a mesh maximum volume the base height is one level above the mesh's lowest
 // point, and the max height is greyed, its tooltip saying why: the mesh sets it. Each height's help is in its tooltip. Each change is

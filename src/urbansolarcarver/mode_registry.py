@@ -1,14 +1,10 @@
-"""Carving-mode metadata, defined in one place.
+"""What each carving mode is: its inputs, its kind of score, its units and the settings it reads.
 
-Config validation, score-kind routing, CLI parameter filtering and
-diagnostics read their mode-specific decisions from this registry instead
-of hardcoding mode names.  Two places still name modes directly: a new
-weighted-sum mode needs a branch in ``scoring.get_weights``, and a new
-violation-count mode needs a carver in
-``api_core.preprocessing._compute_raw_scores_and_ray_drop``.
+Config validation, score-kind routing, CLI parameter filtering and diagnostics read these facts from here. The sets derived from
+``MODES`` below it follow a new entry by themselves.
 
-To add a mode, define its ModeSpec in ``MODES``; the derived sets at the
-bottom of this file update automatically.
+An entry here is not enough to add a mode. Its weights or its carving function, its performance measure, its study in Simulate and
+its place in the app are written elsewhere: docs/adding-settings-and-modes.md lists every place, and which of them no test checks.
 """
 from __future__ import annotations
 

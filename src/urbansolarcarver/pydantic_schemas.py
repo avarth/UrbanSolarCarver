@@ -296,7 +296,7 @@ def expand_analysis_period(data):
 
 # ---------- YAML config schema ----------
 class SiteRules(BaseModel):
-    """Develop's rules of one drawn site while they are set per site (design/develop-workspace.md); each empty: no limit."""
+    """Develop's rules of one drawn site while they are set per site; each empty: no limit."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     floor_area_ratio: Optional[float] = Field(None, gt=0.0)
     site_coverage: Optional[float] = Field(None, gt=0.0, le=1.0)
@@ -417,6 +417,7 @@ class UserConfig(BaseModel):
         None,
         description="Path to a terrain mesh (an open sheet is fine): it blocks rays, and the voxels below the ground are "
                     "removed. Optional")
+    # A mesh and not a level, so any volume can be kept, such as an existing building on the plot
     kept_volume_path: Optional[str] = Field(
         None,
         description="Path to a closed mesh of a volume that is never carved, for example everything below a base height: "
@@ -646,7 +647,7 @@ class UserConfig(BaseModel):
             "floor below; 'free' decides each floor on its own."
         ),
     )
-    # Develop (design/develop-workspace.md): the massing trimmed to the rules of a plot
+    # Develop: the massing trimmed to the rules of a plot
     floor_area_ratio: Optional[float] = Field(
         None, gt=0.0, description="Massing: floor area ratio (floor area / plot area); empty: no limit")
     site_coverage: Optional[float] = Field(
@@ -954,6 +955,7 @@ class UserConfig(BaseModel):
                 "threshold_value_disagrees",
                 f"threshold value {spec.value} and performance_kept={self.performance_kept} "
                 f"disagree; using the threshold value {spec.value}.",
+                setting="performance_kept",
             )
         elif spec.method != "performance_kept" and "performance_kept" in self.model_fields_set:
             report_issue(
@@ -967,6 +969,7 @@ class UserConfig(BaseModel):
                 "threshold_value_disagrees",
                 f"threshold value {spec.value} and view_kept={self.view_kept} "
                 f"disagree; using the threshold value {spec.value}.",
+                setting="view_kept",
             )
         elif spec.method != "view_kept" and "view_kept" in self.model_fields_set:
             report_issue(
@@ -981,6 +984,7 @@ class UserConfig(BaseModel):
                 "threshold_value_disagrees",
                 f"threshold value {spec.value} and view_from_height_m={self.view_from_height_m} "
                 f"disagree; using the threshold value {spec.value}.",
+                setting="view_from_height_m",
             )
         elif spec.method != "view_from_height" and height_set:
             report_issue(
@@ -1030,6 +1034,7 @@ class UserConfig(BaseModel):
             report_issue(
                 "settings_unused_by_mode",
                 f"mode '{self.mode}' does not use: {', '.join(ignored)} (ignored)",
+                settings=ignored,
             )
         return self
 
@@ -1126,6 +1131,7 @@ class UserConfig(BaseModel):
             report_issue(
                 "ray_batch_size_clamped",
                 f"ray_batch_size={self.ray_batch_size} is too large; clamping to {safe_max}.",
+                lowered_to=safe_max,
             )
             self.ray_batch_size = safe_max
         return self
@@ -1141,10 +1147,18 @@ class UserConfig(BaseModel):
 # Paths are stored relative to the manifest's own folder with forward
 # slashes (the absolute path when no relative one exists).
 
-class PreprocessingManifest(BaseModel):
-    """Manifest written by preprocessing, read by thresholding and exporting."""
+class StageManifest(BaseModel):
+    """What the manifest of every stage holds."""
 
     run_id: str
+    # The version of the package that ran the stage, filled in when the manifest is written (_stage_io.commit_manifest); None in a
+    # manifest from before 0.13.0. For tracing a result back: no stage reads it.
+    usc_version: Optional[str] = None
+
+
+class PreprocessingManifest(StageManifest):
+    """Manifest written by preprocessing, read by thresholding and exporting."""
+
     scores_path: str
     scores_kind: Literal["weighted_sum", "violation_count"]
     shape: Tuple[int, int, int]
@@ -1180,10 +1194,9 @@ class PreprocessingManifest(BaseModel):
     context_path: Optional[str] = None
     terrain_path: Optional[str] = None
 
-class ThresholdingManifest(BaseModel):
+class ThresholdingManifest(StageManifest):
     """Manifest written by thresholding, read by exporting and massing."""
 
-    run_id: str
     mask_path: str
     # The values the cutoff is applied to (float32, the grid shape).
     scores_compared_with_cutoff_path: str
@@ -1206,18 +1219,16 @@ class ThresholdingManifest(BaseModel):
     # None in the other modes and from a preprocessing run that did not store the empty site's per cell.
     view_cells_open_path: Optional[str] = None
 
-class ExportingManifest(BaseModel):
+class ExportingManifest(StageManifest):
     """Manifest written by exporting."""
 
-    run_id: str
     mesh_path: str
     upstream_manifest: str
     upstream_run_id: str
 
-class MassingManifest(BaseModel):
+class MassingManifest(StageManifest):
     """Manifest written by massing."""
 
-    run_id: str
     plates_path: str
     # The plates as OBJ with one named part per plate, written in every run.
     mesh_path: str

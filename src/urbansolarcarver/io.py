@@ -76,7 +76,7 @@ def _read_triangles(path: str, fix_normals: bool = True):
     if os.path.getsize(path) == 0:
         return None
     if path.lower().endswith(".dxf"):
-        # trimesh reads DXF as curves only; the faces are read with ezdxf (outlines.dxf_faces, design/site-import.md)
+        # trimesh reads DXF as curves only; the faces are read with ezdxf (outlines.dxf_faces)
         from .outlines import dxf_faces
         try:
             mesh = dxf_faces(path)

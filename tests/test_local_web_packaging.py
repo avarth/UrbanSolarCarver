@@ -116,7 +116,7 @@ def test_front_end_build_matches_its_sources():
     assert recorded == app_source_sha256(APP_FOLDER), "app/ changed without a rebuild: run `cd app && npm run build` and commit ui_static/"
 
 
-# ---- The settings form: setting_presentation.json against the engine's config and stages (UX 7) ----
+# ---- The settings form: setting_presentation.json against the engine's config and stages ----
 
 SETTING_PRESENTATION_PATH = APP_FOLDER / "src" / "settings_form" / "setting_presentation.json"
 STEP_STAGES = {"settings": {*PreprocessingSettings.model_fields, *RunOptions.model_fields},
@@ -166,14 +166,14 @@ def decimal_bounds_of(name: str) -> dict | None:
     return {key: decimal[key] for key in ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum") if key in decimal}
 
 
-# Develop's plot rules are typed numbers (user, 2026-11-21): a slider suggests a range of values they do not have;
+# Develop's plot rules are typed numbers (decided 2026-11-21): a slider suggests a range of values they do not have;
 # view_from_height_m has no top in the schema: the carving step draws its slider from the highest test point of the last run;
 # the site's latitude, longitude and time zone are typed or pasted from a map to four decimals, which a slider cannot give
 TYPED_WITHOUT_A_SLIDER = {"floor_area_ratio", "site_coverage", "height_limit", "plot_area", "view_from_height_m", "latitude", "longitude", "time_zone"}
 
 
 def test_every_decimal_setting_with_an_engine_range_has_a_slider():
-    """R2 4.1: every decimal setting the engine bounds is entered with a slider, but Develop's plot rules; counts and switches keep
+    """Every decimal setting the engine bounds is entered with a slider, but Develop's plot rules; counts and switches keep
     their controls."""
     settings = presented_settings()
     ranged = [name for name in settings if decimal_bounds_of(name)]
@@ -211,13 +211,13 @@ def test_each_slider_lies_within_the_engine_limits():
             assert end > bounds.get("exclusiveMinimum", end - 1) and end < bounds.get("exclusiveMaximum", end + 1), name
 
 
-# ---- The Mode step: mode_tiles.json against the engine's modes (UX 5.3) ----
+# ---- The Mode step: mode_tiles.json against the engine's modes ----
 
 MODE_TILES_PATH = APP_FOLDER / "src" / "mode_tiles.json"
 
 
 def test_mode_tiles_have_the_names_and_order_of_round_2():
-    """R2 3: the 3 x 2 grid reads left to right in this order, with these names."""
+    """The grid of mode tiles reads left to right in this order, with these names."""
     tiles = json.loads(MODE_TILES_PATH.read_text(encoding="utf-8"))
     assert [(t["plain_name"], t["engine_name"]) for t in tiles] == [
         ("Angle rule", "tilted_plane"),
@@ -232,8 +232,8 @@ def test_mode_tiles_have_the_names_and_order_of_round_2():
 
 @pytest.mark.parametrize("retired_name", ["Sun at set hours", "Solar heat when cold", "Solar time-based", "Solar usefulness", "Bay width", "Allowed overhang"])
 def test_retired_names_are_gone_from_the_app_sources(retired_name):
-    """R2 3, 6: "Sun hours", "Solar heating", "Grid module" and "Permitted volume exceedance" replace the names of
-    milestone 1 everywhere in the interface."""
+    """"Sun hours", "Solar heating", "Grid module" and "Permitted volume exceedance" replace earlier
+    names everywhere in the interface."""
     sources = [path for path in (APP_FOLDER / "src").rglob("*") if path.is_file() and path.suffix in {".ts", ".tsx", ".json", ".css"}]
     assert APP_FOLDER / "src" / "messages.ts" in sources and MODE_TILES_PATH in sources
     assert [path.name for path in sources if retired_name in text_with_line_breaks_collapsed(path)] == []

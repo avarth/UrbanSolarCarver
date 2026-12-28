@@ -1,10 +1,11 @@
-// The layers menu of UX 8.2, top right of the 3D view: the layers of the current mode and results, each with a check box; a
+// The layers menu, top right of the 3D view: the layers of the current mode and results, each with a check box; a
 // layer whose stage has no result says so; the sky dome and the base image have a slider on their row. A row can be locked with a note
-// (while view features are painted): its check box shows the state and cannot be changed. Kept small (design/layers-panel-compact.md):
+// (while view features are painted): its check box shows the state and cannot be changed. Kept small, as a
+// project with several criteria has more rows than fit the height of the view:
 // every name on one line, cut with "..." and whole on hover; the sets under Surface sets fold under a button, each marked by how the
-// criterion in question uses it (design/geometry-visibility.md, "The Layers menu"); a layer's note sits behind an (i); the list scrolls
+// criterion in question uses it; a layer's note sits behind an (i); the list scrolls
 // inside the room the right-hand column of the view leaves it over the legend. Pointing at a set's row says so (onPartPointed), for the
-// view to draw the set (design/surface-set-hover.md).
+// view to draw the set.
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { usePointedRow } from "../hooks/row_pointing";
 import { messages } from "../messages";

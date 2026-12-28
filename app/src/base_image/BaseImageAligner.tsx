@@ -1,4 +1,4 @@
-// The tools that align the base image in the view (design/base-image.md, 4.2 and 4.3): two-point match, Scale, Turn and Move. An
+// The tools that align the base image in the view: two-point match, Scale, Turn and Move. An
 // overlay over the view, as the site editor's: the clicks are SVG, projected from the scene on every camera change; the bar with the
 // line of what to do, the number to type, Apply and Cancel is HTML. The tool starts by turning the view to look from above, at the
 // current zoom. A click on the view is a point on the image's level (local z = 0): on the image it becomes a pixel of the image as it

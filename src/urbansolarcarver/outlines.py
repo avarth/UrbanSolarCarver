@@ -1,6 +1,6 @@
 """Closed outlines read from DXF and OBJ files, for sites imported in the app, and the faces of a DXF file, for mesh inputs.
 
-design/site-import.md. An outline is a closed polyline: its vertices in metres, not repeated at the end, with a name (the DXF layer, the
+An outline is a closed polyline: its vertices in metres, not repeated at the end, with a name (the DXF layer, the
 OBJ object or group). What a file holds besides closed polylines is counted and said, not dropped silently.
 
 DXF is read with ezdxf, which keeps elevations (trimesh's DXF reader drops them) and reads the drawing's units ($INSUNITS):

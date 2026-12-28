@@ -109,8 +109,8 @@ export interface CriteriaOfResults {
   criterionModes?: Readonly<Record<string, string>>;
   /**
    * Another criterion that is on and whose analysis is not current (and whether it protects nothing): a carving change of the
-   * selected one is then saved but runs nothing, since the run would trace that criterion first, which only Run analysis starts
-   * (M10). Absent or null: none.
+   * selected one is then saved but runs nothing, since the run would trace that criterion first, which only Run analysis starts.
+   * Absent or null: none.
    */
   analysisWaitsFor?: { name: string; protectsNothing: boolean } | null;
   /**
@@ -236,7 +236,7 @@ export function useWorkspaceCriteria(source: WorkspaceCriteriaSource): Workspace
   const runBlock = runAnalysisBlockOf({ ...runConditions, shownIn: "criteria" });
   const runBlocker = runBlock?.reason ?? null;
   const runBlockerPlace = runBlock?.settingsElsewhere ?? null;
-  // The other criterion that holds the run because it protects nothing: the reason leads to it (user, 2026-11-11)
+  // The other criterion that holds the run because it protects nothing: the reason leads to it (decided 2026-11-11)
   const runBlockerCriterion = runBlock?.criterionElsewhere === true && otherProtectingNothing !== undefined
     ? { id: otherProtectingNothing.id, name: otherProtectingNothing.name } : null;
 

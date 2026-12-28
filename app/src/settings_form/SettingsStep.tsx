@@ -1,4 +1,4 @@
-// The analysis settings (UX 5.4, 11), drawn by the project settings window (the shared ones, ProjectSettingsDialog) and by a
+// The analysis settings, drawn by the project settings window (the shared ones, ProjectSettingsDialog) and by a
 // criterion's panel (its own): the settings in their groups, the grid under Voxel size, the grid-over-budget message in place of the
 // engine's, and messages that name no single setting. Run analysis (RunAnalysisButton) is pinned at the bottom of the panel in
 // Criteria, with Build envelope and massing (CriteriaRunBar): disabled with the first reason that blocks the run, its run's progress
@@ -206,7 +206,7 @@ export function SaveFailureNotice({ text, onSaveAgain }: { text: SaveFailureText
 type FormErrors = Pick<FormState, "fieldErrors" | "stepErrors"> & { mode?: string };
 
 /**
- * The settings to fix of each place (UX 4.1, 11): the fields with an error of either form, counted in the place that draws them (the
+ * The settings to fix of each place: the fields with an error of either form, counted in the place that draws them (the
  * six period settings are one field, as are the balance temperature and its dead band), and the messages that name no field,
  * counted where they are shown: the shared settings' in the project settings window, the criterion's in Criteria. The step rows
  * and the Settings button in the top bar read them.

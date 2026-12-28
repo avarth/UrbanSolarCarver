@@ -1,4 +1,4 @@
-// The flat pieces of the surroundings as the view picks them (design/test-surfaces-on-context.md): the clicked triangle and the
+// The flat pieces of the surroundings as the view picks them: the clicked triangle and the
 // triangles reached from it across shared edges whose normal is within FLAT_ANGLE_DEG of its own (either way round: neighbours may be
 // wound opposite) and whose corners lie within FLAT_DISTANCE_M of its plane. The service finds the same piece on the joined surroundings
 // (picked_surfaces.py) and stores that; the view's is for drawing it while picking. Points are in the view's local coordinates.

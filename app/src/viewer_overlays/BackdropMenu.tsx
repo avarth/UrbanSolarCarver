@@ -1,5 +1,5 @@
-// The Backdrop button of the view's toolbar and its small panel (design/backdrop-menu.md): what lies under, over and around the model
-// rather than the model itself. A row each for the base image, the sky dome and the distant features: a check box that shows or hides
+// The Backdrop button of the view's toolbar and its small panel: what lies under, over and around the model
+// rather than the model itself, behind one button, so the toolbar stays short. A row each for the base image, the sky dome and the distant features: a check box that shows or hides
 // it, a Transparency slider for the base image and the sky dome, and for the distant features their note and the Features | Still seen
 // switch when a Views run offers it. A row with nothing to show is greyed with its reason; a locked row (while painting) says why. The
 // panel closes with Esc (the focus goes back to the button), a click outside it, or the button.

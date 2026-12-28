@@ -221,7 +221,8 @@ def test_a_check_request_writes_the_study_and_reports_its_progress(tmp_path):
     session = _CountingSession()
     handle_engine_request(_check_request(tmp_path), session, context=context)
     assert context.issues == []
-    assert (tmp_path / "study" / "check_summary.json").is_file()
+    from urbansolarcarver import __version__
+    assert json.loads((tmp_path / "study" / "check_summary.json").read_text(encoding="utf-8"))["usc_version"] == __version__
     assert seen and all(stage == "check" for stage, _done, _total in seen) and seen[-1][1] == seen[-1][2]
     assert session.release_calls == 1
 

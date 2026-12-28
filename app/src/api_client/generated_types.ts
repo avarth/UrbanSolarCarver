@@ -698,7 +698,7 @@ export interface paths {
         };
         /**
          * Context Blocks List
-         * @description The drawn context blocks (design/context-blocks.md), and whether their mesh can be read.
+         * @description The drawn context blocks, and whether their mesh can be read.
          */
         get: operations["context_blocks_list"];
         /**
@@ -771,7 +771,7 @@ export interface paths {
         put?: never;
         /**
          * Read Outlines
-         * @description Read the closed polylines of a DXF or OBJ file as outlines placed in the model (design/site-import.md) and keep the file in
+         * @description Read the closed polylines of a DXF or OBJ file as outlines placed in the model and keep the file in
          *     inputs/sites/; no site is added (the page adds them with PUT sites). 422 for a file with none, or that cannot be read.
          */
         post: operations["read_outlines"];
@@ -812,7 +812,7 @@ export interface paths {
         get?: never;
         /**
          * Set Heights
-         * @description Store the max height and the base height of the sites, each one for all sites or each site's own (design/base-height.md).
+         * @description Store the max height and the base height of the sites, each one for all sites or each site's own.
          *     422 names every site the heights refuse, and nothing is stored. A base height change puts thresholding out of date only.
          */
         put: operations["set_heights"];
@@ -939,7 +939,7 @@ export interface paths {
         put?: never;
         /**
          * Pick Surface Set
-         * @description Make a surface set from picks on the surroundings (design/test-surfaces-on-context.md): a new stored test surface file, or
+         * @description Make a surface set from picks on the surroundings: a new stored test surface file, or
          *     the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
          */
         post: operations["pick_surface_set"];
@@ -960,7 +960,7 @@ export interface paths {
         put?: never;
         /**
          * Draw Surface Set
-         * @description Make a surface set from an outline drawn on the ground (design/test-surfaces-on-ground.md): a new stored test surface file,
+         * @description Make a surface set from an outline drawn on the ground: a new stored test surface file,
          *     or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
          */
         post: operations["draw_surface_set"];
@@ -2248,7 +2248,7 @@ export interface components {
         };
         /**
          * ContextBlockJson
-         * @description A drawn context block (design/context-blocks.md): a closed outline whose vertices carry the ground's elevation, in the input
+         * @description A drawn context block: a closed outline whose vertices carry the ground's elevation, in the input
          *     files' coordinates, extruded to a flat top at its lowest vertex plus *height*; its holes are left out (a courtyard building).
          */
         ContextBlockJson: {
@@ -2488,7 +2488,7 @@ export interface components {
         };
         /**
          * GroundOutline
-         * @description A test surface drawn on flat ground (design/test-surfaces-on-ground.md): a closed outline at one elevation, in the input
+         * @description A test surface drawn on flat ground: a closed outline at one elevation, in the input
          *     files' coordinates, and its holes; the surface faces up.
          */
         GroundOutline: {
@@ -2513,7 +2513,7 @@ export interface components {
         };
         /**
          * HeightSetting
-         * @description One of the two heights of the sites (design/base-height.md): the same for all sites (*value*, in m) or each site's own. A base
+         * @description One of the two heights of the sites: the same for all sites (*value*, in m) or each site's own. A base
          *     height of 0 is no lower limit, as none is.
          */
         HeightSetting: {
@@ -2534,7 +2534,7 @@ export interface components {
         };
         /**
          * ImportedOutline
-         * @description A closed outline of an imported file, placed in the model (design/site-import.md, section 4): its name ("" for none), its
+         * @description A closed outline of an imported file, placed in the model: its name ("" for none), its
          *     points [[x, y, z], ...] in the input files' coordinates, its plan area (m²) and its rise (m, its highest vertex above its lowest).
          */
         ImportedOutline: {
@@ -3142,7 +3142,7 @@ export interface components {
         };
         /**
          * SiteOriginal
-         * @description The outline an imported site had when it was imported (design/site-import.md), kept so the user can go back to it: the file
+         * @description The outline an imported site had when it was imported, kept so the user can go back to it: the file
          *     it came from (kept in inputs/sites/) and its points as placed then.
          */
         SiteOriginal: {
@@ -3155,7 +3155,7 @@ export interface components {
         };
         /**
          * SiteOverlap
-         * @description Two sites whose areas in plan share more than a line (design/site-holes.md): their indices in the list of sites, and whether
+         * @description Two sites whose areas in plan share more than a line: their indices in the list of sites, and whether
          *     the first lies wholly inside the second (so it could be the second's hole).
          */
         SiteOverlap: {
@@ -3441,7 +3441,7 @@ export interface components {
         };
         /**
          * SurfacePick
-         * @description A pick of a flat piece of the surroundings or of the maximum volume (design/test-surfaces-on-context.md): the point clicked, in
+         * @description A pick of a flat piece of the surroundings or of the maximum volume: the point clicked, in
          *     the input files' coordinates, the direction of the click's ray (the piece faces against it), and which of the two was clicked.
          */
         SurfacePick: {

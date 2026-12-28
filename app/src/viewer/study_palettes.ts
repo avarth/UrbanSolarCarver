@@ -1,7 +1,7 @@
-// The palettes Simulate colours a study's values with (user, 2026-10-28: pinned, magma by value, viridis by share of the
+// The palettes Simulate colours a study's values with (decided 2026-10-28: pinned, magma by value, viridis by share of the
 // no-build value and for Change): matplotlib's perceptually even colormaps, 256 entries each (matplotlib 3.10.5). Each runs
 // from dark to light without a grey middle; viridis is the one most readable with the common colour vision deficiencies.
-// The values of a view study take sky instead (user, 2026-12-19): dark navy for a blocked view to light sky blue for an open one,
+// The values of a view study take sky instead (decided 2026-12-19): dark navy for a blocked view to light sky blue for an open one,
 // made for this app in OKLCH with even steps of lightness, 0.20 to 0.95. It stays blue with the common colour vision deficiencies,
 // apart from the grey context and the grey of the points without a value.
 // Written by scripts, from matplotlib's tables and the OKLCH ramp; do not edit by hand.

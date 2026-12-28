@@ -141,6 +141,7 @@ def _footprint(world_polygons, origin, columns, voxel_size):
             f"massing: the maximum volume's footprint does not match the voxel grid "
             f"({100 * outside:.0f}% of the occupied columns lie outside it); "
             f"using the voxel footprint",
+            percent_outside=f"{100 * outside:.0f}",
         )
         return mg.footprint_from_columns(columns, voxel_size), "voxels"
     return polygons, "mesh"
@@ -168,6 +169,7 @@ def _warn_raised_parts(polygons, cells_ij, xy, occ, z0, origin_z, voxel_size):
                 "raised_part",
                 f"massing: part {k} starts {base - z0:.2f} m above the lowest point; "
                 f"floors count from the lowest point",
+                height_m=f"{base - z0:.2f}",
             )
 
 

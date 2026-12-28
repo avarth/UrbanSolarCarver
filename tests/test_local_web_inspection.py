@@ -466,7 +466,7 @@ def test_turning_during_a_run_is_409(client_with_blocking_run, projects_folder):
     assert not (projects_folder / "p" / ORIGINALS_FOLDER).exists()
 
 
-# ---- Fix round 1: failures on the way, the reload check, a file replaced by hand ----
+# ---- Failures on the way, the reload check, a file replaced by hand ----
 
 def _folder_names(store):
     return sorted(path.name for path in (store.open("p") / "inputs" / "test_surfaces").iterdir())
@@ -566,7 +566,7 @@ def test_a_file_replaced_by_hand_drops_its_kept_original(store_after_a_run):
     assert facades.original_kept is False and facades.surface_count == 3
 
 
-# ---- Fix round 2: the corner tolerance of the float32 formats ----
+# ---- The corner tolerance of the float32 formats ----
 
 def _grid_mesh(x_range, y_range, columns=7, rows=5):
     """An open flat grid of triangles facing up with non-integer coordinates."""
@@ -786,7 +786,7 @@ def test_a_picked_or_drawn_set_is_shown_but_not_flippable_and_a_turn_is_refused(
     imported = _summary(store, "panels.obj")
     assert imported.made_in_app is None and imported.flippable
 
-# --- Surfaces a run leaves out as not flat or without area (design/inspect-not-flat.md)
+# --- Surfaces a run leaves out as not flat or without area
 
 FLAT_BENT_AND_NO_AREA_OBJ = b"""v 0 0 0
 v 6 0 0

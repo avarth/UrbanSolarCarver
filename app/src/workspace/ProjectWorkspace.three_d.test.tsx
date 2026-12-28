@@ -203,7 +203,7 @@ test("selecting a card shows the state after that criterion in the kept voxels, 
   expect([countOf("kept_voxels"), carvedOf().count]).toEqual([3, 1]);
 });
 
-// The surface sets in the 3D view (design/geometry-visibility.md): the meshes of the test surfaces layer are the criterion in question's
+// The surface sets in the 3D view: the meshes of the test surfaces layer are the criterion in question's
 // test surfaces ("used"), the sets it does not use ("unused", faint) and, with no criterion in question, every set ("plain").
 const partOf = (name: string) => (layer("test_surfaces") as THREE.Group | null)?.children.find((child) => child.name === name) as THREE.Mesh | undefined;
 const verticesOf = (name: string) => partOf(name)?.geometry.getAttribute("position").count ?? null;

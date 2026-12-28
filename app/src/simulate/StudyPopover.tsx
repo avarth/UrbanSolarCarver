@@ -1,4 +1,4 @@
-// The settings of one study, in a popover beside the studies panel (simulate design, section 4), in the order a study is set up: its name (the
+// The settings of one study, in a popover beside the studies panel, in the order a study is set up: its name (the
 // title, typed over to rename), its metric (a select; the metrics whose inputs are missing are greyed with the reason), its study surfaces (one
 // list of switches for what it measures: each test surface file the project stores, the context, the ground, and what is built
 // on the site; then the select of what is built: nothing, the max volume, the envelope or the massing), the analysis period when the metric has
@@ -40,7 +40,7 @@ interface StudyPopoverProps {
   /** Envelope has built the envelope, Develop the massing: a study can account for them. */
   envelopeBuilt: boolean;
   massingBuilt: boolean;
-  /** Whether the project has a base height, whose base volume a study can stand (design/base-height.md). */
+  /** Whether the project has a base height, whose base volume a study can stand. */
   hasBaseVolume?: boolean;
   /** The carving's test point spacing (m), which a study follows until it has its own. */
   carvingSpacing: number;

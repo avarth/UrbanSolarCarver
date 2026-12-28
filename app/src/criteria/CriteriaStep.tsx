@@ -1,4 +1,4 @@
-// The Criteria step (spec 7.1, 7.2): the mode tiles while a new project has no mode chosen (*firstMode*), then the list of the criteria or the editor of one, never both. The list is the cards (CriterionList,
+// The Criteria step: the mode tiles while a new project has no mode chosen (*firstMode*), then the list of the criteria or the editor of one, never both. The list is the cards (CriterionList,
 // with Add criterion under the last one) and, with two or more criteria, what the chain kept (one line); a press on a card opens its
 // editor. The editor is the header of the criterion (CriterionEditorHeader: back to the list, its neighbours, name, switch and menu,
 // its line) over its panel. While a criterion just opened waits for its settings the panel says so (or why they could not be read)

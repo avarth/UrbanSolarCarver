@@ -1,5 +1,5 @@
 // The results of the project's runs that the steps and the 3D view show: the run summary, the score points, the sky dome, what a
-// Views criterion still sees of each painted square, the envelope and building massing meshes and plates.json. Each is fetched again when a stage that writes it has run (UX 6.3:
+// Views criterion still sees of each painted square, the envelope and building massing meshes and plates.json. Each is fetched again when a stage that writes it has run (the
 // results arrive stage by stage), and the result of the last request wins. A result a stage has not written (yet) is null. The
 // score points and the sky dome are those of the selected criterion: another criterion selected fetches them again, and so does
 // the selected one gaining results in its stage status (turned back on after a bypass). The run summary, which lists only the

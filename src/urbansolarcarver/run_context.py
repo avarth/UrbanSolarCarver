@@ -12,18 +12,27 @@ import contextlib
 import contextvars
 import threading
 import warnings
-from dataclasses import dataclass
-from typing import Callable, Iterator
+from dataclasses import dataclass, field
+from typing import Callable, Iterator, Mapping
 
 from .errors import RunCancelled, UrbanSolarCarverWarning
 
 
+# A value of an issue: a count, a truth value, a name, or a rounded quantity as the text its message has.
+IssueValue = int | bool | str | list[str]
+
+
 @dataclass(frozen=True)
 class Issue:
-    """A user-facing condition noticed during a run (not an error)."""
+    """A user-facing condition noticed during a run (not an error).
+
+    ``message`` is for people who read the command line or a log. A program that says the condition in its own words (the browser
+    app) goes by ``code`` and ``values``, so that a message can be reworded freely.
+    """
     stage: str | None
     code: str
     message: str
+    values: Mapping[str, IssueValue] = field(default_factory=dict, hash=False)
 
 
 class RunContext:
@@ -73,11 +82,16 @@ def active_context() -> RunContext | None:
     return _ACTIVE_CONTEXT.get()
 
 
-def report_issue(code: str, message: str) -> None:
-    """Record an issue on the active context, or warn when there is none."""
+def report_issue(code: str, message: str, **values: IssueValue) -> None:
+    """Record an issue on the active context, or warn when there is none.
+
+    *values* are what a program needs to say the issue in its own words: the numbers and names of the message, and which case it
+    is when one code has several. Give a rounded quantity as the same text the message has (``"62.3"``), so that both show the
+    same digits, and a count as an ``int`` (a numpy number does not go into the event the app gets).
+    """
     context = _ACTIVE_CONTEXT.get()
     if context is not None:
-        context.issues.append(Issue(context.current_stage, code, message))
+        context.issues.append(Issue(context.current_stage, code, message, values))
     if context is None or context.forward_issues_to_warnings:
         warnings.warn(message, UrbanSolarCarverWarning, stacklevel=3)
 

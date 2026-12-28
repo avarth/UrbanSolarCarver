@@ -1,4 +1,4 @@
-// The sun path of the stored analysis period (UX 8.2), asked for as soon as the mode reads one, the project has a location (typed or its
+// The sun path of the stored analysis period, asked for as soon as the mode reads one, the project has a location (typed or its
 // weather file's) and every part of the period is set, before any run; of the selected criterion, asked for again when another is selected.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getSunPath, reportServiceProblem, type SiteLocationReply } from "../api_client/client";

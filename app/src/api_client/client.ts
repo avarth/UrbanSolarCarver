@@ -262,7 +262,7 @@ export const renameSurfaceSet = (token: string, project: string, fileName: strin
 export const getSurfacePicks = (token: string, project: string, fileName: string) =>
   requestJson<Schemas["SurfacePicksReply"]>(token, `${projectPath(project)}/surface-sets/${encodeURIComponent(fileName)}/picks`);
 
-/** An outline drawn on the ground (design/test-surfaces-on-ground.md): its vertices at one elevation, and its holes. */
+/** An outline drawn on the ground: its vertices at one elevation, and its holes. */
 export type GroundOutline = Schemas["GroundOutline"];
 
 /** A surface set made from an outline drawn on the ground: a new one (named *name*, or "Ground n"), or the drawn set *replace*. */
@@ -325,7 +325,7 @@ export async function openRemovedInputsFolder(token: string, project: string): P
   await send(token, `${projectPath(project)}/removed-inputs/open-folder`, "POST");
 }
 
-// The base image (design/base-image.md): one PNG or JPEG per project, kept apart from the input roles; every route answers with
+// The base image: one PNG or JPEG per project, kept apart from the input roles; every route answers with
 // the image as stored (null without one).
 export const getBaseImage = (token: string, project: string) => requestJson<BaseImageReply>(token, `${projectPath(project)}/base-image`);
 
@@ -362,7 +362,7 @@ export function joinedMaxVolumeUrl(project: string): string {
   return `${projectPath(project)}/max-volume`;
 }
 
-/** The part of the maximum volume below the base heights, which the view draws solid (design/base-height.md). Needs the token header. */
+/** The part of the maximum volume below the base heights, which the view draws solid. Needs the token header. */
 export function baseVolumeUrl(project: string): string {
   return `${projectPath(project)}/base-volume`;
 }
@@ -370,7 +370,7 @@ export function baseVolumeUrl(project: string): string {
 /** What the maximum volume is made from, the sites, and the joined maximum volume's bounds and grid. */
 export const getSites = (token: string, project: string) => requestJson<SitesReply>(token, `${projectPath(project)}/sites`);
 
-/** The closed polylines of a DXF or OBJ file as outlines placed in the model (design/site-import.md); the file is kept, no site added. */
+/** The closed polylines of a DXF or OBJ file as outlines placed in the model; the file is kept, no site added. */
 export async function readOutlines(token: string, project: string, file: File): Promise<OutlinesReply> {
   const form = new FormData();
   form.append("file", file);
@@ -386,7 +386,7 @@ export const terrainHeights = (token: string, project: string, points: number[][
 export const saveSites = (token: string, project: string, sites: SiteJson[]) =>
   requestJson<SitesReply>(token, `${projectPath(project)}/sites`, "PUT", { sites });
 
-/** The drawn context blocks (design/context-blocks.md), and whether their mesh can be read. */
+/** The drawn context blocks, and whether their mesh can be read. */
 export const getContextBlocks = (token: string, project: string) => requestJson<ContextBlocksReply>(token, `${projectPath(project)}/context-blocks`);
 
 /** Store the whole list of drawn context blocks; 422 names every block that is refused (overlaps, names, outlines). */
@@ -414,7 +414,7 @@ export function contextBlocksMeshUrl(project: string): string {
   return `${projectPath(project)}/context-blocks/mesh`;
 }
 
-/** Store the max height and the base height of the sites (design/base-height.md); 422 names every site they refuse. */
+/** Store the max height and the base height of the sites; 422 names every site they refuse. */
 export const setHeights = (token: string, project: string, heights: Heights) =>
   requestJson<SitesReply>(token, `${projectPath(project)}/heights`, "PUT", heights);
 

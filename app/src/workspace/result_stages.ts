@@ -6,7 +6,7 @@ import type { PipelineStage } from "../stages";
 export const ANALYSIS_STAGES: PipelineStage[] = ["thresholding"];     // Run analysis: preprocessing is added when it is out of date
 export const CARVING_STAGES: PipelineStage[] = ["thresholding"];
 export const BUILD_STAGES: PipelineStage[] = ["exporting"];     // Build envelope, pinned in Criteria (Develop builds the massing)
-// Build envelope and Build massing (R2 5): the massing reads the carving, not the envelope, so each runs its own stage. A mesh
+// Build envelope and Build massing: the massing reads the carving, not the envelope, so each runs its own stage. A mesh
 // format change runs the envelope's.
 export const ENVELOPE_STAGES: PipelineStage[] = ["exporting"];
 export const MASSING_STAGES: PipelineStage[] = ["massing"];

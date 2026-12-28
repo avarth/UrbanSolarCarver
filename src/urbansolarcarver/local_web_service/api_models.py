@@ -135,14 +135,14 @@ MaxVolumeSource = Literal["mesh", "sites"]
 
 
 class SiteOriginal(BaseModel):
-    """The outline an imported site had when it was imported (design/site-import.md), kept so the user can go back to it: the file
+    """The outline an imported site had when it was imported, kept so the user can go back to it: the file
     it came from (kept in inputs/sites/) and its points as placed then."""
     file: str = Field(min_length=1, max_length=255)
     points: list[list[float]] = Field(min_length=3, max_length=2000)
     holes: list[list[list[float]]] = Field(default_factory=list, max_length=50)
 
 
-# A hole of a site (design/site-holes.md): a closed ring strictly inside the outline, [[x, y, z], ...], not repeated at the end
+# A hole of a site: a closed ring strictly inside the outline, [[x, y, z], ...], not repeated at the end
 HoleRing = Annotated[list[list[float]], Field(min_length=3, max_length=2000)]
 
 
@@ -164,7 +164,7 @@ class SiteJson(BaseModel):
 
 
 class ContextBlockJson(BaseModel):
-    """A drawn context block (design/context-blocks.md): a closed outline whose vertices carry the ground's elevation, in the input
+    """A drawn context block: a closed outline whose vertices carry the ground's elevation, in the input
     files' coordinates, extruded to a flat top at its lowest vertex plus *height*; its holes are left out (a courtyard building)."""
     name: str = Field(min_length=1, max_length=80)
     points: list[list[float]] = Field(min_length=3, max_length=2000)    # [[x, y, z], ...], not repeated at the end
@@ -190,7 +190,7 @@ class ContextBlocksReply(BaseModel):
 
 
 class HeightSetting(BaseModel):
-    """One of the two heights of the sites (design/base-height.md): the same for all sites (*value*, in m) or each site's own. A base
+    """One of the two heights of the sites: the same for all sites (*value*, in m) or each site's own. A base
     height of 0 is no lower limit, as none is."""
     for_all_sites: bool
     value: float | None = Field(None, ge=0, allow_inf_nan=False)
@@ -212,7 +212,7 @@ class HeightsJson(BaseModel):
         return self
 
 
-# The heights a new project starts with (user, 2026-11-08): global, a base of 0 m (no lower limit) and a max of 50 m. A project.json
+# The heights a new project starts with (decided 2026-11-08): global, a base of 0 m (no lower limit) and a max of 50 m. A project.json
 # without heights (made before there were any) reads as HeightsJson(): each site's own max height, no base.
 NEW_PROJECT_HEIGHTS = {"max": {"for_all_sites": True, "value": 50.0}, "base": {"for_all_sites": True, "value": 0.0}}
 
@@ -255,7 +255,7 @@ class ViewTargetPicksRequest(BaseModel):
 
 
 class GroundOutline(BaseModel):
-    """A test surface drawn on flat ground (design/test-surfaces-on-ground.md): a closed outline at one elevation, in the input
+    """A test surface drawn on flat ground: a closed outline at one elevation, in the input
     files' coordinates, and its holes; the surface faces up."""
     points: list[list[float]] = Field(min_length=3, max_length=2000)    # [[x, y, z], ...], not repeated at the end
     holes: list[HoleRing] = Field(default_factory=list, max_length=50)
@@ -268,7 +268,7 @@ class GroundOutline(BaseModel):
 
 
 class SurfacePick(BaseModel):
-    """A pick of a flat piece of the surroundings or of the maximum volume (design/test-surfaces-on-context.md): the point clicked, in
+    """A pick of a flat piece of the surroundings or of the maximum volume: the point clicked, in
     the input files' coordinates, the direction of the click's ray (the piece faces against it), and which of the two was clicked."""
     point: list[float] = Field(min_length=3, max_length=3)
     ray: list[float] = Field(min_length=3, max_length=3)
@@ -354,8 +354,15 @@ class ReportViewRequest(BaseModel):
     view: ReportViewJson | None     # None: back to the standard view
 
 
+# The number of the project.json format this version writes. Raise it by 1 in the first change after a release that an older version
+# would lose or misread: a new field, a field with another meaning. A version refuses a project with a higher number than its own
+# (project_file.py), because it ignores the keys it does not know and its next save would drop them. A file without the number is format 1.
+PROJECT_FORMAT = 1
+
+
 class ProjectJson(BaseModel):
-    """The content of a project's project.json."""
+    """The content of a project's project.json. Read it with project_file.parse_project_json, which checks the format first."""
+    format_version: int = PROJECT_FORMAT
     name: str
     created: str                # ISO 8601, UTC
     inputs_revision: int = 1    # raised by every upload and removal of an input file, and a change in the folder (stored_files.py)
@@ -374,10 +381,10 @@ class ProjectJson(BaseModel):
     next_study_id: int = 1      # the id the next study gets
     typical_building: TypicalBuildingEntry | None = None    # None: none chosen yet (typical_building.building_of)
     mode_to_choose: bool = False    # a new project: its one criterion stands in NEW_PROJECT_MODE until the user chooses a mode
-    # The app reruns the carving as its settings change (Settings > Carving, user 2026-11-09); off: the user starts it (Update carving)
+    # The app reruns the carving as its settings change (Settings > Carving, decided 2026-11-09); off: the user starts it (Update carving)
     carving_updates_itself: bool = True
     # The prompt to check face directions in Inspect, shown after the first test surface file is imported, was answered (Open
-    # Inspect or Not now): it is not shown again in this project (user 2026-11-15)
+    # Inspect or Not now): it is not shown again in this project (decided 2026-11-15)
     inspect_prompt_answered: bool = False
     # The names and picks of the stored test surface files (picked_surfaces.py); a file not listed is an upload shown by its file name
     surface_sets: dict[str, SurfaceSetJson] = Field(default_factory=dict)
@@ -540,13 +547,13 @@ class SitesRequest(BaseModel):
 
 
 class ImportedOutline(BaseModel):
-    """A closed outline of an imported file, placed in the model (design/site-import.md, section 4): its name ("" for none), its
+    """A closed outline of an imported file, placed in the model: its name ("" for none), its
     points [[x, y, z], ...] in the input files' coordinates, its plan area (m²) and its rise (m, its highest vertex above its lowest)."""
     name: str
     points: list[list[float]]
     area: float                 # the outline's area minus its holes'
     rise: float
-    holes: list[list[list[float]]] = Field(default_factory=list)    # outlines of the file nested inside it (design/site-holes.md)
+    holes: list[list[list[float]]] = Field(default_factory=list)    # outlines of the file nested inside it
 
 
 class OutlinesReply(BaseModel):
@@ -621,7 +628,7 @@ class MaxVolumeSourceRequest(BaseModel):
 
 
 class SiteOverlap(BaseModel):
-    """Two sites whose areas in plan share more than a line (design/site-holes.md): their indices in the list of sites, and whether
+    """Two sites whose areas in plan share more than a line: their indices in the list of sites, and whether
     the first lies wholly inside the second (so it could be the second's hole)."""
     first: int
     second: int

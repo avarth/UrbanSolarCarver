@@ -10,7 +10,7 @@ export type AppTheme = ViewportTheme;
 
 const THEME_KEY = "usc.theme";
 
-/** The theme chosen last on this computer; dark when none was chosen or storage is blocked (user, 2026-12-17). */
+/** The theme chosen last on this computer; dark when none was chosen or storage is blocked (decided 2026-12-17). */
 export function rememberedTheme(): AppTheme {
   try {
     return window.localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
