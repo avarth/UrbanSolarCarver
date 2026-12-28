@@ -1,6 +1,6 @@
 // The figures of a study's result card, from its values: the points that are not on the study's geometry (its test surfaces, the
 // surroundings, the terrain and the ground) apart from those on it, whole and by the way they face. `usc simulate` counts the same way
-// (local_web_service/study_figures.py): change both together.
+// (local_web_service/study_figures.py); tests/data/study_figure_cases.json holds both to the same figures.
 import { columnOf, countedPoints, FACING_GROUPS, facingGroups, keptShareOf, lossSpreadOf, meanOf, OPEN_COLUMN, shareAtOrAbove, valuesAt, type FacingGroup,
   type LossSpread, type StudyGeometry, type StudyStand } from "../viewer/study_values";
 import type { StudyValues } from "../viewer/study_values_decoder";

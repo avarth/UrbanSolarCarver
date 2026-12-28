@@ -2,7 +2,7 @@
 
 The app counts them in the browser from the values it draws (``app/src/simulate/study_card.ts`` and ``view_study_card.ts``); this module
 follows the same rules: the points on the faces of the study's geometry are apart from the others, ground under a building is left out,
-and a view study counts the surfaces that suit its viewpoint. The statistics of ``check_summary.json`` are over all points together.
+and a view study counts the surfaces that suit its viewpoint (``tests/data/study_figure_cases.json`` holds both to the same figures). The statistics of ``check_summary.json`` are over all points together.
 """
 from __future__ import annotations
 

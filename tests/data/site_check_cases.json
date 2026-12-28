@@ -1,0 +1,52 @@
+{
+  "about": [
+    "Sites and how many reasons there are to refuse each; 0 is a site that is accepted. The service (site_input.site_reasons, on the engine's",
+    "sites.check_site) and the app (siteProblems in app/src/sites/site_geometry.ts) both have to give these numbers:",
+    "tests/test_shared_cases.py and app/src/sites/shared_site_cases.test.ts read this file.",
+    "Points are [x, y, elevation] in meters. heights is as the service stores it; without it each site has its own max height and no base.",
+    "An area of exactly 1 m2 is not here: rounding decides it, and the two may differ."
+  ],
+  "cases": [
+    { "name": "a flat rectangle", "reasons": 0, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "the same rectangle the other way round", "reasons": 0, "height": 10, "points": [[0, 30, 0], [40, 30, 0], [40, 0, 0], [0, 0, 0]] },
+    { "name": "map coordinates", "reasons": 0, "height": 10, "points": [[410000.1, 4490000.2, 12], [410040.1, 4490000.2, 12], [410040.1, 4490030.2, 13], [410000.1, 4490030.2, 13]] },
+    { "name": "an L shape", "reasons": 0, "height": 10, "points": [[0, 0, 0], [60, 0, 0], [60, 20, 0], [20, 20, 0], [20, 50, 0], [0, 50, 0]] },
+    { "name": "the first point repeated at the end", "reasons": 0, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0], [0, 0, 0]] },
+    { "name": "two points", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0]] },
+    { "name": "three points, two of them the same", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 0, 0]] },
+    { "name": "three points on a line", "reasons": 1, "height": 10, "points": [[0, 0, 0], [20, 0, 0], [40, 0, 0]] },
+    { "name": "edges that cross", "reasons": 1, "height": 10, "points": [[0, 0, 0], [10, 10, 0], [10, 0, 0], [0, 10, 0]] },
+    { "name": "a vertex on another edge", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [20, 0, 0], [0, 30, 0]] },
+    { "name": "an edge that folds back on the one before it", "reasons": 1, "height": 10, "points": [[0, 0, 0], [10, 0, 0], [5, 0, 0], [5, 5, 0]] },
+    { "name": "an area just under 1 m2", "reasons": 1, "height": 10, "points": [[0, 0, 0], [0.9, 0, 0], [0.9, 1.1, 0], [0, 1.1, 0]] },
+    { "name": "an area just over 1 m2", "reasons": 0, "height": 10, "points": [[0, 0, 0], [0.95, 0, 0], [0.95, 1.1, 0], [0, 1.1, 0]] },
+    { "name": "no height", "reasons": 1, "height": 0, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "a height equal to the rise of the ground", "reasons": 1, "height": 6, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 6], [0, 30, 6]] },
+    { "name": "a height just over the rise of the ground", "reasons": 0, "height": 6.1, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 6], [0, 30, 6]] },
+    { "name": "edges that cross and no height", "reasons": 2, "height": 0, "points": [[0, 0, 0], [10, 10, 0], [10, 0, 0], [0, 10, 0]] },
+
+    { "name": "a hole inside", "reasons": 0, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[10, 10, 0], [30, 10, 0], [30, 20, 0], [10, 20, 0]]] },
+    { "name": "two holes apart", "reasons": 0, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[5, 5, 0], [15, 5, 0], [15, 15, 0], [5, 15, 0]], [[25, 5, 0], [35, 5, 0], [35, 15, 0], [25, 15, 0]]] },
+    { "name": "a hole of two points", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[10, 10, 0], [30, 10, 0]]] },
+    { "name": "a hole whose edges cross", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[10, 10, 0], [30, 20, 0], [30, 10, 0], [10, 20, 0]]] },
+    { "name": "a hole under 1 m2", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[10, 10, 0], [10.5, 10, 0], [10.5, 10.5, 0], [10, 10.5, 0]]] },
+    { "name": "a hole outside", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[50, 10, 0], [60, 10, 0], [60, 20, 0], [50, 20, 0]]] },
+    { "name": "a hole across the outline", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[30, 10, 0], [50, 10, 0], [50, 20, 0], [30, 20, 0]]] },
+    { "name": "a hole with an edge on the outline", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[0, 10, 0], [10, 10, 0], [10, 20, 0], [0, 20, 0]]] },
+    { "name": "a hole that touches the outline at one point", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[0, 15, 0], [10, 10, 0], [10, 20, 0]]] },
+    { "name": "a hole with its vertices in the two arms of an L and an edge outside it", "reasons": 1, "height": 10, "points": [[0, 0, 0], [60, 0, 0], [60, 20, 0], [20, 20, 0], [20, 50, 0], [0, 50, 0]], "holes": [[[5, 5, 0], [55, 15, 0], [15, 45, 0]]] },
+    { "name": "a hole around the outline", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[-10, -10, 0], [50, -10, 0], [50, 40, 0], [-10, 40, 0]]] },
+    { "name": "two holes that share an edge", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[10, 10, 0], [20, 10, 0], [20, 20, 0], [10, 20, 0]], [[20, 10, 0], [30, 10, 0], [30, 20, 0], [20, 20, 0]]] },
+    { "name": "a hole inside another", "reasons": 1, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[5, 5, 0], [35, 5, 0], [35, 25, 0], [5, 25, 0]], [[15, 10, 0], [25, 10, 0], [25, 20, 0], [15, 20, 0]]] },
+    { "name": "two holes that do not fit, each for its own reason", "reasons": 2, "height": 10, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[50, 10, 0], [60, 10, 0], [60, 20, 0], [50, 20, 0]], [[10, 10, 0], [30, 10, 0]]] },
+    { "name": "holes that leave less than 1 m2", "reasons": 1, "height": 10, "points": [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]], "holes": [[[0.1, 0.1, 0], [1.9, 0.1, 0], [1.9, 1.9, 0], [0.1, 1.9, 0]]] },
+    { "name": "a hole lower than the outline adds to the rise", "reasons": 1, "height": 3, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]], "holes": [[[10, 10, -4], [30, 10, 0], [30, 20, 0], [10, 20, 0]]] },
+
+    { "name": "its own base under its own height", "reasons": 0, "height": 20, "base_height": 5, "heights": { "max": { "for_all_sites": false }, "base": { "for_all_sites": false } }, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "its own base equal to its own height", "reasons": 1, "height": 20, "base_height": 20, "heights": { "max": { "for_all_sites": false }, "base": { "for_all_sites": false } }, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "a base of 0 is none", "reasons": 0, "height": 20, "base_height": 0, "heights": { "max": { "for_all_sites": false }, "base": { "for_all_sites": false } }, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "its own base is not read while one base is for all sites", "reasons": 0, "height": 20, "base_height": 25, "heights": { "max": { "for_all_sites": false }, "base": { "for_all_sites": true, "value": 5 } }, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "one max height for all sites under its own base", "reasons": 1, "height": 40, "base_height": 25, "heights": { "max": { "for_all_sites": true, "value": 20 }, "base": { "for_all_sites": false } }, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 0], [0, 30, 0]] },
+    { "name": "one max height for all sites under the rise of the ground", "reasons": 1, "height": 40, "heights": { "max": { "for_all_sites": true, "value": 5 }, "base": { "for_all_sites": true } }, "points": [[0, 0, 0], [40, 0, 0], [40, 30, 6], [0, 30, 6]] }
+  ]
+}
