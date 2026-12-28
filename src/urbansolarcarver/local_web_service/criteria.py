@@ -12,7 +12,7 @@ from typing import Any, Mapping, Sequence
 import yaml
 
 from ..chain_config import CRITERION_KEYS
-from ..mode_registry import MODE_LABELS, MODES, canonical_mode_name
+from ..mode_registry import MODE_LABELS, mode_spec
 from ..pydantic_schemas import REMOVED_SETTINGS
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson
 from .picked_surfaces import shown_name
@@ -89,14 +89,14 @@ def joined_test_surfaces_path(criterion_id: str) -> str:
 def reads_weather_file(mode) -> bool:
     """Whether a criterion of this mode needs the weather file (a mode the engine does not know counts as one that does,
     so its error is reported by the engine's own validation)."""
-    mode_settings = MODES.get(canonical_mode_name(mode))
+    mode_settings = mode_spec(mode)
     return mode_settings is None or mode_settings.needs_epw
 
 
 def reads_sun_positions_only(mode) -> bool:
     """Whether a criterion of this mode reads only the location from the weather file (ModeSpec.sun_position_only), so a typed
     location serves in its place."""
-    mode_settings = MODES.get(canonical_mode_name(mode))
+    mode_settings = mode_spec(mode)
     return mode_settings is not None and mode_settings.sun_position_only
 
 
@@ -116,7 +116,7 @@ def names_weather_file(mode, location_without_weather_file: bool) -> bool:
 
 def uses_typical_building(entry: CriterionEntry) -> bool:
     """Whether a criterion counts its hours by the typical building: energy-weighted and of the mode benefit (Solar heating)."""
-    return entry.energy_weighted and canonical_mode_name(entry.settings.get("mode")) == "benefit"
+    return entry.energy_weighted and entry.settings.get("mode") == "benefit"
 
 
 # Settings a criterion stored before they became shared by the chain (rays_per_patch, 2026-11-09; the standing person, 2026-12-19). A project that has one in a
@@ -173,7 +173,7 @@ def view_targets_of_picks(project_json: ProjectJson, file_names: Sequence[str]) 
 
 def looks_at_targets(entry: CriterionEntry) -> bool:
     """Whether a criterion is a Views criterion that looks at targets (surface sets) rather than distant features."""
-    return canonical_mode_name(entry.settings.get("mode")) == VIEW_MODE and entry.view_look_at == "targets"
+    return entry.settings.get("mode") == VIEW_MODE and entry.view_look_at == "targets"
 
 
 def written_view_target_files(project_json: ProjectJson, criterion_id: str) -> list[str] | None:
@@ -191,7 +191,7 @@ def picked_view_settings(entry: CriterionEntry | None, project_json: ProjectJson
     {"view_regions": [...]}, the regions of the features it picks that have squares (view_features.regions_of_picks); for one
     looking at targets {"view_targets": [...]}, the surface sets it picks (view_targets_of_picks). {} for another mode, no
     criterion, no project, or when nothing of the kind looked at is picked (a run refuses that)."""
-    if entry is None or project_json is None or canonical_mode_name(entry.settings.get("mode") if mode is None else mode) != VIEW_MODE:
+    if entry is None or project_json is None or (entry.settings.get("mode") if mode is None else mode) != VIEW_MODE:
         return {}
     if entry.view_look_at == "targets":
         # view_targets_of_picks leaves out the picks that are no longer stored, as written_view_target_files does
@@ -210,7 +210,7 @@ def engine_settings(entry: CriterionEntry, project_json: ProjectJson | None = No
     if uses_typical_building(entry):
         settings = {key: value for key, value in settings.items() if key not in BALANCE_POINT_KEYS}
         settings["simulated_weights_path"] = WEIGHTS_PATH
-    if canonical_mode_name(entry.settings.get("mode")) == VIEW_MODE:
+    if entry.settings.get("mode") == VIEW_MODE:
         settings = {key: value for key, value in settings.items() if key not in ("view_regions", "view_targets")}
         settings.update(picked_view_settings(entry, project_json))
     return settings
@@ -218,8 +218,7 @@ def engine_settings(entry: CriterionEntry, project_json: ProjectJson | None = No
 
 def mode_label(mode) -> str:
     """The name the app shows for a mode (MODE_LABELS); a mode the engine does not know is named as it is."""
-    mode_name = canonical_mode_name(mode)
-    return MODE_LABELS.get(mode_name, str(mode_name))
+    return MODE_LABELS.get(str(mode), str(mode))
 
 
 def default_criterion_name(mode, test_surface_files) -> str:
@@ -278,7 +277,7 @@ def set_criterion_settings(entry: CriterionEntry, settings: dict) -> None:
     """Replace a criterion's settings; a name the user did not give follows the mode when the mode changes."""
     old_mode = entry.settings.get("mode")
     entry.settings = settings
-    if not entry.named_by_user and canonical_mode_name(settings.get("mode")) != canonical_mode_name(old_mode):
+    if not entry.named_by_user and settings.get("mode") != old_mode:
         entry.name = default_criterion_name(settings.get("mode"), entry.test_surface_files)
 
 
@@ -302,7 +301,7 @@ def flat_settings(shared_and_paths: dict, entry: CriterionEntry | None, for_engi
             flat.pop("epw_path", None)
         # A shared mode setting the criterion's mode does not read is left out, as the engine's chain loader does (no warning about it);
         # the browser gets them all, since Project settings shows the standing person whatever the criterion
-        spec = MODES.get(canonical_mode_name(entry.settings.get("mode")))
+        spec = mode_spec(entry.settings.get("mode"))
         if spec is not None and for_engine:
             for key in LIFTED_TO_SHARED:
                 if key not in spec.extra_params:

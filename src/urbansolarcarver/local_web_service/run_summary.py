@@ -14,7 +14,6 @@ from typing import TypeVar
 import numpy as np
 from pydantic import BaseModel
 
-from ..mode_registry import canonical_mode_name
 from ..pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdingManifest, UserConfig
 from ..site_location import ladybug_location, site_of
 from ..stage_settings import stage_folder
@@ -90,7 +89,7 @@ def _criterion_results(store: ProjectStore, name: str, criterion: CriterionEntry
                       else (voxels_at_start - carving.voxels_kept) * voxel_size ** 3)
     preprocessing_diagnostic = _read_json(criterion_run_folder(run_folder, criterion.id, "preprocessing") / DIAGNOSTIC_PATH)
     return CriterionCarvingSummary(
-        id=criterion.id, name=criterion.name, colour=criterion.colour, mode=canonical_mode_name(criterion.settings.get("mode")),
+        id=criterion.id, name=criterion.name, colour=criterion.colour, mode=str(criterion.settings.get("mode")),
         carving=carving, voxels_at_start=voxels_at_start, volume_kept_m3=volume_kept, volume_removed_m3=volume_removed,
         view_cells=_view_cells_summary(preprocessing_diagnostic), view_targets=_view_targets_summary(preprocessing_diagnostic)), voxel_size
 
@@ -380,7 +379,7 @@ def sun_path_for_config(config: UserConfig) -> SunPath:
     are the engine's own: the times of its analysis period that fall on the day, in its ``time_basis``.
     """
     period = (config.start_month, config.start_day, config.start_hour, config.end_month, config.end_day, config.end_hour)
-    if canonical_mode_name(config.mode) != SUN_PATH_MODE or None in period:
+    if config.mode != SUN_PATH_MODE or None in period:
         return SunPath(days=[])
     has_weather_file = config.epw_path is not None and Path(config.epw_path).is_file()
     if site_of(config) is None and not has_weather_file:
