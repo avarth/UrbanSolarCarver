@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://avarth.github.io/UrbanSolarCarver/project-map/">
       
       
-        <link rel="prev" href="../grasshopper/">
+        <link rel="prev" href="../simulated-weights/">
       
       
         <link rel="next" href="../testing/">
@@ -650,33 +650,6 @@
       
   
   
-  
-  
-    <li class="md-nav__item">
-      <a href="../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
     
   
   
@@ -795,17 +768,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#grasshopper-plugin-grasshopper" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Grasshopper plugin (grasshopper/)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#configuration-templates-configs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -890,8 +852,6 @@
       
         
       
-        
-      
     
     
     
@@ -907,7 +867,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -929,14 +889,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1291,34 +1251,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../api/daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../api/cli/" class="md-nav__link">
         
   
@@ -1429,17 +1361,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#grasshopper-plugin-grasshopper" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Grasshopper plugin (grasshopper/)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#configuration-templates-configs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1481,23 +1402,22 @@ What each file does is written at the top of the file itself.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── configs/                YAML config templates (one per mode, a reference and an archetype example)
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>├── examples/               Example data, weather file, and Jupyter notebook tutorials
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>├── tests/                  Pytest suite (see Testing)
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── grasshopper/            Rhino Grasshopper plugin
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>├── docs/                   MkDocs documentation source
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   └── publications/       The ReSBE 2026 paper (PDF, CC BY-NC-ND 4.0)
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── tools/                  Developer scripts (the maps below, repository state, reference check, lockfile, app test data, release app zip, Grasshopper smoke test)
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── benchmarks/             Timing scripts
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── pyproject.toml          Package metadata, dependencies and the Python import rules
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── install/                setup_env.py (environment setup, GPU detection), requirements-lock.txt (the versions the tests
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│                           last passed on), requirements-lock-hashed.txt (the same pins with every file's SHA-256) and
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│                           requirements-linux-cu126/cu130-hashed.txt (the CUDA libraries torch needs on Linux)
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── setup-urbansolarcarver.bat    Windows setup from a release zip: uv, Python and packages in the folder (.sh for Linux)
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── start-urbansolarcarver.bat    Windows launcher of the browser app (.sh for Linux and macOS)
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── mkdocs.yml              Documentation site configuration
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── CHANGELOG.md            Release history
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── CITATION.cff            Citation metadata
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── CONTRIBUTING.md         Contribution guidelines
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── LICENSE                 AGPL-3.0
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>└── README.md               Project landing page
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── docs/                   MkDocs documentation source
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   └── publications/       The ReSBE 2026 paper (PDF, CC BY-NC-ND 4.0)
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── tools/                  Developer scripts (the maps below, repository state, reference check, lockfile, app test data, release app zip)
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── benchmarks/             Timing scripts
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── pyproject.toml          Package metadata, dependencies and the Python import rules
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── install/                setup_env.py (environment setup, GPU detection), requirements-lock.txt (the versions the tests
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│                           last passed on), requirements-lock-hashed.txt (the same pins with every file's SHA-256) and
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│                           requirements-linux-cu126/cu130-hashed.txt (the CUDA libraries torch needs on Linux)
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── setup-urbansolarcarver.bat    Windows setup from a release zip: uv, Python and packages in the folder (.sh for Linux)
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── start-urbansolarcarver.bat    Windows launcher of the browser app (.sh for Linux and macOS)
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── mkdocs.yml              Documentation site configuration
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── CHANGELOG.md            Release history
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── CITATION.cff            Citation metadata
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── CONTRIBUTING.md         Contribution guidelines
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── LICENSE                 AGPL-3.0
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>└── README.md               Project landing page
 </code></pre></div>
 <h2 id="the-python-package-in-seven-layers">The Python package in seven layers<a class="headerlink" href="#the-python-package-in-seven-layers" title="Permanent link">&para;</a></h2>
 <p>Each module of <code>src/urbansolarcarver/</code> sits in one layer. A module may import from the layers below it, never from a
@@ -1511,8 +1431,8 @@ layer above. The layers, top first:</p>
 </thead>
 <tbody>
 <tr>
-<td>1. Front ends</td>
-<td><code>carver_cli</code> (the <code>usc</code> command) and <code>daemon</code> (the process Grasshopper talks to)</td>
+<td>1. Front end</td>
+<td><code>carver_cli</code> (the <code>usc</code> command)</td>
 </tr>
 <tr>
 <td>2. Browser UI service</td>
@@ -1520,7 +1440,7 @@ layer above. The layers, top first:</p>
 </tr>
 <tr>
 <td>3. Requests</td>
-<td><code>engine_requests</code>: one entry point that runs a stage chain or a simulation for the service and the daemon</td>
+<td><code>engine_requests</code>: one entry point that runs a stage chain or a Simulate study for the service</td>
 </tr>
 <tr>
 <td>4. API</td>
@@ -1645,15 +1565,6 @@ script):</p>
   <code>npm run api-types</code> (which also writes the OpenAPI document <code>app/openapi.json</code>, not kept in git).</li>
 <li><strong>Tests:</strong> the docstring of each test file; <a href="../testing/">Testing</a> explains the tiers and the shared scenes.</li>
 </ul>
-<h2 id="grasshopper-plugin-grasshopper">Grasshopper plugin (<code>grasshopper/</code>)<a class="headerlink" href="#grasshopper-plugin-grasshopper" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>grasshopper/
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>├── USC_GHplugin/       .ghuser components (copy into the GH User Objects folder)
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>├── components/         Python source for each component
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>├── icons/              24×24 component icons
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>├── components.json     Ribbon group and stable GUID per component
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>├── usc_gh.py           Helpers shared by the components, loaded at run time
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>└── build_ghuser.py     Builds the .ghuser files from components/ (see the Grasshopper page)
-</code></pre></div>
 <h2 id="configuration-templates-configs">Configuration templates (<code>configs/</code>)<a class="headerlink" href="#configuration-templates-configs" title="Permanent link">&para;</a></h2>
 <p>One YAML template per mode (<code>config_&lt;mode&gt;.yaml</code>), <code>REFERENCE_all_options.yaml</code> with every parameter described, and
 <code>archetype_example.yaml</code>, a building archetype for <code>usc simulate-weights</code>. Start from the template of your mode and fill

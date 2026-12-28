@@ -653,33 +653,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../project-map/" class="md-nav__link">
         
   
@@ -768,8 +741,6 @@
       
         
       
-        
-      
     
     
     
@@ -783,7 +754,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -805,14 +776,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1448,34 +1419,6 @@
     
   
     Engine Requests
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
   
 
     
@@ -3845,7 +3788,7 @@ for <em>device</em> now instead of on first use.</p>
 <p>Warp compiles all kernels in a module on the first launch.  This costs
 roughly 3-10 s once per machine, device and code version; afterwards
 the compiled binaries load from Warp's disk cache in milliseconds.
-Calling this during installation (<code>setup_env.py</code>), at daemon startup,
+Calling this during installation (<code>setup_env.py</code>), when <code>usc ui</code> starts,
 or via <code>usc warmup</code> moves that cost to a moment where the user
 already expects to wait, so the first carving run is not slowed by it.</p>
 

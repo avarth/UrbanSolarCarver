@@ -653,33 +653,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../project-map/" class="md-nav__link">
         
   
@@ -768,8 +741,6 @@
       
         
       
-        
-      
     
     
     
@@ -783,7 +754,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -805,14 +776,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1634,34 +1605,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../cli/" class="md-nav__link">
         
   
@@ -2159,7 +2102,7 @@
 <h1 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h1>
 <p>USC uses YAML files for all pipeline parameters. The configuration system provides:</p>
 <ul>
-<li><strong>Typed values</strong> through <code>build_config</code>, for clients that hold values rather than a file (Grasshopper through the daemon).</li>
+<li><strong>Typed values</strong> through <code>build_config</code>, for a caller that holds values rather than a file.</li>
 <li><strong>YAML loading</strong> of a flat mapping of settings; an <code>analysis_period:</code> mapping with Ladybug <code>AnalysisPeriod.to_dict()</code> keys is expanded into the six period fields. Relative paths are resolved against the YAML file's folder.</li>
 <li><strong>Overrides</strong> (<code>-o key=value</code> on the CLI, or a mapping in Python) that replace top-level values from the file.</li>
 <li><strong>Pydantic v2 validation</strong> with value ranges, type coercion, rejection of unknown keys, and one error message listing every problem. Both entry points raise <code>ConfigError</code>, whose <code>errors</code> list gives the field and message of each problem.</li>
@@ -2183,8 +2126,8 @@
     <div class="doc doc-contents first">
 
         <p>Load a YAML config, apply overrides, and validate it into a <code>user_config</code>.</p>
-<p>Overrides come from the CLI (<code>key=value</code> strings), the daemon, or
-Grasshopper. :func:<code>build_config</code> validates already-typed values (no YAML
+<p>Overrides come from the CLI (<code>key=value</code> strings) or the browser app's
+service. :func:<code>build_config</code> validates already-typed values (no YAML
 involved) and raises a structured :class:<code>~urbansolarcarver.errors.ConfigError</code>.
 The schema itself lives in :mod:<code>pydantic_schemas</code>.</p>
 
@@ -2322,8 +2265,8 @@ valid period (<code>errors</code> holds one entry whose field is None).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Config settings by name, already typed (what a YAML file or a client
-such as Grasshopper holds). An <code>analysis_period</code> mapping is expanded
+                <p>Config settings by name, already typed (what a YAML file or the
+browser app's service holds). An <code>analysis_period</code> mapping is expanded
 into the six flat period fields.</p>
               </div>
             </td>
@@ -2630,8 +2573,8 @@ validation errors in one message).</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Config settings by name, already typed (what a YAML file or a client
-such as Grasshopper holds). An <code>analysis_period</code> mapping is expanded
+                <p>Config settings by name, already typed (what a YAML file or the
+browser app's service holds). An <code>analysis_period</code> mapping is expanded
 into the six flat period fields.</p>
               </div>
             </td>
@@ -2959,7 +2902,7 @@ file; loading it reports the problem.</p>
     </div>
 
 </div><h2 id="mode-starting-values">Mode starting values<a class="headerlink" href="#mode-starting-values" title="Permanent link">&para;</a></h2>
-<p><code>mode_registry.MODES</code> holds one <code>ModeSpec</code> per carving mode. Its <code>starting_values</code> are the settings that differ from the schema defaults and fill a new config for the mode: the analysis period of <code>time-based</code>, <code>irradiance</code> and <code>benefit</code>, <code>tilted_plane_angle_deg: 45</code> for <code>tilted_plane</code> and one region for <code>view</code>. A client with no YAML file (Grasshopper through the daemon's <code>run</code> command) gets its config from these values plus its overrides. The schema defaults and validation rules are unchanged, so a CLI config of <code>time-based</code> still requires an analysis period. <code>performance_kept</code> is 0.7 in the schema and has no starting value of its own in any mode. The files in <code>configs/</code> repeat the starting values as commented examples. <code>ModeSpec.description</code> is the text the Grasshopper mode component shows, <code>MODE_ALIASES</code> lists the accepted spellings (<code>time_based</code>, <code>tilted-plane</code>, ...) and <code>canonical_mode_name(name)</code> maps a name to the canonical one.</p>
+<p><code>mode_registry.MODES</code> holds one <code>ModeSpec</code> per carving mode. Its <code>starting_values</code> are the settings that differ from the schema defaults and fill a new config for the mode: the analysis period of <code>time-based</code>, <code>irradiance</code> and <code>benefit</code>, <code>tilted_plane_angle_deg: 45</code> for <code>tilted_plane</code> and one region for <code>view</code>. A new project of the browser app starts from these values, and <code>build_config_from_mode_starting_values</code> fills a config from them in Python. The schema defaults and validation rules are unchanged, so a CLI config of <code>time-based</code> still requires an analysis period. <code>performance_kept</code> is 0.7 in the schema and has no starting value of its own in any mode. The files in <code>configs/</code> repeat the starting values as commented examples. <code>ModeSpec.description</code> is a one-paragraph summary of the mode, which the service sends to the browser app, <code>MODE_ALIASES</code> lists the accepted spellings (<code>time_based</code>, <code>tilted-plane</code>, ...) and <code>canonical_mode_name(name)</code> maps a name to the canonical one.</p>
 <h2 id="schemas">Schemas<a class="headerlink" href="#schemas" title="Permanent link">&para;</a></h2>
 
 

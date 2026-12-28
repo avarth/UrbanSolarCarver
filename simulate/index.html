@@ -860,33 +860,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../project-map/" class="md-nav__link">
         
   
@@ -973,8 +946,6 @@
       
         
       
-        
-      
     
     
     
@@ -990,7 +961,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1012,14 +983,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1374,34 +1345,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../api/daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../api/cli/" class="md-nav__link">
         
   
@@ -1638,7 +1581,7 @@
 
 <h1 id="simulate">Simulate<a class="headerlink" href="#simulate" title="Permanent link">&para;</a></h1>
 <p>A carving protects sun, sky or solar energy on test surfaces. <strong>Simulate</strong> shows how much of it reaches each test point with the maximum volume, the carved envelope or the building massing standing on the plot, so you can see whether the carving did what it should, and how much the new building itself gets, on its own facades and roofs. It is a quick check while designing, inside the browser UI. It traces triangle meshes, not voxels, and it does not replace a check of the finished design with an external tool.</p>
-<p>Simulate is a workspace beside the pipeline. It changes no criterion, no shared setting and no pipeline step, and it starts nothing by itself: a study runs only when you press <strong>Run</strong>.</p>
+<p>Simulate is a workspace beside the pipeline. It changes no criterion, no shared setting and no pipeline step, and it starts nothing by itself: a study runs only when you press <strong>Run</strong>. From the command line, <code>usc simulate &lt;project folder&gt;</code> runs the same studies (<a href="../api/cli/">CLI</a>).</p>
 <h2 id="envelope-and-simulate">Envelope and Simulate<a class="headerlink" href="#envelope-and-simulate" title="Permanent link">&para;</a></h2>
 <p>The switch <strong>Inputs | Envelope | Develop | Simulate | Outputs</strong> in the header, next to the project name, changes the workspace. Simulate hides the left panel and gives the 3D view the whole window. Envelope shows the step you left, with its folds and scroll position. The Layers menu and the viewer tools are the same in every workspace. The context and the terrain are drawn in Simulate; the test surfaces of criteria and of other studies are not, only those of the selected study.</p>
 <p>The <strong>Sky dome</strong> (in <strong>Backdrop</strong>, the view toolbar's last button, off at first) is the selected study's, not Envelope's: each of the 145 sky patches coloured by the value it carried in the study's last run, the solar energy of the period from that patch for Solar energy and Useful solar gains (kWh/m²), its weight of the overcast sky, the night sky cooling or the sky for the metrics of the sky. It changes with the study selected and is dimmed with it when the study is out of date. A sun hours study traces sun positions, not patches, so it has no dome; nor has a result run before the patch values were kept: the Layers menu then lists the Sky dome without a check box and says to run the study again.</p>
@@ -1869,10 +1812,10 @@
 </tr>
 </tbody>
 </table>
-<p>A run calculates both, so the same switch on the result card changes the view, the figures and the legend at once, without another run. <strong>Person height</strong> and the 20° (<strong>Slope limit</strong>) are in Project settings, under <strong>View settings</strong>, and are the same for every view study and Views criterion. The (i) of <strong>View from</strong> gives their values. A change puts the view studies out of date.</p>
+<p>A run calculates both, so changing <strong>View from</strong> in the study's settings changes the view, the figures and the legend at once, without another run. <strong>Person height</strong> and the 20° (<strong>Slope limit</strong>) are in Project settings, under <strong>View settings</strong>, and are the same for every view study and Views criterion. The (i) of <strong>View from</strong> gives their values. A change puts the view studies out of date.</p>
 <p><strong>Surfaces that do not suit the choice.</strong> Before the run the popover says about how much of the area does not suit it (read from the surfaces, with the ground under buildings still in; from the result once there is a current one), for example "About 35 % of this area is steeper than 20°, so it does not suit a standing person. It is left out." Those surfaces are drawn in gray and are in none of the figures. <strong>Include steep surfaces</strong> (or <strong>Include flat surfaces</strong>, for a facade or window) adds them to the figures; the warning stays. When no surface suits the choice the study still runs, with a warning that none is counted; its result has no figures until the other choice is picked or they are included.</p>
-<p><strong>Sloped surfaces for a standing person.</strong> The eyes are above the point, and the view passes over the terrain or the building the surface belongs to. A sloped test surface that lies on neither, for example one imported without its terrain, blocks nothing itself, so the view passes through the slope and the values are too high. The card warns of it with the share of the counted area, from 1 % up; it looks 0.5 m below the surface, on slopes of more than 1°.</p>
-<p><strong>Calculation settings</strong>, closed at first under the result and in one table of the project report, lists the rules with the values used:</p>
+<p><strong>Sloped surfaces for a standing person.</strong> The eyes are above the point, and the view passes over the terrain or the building the surface belongs to. A sloped test surface that lies on neither, for example one imported without its terrain, blocks nothing itself, so the view passes through the slope and the values are too high. The result card and the project report warn of it with the share of the counted area, from 1 % up; it looks 0.5 m below the surface, on slopes of more than 1°.</p>
+<p><strong>Calculation settings</strong>, a table of the project report, lists the rules with the values used:</p>
 <ul>
 <li>the person height, or the 1 cm the view starts in front of a facade, and the slope limit;</li>
 <li>the number of directions checked;</li>
@@ -1885,10 +1828,10 @@
 <li>obstacles farther than the ray length are not checked.</li>
 </ul>
 <h3 id="what-is-measured">What is measured<a class="headerlink" href="#what-is-measured" title="Permanent link">&para;</a></h3>
-<p><strong>What blocks</strong> is the context, the terrain and what is built on the site. The roof or terrain a person stands on blocks the view down too, so a standing person in the middle of a large open roof has a little over 50 % in the 30° band. Without a terrain nothing stops the directions below the horizon, and they count as open; the result card says so for the metrics that look there. Distant features ticked <strong>Blocks sun and sky</strong> do not block the views.</p>
-<p><strong>Distant features in view</strong> looks for the features of the project that are switched on under <strong>Distant features</strong> in the popover, at the start all with painted squares. The value is the visible part of the chosen features, by solid angle, and the selected study shows them on the band in the 3D view, with the other features fainter. The metric is greyed until a feature is painted. From a facade or window, a surface that faces none of the chosen features has no value: it is drawn in grey and is in none of the figures, and the card says how much of the surface that is.</p>
-<p><strong>The cases</strong> of a study from test surfaces are the site <strong>without neighbors</strong> (only the terrain blocks), the <strong>empty site</strong> (the context too), the <strong>maximum volume</strong>, and what is built on the site. The case without neighbors is left out when the project has no context and when the study measures the context. It is also left out for a standing person when some of the surfaces are roofs of neighbors, for example from a test surface file: without its neighbor such a roof would stand on nothing. In the result card, <strong>Lost</strong> is the share of the view taken away: for the empty site compared with the site without neighbors, for the other cases compared with the empty site. With two or more distant features, <strong>By distant feature</strong> gives the mean of each. Ground under the building or inside a neighbor is left out of the figures; inside a neighbor it is drawn in grey.</p>
-<p>A study from the new building traces only its own geometry, so it has no loss, no <strong>% of empty site</strong> and no comparison with the maximum volume. To compare the envelope with the maximum volume, duplicate the study and change <strong>Built on the site</strong>.</p>
+<p><strong>What blocks</strong> is the context, the terrain and what is built on the site. The roof or terrain a person stands on blocks the view down too, so a standing person in the middle of a large open roof has a little over 50 % in the 30° band. Without a terrain nothing stops the directions below the horizon, and they count as open; the project report's Calculation settings say so for the metrics that look there. Distant features ticked <strong>Blocks sun and sky</strong> do not block the views.</p>
+<p><strong>Distant features in view</strong> looks for the features of the project that are switched on under <strong>Distant features</strong> in the popover, at the start all with painted squares. The value is the visible part of the chosen features, by solid angle, and the selected study shows them on the band in the 3D view, with the other features fainter. The metric is greyed until a feature is painted. From a facade or window, a surface that faces none of the chosen features has no value: it is drawn in grey and is in none of the figures, and the project report says how much of the surface that is.</p>
+<p><strong>The cases</strong> of a study from test surfaces, all of them in the project report, are the site <strong>without neighbors</strong> (only the terrain blocks), the <strong>empty site</strong> (the context too), the <strong>maximum volume</strong>, and what is built on the site. The case without neighbors is left out when the project has no context and when the study measures the context. It is also left out for a standing person when some of the surfaces are roofs of neighbors, for example from a test surface file: without its neighbor such a roof would stand on nothing. <strong>Reduction</strong> is the share of the view taken away: for the empty site compared with the site without neighbors, for the other cases compared with the empty site. The result card leaves out the case without neighbors, which no proposal can change, and gives how the loss is spread as for the other studies (<a href="#the-legend-the-colour-range-and-the-result-card">The result card</a>). With two or more distant features, <strong>By distant feature</strong> gives the mean of each. Ground under the building or inside a neighbor is left out of the figures; inside a neighbor it is drawn in grey.</p>
+<p>A study from the new building traces only its own geometry, so it has no loss, no <strong>Compared with empty site (%)</strong> and no comparison with the maximum volume. To compare the envelope with the maximum volume, duplicate the study and change <strong>Built on the site</strong>.</p>
 <p>View studies have no sky dome. A Views criterion that looks at distant features makes a study of Distant features in view from its test surfaces with <strong>Same as a criterion</strong>, and takes its <strong>View from</strong>; one that looks at targets makes a Sky view factor study.</p>
 <h2 id="what-simulate-fixes">What Simulate fixes<a class="headerlink" href="#what-simulate-fixes" title="Permanent link">&para;</a></h2>
 <p>These choices are not settings:</p>
@@ -1935,20 +1878,27 @@
 <p>The legend along the bottom of the view, centred, or just right of the studies panel and a study's open settings when they reach under it, shows the scale the values are coloured by, with a switch between two:</p>
 <ul>
 <li><strong>Value</strong> in the study's unit (for example kWh/m²), the default: each point coloured by its value.</li>
-<li><strong>% of empty site</strong>: each point coloured by its share of its <strong>value on an empty site</strong>, its value with nothing built on the plot (no maximum volume, envelope or massing). The surroundings and the terrain still block, so the value on an empty site is not a value without any context: it is the most each point can receive in the city as it is. The scale runs from 0 to 100 %, the same for every geometry, so studies on Max volume, Envelope and Massing compare directly. For a point on the faces of the study's own geometry, the value on an empty site is its value with that geometry taken away, so the share is what the building's own shape costs it. A point that gets nothing on an empty site (a facade that sees no sun in the period, say) loses nothing, so it counts as 100 %.</li>
+<li><strong>Compared with empty site (%)</strong>: each point coloured by its share of its <strong>value on an empty site</strong>, its value with nothing built on the plot (no maximum volume, envelope or massing). The surroundings and the terrain still block, so the value on an empty site is not a value without any context: it is the most each point can receive in the city as it is. The scale runs from 0 to 100 %, the same for every geometry, so studies on Max volume, Envelope and Massing compare directly. For a point on the faces of the study's own geometry, the value on an empty site is its value with that geometry taken away, so the share is what the building's own shape costs it. A point that gets nothing on an empty site (a facade that sees no sun in the period, say) loses nothing, so it counts as 100 %.</li>
 </ul>
 <p>A study's values spread mostly with the way each surface faces: on a Solar energy study of the brownfield example's scene the roofs reach about 1,550 kWh/m² while the facades lie between 200 and 800. By value, move the high end down to the facades' range to see their differences (below); by share, every point is measured against its own value on an empty site, and the maximum volume keeps 78 % of it there and the envelope 99 %.</p>
 <p><strong>The colour range.</strong> Two marks on the legend set the low and the high end of the colours. The palette runs between them, and a value beyond an end takes that end's colour, so the colours can spread over the values that matter (the facades between 200 and 800 kWh/m², say, rather than 0 to the roofs' 1,550). Drag a mark, or press on the bar to move the nearer one; or focus a mark and use the arrow keys (1 % of the bar), Page Up and Page Down (10 %) and Home and End; Delete puts it back to its default. The ends cannot pass each other. By value the low end is the study's <strong>target</strong> and the high end its upper end, both saved with the study (by default 0 and the 99th percentile of the values shown, so a few high values, a roof turned to the sun, do not leave the rest in the middle of the palette; the bar still runs to the highest value); the column <strong>At target</strong> of the result card gives the share of points at or above the low end. By share the ends are percentages, 0 and 100 by default, kept for each study while the app is open.</p>
 <p><strong>The palettes</strong> are fixed: Magma by value, Viridis by share. Both are matplotlib's perceptually even palettes, from dark to light without a grey middle (Viridis is the one most readable with the common colour vision deficiencies), so the two colourings do not look alike. The values of <a href="#view-studies">view studies</a> have a palette of their own, from dark navy for a blocked view to light sky blue for an open one, also in even steps of lightness; by share they are in Viridis like the others. The report uses the same palettes.</p>
-<p>The <strong>result card</strong> in the bottom right corner is for the selected study. It is a table with one row for each case, on the same points: the <strong>Empty site</strong>, the <strong>Maximum volume</strong> and, for a study on the envelope, the massing or the base volume, that geometry. The first two need no run of their own, so one study shows what the carving gives back to the surroundings. The unit is given once above the table, and the columns are:</p>
+<p>The <strong>result card</strong> in the bottom right corner is for the selected study. It answers three questions: how much the surfaces get, how much the building takes from them, and where. A table has one row for each case, on the same points: the <strong>Empty site</strong>, the <strong>Maximum volume</strong> and, for a study on the envelope, the massing or the base volume, that geometry. The first two need no run of their own, so one study shows what the carving gives back to the surroundings. The columns are:</p>
 <ul>
-<li><strong>Mean</strong>,</li>
-<li><strong>Lowest 10 %</strong> (10th percentile),</li>
+<li><strong>Mean</strong>, with the unit,</li>
 <li><strong>Reduction</strong>: the decrease of the mean compared with the empty site, also in the column's (i),</li>
 <li><strong>At target</strong>, with a target (the low end by value): the share of points at or above it.</li>
 </ul>
-<p>Ground under buildings is excluded from these figures and from those of the project report, because it receives no sun or sky in any case: the ground that the study's building stands on, and the ground inside the neighbors (the context), when the context is closed. The card then says "Ground under buildings is excluded." This applies to any study surface that faces up (the ground, a surface drawn on the ground) and lies inside a building's volume; ground under an overhang is included. The same points are left out of every case the study compares, so a study on the envelope still counts the open ground that the maximum volume would cover. The view colours all the points.</p>
-<p>A study that simulates the faces of its geometry has two tables: <strong>Study surfaces</strong> for its files, the context and the ground, and <strong>The massing</strong> (or The envelope, The maximum volume) for the points on the building, where the reduction is the one caused by the building's own shade, so the ground and the neighbors do not hide what the building gets. Under the building's block, <strong>By orientation</strong> opens a table of the mean, the lowest 10 % and the share at the target for the roofs (faces whose normal points up by more than about 45 degrees) and the facades facing north, east, south and west (in 90 degree sectors centred on each, from the project's north). The table is closed at first, and the button at the top right of the card minimises it to its title, so it covers less of the view.</p>
+<p><strong>How the loss is spread.</strong> A mean hides who pays: a reduction of 12 % can be a little for everyone or a lot for a few. Under the table, for example under <strong>Massing compared with the empty site</strong>, a bar divides the points by what each one loses:</p>
+<ul>
+<li><strong>loses over 20 %</strong>: a loss large enough to be noticed. The limit is the one BRE BR 209 uses for daylight and sunlight, a value under 0.8 times its former value. It is the same for every metric, and it is a guide, not a check of compliance,</li>
+<li><strong>loses less</strong>: from 1 to 20 %,</li>
+<li><strong>unaffected</strong>: less than 1 %,</li>
+<li><strong>already at 0</strong>: points with nothing to lose, which get nothing on the empty site either.</li>
+</ul>
+<p><strong>Show where it loses over 20 %</strong> under the bar keeps the colour on the points of the bar's first part and draws all others grey, so the view shows the points the bar counts. Their colours still mean what the legend says, by value or by <strong>Compared with empty site (%)</strong>. Press it again for all the colours. A study where no point loses that much has no such button.</p>
+<p>Ground under buildings is excluded from these figures and from those of the project report, because it receives no sun or sky in any case: the ground that the study's building stands on, and the ground inside the neighbors (the context), when the context is closed. This applies to any study surface that faces up (the ground, a surface drawn on the ground) and lies inside a building's volume; ground under an overhang is included. The same points are left out of every case the study compares, so a study on the envelope still counts the open ground that the maximum volume would cover. The view colours all the points.</p>
+<p>A study that simulates the faces of its geometry has a table of its own for them, <strong>The massing</strong> (or The envelope, The maximum volume): the mean, and the share at the target, of all faces, of the roofs (faces whose normal points up by more than about 45 degrees) and of the facades facing north, east, south and west (in 90 degree sectors centred on each, from the project's north). What the building's own shape costs these faces is in the project report. The button at the top right of the card minimises it to its title, so it covers less of the view.</p>
 <h2 id="out-of-date">Out of date<a class="headerlink" href="#out-of-date" title="Permanent link">&para;</a></h2>
 <p>A result is <strong>out of date</strong> when any of these changed since it was computed: the study's settings (including its metric, its period, the geometry it accounts for, what it simulates and its spacing), its study surface files, the weather file, the context, the terrain, the maximum volume, or the envelope or massing mesh it accounts for (a study on the maximum volume stays current when the envelope is rebuilt). The surface tolerance of the envelope and massing, which follows the voxel size they were built with, counts too. So do the shared settings a study reads: the site's location (latitude, longitude and time zone, typed or the weather file's), the distant features ticked <strong>Blocks sun and sky</strong>, north, the ray length, the test point spacing of the carving for a study that follows it (the voxel size and the grid step) and the rays per patch of the first criterion that is on. A study of sun or sky with a context that ran before the ground under the neighbors was excluded is out of date until it runs again. A study that samples the ground goes out of date when the compass ring moves (a test surface file reaching further out). Turning a criterion on or off in Envelope can therefore make every study out of date. The result stays on the view in grey, with the <strong>Out of date</strong> stamp at the top of the view, and the row says "Out of date". Nothing reruns by itself: press <strong>Run</strong>. Moving the project folder does not make a result out of date. Changing the target does not either. Files are compared by what they hold, so a change undone (a drawn block, then Undo) or a file added and removed again leaves the result current; a result computed before this release is compared by each file's size and time until it runs again. A file saved over an input file in the project folder counts as a change once the app has found it (see <a href="../ui/#replacing-a-file-in-the-project-folder">Replacing a file in the project folder</a>).</p>
 <h2 id="where-the-results-are-kept">Where the results are kept<a class="headerlink" href="#where-the-results-are-kept" title="Permanent link">&para;</a></h2>
@@ -2011,7 +1961,7 @@
 <li>snapshots of results,</li>
 <li>CSV export of the values,</li>
 <li>side-by-side views with linked cameras,</li>
-<li>a command-line command and a Grasshopper component for the check.</li>
+<li>a command-line command for the check.</li>
 </ul>
 
 

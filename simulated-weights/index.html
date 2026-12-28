@@ -16,7 +16,7 @@
         <link rel="prev" href="../massing/">
       
       
-        <link rel="next" href="../grasshopper/">
+        <link rel="next" href="../project-map/">
       
       
         
@@ -927,33 +927,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../project-map/" class="md-nav__link">
         
   
@@ -1040,8 +1013,6 @@
       
         
       
-        
-      
     
     
     
@@ -1057,7 +1028,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1079,14 +1050,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1421,34 +1392,6 @@
     
   
     Engine Requests
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../api/daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
   
 
     
@@ -2042,7 +1985,7 @@
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>usc<span class="w"> </span>archetype<span class="w"> </span>-o<span class="w"> </span>free.yaml<span class="w"> </span>-s<span class="w"> </span><span class="nv">operation</span><span class="o">=</span>free_running<span class="w"> </span>-s<span class="w"> </span><span class="nv">vent_above</span><span class="o">=</span><span class="m">24</span><span class="w"> </span>-s<span class="w"> </span><span class="nv">vent_ach</span><span class="o">=</span><span class="m">6</span><span class="w">   </span><span class="c1"># a free-running zone</span>
 </code></pre></div>
 <p><code>-s</code> and <code>--from</code> take <code>operation</code>, <code>vent_above</code> and <code>vent_ach</code> too, and refuse them as <code>simulate-weights</code> does: an unknown <code>operation</code>, a negative <code>vent_ach</code>, or a <code>vent_*</code> key with a conditioned zone. Without <code>operation</code> the file is conditioned.</p>
-<p>In Grasshopper, <strong>USC_Archetype</strong> assembles the archetype from five family feeder components (USC_ZoneGeometry / Fabric / Ventilation / Operation / Shading, one wire each), feeding <strong>USC_SimulateWeights</strong>, whose output path wires into <strong>USC_BenefitParams</strong>. Its room runs free unless USC_ZoneOperation's <code>free_running</code> is False, which also takes <code>vent_above</code> and <code>vent_ach</code>; <code>usc archetype</code> and an archetype file without <code>operation</code> give a conditioned zone unless <code>-s operation=free_running</code> is given.</p>
+<p><code>usc archetype</code> and an archetype file without <code>operation</code> give a conditioned zone unless <code>-s operation=free_running</code> is given.</p>
 <h2 id="in-the-app">In the app<a class="headerlink" href="#in-the-app" title="Permanent link">&para;</a></h2>
 <p>In the browser app a Solar heating criterion offers the weights as <strong>Which hours count</strong>: <strong>Energy-weighted</strong> (the other choice, <strong>Cold hours</strong>, is the balance temperature rule). The app describes the model as a simple hourly model of one room, names no standard in its labels and help, and does not use the name 5R1C, which stays the engine's. A project has one <strong>typical building</strong>, the archetype of every energy-weighted criterion, chosen from a library and edited in a window that opens over the app (<a href="../ui/#the-typical-building">Browser UI: the typical building</a>). Its room runs <strong>free</strong> (<a href="#free-running">Free running</a>): the weights measure passive performance, the sun that keeps the room in its comfort band, not the energy a heating or cooling system would save.</p>
 <p>ISO 13790:2008 has been withdrawn and replaced by EN ISO 52016-1:2017, whose hourly method gives each building element several nodes instead of one lumped mass. The engine keeps the 13790 method, the one validated against RC_BuildingSimulator.</p>

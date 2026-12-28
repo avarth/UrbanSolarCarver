@@ -653,33 +653,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../project-map/" class="md-nav__link">
         
   
@@ -929,8 +902,6 @@
       
         
       
-        
-      
     
     
     
@@ -946,7 +917,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -968,14 +939,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1330,34 +1301,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../api/daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../api/cli/" class="md-nav__link">
         
   
@@ -1617,7 +1560,7 @@ line that sets a rule aside says why.</p>
 <h3 id="tier-1-after-every-change">Tier 1: after every change<a class="headerlink" href="#tier-1-after-every-change" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not slow"</span><span class="w"> </span>-n<span class="w"> </span><span class="m">8</span>
 </code></pre></div>
-<p>Leaves out the tests marked <code>slow</code>: end-to-end scenes, full-year simulations, sweeps and a real daemon process. When
+<p>Leaves out the tests marked <code>slow</code>: end-to-end scenes, full-year simulations and sweeps. When
 <code>app/</code> changed, in a second terminal at the same time:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span>app
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>npm<span class="w"> </span><span class="nb">test</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>typecheck
@@ -1642,8 +1585,6 @@ serial run catches a test that only passes after another one has run. Also run, 
 <ul>
 <li>after a change to the engine's numerics, the randomised Monte Carlo sweep: <code>python tests/montecarlo.py</code> (see its
   docstring for the options);</li>
-<li>after a change under <code>grasshopper/components/</code>, the Rhino smoke test <code>tools/grasshopper_example_smoke_test.py</code>
-  (see <a href="../grasshopper/">Grasshopper</a>);</li>
 <li>before a release, the suite in a fresh install (see CONTRIBUTING.md, "Checking a fresh install").</li>
 </ul>
 <h2 id="markers">Markers<a class="headerlink" href="#markers" title="Permanent link">&para;</a></h2>
@@ -1658,7 +1599,7 @@ serial run catches a test that only passes after another one has run. Also run, 
 <tbody>
 <tr>
 <td><code>slow</code></td>
-<td>Takes seconds: end-to-end scenes, simulations, a daemon process</td>
+<td>Takes seconds: end-to-end scenes, simulations</td>
 <td><code>-m "not slow"</code></td>
 </tr>
 <tr>
@@ -1701,11 +1642,11 @@ as it is imported.</p>
 <p><code>tests/conftest.py</code> does this for every test, without a fixture to ask for:</p>
 <ul>
 <li><code>no_real_home_folder</code> gives each test a home folder of its own (<code>HOME</code> and <code>USERPROFILE</code>), so no test reads or writes
-  the user's <code>~/.urbansolarcarver</code> (the typical building library, the preferences, the daemon key) or
+  the user's <code>~/.urbansolarcarver</code> (the typical building library, the preferences) or
   <code>~/UrbanSolarCarver/projects</code>. A test that looks into the home folder asks for it by a <code>home_folder</code> fixture.</li>
 <li><code>pytest_configure</code> pins Warp's kernel cache (<code>WARP_CACHE_PATH</code>) to its usual folder first: with the home folder
   moved, Warp would otherwise make a new cache in the working folder (an <code>NVIDIA</code> folder in the checkout) and compile
-  every kernel again. A daemon started by a test gets the same environment (<code>tests/_daemon_home.py</code>).</li>
+  every kernel again.</li>
 <li><code>no_real_recycle_bin</code> removes what the local web service would send to the recycle bin.</li>
 </ul>
 <p><code>tests/test_isolation.py</code> checks the first two.</p>
@@ -1752,8 +1693,8 @@ as it is imported.</p>
 <td><code>box_between(lo, hi)</code>: a box mesh from two corners</td>
 </tr>
 <tr>
-<td><code>tests/_epw.py</code>, <code>tests/_daemon_home.py</code></td>
-<td><code>BUNDLED_EPW</code> and <code>resolve_epw</code> (a test that needs a weather file asks for <code>example_epw_path</code>, which skips without one); <code>isolated_home_env</code> and <code>start_daemon(home, answers)</code>, a real daemon subprocess with a home folder of its own, started on a free port</td>
+<td><code>tests/_epw.py</code></td>
+<td><code>BUNDLED_EPW</code> and <code>resolve_epw</code> (a test that needs a weather file asks for <code>example_epw_path</code>, which skips without one)</td>
 </tr>
 <tr>
 <td><code>app/src/workspace/project_workspace_for_test.tsx</code></td>

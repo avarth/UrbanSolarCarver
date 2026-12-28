@@ -653,33 +653,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../project-map/" class="md-nav__link">
         
   
@@ -768,8 +741,6 @@
       
         
       
-        
-      
     
     
     
@@ -783,7 +754,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -805,14 +776,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1397,34 +1368,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../cli/" class="md-nav__link">
         
   
@@ -1684,7 +1627,7 @@
 
 <h1 id="session">Session<a class="headerlink" href="#session" title="Permanent link">&para;</a></h1>
 <p>Compute-session management. A <code>CarverSession</code> keeps the CUDA context alive across pipeline calls and holds a value cache for results that are expensive to rebuild (voxelized grids, Tregenza patch directions and solid angles, and the sky-patch weights of the weighted modes). Compiled Warp kernels are cached by Warp itself, on disk.</p>
-<p>Cache keys cover everything a value depends on (for a voxel grid: a hash of the mesh, voxel size, margin and device), so an entry stays valid for later runs. The cache holds at most <code>max_cache_bytes</code> (1 GiB by default) and drops the least recently used entries beyond that. The Grasshopper daemon runs one long-lived session and keeps its cache between commands, so re-running preprocessing on unchanged geometry skips voxelization; after each command it returns only unused GPU memory to the driver. The Python API and CLI run without a session unless you open one with <code>with CarverSession():</code>. The <code>session_cache</code> decorator stores a function's result in the active session under a key built from its arguments.</p>
+<p>Cache keys cover everything a value depends on (for a voxel grid: a hash of the mesh, voxel size, margin and device), so an entry stays valid for later runs. The cache holds at most <code>max_cache_bytes</code> (1 GiB by default) and drops the least recently used entries beyond that. The browser app's service runs one long-lived session and keeps its cache between runs, so re-running preprocessing on unchanged geometry skips voxelization; after each run it returns only unused GPU memory to the driver. The Python API and CLI run without a session unless you open one with <code>with CarverSession():</code>. The <code>session_cache</code> decorator stores a function's result in the active session under a key built from its arguments.</p>
 
 
 <div class="doc doc-object doc-module">
@@ -1700,8 +1643,8 @@
     <div class="doc doc-contents first">
 
         <p>Long-lived compute session shared by consecutive pipeline runs.</p>
-<p><code>CarverSession</code> keeps the CUDA context alive (the daemon holds one for its
-whole lifetime) and caches values that are expensive to rebuild, such as
+<p><code>CarverSession</code> keeps the CUDA context alive (the browser app's service holds
+one for its whole lifetime) and caches values that are expensive to rebuild, such as
 voxel grids and the Tregenza patch directions and solid angles.  Compiled Warp kernels are cached
 by Warp itself, on disk.</p>
 <p>Cache keys must describe everything the cached value depends on, including
@@ -1935,7 +1878,7 @@ uncached, with a one-time log warning.</p>
 
         <p>The one rule for choosing the compute device.</p>
 <p>Every place that turns a device choice into a <code>torch.device</code> (the stages,
-the session, the daemon, the weight and voxelization helpers, the kernel
+the session, the weight and voxelization helpers, the kernel
 warmup) calls :func:<code>resolve_compute_device</code>, and every Warp launch names
 its device with :func:<code>warp_device_name</code>.</p>
 

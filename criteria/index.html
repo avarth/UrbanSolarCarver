@@ -808,17 +808,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#in-grasshopper" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        In Grasshopper
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -869,33 +858,6 @@
     
   
     Simulated Weights
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
   
 
     
@@ -1001,8 +963,6 @@
       
         
       
-        
-      
     
     
     
@@ -1018,7 +978,7 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_13" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -1040,14 +1000,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1402,34 +1362,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../api/daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../api/cli/" class="md-nav__link">
         
   
@@ -1661,17 +1593,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#in-grasshopper" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        In Grasshopper
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1698,10 +1619,9 @@ winter sun on a school yard, the PV potential of roofs. Each has its own test su
 own threshold. A <strong>chain</strong> carves them one after the other on one voxel grid, from a single config file.</p>
 <div class="admonition note">
 <p class="admonition-title">Where this works today</p>
-<p>Chains run from the CLI (<code>usc run</code>), the Python API (<code>run_chain</code>) and the daemon. The local service behind the
-browser app stores and runs projects with several criteria (see <a href="#in-the-browser-apps-service">In the browser app's service</a>),
-and Grasshopper chains two criteria through the <code>after</code> input of USC_ThresholdStage (see
-<a href="#in-grasshopper">In Grasshopper</a>). The browser app shows a project's criteria in the Criteria step, each with a
+<p>Chains run from the CLI (<code>usc run</code>) and the Python API (<code>run_chain</code>). The local service behind the
+browser app stores and runs projects with several criteria (see <a href="#in-the-browser-apps-service">In the browser app's service</a>).
+The browser app shows a project's criteria in the Criteria step, each with a
 switch, a menu and a panel (see <a href="../ui/#several-criteria">Several criteria</a>).</p>
 </div>
 <h2 id="what-a-chain-is">What a chain is<a class="headerlink" href="#what-a-chain-is" title="Permanent link">&para;</a></h2>
@@ -1812,8 +1732,7 @@ missing). The manifest of every existing folder the run reads is checked before 
 <code>StageChainError</code> without thresholding the criteria before it again. A <code>trace</code> that names no criterion of the chain (an empty one too, with <code>start_from="preprocessing"</code>) and
 a <code>threshold_from</code> that is not in the chain (with either start) raise <code>ValueError</code> before anything is touched. The default of both is the
 behaviour without them: every criterion traces and thresholds.</p>
-<p>The daemon runs a chain when a <code>run</code> request names a chain file; its overrides set shared settings only, and its
-<code>trace_criteria</code> and <code>threshold_from_criterion</code> keys are these two arguments (see
+<p>The browser app's service passes the two as <code>trace_criteria</code> and <code>threshold_from_criterion</code> of its run request (see
 <a href="../api/engine-requests/">Engine requests</a>).</p>
 <h3 id="output-folders">Output folders<a class="headerlink" href="#output-folders" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>outputs/
@@ -2839,9 +2758,6 @@ and see the effect on the whole chain, edit it and run <code>usc run -c chain.ya
 </table>
 <p>Daylight is a study and not a criterion because the first two leave it almost whole.</p>
 <p><code>tools/make_hillside_above_a_bay.py</code> fetches the buildings and writes the files; it is given the place.</p>
-<h2 id="in-grasshopper">In Grasshopper<a class="headerlink" href="#in-grasshopper" title="Permanent link">&para;</a></h2>
-<p><strong>USC_ThresholdStage</strong> has an <code>after</code> input, the last one: the <code>thr_result</code> of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different <code>out_dir</code>), Preprocess and ThresholdStage, and connect the first ThresholdStage's <code>thr_result</code> to the second one's <code>after</code>. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See <a href="../grasshopper/#components">Grasshopper</a>.</p>
-<p>The daemon request behind it is a <code>run</code> that starts at <code>thresholding</code> with the <code>after</code> key (<code>RunRequest.after</code>; <code>run_pipeline(..., after=...)</code> in Python). A request with <code>after</code> and a chain file, or with <code>after</code> and a <code>start_from</code> other than <code>thresholding</code>, gets a <code>ConfigError</code> reply: a chain file links its criteria itself, and a stage that does not run thresholding would ignore <code>after</code> without a message. An engine older than this feature would ignore the key and run the second criterion on its own, so the ping reply lists the engine's <code>features</code>, and <code>usc_gh.run_stages</code> pings first when <code>after</code> is given. For an engine without <code>run_after</code> it raises "The UrbanSolarCarver engine running now is older than this definition and cannot chain criteria. Restart it from USC_Session." and sends no run request.</p>
 
 
 

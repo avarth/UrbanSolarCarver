@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://avarth.github.io/UrbanSolarCarver/api/cli/">
       
       
-        <link rel="prev" href="../daemon/">
+        <link rel="prev" href="../engine-requests/">
       
       
       
@@ -651,33 +651,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../grasshopper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Grasshopper Plugin
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../project-map/" class="md-nav__link">
         
   
@@ -766,8 +739,6 @@
       
         
       
-        
-      
     
     
     
@@ -781,7 +752,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" checked>
         
           
           <div class="md-nav__link md-nav__container">
@@ -803,14 +774,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_13" id="__nav_13_label" tabindex="">
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_13">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_12">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1162,34 +1133,6 @@
                 
   
   
-  
-  
-    <li class="md-nav__item">
-      <a href="../daemon/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Daemon
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
     
   
   
@@ -1386,43 +1329,21 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.carver_cli.simulate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        simulate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.carver_cli.ui" class="md-nav__link">
     <span class="md-ellipsis">
       
         ui
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.carver_cli.daemon_start" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        daemon_start
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.carver_cli.daemon_stop" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        daemon_stop
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.carver_cli.daemon_status" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        daemon_status
       
     </span>
   </a>
@@ -1610,43 +1531,21 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#urbansolarcarver.carver_cli.simulate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        simulate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#urbansolarcarver.carver_cli.ui" class="md-nav__link">
     <span class="md-ellipsis">
       
         ui
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.carver_cli.daemon_start" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        daemon_start
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.carver_cli.daemon_stop" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        daemon_stop
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#urbansolarcarver.carver_cli.daemon_status" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        daemon_status
       
     </span>
   </a>
@@ -1679,7 +1578,7 @@
 
 
 <h1 id="cli">CLI<a class="headerlink" href="#cli" title="Permanent link">&para;</a></h1>
-<p>Command-line interface built with Typer, installed as <code>urbansolarcarver</code> and its short alias <code>usc</code>. Provides the same 3-stage pipeline as the Python API, plus daemon management, config validation and introspection, and the simulated-weights tools.</p>
+<p>Command-line interface built with Typer, installed as <code>urbansolarcarver</code> and its short alias <code>usc</code>. Runs what the Python API runs, from a YAML config, a chain file or the <code>config.yaml</code> of a project made in the browser app: all criteria, exporting and massing. It also runs a project's Simulate studies, checks configs, lists the settings, builds simulated weights and opens the browser app. Setting up studies, drawing and the project report are in the browser app only.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Run the whole pipeline</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>urbansolarcarver<span class="w"> </span>run<span class="w"> </span>-c<span class="w"> </span>config.yaml
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
@@ -1692,31 +1591,37 @@
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>urbansolarcarver<span class="w"> </span>thresholding<span class="w">  </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>-f<span class="w"> </span>outputs/preprocessing/manifest.json
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>urbansolarcarver<span class="w"> </span>exporting<span class="w">     </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>-f<span class="w"> </span>outputs/thresholding/manifest.json
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="c1"># Override any config value on the fly</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>urbansolarcarver<span class="w"> </span>preprocessing<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>-o<span class="w"> </span><span class="nv">voxel_size</span><span class="o">=</span><span class="m">0</span>.5<span class="w"> </span>-o<span class="w"> </span><span class="nv">mode</span><span class="o">=</span>irradiance
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="c1"># Check a config without running anything</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>urbansolarcarver<span class="w"> </span>validate<span class="w"> </span>-c<span class="w"> </span>config.yaml
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="c1"># Build and validate a building archetype (prints derived areas)</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>urbansolarcarver<span class="w"> </span>archetype<span class="w"> </span>-o<span class="w"> </span>my_building.yaml<span class="w"> </span>-s<span class="w"> </span><span class="nv">width</span><span class="o">=</span><span class="m">12</span><span class="w"> </span>-s<span class="w"> </span><span class="nv">wwr_south</span><span class="o">=</span><span class="m">0</span>.4<span class="w"> </span>-s<span class="w"> </span><span class="nv">mass_class</span><span class="o">=</span>heavy
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="c1"># Generate simulated benefit weights (writes simulated_weights.json + .png preview)</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>urbansolarcarver<span class="w"> </span>simulate-weights<span class="w"> </span>-e<span class="w"> </span>weather.epw<span class="w"> </span>-a<span class="w"> </span>my_building.yaml
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="c1"># List the config parameters (optionally --mode benefit or --search threshold)</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>urbansolarcarver<span class="w"> </span>schema
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="c1"># Precompile the Warp kernels</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>urbansolarcarver<span class="w"> </span>warmup
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="c1"># Daemon lifecycle</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>urbansolarcarver<span class="w"> </span>daemon<span class="w"> </span>start
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>urbansolarcarver<span class="w"> </span>daemon<span class="w"> </span>status
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>urbansolarcarver<span class="w"> </span>daemon<span class="w"> </span>stop
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="c1"># Rebuild a project's envelope and massing, then run its Simulate studies</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>urbansolarcarver<span class="w"> </span>run<span class="w"> </span>-c<span class="w"> </span>my_project/config.yaml<span class="w"> </span>--produce<span class="w"> </span>exporting<span class="w"> </span>--produce<span class="w"> </span>massing
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>urbansolarcarver<span class="w"> </span>simulate<span class="w"> </span>my_project
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>urbansolarcarver<span class="w"> </span>simulate<span class="w"> </span>my_project<span class="w"> </span>--study<span class="w"> </span><span class="s2">"Daylight of the houses, after"</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="c1"># Override any config value on the fly</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>urbansolarcarver<span class="w"> </span>preprocessing<span class="w"> </span>-c<span class="w"> </span>config.yaml<span class="w"> </span>-o<span class="w"> </span><span class="nv">voxel_size</span><span class="o">=</span><span class="m">0</span>.5<span class="w"> </span>-o<span class="w"> </span><span class="nv">mode</span><span class="o">=</span>irradiance
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="c1"># Check a config without running anything</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>urbansolarcarver<span class="w"> </span>validate<span class="w"> </span>-c<span class="w"> </span>config.yaml
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="c1"># Build and validate a building archetype (prints derived areas)</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>urbansolarcarver<span class="w"> </span>archetype<span class="w"> </span>-o<span class="w"> </span>my_building.yaml<span class="w"> </span>-s<span class="w"> </span><span class="nv">width</span><span class="o">=</span><span class="m">12</span><span class="w"> </span>-s<span class="w"> </span><span class="nv">wwr_south</span><span class="o">=</span><span class="m">0</span>.4<span class="w"> </span>-s<span class="w"> </span><span class="nv">mass_class</span><span class="o">=</span>heavy
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="c1"># Generate simulated benefit weights (writes simulated_weights.json + .png preview)</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>urbansolarcarver<span class="w"> </span>simulate-weights<span class="w"> </span>-e<span class="w"> </span>weather.epw<span class="w"> </span>-a<span class="w"> </span>my_building.yaml
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="c1"># List the config parameters (optionally --mode benefit or --search threshold)</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>urbansolarcarver<span class="w"> </span>schema
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="c1"># Precompile the Warp kernels</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>urbansolarcarver<span class="w"> </span>warmup
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="c1"># Open the browser app</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>urbansolarcarver<span class="w"> </span>ui
 </code></pre></div>
-<p>Without <code>-f</code>, <code>thresholding</code> and <code>exporting</code> look for the previous stage's <code>manifest.json</code> under the config's <code>out_dir</code>.</p>
-<p><code>run</code> takes <code>--produce</code> (repeatable; <code>preprocessing</code>, <code>thresholding</code>, <code>exporting</code> or <code>massing</code>; default <code>exporting</code>) and runs the stages those need. <code>--start-from</code> (default <code>preprocessing</code>) skips the stages before it and reads their output from <code>&lt;out&gt;/&lt;stage&gt;</code>. Both work with <code>--daemon</code>, which sends the daemon's <code>run</code> command.</p>
+<p>Without <code>-f</code>, <code>thresholding</code>, <code>exporting</code> and <code>massing</code> look for the previous stage's <code>manifest.json</code> under the config's <code>out_dir</code>.</p>
+<p><code>run</code> takes <code>--produce</code> (repeatable; <code>preprocessing</code>, <code>thresholding</code>, <code>exporting</code> or <code>massing</code>; default <code>exporting</code>) and runs the stages those need. <code>--start-from</code> (default <code>preprocessing</code>) skips the stages before it and reads their output from <code>&lt;out&gt;/&lt;stage&gt;</code>.</p>
+<p><code>run</code> and <code>thresholding</code> print the performance a criterion keeps on its test surfaces, as a share of the empty site, beside the share required, and say so when it is already reached and nothing had to be carved. A chain has one line per criterion. Views, sun hours and the angle rule are not measured this way and print none.</p>
+<p><code>simulate</code> takes the folder of a project made in the browser app and runs the studies that have no result or one out of date, with the same settings and the same results as the app's <strong>Simulate</strong>. It then prints the figures of every study's result card: the mean with nothing on the site, with the maximum volume and with what the study has on the site, and the reduction against the empty site. <code>--study</code> (repeatable) takes a study's name or number. A study on the envelope or the massing uses the one in the project's <code>run</code> folder, even when the settings have changed since it was built. Results go to <code>simulate/&lt;number&gt;</code> in the project, where the app reads them. The command exits with 1 when a study has no result to show, and says why. It needs the <code>ui</code> extra. Do not run it while the app is running something in the same project.</p>
+<p>To run many variants in one process, without loading the engine each time, call <code>run_pipeline</code> or <code>run_chain</code> in Python inside one <code>with CarverSession():</code> (see <a href="../session/">Session</a>).</p>
 <p>Issues noticed during a command (settings the mode ignores, nothing carved, ...) print after the result under <code>Issues:</code> as <code>stage: code: message</code>. A package error (an invalid config, an unusable input file, a missing or stale upstream output) prints <code>Error: &lt;message&gt;</code> and exits with 1, without a traceback.</p>
 
 
@@ -1740,22 +1645,17 @@ Performance evaluation is out of scope: use Ladybug/Honeybee/Radiance on the
 exported mesh.</p>
 <p>Utility commands:
   - <code>warmup</code>:   precompile the Warp kernels once so the first run is not slow.
+  - <code>simulate</code>: run the Simulate studies of a project made in the browser app.
   - <code>simulate-weights</code>: build a simulated-weights file for benefit mode.
   - <code>archetype</code>: write and check a shoebox archetype YAML for <code>simulate-weights</code>.
   - <code>validate</code>: load and validate a YAML config without running anything.
-  - <code>schema</code>:   print a filterable parameter reference (by mode or keyword).
-  - <code>daemon</code>:   start / stop / status of the persistent GPU daemon used by
-                  Grasshopper and the <code>--daemon</code> flag on pipeline commands.</p>
+  - <code>schema</code>:   print a filterable parameter reference (by mode or keyword).</p>
 <p>Design decisions
 ~~~~~~~~~~~~~~~~
 All heavy imports (torch, warp, api_core) are deferred to function bodies so
-that lightweight commands (<code>--help</code>, <code>schema</code>, <code>validate</code>, <code>daemon</code>)
+that lightweight commands (<code>--help</code>, <code>schema</code>, <code>validate</code>)
 start quickly without initialising CUDA or compiling Warp kernels.
-Pipeline commands import <code>urbansolarcarver.api</code> inside their bodies, and
-the daemon commands use the standard-library <code>daemon_client</code>.</p>
-<p>The <code>--daemon</code> flag on each pipeline command sends the job to a running
-daemon over localhost TCP (<code>multiprocessing.connection</code>), sharing the same
-RPC mechanism used by the Grasshopper plugin.</p>
+Pipeline commands import <code>urbansolarcarver.api</code> inside their bodies.</p>
 
 
 
@@ -1799,7 +1699,7 @@ RPC mechanism used by the Grasshopper plugin.</p>
 
 
 <h3 id="urbansolarcarver.carver_cli.run" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">run</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config KEY=VALUE'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Run folder (one subfolder per stage)'</span><span class="p">),</span> <span class="n">produce</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'--produce'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Stage to produce: preprocessing, thresholding, exporting or massing (repeatable; default exporting)'</span><span class="p">),</span> <span class="n">start_from</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="s1">'preprocessing'</span><span class="p">,</span> <span class="s1">'--start-from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'First stage to run; the stage before it is read from the run folder'</span><span class="p">),</span> <span class="n">daemon</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--daemon'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Send to running daemon instead of running locally'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">run</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config KEY=VALUE'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Run folder (one subfolder per stage)'</span><span class="p">),</span> <span class="n">produce</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'--produce'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Stage to produce: preprocessing, thresholding, exporting or massing (repeatable; default exporting)'</span><span class="p">),</span> <span class="n">start_from</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="s1">'preprocessing'</span><span class="p">,</span> <span class="s1">'--start-from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'First stage to run; the stage before it is read from the run folder'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
 
 <a href="#urbansolarcarver.carver_cli.run" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -1830,7 +1730,7 @@ settings only (meshes, voxel size, out_dir, exporting, massing).</p>
 
 
 <h3 id="urbansolarcarver.carver_cli.cmd_preprocessing" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_preprocessing</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">daemon</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--daemon'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Send to running daemon'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">),</span> <span class="n">dry_run</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--dry-run'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Estimate grid size and memory, then exit without running'</span><span class="p">))</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_preprocessing</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">),</span> <span class="n">dry_run</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--dry-run'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Estimate grid size and memory, then exit without running'</span><span class="p">))</span></code>
 
 <a href="#urbansolarcarver.carver_cli.cmd_preprocessing" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -1850,7 +1750,7 @@ the output directory.  The manifest is consumed by the thresholding stage.</p>
 
 
 <h3 id="urbansolarcarver.carver_cli.cmd_thresholding" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_thresholding</span><span class="p">(</span><span class="n">from_manifest</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'-f'</span><span class="p">,</span> <span class="s1">'--from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Path to preprocessing manifest.json (auto-detected if omitted)'</span><span class="p">),</span> <span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">after</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--after'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Thresholding folder or manifest.json of the previous criterion: decide only among the voxels it kept'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">daemon</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--daemon'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Send to running daemon'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_thresholding</span><span class="p">(</span><span class="n">from_manifest</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'-f'</span><span class="p">,</span> <span class="s1">'--from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Path to preprocessing manifest.json (auto-detected if omitted)'</span><span class="p">),</span> <span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">after</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--after'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Thresholding folder or manifest.json of the previous criterion: decide only among the voxels it kept'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
 
 <a href="#urbansolarcarver.carver_cli.cmd_thresholding" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -1877,7 +1777,7 @@ chain from a config with <code>criteria:</code>).</p>
 
 
 <h3 id="urbansolarcarver.carver_cli.cmd_exporting" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_exporting</span><span class="p">(</span><span class="n">from_manifest</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'-f'</span><span class="p">,</span> <span class="s1">'--from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Path to thresholding manifest.json (auto-detected if omitted)'</span><span class="p">),</span> <span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">daemon</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--daemon'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Send to running daemon'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_exporting</span><span class="p">(</span><span class="n">from_manifest</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'-f'</span><span class="p">,</span> <span class="s1">'--from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Path to thresholding manifest.json (auto-detected if omitted)'</span><span class="p">),</span> <span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
 
 <a href="#urbansolarcarver.carver_cli.cmd_exporting" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -1899,7 +1799,7 @@ prunes small disconnected clusters, reconstructs a triangle mesh
 
 
 <h3 id="urbansolarcarver.carver_cli.cmd_massing" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_massing</span><span class="p">(</span><span class="n">from_manifest</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'-f'</span><span class="p">,</span> <span class="s1">'--from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Path to thresholding manifest.json (auto-detected if omitted)'</span><span class="p">),</span> <span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">daemon</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--daemon'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Send to running daemon'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">cmd_massing</span><span class="p">(</span><span class="n">from_manifest</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'-f'</span><span class="p">,</span> <span class="s1">'--from'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Path to thresholding manifest.json (auto-detected if omitted)'</span><span class="p">),</span> <span class="n">config</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="s1">'-c'</span><span class="p">,</span> <span class="s1">'--config'</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">readable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'YAML config path'</span><span class="p">),</span> <span class="n">override</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'-o'</span><span class="p">,</span> <span class="s1">'--override'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Override config fields'</span><span class="p">),</span> <span class="n">out_dir</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--out'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Output directory'</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Minimal output'</span><span class="p">))</span></code>
 
 <a href="#urbansolarcarver.carver_cli.cmd_massing" class="headerlink" title="Permanent link">&para;</a></h3>
 
@@ -1934,7 +1834,7 @@ min_plate_dimension, plate_tolerance, plate_stacking, final_mesh_format.</p>
 roughly 3-10 s per machine, device and code version that is cached on
 disk afterwards.  Run this once after installing or updating
 UrbanSolarCarver so the first carving run reflects real compute time.
-(<code>setup_env.py</code> and the daemon do this automatically.)  Exits with
+(<code>setup_env.py</code> and <code>usc ui</code> do this automatically.)  Exits with
 code 1 if the Warp backend is not available on the device.</p>
 
 
@@ -2043,6 +1943,27 @@ uses, or search by keyword (<code>--search threshold</code>).</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="urbansolarcarver.carver_cli.simulate" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">simulate</span><span class="p">(</span><span class="n">project</span><span class="o">=</span><span class="n">Argument</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">exists</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">file_okay</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Project folder (the one that holds project.json)'</span><span class="p">),</span> <span class="n">study</span><span class="o">=</span><span class="n">Option</span><span class="p">([],</span> <span class="s1">'--study'</span><span class="p">,</span> <span class="s1">'-s'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Only this study, by its name or number (repeatable; default: every study)'</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="s1">'auto'</span><span class="p">,</span> <span class="s1">'--device'</span><span class="p">,</span> <span class="s1">'-d'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"Compute device: 'auto', 'cpu', or 'cuda'"</span><span class="p">),</span> <span class="n">quiet</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-q'</span><span class="p">,</span> <span class="s1">'--quiet'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Print the results only'</span><span class="p">))</span></code>
+
+<a href="#urbansolarcarver.carver_cli.simulate" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Run a project's studies and print the figures of each, as the app's Simulate does.</p>
+<p>A study whose result is up to date is not run again; its figures are printed all the same. A study on
+the envelope or the massing uses the one in the project's run folder. The results go to
+<project>/simulate/<number>, where the app reads them. Exits with 1 when a study has no result to show.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="urbansolarcarver.carver_cli.ui" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">ui</span><span class="p">(</span><span class="n">port</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="n">UI_DEFAULT_PORT</span><span class="p">,</span> <span class="s1">'--port'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Port on 127.0.0.1'</span><span class="p">),</span> <span class="n">projects_folder</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--projects-folder'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Folder that holds one subfolder per project (default: the folder chosen in the app, else ~/UrbanSolarCarver/projects)'</span><span class="p">),</span> <span class="n">no_browser</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'--no-browser'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Print the address without opening the browser'</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="s1">'auto'</span><span class="p">,</span> <span class="s1">'--device'</span><span class="p">,</span> <span class="s1">'-d'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s2">"Compute device: 'auto', 'cpu', or 'cuda'"</span><span class="p">))</span></code>
 
@@ -2055,67 +1976,6 @@ uses, or search by keyword (<code>--search threshold</code>).</p>
 <p>The service listens on 127.0.0.1 only. Each launch creates a random token, which the browser receives
 once in the address and sends with every request; the address is printed here as well. The compute
 kernels are compiled in the background while the interface is used. Press Ctrl+C to stop.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="urbansolarcarver.carver_cli.daemon_start" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">daemon_start</span><span class="p">(</span><span class="n">foreground</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="s1">'-F'</span><span class="p">,</span> <span class="s1">'--foreground'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Run daemon in this console (blocks)'</span><span class="p">),</span> <span class="n">python</span><span class="o">=</span><span class="n">Option</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s1">'--python'</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s1">'Python interpreter to use for the daemon process'</span><span class="p">))</span></code>
-
-<a href="#urbansolarcarver.carver_cli.daemon_start" class="headerlink" title="Permanent link">&para;</a></h3>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Start the GPU daemon as a detached background process.</p>
-<p>Does nothing if a daemon already answers on the port.  Detached runs use
-<code>pythonw.exe</code> on Windows (no console window, unless <code>--python</code> is
-given) and write their output to <code>~/.urbansolarcarver/daemon.log</code>,
-which is overwritten on each start.  <code>-F</code> runs in this console instead,
-which is useful for debugging.  A detached start polls once per second,
-for up to 30 s, until the daemon answers a ping, and exits with code 1 if
-it does not.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="urbansolarcarver.carver_cli.daemon_stop" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">daemon_stop</span><span class="p">()</span></code>
-
-<a href="#urbansolarcarver.carver_cli.daemon_stop" class="headerlink" title="Permanent link">&para;</a></h3>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Send a shutdown command to the running daemon.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="urbansolarcarver.carver_cli.daemon_status" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <code class="highlight language-python"><span class="n">daemon_status</span><span class="p">()</span></code>
-
-<a href="#urbansolarcarver.carver_cli.daemon_status" class="headerlink" title="Permanent link">&para;</a></h3>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Ping the daemon and print its pid; exit with code 1 if it does not answer.</p>
 
 
     </div>
