@@ -85,7 +85,7 @@ def test_the_engine_is_asked_for_the_chosen_stages_with_the_device_of_the_worker
     change_settings(store, name, floor_height=4.0)
     run_and_wait(worker, name, ["exporting", "massing"])
     first, second = engine.requests
-    assert (first.cmd, first.produce, first.start_from, first.overrides) == ("run", ["thresholding"], "preprocessing", {"device": "cpu"})
+    assert (first.produce, first.start_from, first.overrides) == (["thresholding"], "preprocessing", {"device": "cpu"})
     assert (second.produce, second.start_from) == (["exporting", "massing"], "exporting")
     assert first.config == str(store.open(name) / "config.yaml")
     assert first.run_folder == str(store.open(name) / "run")

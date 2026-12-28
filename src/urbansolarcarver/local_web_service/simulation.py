@@ -324,7 +324,7 @@ def study_request(store: ProjectStore, name: str, study: StudyEntry, device: str
     settings = study_settings(store, name, study)
     ground_disc = scene_circle(store, name) if "ground" in settings.surfaces_from else None
     return CheckRequest(
-        cmd="check", test_surface_path=test_surface_path,
+        test_surface_path=test_surface_path,
         out_dir=str(study_folder(project_folder, study.id)), settings=settings.model_dump(), ground_disc=ground_disc,
         max_volume_path=str(project_folder / SERVICE_PATHS["max_volume_path"]), run_folder=str(project_folder / RUN_FOLDER),
         voxel_size=tracing_voxel_size(store, name), device=device,

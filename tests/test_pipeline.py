@@ -320,7 +320,7 @@ class TestThresholdingOfWrittenScores:
 
     @pytest.mark.parametrize("threshold", [None, 50.0])
     def test_thresholding_warns_on_nonfinite_scores(self, tmp_path, threshold):
-        """Standalone thresholding (CLI/daemon/GH) must warn about NaN/Inf
+        """Standalone thresholding (CLI or Python) must warn about NaN/Inf
         scores loaded from disk (preprocessing's guard does not cover this
         path) and must not crash on the default strategy or on a cutoff.
         NaN voxels are always carved and count for no score mass, so the rest
@@ -509,7 +509,7 @@ def test_curved_own_facade_is_not_shaded_by_its_own_skin(tmp_path):
     tower.apply_translation((0.3, 0.7, 6.0))
     facets = trimesh.creation.cylinder(radius=8.0, height=12.0, sections=12)  # coarser, inside
     facets.apply_translation((0.3, 0.7, 6.0))
-    # One separate flat panel per facet (as exploded in Grasshopper), shrunk
+    # One separate flat panel per facet (as an exploded polysurface), shrunk
     # slightly so neighbouring panels do not share edges.
     panels = []
     for group in facets.facets:

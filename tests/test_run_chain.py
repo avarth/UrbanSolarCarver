@@ -363,7 +363,7 @@ def test_the_engine_request_of_the_app_gets_the_same_error_before_any_work(tmp_p
     old_thr_1 = _run_id(out / "criteria/1/thresholding")
     shutil.rmtree(out / "criteria/2/preprocessing")
     expected = _error_the_folder_gives(out / "criteria/2/preprocessing", "preprocessing")
-    request = RunRequest(cmd="run", produce=["thresholding"], start_from="thresholding",
+    request = RunRequest(produce=["thresholding"], start_from="thresholding",
                          config=str(tmp_path / "cfg" / "chain.yaml"), run_folder=str(out))
     with pytest.raises(StageChainError) as error:
         handle_engine_request(request, FakeSession(), RunContext())

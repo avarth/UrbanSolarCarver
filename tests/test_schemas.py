@@ -618,7 +618,7 @@ class TestLoadConfigOverridesAndPaths:
         return path
 
     def test_flat_period_overrides_win_over_yaml_block(self, tmp_path):
-        """Grasshopper's Period component sends flat start_*/end_* overrides."""
+        """Flat start_*/end_* overrides, as a config file or -o gives them."""
         from urbansolarcarver.load_config import load_config
         cfg = load_config(str(self._write(tmp_path)), ["start_month=11", "end_hour=15"])
         assert (cfg.start_month, cfg.end_hour, cfg.end_month) == (11, 15, 12)

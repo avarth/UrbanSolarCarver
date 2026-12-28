@@ -5,10 +5,9 @@ winter sun on a school yard, the PV potential of roofs. Each has its own test su
 own threshold. A **chain** carves them one after the other on one voxel grid, from a single config file.
 
 !!! note "Where this works today"
-    Chains run from the CLI (`usc run`), the Python API (`run_chain`) and the daemon. The local service behind the
-    browser app stores and runs projects with several criteria (see [In the browser app's service](#in-the-browser-apps-service)),
-    and Grasshopper chains two criteria through the `after` input of USC_ThresholdStage (see
-    [In Grasshopper](#in-grasshopper)). The browser app shows a project's criteria in the Criteria step, each with a
+    Chains run from the CLI (`usc run`) and the Python API (`run_chain`). The local service behind the
+    browser app stores and runs projects with several criteria (see [In the browser app's service](#in-the-browser-apps-service)).
+    The browser app shows a project's criteria in the Criteria step, each with a
     switch, a menu and a panel (see [Several criteria](ui.md#several-criteria)).
 
 ## What a chain is
@@ -128,8 +127,7 @@ missing). The manifest of every existing folder the run reads is checked before 
 a `threshold_from` that is not in the chain (with either start) raise `ValueError` before anything is touched. The default of both is the
 behaviour without them: every criterion traces and thresholds.
 
-The daemon runs a chain when a `run` request names a chain file; its overrides set shared settings only, and its
-`trace_criteria` and `threshold_from_criterion` keys are these two arguments (see
+The browser app's service passes the two as `trace_criteria` and `threshold_from_criterion` of its run request (see
 [Engine requests](api/engine-requests.md)).
 
 ### Output folders
@@ -565,9 +563,3 @@ With 30 m on every plot the houses would keep 36 % of their view. The first crit
 Daylight is a study and not a criterion because the first two leave it almost whole.
 
 `tools/make_hillside_above_a_bay.py` fetches the buildings and writes the files; it is given the place.
-
-## In Grasshopper
-
-**USC_ThresholdStage** has an `after` input, the last one: the `thr_result` of the thresholding stage of the criterion before. Empty, it behaves as before. To chain two criteria, give the second one its own Config (a different `out_dir`), Preprocess and ThresholdStage, and connect the first ThresholdStage's `thr_result` to the second one's `after`. The second stage decides only among the voxels the first one kept and never keeps one it removed. USC_Export and USC_Massing connected to the second criterion's Config and results then build from what both criteria kept. See [Grasshopper](grasshopper.md#components).
-
-The daemon request behind it is a `run` that starts at `thresholding` with the `after` key (`RunRequest.after`; `run_pipeline(..., after=...)` in Python). A request with `after` and a chain file, or with `after` and a `start_from` other than `thresholding`, gets a `ConfigError` reply: a chain file links its criteria itself, and a stage that does not run thresholding would ignore `after` without a message. An engine older than this feature would ignore the key and run the second criterion on its own, so the ping reply lists the engine's `features`, and `usc_gh.run_stages` pings first when `after` is given. For an engine without `run_after` it raises "The UrbanSolarCarver engine running now is older than this definition and cannot chain criteria. Restart it from USC_Session." and sends no run request.

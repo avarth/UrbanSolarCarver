@@ -40,7 +40,6 @@ nav:
   - Chained carvings: criteria.md
   - Floor-plate massing: massing.md
   - Simulated Weights: simulated-weights.md
-  - Grasshopper Plugin: grasshopper.md
   - Project Map: project-map.md
   - Running the Tests: testing.md
   - API Reference:
@@ -57,7 +56,6 @@ nav:
     - Configuration: api/config.md
     - Session: api/session.md
     - Engine Requests: api/engine-requests.md
-    - Daemon: api/daemon.md
     - CLI: api/cli.md
 
 plugins:

@@ -21,7 +21,7 @@ class TestDeviceKey:
     @pytest.mark.gpu
     @pytest.mark.parametrize("opened_on, asked_for", [("cuda", "cuda:0"), ("cuda:0", "cuda")])
     def test_a_session_opened_on_cuda_serves_cuda_0(self, opened_on, asked_for):
-        """"cuda" means "cuda:0": the daemon's session must serve a run that names the device either way."""
+        """"cuda" means "cuda:0": a session must serve a run that names the device either way."""
         with CarverSession(device=opened_on) as sess:
             assert get_active_session(asked_for) is sess
 
@@ -146,7 +146,7 @@ class TestSessionCacheDecorator:
 class TestCacheRespectsDevice:
     @pytest.mark.gpu
     def test_cpu_request_inside_cuda_session_gets_cpu_tensor(self):
-        """The daemon's session is on CUDA; a run configured for CPU must
+        """The session is on CUDA; a run configured for CPU must
         not receive cached CUDA tensors."""
         from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions
         with CarverSession(device="cuda"):

@@ -10,7 +10,7 @@ path, often several times in one run.
 
 The cache key is the file's absolute path, its modification time and its
 size, so a file replaced on disk (a new upload, an edited EPW while the
-daemon or the browser service runs) is read again.
+browser service runs) is read again.
 
 Ladybug's EPW, Location, data collections and Wea are mutable: a caller
 that set ``values`` on a collection, or the city of a location, would

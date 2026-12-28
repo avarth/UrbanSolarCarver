@@ -9,42 +9,33 @@ exported mesh.
 
 Utility commands:
   - ``warmup``:   precompile the Warp kernels once so the first run is not slow.
+  - ``simulate``: run the Simulate studies of a project made in the browser app.
   - ``simulate-weights``: build a simulated-weights file for benefit mode.
   - ``archetype``: write and check a shoebox archetype YAML for ``simulate-weights``.
   - ``validate``: load and validate a YAML config without running anything.
   - ``schema``:   print a filterable parameter reference (by mode or keyword).
-  - ``daemon``:   start / stop / status of the persistent GPU daemon used by
-                  Grasshopper and the ``--daemon`` flag on pipeline commands.
 
 Design decisions
 ~~~~~~~~~~~~~~~~
 All heavy imports (torch, warp, api_core) are deferred to function bodies so
-that lightweight commands (``--help``, ``schema``, ``validate``, ``daemon``)
+that lightweight commands (``--help``, ``schema``, ``validate``)
 start quickly without initialising CUDA or compiling Warp kernels.
-Pipeline commands import ``urbansolarcarver.api`` inside their bodies, and
-the daemon commands use the standard-library ``daemon_client``.
-
-The ``--daemon`` flag on each pipeline command sends the job to a running
-daemon over localhost TCP (``multiprocessing.connection``), sharing the same
-RPC mechanism used by the Grasshopper plugin.
+Pipeline commands import ``urbansolarcarver.api`` inside their bodies.
 """
 from __future__ import annotations
 
 import importlib.util
 import logging
 import os
-import platform
 import re
-import subprocess
 import sys
 import threading
 import time
-from multiprocessing import AuthenticationError
 from pathlib import Path
 from typing import Iterable, List, Optional
 
 import typer
-from typer import Option
+from typer import Argument, Option
 from typer.core import TyperGroup
 
 # Light imports only: no torch, warp or api_core at module level.
@@ -69,60 +60,6 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 from . import __version__
-from .daemon_client import DEFAULT_DAEMON_HOST, DEFAULT_DAEMON_PORT, send_daemon_request
-
-# ---------------------------------------------------------------------------
-# Daemon connection defaults (localhost-only, not network-accessible).
-# ---------------------------------------------------------------------------
-daemon_host = DEFAULT_DAEMON_HOST
-daemon_port = DEFAULT_DAEMON_PORT
-
-# ---------------------------------------------------------------------------
-# Daemon helpers
-# ---------------------------------------------------------------------------
-def _daemon_send(payload: dict) -> dict:
-    """Send one request to the daemon (see :func:`daemon_client.send_daemon_request`)."""
-    return send_daemon_request(payload, daemon_host, daemon_port)
-
-
-def _absolute_overrides(overrides: List[str]) -> List[str]:
-    """Make path-valued ``key=value`` overrides absolute (against the CWD).
-
-    The daemon may run in another working directory, and ``load_config``
-    leaves relative override paths relative to the current directory, so
-    they are resolved here, where the user typed them.
-    """
-    from .load_config import PATH_FIELDS
-    out = []
-    for item in overrides:
-        key, sep, value = item.partition("=")
-        value = value.strip()
-        if sep and key.strip() in PATH_FIELDS and value and value.lower() not in ("null", "none"):
-            item = f"{key.strip()}={Path(value).resolve()}"
-        out.append(item)
-    return out
-
-
-def _run_on_daemon(payload: dict, quiet: bool) -> None:
-    """Send *payload* to the daemon, report the reply, exit 1 on failure."""
-    try:
-        resp = _daemon_send(payload)
-    except (ConnectionRefusedError, ConnectionResetError) as exc:
-        typer.secho(f"  No daemon on {daemon_host}:{daemon_port} ({exc}). "
-                    "Start one with: urbansolarcarver daemon start", fg="red")
-        raise typer.Exit(1)
-    except AuthenticationError:
-        typer.secho(f"  The daemon on {daemon_host}:{daemon_port} rejected this client's "
-                    "authkey (~/.urbansolarcarver/.daemon_authkey changed after it started). "
-                    "End the daemon process and start it again.", fg="red")
-        raise typer.Exit(1)
-    if resp.get("status") != "ok":
-        typer.secho(f"  Daemon error: {resp.get('error', resp)}", fg="red")
-        raise typer.Exit(1)
-    if not quiet:
-        _echo_result(f"{payload['cmd']} (daemon)",
-                     {k: v for k, v in resp.items() if k not in ("status", "issues")})
-    _echo_issues(resp.get("issues", []))
 
 
 def _find_manifest(cfg, out_dir: Path, upstream: str, quiet: bool) -> Path:
@@ -154,14 +91,29 @@ def _echo_result(label: str, key_fields: dict):
     typer.echo()
 
 
+def _performance_text(thresholded, config) -> Optional[str]:
+    """What a criterion's carving leaves on its test surfaces, as a share of the empty site, and the share required; None
+    for a run that does not measure it (views, sun hours and the angle rule)."""
+    if thresholded.performance is None:
+        return None
+    from .api_core._performance_readout import _READING_TOLERANCE
+    from .api_core._util import asked_percent, percent_below
+    threshold = config.resolved_threshold()
+    if threshold.method != "performance_kept":
+        return f"{100 * thresholded.performance:.1f}% of the empty site"
+    asked = float(threshold.value)
+    not_reached = thresholded.performance < asked - _READING_TOLERANCE      # as the engine decides it
+    reached = (percent_below(thresholded.performance, float(asked_percent(asked))) if not_reached
+               else f"{100 * thresholded.performance:.1f}")
+    text = f"{reached}% of the empty site ({asked_percent(asked)}% required)"
+    if thresholded.voxels_removed == 0 and not not_reached:
+        text += "; already reached, so nothing had to be carved"
+    return text
+
+
 def _echo_issues(issues: Iterable) -> None:
-    """Print the issues of a run: ``Issue`` objects or the dicts of a daemon reply."""
-    lines = []
-    for issue in issues:
-        if not isinstance(issue, dict):
-            issue = {"stage": issue.stage, "code": issue.code, "message": issue.message}
-        where = f"{issue['stage']}: " if issue.get("stage") else ""
-        lines.append(f"    {where}{issue['code']}: {issue['message']}")
+    """Print the :class:`~urbansolarcarver.run_context.Issue` objects of a run."""
+    lines = [f"    {f'{issue.stage}: ' if issue.stage else ''}{issue.code}: {issue.message}" for issue in issues]
     if lines:
         typer.secho("  Issues:", fg="yellow", bold=True)
         for line in lines:
@@ -236,7 +188,6 @@ def run(
     start_from: str = Option(
         "preprocessing", "--start-from",
         help="First stage to run; the stage before it is read from the run folder"),
-    daemon: bool = Option(False, "--daemon", help="Send to running daemon instead of running locally"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
     """Run the stages needed to produce what ``--produce`` names.
@@ -276,14 +227,6 @@ def run(
     cfg = loaded.shared if chain else loaded
     out = out_dir or Path(cfg.out_dir)
 
-    if daemon:
-        _run_on_daemon({
-            "cmd": "run", "produce": produce, "start_from": start_from,
-            "config": str(config.resolve()), "overrides": _absolute_overrides(override),
-            "run_folder": str(out.resolve()),
-        }, quiet)
-        return
-
     if not quiet:
         if chain:
             typer.secho(f"  Chain of {len(loaded.criteria)} criteria: "
@@ -306,6 +249,14 @@ def run(
     elapsed = time.perf_counter() - t0
 
     summary = {}
+    if chain:
+        carved = [(f"Performance, criterion {c.id} ({c.name})", ran.thresholding, c.config)
+                  for c, ran in zip(loaded.criteria, result.criteria)]
+    else:
+        carved = [("Performance", result.thresholding, cfg)]
+    for label, thresholded, settings in carved:
+        if thresholded is not None and (performance := _performance_text(thresholded, settings)) is not None:
+            summary[label] = performance
     if result.exporting is not None:
         res = result.exporting
         summary["Mesh"] = str(res.export_path)
@@ -316,7 +267,7 @@ def run(
         summary["Plates"] = str(result.massing.plates_path)
         summary["Floor plates"] = f"{result.massing.n_plates}"
         summary["Total floor area"] = f"{result.massing.total_floor_area:,.0f} m²"
-    if not summary:
+    if result.exporting is None and result.massing is None:
         if chain:
             from .api_core.chain import criterion_folder
             last = [stage for stage in ("preprocessing", "thresholding")
@@ -339,16 +290,12 @@ def run(
 #   - thresholding:  reads preprocessing manifest, writes mask.npy + manifest
 #   - exporting:     reads thresholding manifest, writes export.<format>
 #                    (format from final_mesh_format, default ply)
-#
-# The --daemon flag sends the job to the GPU daemon over localhost RPC,
-# sharing the warm CUDA context.  Without --daemon, the stage runs in-process.
 # ---------------------------------------------------------------------------
 @app.command("preprocessing", help="Stage 1: compute per-voxel obstruction scores")
 def cmd_preprocessing(
     config: Path = Option(..., "-c", "--config", exists=True, readable=True, help="YAML config path"),
     override: List[str] = Option([], "-o", "--override", help="Override config fields"),
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
-    daemon: bool = Option(False, "--daemon", help="Send to running daemon"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
     dry_run: bool = Option(False, "--dry-run", help="Estimate grid size and memory, then exit without running"),
 ):
@@ -380,13 +327,6 @@ def cmd_preprocessing(
         typer.echo()
         raise typer.Exit(0)
 
-    if daemon:
-        _run_on_daemon({
-            "cmd": "preprocessing", "config": str(config.resolve()),
-            "overrides": _absolute_overrides(override), "out_dir": str(out_dir.resolve()),
-        }, quiet)
-        return
-
     if not quiet:
         typer.secho(f"  Preprocessing [{cfg.mode}] -> {out_dir}", fg="yellow")
 
@@ -414,7 +354,6 @@ def cmd_thresholding(
     after: Optional[Path] = Option(None, "--after", exists=True, readable=True,
                                    help="Thresholding folder or manifest.json of the previous criterion: decide only among the voxels it kept"),
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
-    daemon: bool = Option(False, "--daemon", help="Send to running daemon"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
     """Apply the configured threshold to the preprocessing scores.
@@ -438,15 +377,6 @@ def cmd_thresholding(
     if from_manifest is None:
         from_manifest = _find_manifest(cfg, out_dir, "preprocessing", quiet)
 
-    if daemon:
-        _run_on_daemon({
-            "cmd": "thresholding", "from": str(from_manifest.resolve()),
-            "after": str(after.resolve()) if after is not None else None,
-            "config": str(config.resolve()), "overrides": _absolute_overrides(override),
-            "out_dir": str(out_dir.resolve()),
-        }, quiet)
-        return
-
     if not quiet:
         typer.secho(f"  Thresholding [{cfg.resolved_threshold()}] -> {out_dir}", fg="yellow")
 
@@ -456,8 +386,10 @@ def cmd_thresholding(
         res = thresholding(from_manifest, cfg, out_dir, after=after)
     elapsed = time.perf_counter() - t0
 
+    performance = _performance_text(res, cfg)
     _echo_result("Thresholding", {
         **({"After": str(after)} if after is not None else {}),
+        **({"Performance": performance} if performance is not None else {}),
         "Method": f"{res.threshold_method} -> {res.threshold_value:.4g}",
         "Carved": f"{res.voxels_removed:,} voxels ({100 - res.retention_pct:.1f}% of volume)",
         "Retained": f"{res.voxels_kept:,} voxels ({res.retention_pct:.1f}%)",
@@ -473,7 +405,6 @@ def cmd_exporting(
     config: Path = Option(..., "-c", "--config", exists=True, readable=True, help="YAML config path"),
     override: List[str] = Option([], "-o", "--override", help="Override config fields"),
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
-    daemon: bool = Option(False, "--daemon", help="Send to running daemon"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
     """Reconstruct a triangle mesh from the binary carving mask.
@@ -489,14 +420,6 @@ def cmd_exporting(
     out_dir = out_dir or stage_folder(cfg.out_dir, "exporting")
     if from_manifest is None:
         from_manifest = _find_manifest(cfg, out_dir, "thresholding", quiet)
-
-    if daemon:
-        _run_on_daemon({
-            "cmd": "exporting", "from": str(from_manifest.resolve()),
-            "config": str(config.resolve()), "overrides": _absolute_overrides(override),
-            "out_dir": str(out_dir.resolve()),
-        }, quiet)
-        return
 
     if not quiet:
         typer.secho(f"  Exporting -> {out_dir}", fg="yellow")
@@ -522,7 +445,6 @@ def cmd_massing(
     config: Path = Option(..., "-c", "--config", exists=True, readable=True, help="YAML config path"),
     override: List[str] = Option([], "-o", "--override", help="Override config fields"),
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
-    daemon: bool = Option(False, "--daemon", help="Send to running daemon"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
     """Build stacked floor plates that follow the footprint, from the carving mask.
@@ -539,14 +461,6 @@ def cmd_massing(
     out_dir = out_dir or stage_folder(cfg.out_dir, "massing")
     if from_manifest is None:
         from_manifest = _find_manifest(cfg, out_dir, "thresholding", quiet)
-
-    if daemon:
-        _run_on_daemon({
-            "cmd": "massing", "from": str(from_manifest.resolve()),
-            "config": str(config.resolve()), "overrides": _absolute_overrides(override),
-            "out_dir": str(out_dir.resolve()),
-        }, quiet)
-        return
 
     if not quiet:
         typer.secho(f"  Massing -> {out_dir}", fg="yellow")
@@ -579,7 +493,7 @@ def warmup(
     roughly 3-10 s per machine, device and code version that is cached on
     disk afterwards.  Run this once after installing or updating
     UrbanSolarCarver so the first carving run reflects real compute time.
-    (``setup_env.py`` and the daemon do this automatically.)  Exits with
+    (``setup_env.py`` and ``usc ui`` do this automatically.)  Exits with
     code 1 if the Warp backend is not available on the device.
     """
     if device not in ("auto", "cpu", "cuda"):
@@ -1038,6 +952,7 @@ UI_LOGGERS_SHOWING_REQUEST_PATHS = ("uvicorn.error", "uvicorn.access")
 # the other two, which the service needs for file uploads and for the run events.
 UI_LISTEN_POLL_SECONDS = 0.05  # how often the thread that opens the browser looks whether the server listens
 UI_BROWSER_THREAD_JOIN_SECONDS = 1.0  # how long stopping waits for that thread; webbrowser.open can block, the thread is a daemon
+SIMULATE_POLL_SECONDS = 0.5      # how often a wait for a study wakes up, so Ctrl+C is seen
 UI_REQUIRED_MODULES = ("fastapi", "uvicorn", "multipart", "websockets", "send2trash")
 
 
@@ -1114,6 +1029,134 @@ class _TokenRedactingFilter(logging.Filter):
         return True
 
 
+def _require_known_device(device: str) -> None:
+    if device not in ("auto", "cpu", "cuda"):
+        typer.secho(f"  Invalid device {device!r}: use 'auto', 'cpu', or 'cuda'", fg="red")
+        raise typer.Exit(1)
+
+
+def _require_ui_extra(what: str) -> None:
+    """Exit with the install command when a module of the ui extra is missing: checked up front, so a partial install gets the
+    hint and not a traceback from the service."""
+    missing_modules = [module for module in UI_REQUIRED_MODULES if importlib.util.find_spec(module) is None]
+    if missing_modules:
+        typer.secho(f"  {what} needs the ui extra (not found: {', '.join(missing_modules)}): " + _ui_install_command(), fg="red")
+        raise typer.Exit(1)
+
+
+# ---------------------------------------------------------------------------
+# simulate: the Simulate studies of a project folder
+# ---------------------------------------------------------------------------
+GEOMETRY_LABELS = {"open": "Empty site", "max_volume": "Maximum volume", "base_volume": "Base volume", "envelope": "Envelope", "massing": "Massing"}
+
+
+def _studies_named(studies: list, wanted: List[str]) -> list:
+    """The studies that *wanted* names, by id or by name, in the project's order; all of them without a name. A name two
+    studies share takes both."""
+    unknown = [each for each in wanted if not any(each in (study.id, study.name) for study in studies)]
+    if unknown:
+        raise typer.BadParameter(f"no study {', '.join(map(repr, unknown))}; the project has "
+                                 + ", ".join(f"{study.id} ({study.name})" for study in studies), param_hint="--study")
+    return [study for study in studies if not wanted or study.id in wanted or study.name in wanted]
+
+
+def _run_studies(worker, project: str, study_ids: list, names: dict, quiet: bool) -> dict:
+    """Run each study of *study_ids* that has no result or one out of date, as the app does; the messages of each study's run,
+    by its id. Raises typer.Exit when a run fails. Ctrl+C cancels the study being run and ends the command."""
+    from .local_web_service.run_worker import NoStudyCanRun
+    messages: dict = {}
+    for study_id in study_ids:
+        try:
+            state = worker.start_simulation(project, study_id)
+        except NoStudyCanRun:       # up to date, or it cannot run: its state says which
+            continue
+        if not quiet:
+            typer.secho(f"  Running {names[study_id]}...", fg="yellow")
+        read = 0
+        try:
+            while not (state.finished and read == len(state.events)):
+                for event in state.wait_for_events(read, SIMULATE_POLL_SECONDS):
+                    read += 1
+                    if event["type"] == "issue":
+                        messages.setdefault(study_id, []).append(event["message"])
+                    elif event["type"] == "run_failed":
+                        typer.secho(f"Error: {names[study_id]}: {event['message']}", fg="red", err=True)
+                        raise typer.Exit(1)
+        except KeyboardInterrupt:
+            worker.cancel(state.run_id)
+            while not state.finished:
+                state.wait_for_events(len(state.events), SIMULATE_POLL_SECONDS)
+            typer.secho("  Cancelled.", fg="yellow", err=True)
+            raise typer.Exit(130)
+    return messages
+
+
+def _echo_study_figures(figures) -> None:
+    """The rows of a study's result card: the mean, its reduction against the empty site, and the share of points at the target."""
+    from .local_web_service.study_figures import FACES
+    if not figures.rows:
+        typer.echo("    No test point to count.")
+    for row in figures.rows:
+        label = f"Faces of the {GEOMETRY_LABELS[figures.geometry].lower()}" if row.case == FACES else GEOMETRY_LABELS[row.case]
+        text = f"    {label + ':':<28}{row.mean:>10,.1f} {figures.unit}"
+        if row.lost is not None:
+            text += f"  {100 * max(0.0, row.lost):.1f}% less than the empty site"
+        if row.at_target is not None:
+            text += f"  ({100 * row.at_target:.0f}% of points at target)"
+        typer.echo(text)
+
+
+@app.command(help="Run the Simulate studies of a project made in the browser app (needs the ui extra)")
+def simulate(
+    project: Path = Argument(..., exists=True, file_okay=False, help="Project folder (the one that holds project.json)"),
+    study: List[str] = Option([], "--study", "-s", help="Only this study, by its name or number (repeatable; default: every study)"),
+    device: str = Option("auto", "--device", "-d", help="Compute device: 'auto', 'cpu', or 'cuda'"),
+    quiet: bool = Option(False, "-q", "--quiet", help="Print the results only"),
+):
+    """Run a project's studies and print the figures of each, as the app's Simulate does.
+
+    A study whose result is up to date is not run again; its figures are printed all the same. A study on
+    the envelope or the massing uses the one in the project's run folder. The results go to
+    <project>/simulate/<number>, where the app reads them. Exits with 1 when a study has no result to show.
+    """
+    _require_known_device(device)
+    _require_ui_extra("Simulate")
+    from .local_web_service import simulation
+    from .local_web_service.project_names import ProjectError
+    from .local_web_service.projects import ProjectStore
+    from .local_web_service.run_worker import RunWorker
+    from .local_web_service.studies import study_folder
+    from .local_web_service.study_figures import study_figures
+
+    folder = project.resolve()
+    store, name = ProjectStore(folder.parent, device), folder.name
+    try:
+        store.open(name)
+        studies = store.studies(name)
+        if not studies:
+            typer.secho("Error: this project has no studies. Add them in the app, in Simulate.", fg="red", err=True)
+            raise typer.Exit(1)
+        chosen = _studies_named(studies, study)
+        messages = _run_studies(RunWorker(store, device), name, [each.id for each in chosen], {each.id: each.name for each in chosen}, quiet)
+        without_result = False
+        for each in chosen:
+            typer.secho(f"\n  {each.name}", bold=True)
+            state, reason = simulation.study_state(store, name, each)
+            if state == "current":
+                _echo_study_figures(study_figures(study_folder(folder, each.id), each))
+                for message in messages.get(each.id, []):
+                    typer.secho(f"    Note: {message}", fg="yellow")
+            else:
+                without_result = True
+                typer.secho(f"    Not run: {reason or 'its inputs changed during the run'}", fg="yellow")
+        typer.echo()
+    except ProjectError as error:
+        typer.secho(f"Error: {error}", fg="red", err=True)
+        raise typer.Exit(1)
+    if without_result:
+        raise typer.Exit(1)
+
+
 @app.command(help="Open the browser interface (needs the ui extra)")
 def ui(
     port: int = Option(UI_DEFAULT_PORT, "--port", help="Port on 127.0.0.1"),
@@ -1129,14 +1172,8 @@ def ui(
     once in the address and sends with every request; the address is printed here as well. The compute
     kernels are compiled in the background while the interface is used. Press Ctrl+C to stop.
     """
-    if device not in ("auto", "cpu", "cuda"):
-        typer.secho(f"  Invalid device {device!r}: use 'auto', 'cpu', or 'cuda'", fg="red")
-        raise typer.Exit(1)
-
-    missing_modules = [module for module in UI_REQUIRED_MODULES if importlib.util.find_spec(module) is None]
-    if missing_modules:     # checked up front, so a partial install gets the hint and not a traceback from the service
-        typer.secho(f"  The browser UI needs the ui extra (not found: {', '.join(missing_modules)}): " + _ui_install_command(), fg="red")
-        raise typer.Exit(1)
+    _require_known_device(device)
+    _require_ui_extra("The browser UI")
     import uvicorn
 
     static_folder = _ui_static_folder()
@@ -1185,107 +1222,6 @@ def ui(
                     "Choose a free port with --port.", fg="red")
         raise typer.Exit(1)
 
-
-# ---------------------------------------------------------------------------
-# Daemon management
-#
-# The daemon keeps a CarverSession alive (initialised CUDA context, loaded
-# torch/Warp and compiled Warp kernels) so that consecutive pipeline calls
-# skip that start-up cost.
-# Used by: Grasshopper plugin (via the USC_Session component) and CLI --daemon.
-# Binds to localhost only; clients authenticate with the random key stored in
-# ~/.urbansolarcarver/.daemon_authkey.
-# ---------------------------------------------------------------------------
-daemon_app = typer.Typer(help="Control the persistent Warp/CUDA daemon")
-app.add_typer(daemon_app, name="daemon")
-
-
-@daemon_app.command("start", help="Launch daemon (detached by default)")
-def daemon_start(
-    foreground: bool = Option(False, "-F", "--foreground", help="Run daemon in this console (blocks)"),
-    python: Optional[Path] = Option(None, "--python", help="Python interpreter to use for the daemon process"),
-):
-    """Start the GPU daemon as a detached background process.
-
-    Does nothing if a daemon already answers on the port.  Detached runs use
-    ``pythonw.exe`` on Windows (no console window, unless ``--python`` is
-    given) and write their output to ``~/.urbansolarcarver/daemon.log``,
-    which is overwritten on each start.  ``-F`` runs in this console instead,
-    which is useful for debugging.  A detached start polls once per second,
-    for up to 30 s, until the daemon answers a ping, and exits with code 1 if
-    it does not.
-    """
-    try:
-        if _daemon_send({"cmd": "ping"}).get("status") == "ok":
-            typer.secho(f"  A daemon is already running on {daemon_host}:{daemon_port}", fg="yellow")
-            return
-    except OSError:
-        pass
-
-    py = Path(python) if python is not None else Path(sys.executable)
-    if (python is None and not foreground and platform.system() == "Windows"
-            and py.name.lower() == "python.exe"):
-        py = py.with_name("pythonw.exe")
-    cmd = [str(py), "-m", "urbansolarcarver.daemon",
-           "--host", daemon_host, "--port", str(daemon_port)]
-
-    if foreground:
-        raise typer.Exit(subprocess.call(cmd))
-
-    log_path = Path.home() / ".urbansolarcarver" / "daemon.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(log_path, "w", encoding="utf-8") as log_file:
-        if platform.system() == "Windows":
-            flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
-            proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, creationflags=flags)
-        else:
-            proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp)
-
-    typer.echo("  Starting daemon...")
-    max_wait_s = 30
-    for _ in range(max_wait_s):
-        if proc.poll() is not None:
-            typer.secho(f"  Daemon exited during startup (code {proc.returncode}); see {log_path}", fg="red")
-            raise typer.Exit(1)
-        try:
-            if _daemon_send({"cmd": "ping"}).get("status") == "ok":
-                break
-        except OSError:
-            pass
-        time.sleep(1.0)
-    else:
-        typer.secho(f"  Daemon did not become ready after {max_wait_s} s; see {log_path}", fg="red")
-        raise typer.Exit(1)
-    typer.secho(f"  Daemon ready on {daemon_host}:{daemon_port} (log: {log_path})", fg="green")
-
-
-@daemon_app.command("stop", help="Shut down the running daemon")
-def daemon_stop():
-    """Send a shutdown command to the running daemon."""
-    try:
-        resp = _daemon_send({"cmd": "shutdown"})
-        typer.secho(f"  Daemon stopped: {resp}", fg="green")
-    except Exception as e:
-        typer.secho(f"  Could not contact daemon: {e}", fg="red")
-        raise typer.Exit(1)
-
-
-@daemon_app.command("status", help="Check if the daemon is running")
-def daemon_status():
-    """Ping the daemon and print its pid; exit with code 1 if it does not answer."""
-    try:
-        resp = _daemon_send({"cmd": "ping"})
-        pid = resp.get("pid", "?")
-        typer.secho(f"  Daemon running on {daemon_host}:{daemon_port} (pid={pid})", fg="green")
-    except OSError:
-        typer.secho("  Daemon not running", fg="yellow")
-        raise typer.Exit(1)
-    except Exception as e:
-        typer.secho(f"  Error: {e}", fg="red")
-        raise typer.Exit(1)
-
-
-# ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
     app()

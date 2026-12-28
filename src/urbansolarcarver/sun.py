@@ -13,7 +13,7 @@ sun, in model coordinates.
 
 EPW files are read through the cached ``weather_file.read_weather_file``
 and Sunpath objects (``_initialize_sunpath``) are cached, so repeated
-calls, for example in the daemon, do not re-read or rebuild them.
+calls, for example in the browser app's service, do not re-read or rebuild them.
 
 ``sample_period`` turns the analysis period of the preprocessing settings
 into the Ladybug ``DateTime`` list the sun positions are computed for.

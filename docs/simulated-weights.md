@@ -212,7 +212,7 @@ usc archetype -o free.yaml -s operation=free_running -s vent_above=24 -s vent_ac
 
 `-s` and `--from` take `operation`, `vent_above` and `vent_ach` too, and refuse them as `simulate-weights` does: an unknown `operation`, a negative `vent_ach`, or a `vent_*` key with a conditioned zone. Without `operation` the file is conditioned.
 
-In Grasshopper, **USC_Archetype** assembles the archetype from five family feeder components (USC_ZoneGeometry / Fabric / Ventilation / Operation / Shading, one wire each), feeding **USC_SimulateWeights**, whose output path wires into **USC_BenefitParams**. Its room runs free unless USC_ZoneOperation's `free_running` is False, which also takes `vent_above` and `vent_ach`; `usc archetype` and an archetype file without `operation` give a conditioned zone unless `-s operation=free_running` is given.
+`usc archetype` and an archetype file without `operation` give a conditioned zone unless `-s operation=free_running` is given.
 
 ## In the app
 

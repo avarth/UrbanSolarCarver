@@ -258,7 +258,6 @@ The run report gets a Massing section.
 
 - Python: `massing(thr_result, cfg, out_dir)`
 - CLI: `usc massing -c config.yaml` (finds the thresholding manifest of the run, or pass `-f`)
-- Grasshopper: `USC_Massing` after `USC_ThresholdStage`, with `USC_MassingSettings`
 
 ## Limits
 

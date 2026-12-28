@@ -91,7 +91,7 @@ def warmup_kernels(device=None) -> bool:
     Warp compiles all kernels in a module on the first launch.  This costs
     roughly 3-10 s once per machine, device and code version; afterwards
     the compiled binaries load from Warp's disk cache in milliseconds.
-    Calling this during installation (``setup_env.py``), at daemon startup,
+    Calling this during installation (``setup_env.py``), when ``usc ui`` starts,
     or via ``usc warmup`` moves that cost to a moment where the user
     already expects to wait, so the first carving run is not slowed by it.
 

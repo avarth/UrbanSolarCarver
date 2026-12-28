@@ -1,7 +1,7 @@
 """The one rule for choosing the compute device.
 
 Every place that turns a device choice into a ``torch.device`` (the stages,
-the session, the daemon, the weight and voxelization helpers, the kernel
+the session, the weight and voxelization helpers, the kernel
 warmup) calls :func:`resolve_compute_device`, and every Warp launch names
 its device with :func:`warp_device_name`.
 """

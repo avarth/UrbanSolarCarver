@@ -363,7 +363,7 @@ class RunWorker:
         if self._session is None:
             self._session = self._create_session()
         request = RunRequest(
-            cmd="run", produce=choice.produce_for_engine, run_folder=str(self._store.open(state.project) / RUN_FOLDER),
+            produce=choice.produce_for_engine, run_folder=str(self._store.open(state.project) / RUN_FOLDER),
             start_from=choice.start_from, config=str(self._store.open(state.project) / "config.yaml"),
             trace_criteria=choice.trace_criteria or None,       # traced again; the others keep their preprocessing
             threshold_from_criterion=choice.threshold_from,     # thresholded again although it comes before the first traced one

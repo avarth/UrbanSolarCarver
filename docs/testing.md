@@ -51,7 +51,7 @@ npx vitest run src/criteria/ModeStep.test.tsx
 python -m pytest -m "not slow" -n 8
 ```
 
-Leaves out the tests marked `slow`: end-to-end scenes, full-year simulations, sweeps and a real daemon process. When
+Leaves out the tests marked `slow`: end-to-end scenes, full-year simulations and sweeps. When
 `app/` changed, in a second terminal at the same time:
 
 ```bash
@@ -89,15 +89,13 @@ serial run catches a test that only passes after another one has run. Also run, 
 
 - after a change to the engine's numerics, the randomised Monte Carlo sweep: `python tests/montecarlo.py` (see its
   docstring for the options);
-- after a change under `grasshopper/components/`, the Rhino smoke test `tools/grasshopper_example_smoke_test.py`
-  (see [Grasshopper](grasshopper.md));
 - before a release, the suite in a fresh install (see CONTRIBUTING.md, "Checking a fresh install").
 
 ## Markers
 
 | Marker | Meaning | Left out by |
 |---|---|---|
-| `slow` | Takes seconds: end-to-end scenes, simulations, a daemon process | `-m "not slow"` |
+| `slow` | Takes seconds: end-to-end scenes, simulations | `-m "not slow"` |
 | `sweep` | Exhaustive parameter sweeps and Monte Carlo seeds; always also `slow` | `-m "not sweep"` |
 | `gpu` | Needs a CUDA GPU; skipped automatically without one | (automatic) |
 
@@ -139,11 +137,11 @@ as it is imported.
 `tests/conftest.py` does this for every test, without a fixture to ask for:
 
 - `no_real_home_folder` gives each test a home folder of its own (`HOME` and `USERPROFILE`), so no test reads or writes
-  the user's `~/.urbansolarcarver` (the typical building library, the preferences, the daemon key) or
+  the user's `~/.urbansolarcarver` (the typical building library, the preferences) or
   `~/UrbanSolarCarver/projects`. A test that looks into the home folder asks for it by a `home_folder` fixture.
 - `pytest_configure` pins Warp's kernel cache (`WARP_CACHE_PATH`) to its usual folder first: with the home folder
   moved, Warp would otherwise make a new cache in the working folder (an `NVIDIA` folder in the checkout) and compile
-  every kernel again. A daemon started by a test gets the same environment (`tests/_daemon_home.py`).
+  every kernel again.
 - `no_real_recycle_bin` removes what the local web service would send to the recycle bin.
 
 `tests/test_isolation.py` checks the first two.
@@ -162,7 +160,7 @@ Before writing a scene or a fake of your own, use these.
 | `tests/local_web_test_support.py` | projects for the local web service (`add_project_with_inputs`, `box_bytes`), `FakeEngine` (writes run_chain's folders without computing), `FakeRecycleBin` |
 | `tests/_cutoffs.py` | `cutoff_removing(preprocessing, score_share)`: a numeric threshold for a test that only needs a mask of a weighted mode, not the rule that finds the cutoff |
 | `tests/_geometry.py` | `box_between(lo, hi)`: a box mesh from two corners |
-| `tests/_epw.py`, `tests/_daemon_home.py` | `BUNDLED_EPW` and `resolve_epw` (a test that needs a weather file asks for `example_epw_path`, which skips without one); `isolated_home_env` and `start_daemon(home, answers)`, a real daemon subprocess with a home folder of its own, started on a free port |
+| `tests/_epw.py` | `BUNDLED_EPW` and `resolve_epw` (a test that needs a weather file asks for `example_epw_path`, which skips without one) |
 | `app/src/workspace/project_workspace_for_test.tsx` | `FakeService`, the service an open project talks to; `json<Reply>(body)` checks a reply against the service's type when given it |
 | `app/src/workspace/chain_service_for_test.tsx`, `simulate_service_for_test.tsx` | the same for several criteria, and for Simulate |
 | `app/src/viewer/fake_scene_for_test.ts` | `FakeViewerScene`, typed against `ViewerScene`'s public methods; it records what the pane asked it to draw |

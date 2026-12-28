@@ -297,7 +297,7 @@ def test_example_configs_agree_with_the_starting_values(mode):
         assert values[key] == value
 
 
-def test_mode_order_matches_the_grasshopper_menu():
+def test_the_modes_keep_their_order_and_have_a_description():
     from urbansolarcarver.mode_registry import MODES
     assert list(MODES) == ["time-based", "irradiance", "benefit", "daylight",
                            "radiative_cooling", "tilted_plane", "view"]

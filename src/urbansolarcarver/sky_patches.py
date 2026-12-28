@@ -163,8 +163,8 @@ def _summed_patch_irradiance(sky_matrix, expected_patches: int, dtype) -> np.nda
     Ladybug writes the sky's Wea file to ``<Ladybug weather
     folder>/sky_matrices/<city>.wea`` and runs Radiance's gendaymtx on it.
     Every process on the machine shares that path, so two computations for
-    the same city at the same time (the browser service and a CLI or
-    Grasshopper run, or parallel tests) could read each other's Wea.  A new
+    the same city at the same time (the browser service and a CLI
+    run, or parallel tests) could read each other's Wea.  A new
     folder per computation, removed afterwards, gives each its own file;
     the values do not depend on where the file is written.
 

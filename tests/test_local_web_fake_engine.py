@@ -105,7 +105,7 @@ def test_the_fake_engine_traces_and_thresholds_the_criteria_run_chain_does(tmp_p
     fake = FakeEngine()
     differences = []
     for start_from, produce, trace, threshold_from in the_requests():
-        request = RunRequest(cmd="run", produce=produce, start_from=start_from, config=str(chain_file),
+        request = RunRequest(produce=produce, start_from=start_from, config=str(chain_file),
                              run_folder=str(tmp_path / "real_run"), trace_criteria=trace, threshold_from_criterion=threshold_from)
         real = criteria_run_chain_runs(request, stages_run_chain_calls)
 
@@ -130,7 +130,7 @@ def test_the_stage_records_name_the_criteria_run_chain_traces_and_thresholds(tmp
         if (trace is not None) != (start_from == "preprocessing"):
             continue
         starts_checked.add(start_from)
-        request = RunRequest(cmd="run", produce=produce, start_from=start_from, config=str(chain_file),
+        request = RunRequest(produce=produce, start_from=start_from, config=str(chain_file),
                              run_folder=str(tmp_path / "real_run"), trace_criteria=trace, threshold_from_criterion=threshold_from)
         real = criteria_run_chain_runs(request, stages_run_chain_calls)
         # The stages the run executes, as choose_stages lists them: from start_from on, those produce needs.
@@ -147,7 +147,7 @@ def test_the_stage_records_name_the_criteria_run_chain_traces_and_thresholds(tmp
 
 
 def test_a_chain_run_of_preprocessing_alone_that_leaves_the_last_criterion_untraced_replies(chain_file, tmp_path, stages_run_chain_calls):
-    request = RunRequest(cmd="run", produce=["preprocessing"], start_from="preprocessing", config=str(chain_file),
+    request = RunRequest(produce=["preprocessing"], start_from="preprocessing", config=str(chain_file),
                          run_folder=str(tmp_path / "run"), trace_criteria=["a"])
     reply = handle_engine_request(request, FakeSession(), RunContext())
     assert stages_run_chain_calls == [("a", "preprocessing")]

@@ -42,10 +42,9 @@ YAML loading, validation, and schema definitions.
 
 ## Infrastructure
 
-Compute sessions, the Grasshopper daemon, and the CLI.
+Compute sessions and the CLI.
 
 | Module | Contents |
 |--------|----------|
 | [Session](session.md) | `CarverSession` (CUDA context and value cache), `session_cache` decorator |
-| [Daemon](daemon.md) | Persistent localhost server for Grasshopper requests, authkey authentication, the `run` command |
-| [CLI](cli.md) | `urbansolarcarver` / `usc` command: `run` (`--produce`, `--start-from`), `preprocessing`, `thresholding`, `exporting`, `validate`, `schema`, `warmup`, `simulate-weights`, `archetype`, `daemon start/stop/status` |
+| [CLI](cli.md) | `urbansolarcarver` / `usc` command: `run` (`--produce`, `--start-from`), `preprocessing`, `thresholding`, `exporting`, `massing`, `validate`, `schema`, `warmup`, `simulate-weights`, `archetype`, `ui` |

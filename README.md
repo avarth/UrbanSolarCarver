@@ -76,8 +76,8 @@ Warp, with a CPU fallback. The [documentation](https://avarth.github.io/UrbanSol
 [quick start](https://avarth.github.io/UrbanSolarCarver/getting-started/quick-start/),
 [configuration](https://avarth.github.io/UrbanSolarCarver/getting-started/configuration/),
 [modes](https://avarth.github.io/UrbanSolarCarver/modes/) and the API. Tutorial notebooks are in [`examples/`](examples/).
-The [Grasshopper plugin](https://avarth.github.io/UrbanSolarCarver/grasshopper/) for Rhino still works; it will be replaced by a
-live link between Rhino and the application.
+The Grasshopper components for Rhino were removed after [v0.12.3](https://github.com/avarth/UrbanSolarCarver/releases/tag/v0.12.3),
+the last release that has them.
 
 ## Citation
 

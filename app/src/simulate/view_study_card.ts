@@ -1,7 +1,7 @@
 // The figures of a view study's result (StudyEntry.view_from) from the viewpoint shown (viewer/viewpoint.ts): a table of its cases, and for a
 // study of the new building, which has one case, its faces by the way they face. The points without a figure (ground under the buildings,
 // surfaces that face none of the chosen distant features, surfaces that do not suit the viewpoint) are in none of them. The Simulate view and
-// the project report read the same figures from here.
+// the project report read the same figures from here; `usc simulate` counts the same way (local_web_service/study_figures.py).
 import { columnOf, countedPoints, facingGroups, FACING_GROUPS, lossSpreadOf, meanOf, OPEN_COLUMN, patchFacing, ROOF_NORMAL_Z, shareAtOrAbove, valuesAt,
   type FacingGroup, type LossSpread, type StudyStand } from "../viewer/study_values";
 import { FACES_AWAY, INSIDE_NEIGHBOR, type MeansByColumn, type ViewMethod } from "../viewer/study_values_decoder";

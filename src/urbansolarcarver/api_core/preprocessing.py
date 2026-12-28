@@ -533,7 +533,7 @@ def preprocessing(
         uses the voxel footprint.
     ``test_points.npy``, ``test_normals.npy``, ``analysis_mesh.json``
         Sample points (world coordinates), their normals, and the analysis
-        mesh, for diagnostics and Grasshopper display.
+        mesh, for diagnostics and display.
     ``patch_weights.npy``
         Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
     ``view_measure.npz``

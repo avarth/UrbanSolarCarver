@@ -11,7 +11,6 @@ USC works by subtraction: it starts from a theoretical maximum volume, casts ray
 - **6 carving modes** covering solar access, passive heating, daylighting, and radiative cooling
 - **3-stage pipeline** (preprocessing, thresholding, exporting); each stage can be re-run on its own
 - **GPU-accelerated** ray tracing via NVIDIA Warp (DDA kernel), with CPU fallback
-- **Grasshopper plugin** (27 components) for Rhino 3D integration
 - **Python API**, **CLI**, and **Jupyter notebooks**
 
 ## Pipeline
@@ -41,7 +40,6 @@ Each stage reads the previous stage's manifest, so you can re-run thresholding w
 - **[Simulated Weights](simulated-weights.md)**: the building-simulation engine behind benefit mode's simulated weights
 - **[Simulate](simulate.md)**: the browser workspace that checks how much sun, solar energy or sky reaches test points on the maximum volume, the envelope and the massing
 - **[Checking the geometry](inspect.md)**: the check, in Inputs, that shows which way the test surfaces face, flips the ones that face the wrong way, and summarises each input mesh file
-- **[Grasshopper Plugin](grasshopper.md)**: Rhino 3D integration, component list, daemon setup
 - **[Project Map](project-map.md)**: how the code is layered, the rules that keep it so, and how to draw its maps
 - **[API Reference](api/index.md)**: function signatures, parameters, and return types (generated from docstrings)
 - **[Changelog](https://github.com/avarth/UrbanSolarCarver/blob/main/CHANGELOG.md)**

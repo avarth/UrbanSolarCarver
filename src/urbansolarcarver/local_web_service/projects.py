@@ -1977,7 +1977,7 @@ class ProjectStore:
 
     @staticmethod
     def _write_joined_temporary_file(project_folder: Path, role: str, meshes: list[trimesh.Trimesh]) -> Path | None:
-        """Join the meshes of a role as the Grasshopper components do (spec 5.3) into a new temporary file.
+        """Join the meshes of a role into a new temporary file.
 
         Max volume, context and terrain meshes are concatenated and their coincident vertices merged (the joined test surface
         files of the criteria are built in test_surfaces.py). Returns None for no meshes (the joined file is then removed).

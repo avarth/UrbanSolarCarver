@@ -20,13 +20,13 @@ ROOT = Path(__file__).resolve().parents[1]
 UNCHECKED_DOCS = "superpowers"
 NOT_IN_A_FRESH_CHECKOUT = {"app/openapi.json"}  # generated and ignored by git, named by the docs
 
-CODE_FOLDERS = ("src", "app/src", "app/scripts", "grasshopper", "configs", "tools", "tests", "install", "pyproject.toml", "mkdocs.yml")
+CODE_FOLDERS = ("src", "app/src", "app/scripts", "configs", "tools", "tests", "install", "pyproject.toml", "mkdocs.yml")
 # Built or generated files, and this check with its test, which quote removed names: each would keep a name alive after the code lost it.
 NOT_THE_CODE = ("ui_static/", "example_projects/", "generated_types.ts", "check_references.py", "test_docs_references.py")
 CODE_TEXT = (".py", ".ts", ".tsx", ".mjs", ".yaml", ".yml", ".toml", ".json")
 EXTERNAL_NAMES = {"nvidia-smi"}  # commands of other programs that the docs name
 
-TOP_FOLDERS = ("src/", "tests/", "tools/", "app/", "docs/", "examples/", "grasshopper/", "benchmarks/", "configs/", "design/")
+TOP_FOLDERS = ("src/", "tests/", "tools/", "app/", "docs/", "examples/", "benchmarks/", "configs/", "design/")
 CODE_FILES = (".py", ".ts", ".tsx", ".mjs", ".cjs", ".ipynb")
 ROUTE_METHODS = "GET|POST|PUT|PATCH|DELETE"
 

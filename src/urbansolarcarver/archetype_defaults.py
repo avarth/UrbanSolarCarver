@@ -1,7 +1,6 @@
 """Shoebox archetype defaults, defined in one place.
 
-Standard library only, so Grasshopper can load this file by path.  The
-``usc archetype`` command, the Grasshopper archetype component and the
+The ``usc archetype`` command, the browser app's typical building and the
 simulated-weights generator all read their defaults from here.
 """
 from __future__ import annotations
@@ -24,8 +23,7 @@ WINDOW_TO_WALL_DEFAULTS = {"south": 0.35, "east": 0.15, "west": 0.15, "north": 0
 # How the zone is run (archetype key ``operation``): with ideal heating and
 # cooling to its set points, or free running against a comfort band whose
 # limits are the two set points.  An archetype without the key is conditioned;
-# the Grasshopper archetype component and the browser app's typical building
-# run free.
+# the browser app's typical building runs free.
 OPERATIONS = ("conditioned", "free_running")
 
 # The window opening of a free-running zone (archetype keys): windows open in
@@ -39,6 +37,6 @@ ARCHETYPE_OPTIONAL_KEYS = ("shading_permanent", "shading_hot", "hot_months")
 
 # Whether the shoebox's roof and floor lose heat to the outside when the
 # archetype does not say: the roof does, the slab on the ground does not.
-# The usc archetype command and Grasshopper do not offer these keys; the
+# The usc archetype command does not offer these keys; the
 # browser app's typical building gives them.
 SHOEBOX_EXPOSURE_DEFAULTS = {"roof_exposed": True, "floor_exposed": False}
