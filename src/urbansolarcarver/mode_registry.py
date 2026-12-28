@@ -48,7 +48,7 @@ class ModeSpec:
     experimental : bool
         Config validation warns that the mode is experimental.
     description : str
-        One-paragraph summary shown by the Grasshopper mode component.
+        One-paragraph summary of the mode (``GET /modes`` of the service).
     starting_values : mapping of str to object
         Values that differ from the schema defaults and fill a new config
         for this mode (``configs/config_<mode>.yaml`` carries the same
@@ -148,10 +148,9 @@ MODES: Dict[str, ModeSpec] = {
         description=(
             "Net heating benefit. Solar gain weighted by outdoor temperature "
             "relative to a balance point (simple weights), or by an ISO 13790 "
-            "5R1C building simulation via USC_SimulateWeights (simulated "
+            "5R1C building simulation (simulated "
             "weights); a voxel's score is the heating-useful solar energy it "
-            "blocks (kWh). Requires EPW + analysis period; Benefit Params "
-            "optional."
+            "blocks (kWh). Requires EPW + analysis period."
         ),
         starting_values=_period_values(10, 15, 7, 4, 15, 19),
         incidence=True,

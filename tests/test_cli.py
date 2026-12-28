@@ -311,6 +311,40 @@ def test_thresholding_prints_the_issues_of_the_stage(tmp_path):
     assert "nothing_carved" in result.output
 
 
+@pytest.mark.parametrize("required, already_reached", [(0.2, True), (0.6, False)])
+def test_run_and_thresholding_print_the_performance_and_the_share_required(tmp_path, required, already_reached):
+    """The south facade of the scene keeps 30 % of its sky with the whole box standing."""
+    import yaml
+    from _chain_scene import chain_scene
+    settings = chain_scene(tmp_path).config(tmp_path / "run", performance_readout=True, threshold=None)
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump(settings.model_dump(mode="json", exclude_none=True)), encoding="utf-8")
+    for args in (["run", "--produce", "thresholding"], ["thresholding"]):
+        result = _invoke([args[0], "-c", str(config), "-o", f"performance_kept={required}", *args[1:]])
+        assert result.exit_code == 0, result.output
+        line = next(line for line in result.output.splitlines() if "Performance:" in line)
+        assert f"% of the empty site ({100 * required:.0f}% required)" in line
+        assert ("already reached, so nothing had to be carved" in line) is already_reached
+
+
+def test_a_run_that_measures_no_performance_prints_none(tmp_path):
+    result = _invoke(["run", "-c", str(_write_cube_config(tmp_path)), "--produce", "thresholding"])
+    assert result.exit_code == 0, result.output
+    assert "Performance" not in result.output and "Output:" in result.output
+
+
+@pytest.mark.slow
+def test_run_on_a_chain_file_prints_the_performance_of_every_criterion(tmp_path):
+    from _chain_scene import chain_scene
+    chain_scene(tmp_path).chain_config(tmp_path / "chain", [
+        {"mode": "daylight", "test_surface_path": side, "performance_kept": 0.6, "name": f"{side} daylight"}
+        for side in ("south", "east")], performance_readout=True)
+    result = _invoke(["run", "-c", str(tmp_path / "chain" / "chain.yaml"), "--produce", "thresholding"])
+    assert result.exit_code == 0, result.output
+    assert "Performance, criterion 1 (south daylight): " in result.output
+    assert "Performance, criterion 2 (east daylight): " in result.output
+
+
 def test_config_issues_are_printed_and_a_clean_run_prints_none(tmp_path):
     import yaml
     config = _write_cube_config(tmp_path)
@@ -324,38 +358,6 @@ def test_config_issues_are_printed_and_a_clean_run_prints_none(tmp_path):
     result = _invoke(["preprocessing", "-c", str(config)])
     assert result.exit_code == 0, result.output
     assert "Issues" not in result.output
-
-
-def test_run_on_the_daemon_sends_the_run_command(tmp_path, monkeypatch):
-    from urbansolarcarver import carver_cli
-    config = _write_cube_config(tmp_path)
-    sent = []
-
-    def fake_send(payload):
-        sent.append(payload)
-        return {"status": "ok", "stage_folders": {}, "manifest": "m.json",
-                "issues": [{"stage": "thresholding", "code": "nothing_carved", "message": "all kept"}]}
-
-    monkeypatch.setattr(carver_cli, "_daemon_send", fake_send)
-    result = _invoke(["run", "-c", str(config), "--daemon", "--produce", "massing",
-                      "--produce", "exporting", "--start-from", "thresholding"])
-    assert result.exit_code == 0, result.output
-    payload = sent[0]
-    assert payload["cmd"] == "run"
-    assert payload["produce"] == ["massing", "exporting"]
-    assert payload["start_from"] == "thresholding"
-    assert payload["run_folder"] == str((tmp_path / "run").resolve())
-    assert payload["config"] == str(config.resolve())
-    assert "nothing_carved" in result.output
-
-
-def test_daemon_error_reply_is_reported(tmp_path, monkeypatch):
-    from urbansolarcarver import carver_cli
-    config = _write_cube_config(tmp_path)
-    monkeypatch.setattr(carver_cli, "_daemon_send", lambda payload: {
-        "status": "error", "error": "ConfigError: bad", "error_type": "ConfigError"})
-    result = _invoke(["run", "-c", str(config), "--daemon"])
-    assert result.exit_code == 1 and "ConfigError: bad" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -396,18 +398,6 @@ def test_run_start_from_outside_the_path_is_refused_for_a_chain_too(tmp_path):
     result = _invoke(["run", "-c", str(config), "--produce", "preprocessing", "--start-from", "massing"])
     assert result.exit_code == 2, result.output
     assert not (tmp_path / "chain" / "run").exists()
-
-
-def test_run_on_a_chain_file_on_the_daemon_sends_the_chain_path(tmp_path, monkeypatch):
-    from urbansolarcarver import carver_cli
-    _, config = _chain_yaml(tmp_path)
-    sent = []
-    monkeypatch.setattr(carver_cli, "_daemon_send", lambda payload: sent.append(payload) or {
-        "status": "ok", "stage_folders": {}, "manifest": "m.json", "issues": []})
-    result = _invoke(["run", "-c", str(config), "--daemon"])
-    assert result.exit_code == 0, result.output
-    assert sent[0]["cmd"] == "run" and sent[0]["config"] == str(config.resolve())
-    assert sent[0]["run_folder"] == str((tmp_path / "chain" / "run").resolve())
 
 
 def test_validate_lists_the_criteria(tmp_path):
@@ -480,21 +470,6 @@ def test_thresholding_after_flag_writes_the_after_link(tmp_path):
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     first = json.loads((first_folder / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["after_run_id"] == first["run_id"]
-
-
-def test_thresholding_after_flag_reaches_the_daemon_payload(tmp_path, monkeypatch):
-    from urbansolarcarver import carver_cli
-    config = _write_cube_config(tmp_path)
-    earlier = tmp_path / "earlier"
-    earlier.mkdir()
-    sent = []
-    monkeypatch.setattr(carver_cli, "_daemon_send", lambda payload: sent.append(payload) or {"status": "ok", "issues": []})
-    result = _invoke(["thresholding", "-c", str(config), "-f", str(tmp_path / "pre.json"), "--after", str(earlier), "--daemon"])
-    assert result.exit_code == 0, result.output
-    assert sent[0]["after"] == str(earlier.resolve())
-    result = _invoke(["thresholding", "-c", str(config), "-f", str(tmp_path / "pre.json"), "--daemon"])
-    assert result.exit_code == 0, result.output
-    assert sent[1]["after"] is None
 
 
 class TestUiCommand:

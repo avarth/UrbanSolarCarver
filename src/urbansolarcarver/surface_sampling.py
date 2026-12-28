@@ -102,8 +102,8 @@ def sample_surface(insolation_mesh, settings: PreprocessingSettings, skipped_sur
             "Most likely cause: test_surfaces is a joined polysurface (e.g. an extruded block "
             "boundary) whose wall panels share corner edges, so the whole block is treated as "
             "one non-planar component and rejected. "
-            "Fix: explode your polysurfaces into individual flat panels in Grasshopper before "
-            "connecting to USC_Preprocess. Also check that grid_step ({:g} m) is smaller than "
+            "Fix: explode your polysurfaces into individual flat panels in the program that made them "
+            "and export them again. Also check that grid_step ({:g} m) is smaller than "
             "your smallest surface.".format(n_components, settings.grid_step)
         )
     return sample_points, sample_normals, analysis_mesh, sample_weights, taper_stats
@@ -614,8 +614,7 @@ def discretize_surface_with_normals(
     stay within 0.1 mm of its plane, is sampled with
     ``sample_planar_surface``; other components are skipped
     with a UserWarning.  The quad analysis mesh has one face per sample
-    point, suitable for per-face colouring (e.g. "LB Spatial Heatmap" in
-    Grasshopper/Rhino).
+    point, suitable for per-face colouring.
 
     Parameters
     ----------

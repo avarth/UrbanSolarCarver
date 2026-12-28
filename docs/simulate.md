@@ -2,7 +2,7 @@
 
 A carving protects sun, sky or solar energy on test surfaces. **Simulate** shows how much of it reaches each test point with the maximum volume, the carved envelope or the building massing standing on the plot, so you can see whether the carving did what it should, and how much the new building itself gets, on its own facades and roofs. It is a quick check while designing, inside the browser UI. It traces triangle meshes, not voxels, and it does not replace a check of the finished design with an external tool.
 
-Simulate is a workspace beside the pipeline. It changes no criterion, no shared setting and no pipeline step, and it starts nothing by itself: a study runs only when you press **Run**.
+Simulate is a workspace beside the pipeline. It changes no criterion, no shared setting and no pipeline step, and it starts nothing by itself: a study runs only when you press **Run**. From the command line, `usc simulate <project folder>` runs the same studies ([CLI](api/cli.md)).
 
 ## Envelope and Simulate
 
@@ -242,4 +242,4 @@ These belong to a later milestone:
 - snapshots of results,
 - CSV export of the values,
 - side-by-side views with linked cameras,
-- a command-line command and a Grasshopper component for the check.
+- a command-line command for the check.

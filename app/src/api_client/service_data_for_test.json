@@ -1110,7 +1110,7 @@
     },
     {
       "name": "benefit",
-      "description": "Net heating benefit. Solar gain weighted by outdoor temperature relative to a balance point (simple weights), or by an ISO 13790 5R1C building simulation via USC_SimulateWeights (simulated weights); a voxel's score is the heating-useful solar energy it blocks (kWh). Requires EPW + analysis period; Benefit Params optional.",
+      "description": "Net heating benefit. Solar gain weighted by outdoor temperature relative to a balance point (simple weights), or by an ISO 13790 5R1C building simulation (simulated weights); a voxel's score is the heating-useful solar energy it blocks (kWh). Requires EPW + analysis period.",
       "needs_epw": true,
       "needs_period": true,
       "sun_position_only": false,

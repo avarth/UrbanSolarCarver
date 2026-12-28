@@ -2,7 +2,7 @@
 
 USC uses YAML configuration files. Mode-specific templates are in `configs/`. Relative paths inside a config file (meshes, including `context_path`, `terrain_path` and `kept_volume_path`, EPW, `out_dir`, `simulated_weights_path`) are resolved against the folder that contains the YAML file.
 
-From Python, `load_config(path, overrides)` reads a file and `build_config(values)` validates values you already hold; both raise `ConfigError`, which lists the field and message of every problem. A client with no YAML file (the Grasshopper components, through the daemon) starts from the starting values of the chosen mode and applies its overrides. The starting values are the analysis period for `time-based` (21 Dec, 10:00 to 14:00), `irradiance` (the full year) and `benefit` (15 Oct 07:00 to 15 Apr 19:00), and `tilted_plane_angle_deg: 45` for `tilted_plane`; the templates in `configs/` repeat them. They do not change the schema defaults.
+From Python, `load_config(path, overrides)` reads a file and `build_config(values)` validates values you already hold; both raise `ConfigError`, which lists the field and message of every problem. A new project of the browser app starts from the starting values of its mode; `build_config_from_mode_starting_values(values)` does the same in Python. The starting values are the analysis period for `time-based` (21 Dec, 10:00 to 14:00), `irradiance` (the full year) and `benefit` (15 Oct 07:00 to 15 Apr 19:00), and `tilted_plane_angle_deg: 45` for `tilted_plane`; the templates in `configs/` repeat them. They do not change the schema defaults.
 
 ## Minimal configs by mode
 

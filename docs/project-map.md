@@ -13,10 +13,9 @@ UrbanSolarCarver/
 ├── configs/                YAML config templates (one per mode, a reference and an archetype example)
 ├── examples/               Example data, weather file, and Jupyter notebook tutorials
 ├── tests/                  Pytest suite (see Testing)
-├── grasshopper/            Rhino Grasshopper plugin
 ├── docs/                   MkDocs documentation source
 │   └── publications/       The ReSBE 2026 paper (PDF, CC BY-NC-ND 4.0)
-├── tools/                  Developer scripts (the maps below, repository state, reference check, lockfile, app test data, release app zip, Grasshopper smoke test)
+├── tools/                  Developer scripts (the maps below, repository state, reference check, lockfile, app test data, release app zip)
 ├── benchmarks/             Timing scripts
 ├── pyproject.toml          Package metadata, dependencies and the Python import rules
 ├── install/                setup_env.py (environment setup, GPU detection), requirements-lock.txt (the versions the tests
@@ -39,9 +38,9 @@ layer above. The layers, top first:
 
 | Layer | What it holds |
 |---|---|
-| 1. Front ends | `carver_cli` (the `usc` command) and `daemon` (the process Grasshopper talks to) |
+| 1. Front end | `carver_cli` (the `usc` command) |
 | 2. Browser UI service | `local_web_service/`: projects, criteria, studies, runs and the HTTP routes the app calls; `view_features.py` keeps a project's distant features and writes each Views criterion's `view_regions` from them |
-| 3. Requests | `engine_requests`: one entry point that runs a stage chain or a simulation for the service and the daemon |
+| 3. Requests | `engine_requests`: one entry point that runs a stage chain or a Simulate study for the service |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
 | 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
 | 6. Engine | voxels, test points, rays and kernels, sky and sun weights, `sky_obstacles.py` (the table of 0.5 degree cells for band obstacles and its lookup), scoring, meshing, floor plates, file reading; under it `outlines` (the closed polylines of DXF and OBJ files and the faces of DXF files, read with ezdxf) |
@@ -108,18 +107,6 @@ writes into `build/maps/` (not kept in git):
 - **The service's HTTP routes:** `app/src/api_client/generated_types.ts`, generated from the service by
   `npm run api-types` (which also writes the OpenAPI document `app/openapi.json`, not kept in git).
 - **Tests:** the docstring of each test file; [Testing](testing.md) explains the tiers and the shared scenes.
-
-## Grasshopper plugin (`grasshopper/`)
-
-```
-grasshopper/
-├── USC_GHplugin/       .ghuser components (copy into the GH User Objects folder)
-├── components/         Python source for each component
-├── icons/              24×24 component icons
-├── components.json     Ribbon group and stable GUID per component
-├── usc_gh.py           Helpers shared by the components, loaded at run time
-└── build_ghuser.py     Builds the .ghuser files from components/ (see the Grasshopper page)
-```
 
 ## Configuration templates (`configs/`)
 

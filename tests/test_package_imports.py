@@ -18,10 +18,10 @@ def test_every_public_name_resolves():
 LIGHT_ENTRY_POINTS = [
     ("importing the package", "import urbansolarcarver", ["torch"]),
     ("importing the CLI", "import urbansolarcarver.carver_cli", ["torch", "fastapi"]),
-    ("usc daemon status",
+    ("usc schema",
      "from typer.testing import CliRunner\n"
      "from urbansolarcarver.carver_cli import app\n"
-     "CliRunner().invoke(app, ['daemon', 'status'])",
+     "CliRunner().invoke(app, ['schema'])",
      ["torch"]),
     ("importing the stage records and the run worker",
      "import urbansolarcarver.local_web_service.stage_records, urbansolarcarver.local_web_service.run_worker",
@@ -42,10 +42,9 @@ for name, code, unwanted in json.loads(sys.argv[1]):
 
 
 @pytest.mark.slow
-def test_light_entry_points_do_not_load_torch_matplotlib_or_the_web_service(tmp_path):
-    from _daemon_home import isolated_home_env
+def test_light_entry_points_do_not_load_torch_matplotlib_or_the_web_service():
     result = subprocess.run([sys.executable, "-c", _RUN_EACH_ENTRY_POINT, json.dumps(LIGHT_ENTRY_POINTS)],
-                            capture_output=True, text=True, env=isolated_home_env(tmp_path))  # daemon status reads ~
+                            capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     # Warp prints a banner on import, so only the marked lines are read.
     loaded = dict(json.loads(line.split(" ", 1)[1]) for line in result.stdout.splitlines()

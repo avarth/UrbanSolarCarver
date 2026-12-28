@@ -1,7 +1,7 @@
 """Load a YAML config, apply overrides, and validate it into a ``user_config``.
 
-Overrides come from the CLI (``key=value`` strings), the daemon, or
-Grasshopper. :func:`build_config` validates already-typed values (no YAML
+Overrides come from the CLI (``key=value`` strings) or the browser app's
+service. :func:`build_config` validates already-typed values (no YAML
 involved) and raises a structured :class:`~urbansolarcarver.errors.ConfigError`.
 The schema itself lives in :mod:`pydantic_schemas`.
 """
@@ -23,7 +23,7 @@ from .pydantic_schemas import expand_analysis_period
 
 # Config fields holding file or folder paths. Relative values in a YAML file
 # are resolved against the YAML's own folder, so a config means the same
-# thing whichever directory the CLI, the daemon or Grasshopper runs from.
+# thing whichever directory the CLI or the browser app's service runs from.
 PATH_FIELDS = ("max_volume_path", "test_surface_path", "context_path", "terrain_path", "epw_path", "out_dir",
                "simulated_weights_path", "kept_volume_path")
 
@@ -131,8 +131,8 @@ def build_config(
     Parameters
     ----------
     values : Mapping[str, Any]
-        Config settings by name, already typed (what a YAML file or a client
-        such as Grasshopper holds). An ``analysis_period`` mapping is expanded
+        Config settings by name, already typed (what a YAML file or the
+        browser app's service holds). An ``analysis_period`` mapping is expanded
         into the six flat period fields.
     base_folder : Path | str | None
         When given, relative values of the path settings (meshes, EPW,

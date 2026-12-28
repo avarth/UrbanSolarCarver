@@ -109,7 +109,7 @@ def test_simulate_runs_every_study_that_can_run_and_names_the_ones_that_cannot(s
     assert len(engine.requests) == 1
     request = engine.requests[0]
     project_folder = store.open("p")
-    assert request.cmd == "check" and request.out_dir == str(project_folder / "simulate" / ready)
+    assert request.out_dir == str(project_folder / "simulate" / ready)
     assert request.test_surface_path == str(project_folder / "inputs" / "joined" / f"study_surfaces_{ready}.ply")
     assert request.max_volume_path == str(project_folder / "inputs" / "joined" / "max_volume.ply")
     assert request.run_folder == str(project_folder / "run") and request.device == "cpu"

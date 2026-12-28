@@ -72,7 +72,7 @@ def no_real_recycle_bin(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_real_home_folder(tmp_path_factory, monkeypatch):
     """Every test has a home folder of its own, so none reads or writes the user's ~/.urbansolarcarver (the typical building
-    library, the preferences, the daemon key) or ~/UrbanSolarCarver/projects. A test that looks into the home folder asks
+    library, the preferences) or ~/UrbanSolarCarver/projects. A test that looks into the home folder asks
     for it by its own fixture (home_folder)."""
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("USERPROFILE", str(home))

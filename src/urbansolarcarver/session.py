@@ -1,7 +1,7 @@
 """Long-lived compute session shared by consecutive pipeline runs.
 
-``CarverSession`` keeps the CUDA context alive (the daemon holds one for its
-whole lifetime) and caches values that are expensive to rebuild, such as
+``CarverSession`` keeps the CUDA context alive (the browser app's service holds
+one for its whole lifetime) and caches values that are expensive to rebuild, such as
 voxel grids and the Tregenza patch directions and solid angles.  Compiled Warp kernels are cached
 by Warp itself, on disk.
 

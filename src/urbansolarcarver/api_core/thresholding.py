@@ -534,7 +534,7 @@ def thresholding(
         previous = None if after is None else load_upstream(after, "thresholding")
         # The threshold defaults and units differ per mode, and the settings
         # model does not carry the mode. A standalone re-thresholding (CLI,
-        # daemon, Grasshopper) can pair a config with scores from a run in
+        # Python) can pair a config with scores from a run in
         # another mode, so refuse it here instead of carving with the wrong rule.
         if pre.manifest.mode != conf.mode:
             raise StageChainError(
@@ -606,7 +606,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         )
 
     # Guard the consumer side too: thresholding can run standalone (CLI,
-    # daemon, Grasshopper) on a scores.npy that never went through this
+    # Python) on a scores.npy that never went through this
     # process's preprocessing, and `score <= thr` silently carves every
     # NaN voxel.
     warn_score_anomalies(raw, context="thresholding")
