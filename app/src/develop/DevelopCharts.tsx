@@ -94,8 +94,8 @@ export function BalanceView({ balance }: { balance: SiteBalance }) {
 
 /** The five steps drawn as blocks: each one's height against its footprint, both on the scale of the largest of the five, with a
  *  line between storeys; under them a row of floor area. Each block's tooltip adds its storeys and its coverage (or footprint).
- *  Each block is a button: a click builds that step (*onPick* with its index), unless *pickBlocker* says why it waits. */
-export function StepsChart({ steps, onPick, pickBlocker }: { steps: StepRow[]; onPick: (index: number) => void; pickBlocker: string | null }) {
+ *  Each block is a button: a click builds that step (*onPick* with its allocation), unless *pickBlocker* says why it waits. */
+export function StepsChart({ steps, onPick, pickBlocker }: { steps: StepRow[]; onPick: (allocation: number) => void; pickBlocker: string | null }) {
   const tallest = Math.max(...steps.map((step) => step.heightM), 1e-9);
   const widest = Math.max(...steps.map((step) => step.footprintM2), 1e-9);
   const cellClass = (step: StepRow, ...more: string[]) =>
@@ -122,7 +122,7 @@ export function StepsChart({ steps, onPick, pickBlocker }: { steps: StepRow[]; o
               <th key={step.name} scope="col" className={cellClass(step, "develop-step")}>
                 <button type="button" className="develop-step-pick" aria-label={step.name} aria-pressed={step.current}
                         title={step.current ? title : `${title}\n${pickBlocker ?? messages.developStepPick}`}
-                        disabled={!step.current && pickBlocker !== null} onClick={() => { if (!step.current) onPick(step.index); }}>
+                        disabled={!step.current && pickBlocker !== null} onClick={() => { if (!step.current) onPick(step.allocation); }}>
                   <span className="develop-step-frame">
                     <span className="develop-step-block"
                           style={{ width: percent(step.footprintM2, widest), height: percent(step.heightM, tallest),

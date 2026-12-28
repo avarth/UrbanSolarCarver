@@ -285,7 +285,7 @@ def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:
     return json.dumps({"figures": FIGURES_VERSION, "thresholding": thresholding_run_id, "settings": values}, sort_keys=True)
 
 
-# The five steps of height or spread (app/src/settings_form/widgets/ShapeSteps.tsx), from the tallest to the lowest
+# The five steps of height or spread, from the tallest to the lowest
 ALLOCATION_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0)
 
 

@@ -78,9 +78,7 @@ class TestGridStepValidation:
             _make_config(voxel_size=1.0, grid_step=2.0)
 
     def test_grid_step_unset_by_default_is_half_the_voxel_size(self):
-        """The app does not read this rule from the engine: SAMPLE_SPACING_PER_VOXEL_SIZE = 0.5 is written into
-        app/src/settings_form/SettingsStep.tsx, whose line says at what spacing the test surfaces are sampled. A change of the
-        factor here must change it there too; this test and the description are what tell."""
+        """The schema gives the share the engine uses, which the app's line under Voxel size says."""
         from urbansolarcarver.pydantic_schemas import resolve_grid_step
         cfg = _make_config(voxel_size=0.5, grid_step=None)
         assert cfg.grid_step is None
@@ -90,7 +88,13 @@ class TestGridStepValidation:
         assert resolve_grid_step(0.3, 1.0) == 0.3
         from urbansolarcarver.pydantic_schemas import UserConfig
         assert UserConfig.model_fields["grid_step"].default is None
-        assert "None (default): half the voxel size." in UserConfig.model_fields["grid_step"].description
+        assert UserConfig.model_json_schema()["properties"]["grid_step"]["automatic_voxels"] == resolve_grid_step(None, 1.0)
+
+    def test_the_schema_lists_the_mesh_formats(self):
+        from urbansolarcarver.pydantic_schemas import UserConfig
+        assert UserConfig.model_json_schema()["properties"]["final_mesh_format"]["enum"] == ["ply", "obj", "stl", "glb"]
+        with pytest.raises(ValidationError, match="final_mesh_format"):
+            _make_config(final_mesh_format="fbx")
 
 
 class TestSlopeLimit:

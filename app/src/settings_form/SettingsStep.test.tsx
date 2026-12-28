@@ -3,7 +3,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ApiError, type FieldErrorReply } from "../api_client/client";
 import { SERVICE_CRITERION_KEYS as CRITERION_KEYS, SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { formReducer, initialFormState, type FormState } from "./form_state";
-import { gridLineOf, roughDuration } from "./SettingField";
+import { gridLineOf, roughDuration, SettingField } from "./SettingField";
+import { settingView } from "./presentation";
 import { click, renderForTest, type, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { SaveOutcome } from "./form_state";
 import {
@@ -288,6 +289,20 @@ test("under Voxel size a quiet line gives the sample spacing the engine uses, ha
   expect(notesUnder("voxel_size")[1]).toBe("Test surfaces sampled every 0.125\u00a0m");
   expect(rendered.container.querySelector('[data-setting="grid_step"]')).toBeNull();
   expect(fieldNamed("voxel_size").querySelector("[role='status']")).toBeNull();      // nothing is lowered any more, so nothing to announce
+});
+
+test("the mesh formats offered are those of the schema; one without a name of its own is shown in capitals", () => {
+  const start = form(), { final_mesh_format } = start.schemaProperties;
+  const schemaProperties = { ...start.schemaProperties, final_mesh_format: { ...final_mesh_format, enum: ["ply", "obj", "fbx"] } };
+  rendered = renderForTest(<SettingField view={settingView("final_mesh_format", start.mode)} form={{ ...start, schemaProperties }} onChange={() => {}} />);
+  expect([...rendered.container.querySelectorAll("input")].map((input) => input.value)).toEqual(["ply", "obj", "fbx"]);
+  expect(rendered.container.textContent).toContain("FBX");
+});
+
+test("the sample spacing is the share of the voxel size that the schema gives", () => {
+  const start = form(), { grid_step } = start.schemaProperties;
+  rendered = renderForTest(<SettingsStepWithItsForm start={{ ...start, schemaProperties: { ...start.schemaProperties, grid_step: { ...grid_step, automatic_voxels: 0.25 } } }} />);
+  expect(notesUnder("voxel_size")[1]).toBe("Test surfaces sampled every 0.25\u00a0m");
 });
 
 test("the line keeps its place under an over-budget voxel size, and before the grid is planned", () => {

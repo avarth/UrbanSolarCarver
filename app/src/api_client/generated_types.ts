@@ -2786,6 +2786,8 @@ export interface components {
             starting_values: {
                 [key: string]: unknown;
             };
+            /** Ignored Settings */
+            ignored_settings: string[];
         };
         /**
          * MoveProjectsReply

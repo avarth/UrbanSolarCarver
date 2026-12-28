@@ -1057,6 +1057,7 @@ class ModeInfo(BaseModel):
     weight_unit: str            # of the sky-patch weights
     score_unit: str             # of a voxel's score and of a score cutoff: "kWh", "m²", "m²·h"
     starting_values: dict       # the settings a new project of this mode starts with
+    ignored_settings: list[str]     # the settings of other modes only: a stored one has no effect in this mode
 
 
 class ExampleCriterion(BaseModel):

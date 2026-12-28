@@ -12,7 +12,7 @@ Commit `b7700601` adds one (`max_study_points`) and is a good example to read be
 | 1. The field, with its default, limits and a description in plain words | `UserConfig` in `pydantic_schemas.py` | |
 | 2. The stage that reads it | one of the settings classes in `stage_settings.py` (`PreprocessingSettings`, `ThresholdingSettings`, `ExportingSettings`, `MassingSettings`), or `RunOptions` when it changes how a run computes and not its result | `test_stage_settings.py` fails |
 | 3. When a change of it makes results out of date | `effective_values` of that class: leave the setting out where it has no effect | **No test.** Results are recomputed for nothing |
-| 4. If only some modes read it | `extra_params` of those modes in `mode_registry.py`, and the same list in `app/src/settings_form/engine_modes.ts` | `engine_modes.test.ts` fails |
+| 4. If only some modes read it | `extra_params` of those modes in `mode_registry.py`. The app gets them with each mode from the service | **No test.** A change of it makes the results of every mode out of date |
 | 5. If all criteria of a project share it | A setting that only some modes read, or that thresholding reads, belongs to each criterion; every other one is shared. An exception goes in `chain_config.py` (`SHARED_MODE_SETTINGS`, `CRITERION_KEYS`) | **No test.** |
 | 6. Its label, unit, help and place in the app | `app/src/settings_form/setting_presentation.json`, with a slider if it is a decimal number with limits; or `NOT_IN_THE_FORM` in `test_local_web_packaging.py` if the app does not show it | `test_local_web_packaging.py` fails |
 | 7. If a check ties it to another setting | a validator of `UserConfig` that raises `SettingsCheckError` with the settings it is about, so the app marks their fields. With a `code`, the app says it in its own words: `WORDING_BY_CODE` in `app/src/settings_form/engine_errors.ts` | `engine_errors.test.ts` fails for a code without a sentence |
@@ -48,7 +48,7 @@ single mode differently, and yours may need the same.
 | Step | Where |
 |---|---|
 | 1. Its tile: name, line, tooltip | `app/src/mode_tiles.json`, and its symbol in `criteria/ModeTileSymbols.tsx` |
-| 2. The settings it reads | `settings_form/engine_modes.ts`, and the `modes` and `essential` lists in `settings_form/setting_presentation.json` |
+| 2. The settings it shows | the `modes` and `essential` lists in `settings_form/setting_presentation.json` |
 | 3. What its scores and weights are called | `SCORE_OF_MODE` and `SKY_PATCH_WEIGHT_OF_MODE` in `messages.ts` |
 
 A setting shown for the other weighted modes, such as Performance to keep, does not appear for the new one until step 2

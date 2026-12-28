@@ -6,7 +6,6 @@ import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from "reac
 import { configErrorOf, type ConfigErrorReply, type GridPlanReply, type ModeInfo } from "../api_client/client";
 import { gridIsOverBudget } from "./grid_budget";
 import { errorOfHiddenSetting, shownConfigErrorOf } from "./engine_errors";
-import { engineIgnoresIn } from "./engine_modes";
 import { SETTING_PRESENTATIONS, settingIsShownIn, type SettingView } from "./presentation";
 import { useLatest } from "../hooks/use_latest";
 
@@ -48,6 +47,7 @@ export interface FormState {
   startingValuesByMode: Record<string, Record<string, unknown>>;
   /** How each mode scores ("weighted_sum", "violation_count"): some automatic values depend on it (the slope limit). */
   scoreKindByMode: Record<string, string>;
+  experimentalByMode: Record<string, boolean>;
   schemaProperties: Record<string, SchemaProperty>;
   /** The messages of the last rejected save, by setting name. */
   fieldErrors: Record<string, string>;
@@ -128,17 +128,19 @@ export function initialFormState({ schema, modes, settings, gridPlan, savesMode 
   const schemaProperties = (schema.properties ?? {}) as Record<string, SchemaProperty>;
   const startingValuesByMode = Object.fromEntries(modes.map((mode) => [mode.name, mode.starting_values]));
   const scoreKindByMode = Object.fromEntries(modes.map((mode) => [mode.name, mode.score_kind]));
+  const experimentalByMode = Object.fromEntries(modes.map((mode) => [mode.name, mode.experimental]));
   const mode = typeof settings.mode === "string" ? settings.mode : String(schemaProperties.mode?.default);
   const startingValues = startingValuesByMode[mode] ?? {};
+  const ignored = modes.find(({ name }) => name === mode)?.ignored_settings ?? [];
   // A stored setting the engine ignores in the mode (one of another mode, left from it or written by hand) is not sent again:
   // the engine would still refuse it when invalid, with no field in this mode to fix it in. A setting the engine reads in every
   // mode stays, though the form may show no field for it (edge_taper): leaving it out would change what the analysis reads.
   const userValues = Object.fromEntries(Object.entries(settings).filter(([name, value]) =>
-    name !== "mode" && !engineIgnoresIn(name, mode) && !(name in startingValues && sameValue(value, startingValues[name]))));
+    name !== "mode" && !ignored.includes(name) && !(name in startingValues && sameValue(value, startingValues[name]))));
   // Stored settings whose grid is over the budget (a larger maximum volume came after them) open with Voxel size to fix, as a
   // save of them would be refused; the message under the field is the step's own (SettingsStep), so the text here stays empty.
   const fieldErrors: Record<string, string> = gridIsOverBudget(gridPlan) ? { voxel_size: "" } : {};
-  return { mode, savesMode, userValues, startingValuesByMode, scoreKindByMode, schemaProperties, fieldErrors, stepErrors: [], gridPlan,
+  return { mode, savesMode, userValues, startingValuesByMode, scoreKindByMode, experimentalByMode, schemaProperties, fieldErrors, stepErrors: [], gridPlan,
            pendingSave: false, changeCount: 0, saveFailure: null, carriedValues: {}, valuesResetByModeChange: null,
            stored: { mode, values: userValues }, storedAnalysisRevision: 0 };
 }

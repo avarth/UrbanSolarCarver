@@ -260,7 +260,7 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       controlElement = <SunStepsPerHour {...control} value={shown as number | null} onSteps={changeTo} />;
       break;
     case "mesh_format":
-      controlElement = <MeshFormat {...control} value={shown as string | null} onFormat={changeTo} />;
+      controlElement = <MeshFormat {...control} value={shown as string | null} formats={(property?.enum ?? []).map(String)} onFormat={changeTo} />;
       break;
     case "plot_area": {
       // Develop's plot area: the maximum volume's footprint (no value) or another value, typed; switching to typing starts from

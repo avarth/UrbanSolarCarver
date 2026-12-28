@@ -30,7 +30,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .. import __version__
 from ..errors import ConfigError
-from ..mode_registry import MODES
+from ..mode_registry import MODES, ModeSpec
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
 from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, location_data, project_move, project_pictures, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
@@ -62,7 +62,7 @@ from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_do
 from .run_worker import MissingInputs, RunConflict, RunWorker
 from .score_points import build_carved_by_criterion, build_score_points
 from .stage_records import stage_status_reply
-from .studies import NOT_SENT, find_study, metric_infos, painted_features, study_folder
+from .studies import NOT_SENT, PERSON_SETTING_KEYS, find_study, metric_infos, painted_features, study_folder
 
 _log = logging.getLogger(__name__)
 API_PREFIX = "/api"
@@ -228,6 +228,12 @@ class _ProjectsFolderInUse:
             if self._store_before is None:
                 raise ProjectError("The projects folder has not been changed, so there are no projects to move.", status_code=409)
             return project_move.move_projects(self._store_before, self.store)
+
+
+def _settings_ignored_in(mode: ModeSpec) -> list[str]:
+    """The settings that only other modes read. The standing person is not among them: view studies read it whatever the mode."""
+    read_by_some_modes = {setting for spec in MODES.values() for setting in spec.extra_params}
+    return sorted(read_by_some_modes - mode.extra_params - set(PERSON_SETTING_KEYS))
 
 
 def _leaves_the_folder(path: str) -> bool:
@@ -405,7 +411,8 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     def modes() -> list[ModeInfo]:
         return [ModeInfo(name=mode.name, description=mode.description, needs_epw=mode.needs_epw, needs_period=mode.needs_period,
                          sun_position_only=mode.sun_position_only, experimental=mode.experimental, score_kind=mode.score_kind,
-                         weight_unit=mode.weight_unit, score_unit=mode.score_unit, starting_values=dict(mode.starting_values))
+                         weight_unit=mode.weight_unit, score_unit=mode.score_unit, starting_values=dict(mode.starting_values),
+                         ignored_settings=_settings_ignored_in(mode))
                 for mode in MODES.values()]
 
     @router.get("/projects-folder")

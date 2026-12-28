@@ -139,6 +139,7 @@ test("the five steps compared: the step built is the nearest to the allocation, 
     ["Most vertical", "900", false, false], ["Vertical", "400", true, false], ["Intermediate", "400", false, false], ["Spread", "600", false, false],
     ["Most spread", "50", false, true]]);         // under a module: it reaches FAR, and the table still says what is missing
   expect(steps[4].shortM2).toBe(0);
+  expect(steps.map((row) => row.allocation)).toEqual([0, 0.25, 0.5, 0.75, 1]);      // what a click on a step sets
   const nearBuilt = developReport({ ...DEVELOPMENT, by_allocation: [step(0, 300), step(0.25, 700), step(0.5, 340), step(0.75, 600), step(1, 800)] },
                                   { ...OPTIONS, allocation: 0.5 }).steps!;
   expect(nearBuilt.map((row) => row.least)).toEqual([false, false, true, false, false]);     // the step built misses 40 m² more: within a module

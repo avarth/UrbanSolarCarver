@@ -1,6 +1,8 @@
 // Packed study values for tests, as local_web_service/simulation.study_values packs them: shared by the decoder's test and the
 // workspace's (the fake service answers GET studies/{id}/values with one).
 
+import type { ViewMethod } from "./study_values_decoder";
+
 /** uint32 header length; the header as JSON padded with spaces to a multiple of 4; float32 the quads, then each column. */
 export function packedStudyValues(header: object, quads: number[], columns: number[][]): ArrayBuffer {
   let headerText = JSON.stringify(header);
@@ -28,11 +30,17 @@ export function studyValuesOf(columns: Record<string, number[]>, unit = "h", geo
                              sun_day_step: sunDayStep, ...keyed, ...extraHeader }, withQuads ? quads : [], names.map((name) => columns[name]));
 }
 
-/** The values of a view study, as studyValuesOf makes them, with *header* (view_from, features): those from the surface are *columns*, those of a
+/** The rules of a view study's calculation, which its result records. */
+export const VIEW_METHOD: ViewMethod = {
+  downward_within_deg: 25.8, direction_count: 720, feature_cell_deg: null, feature_cell_height_deg: null, lines_per_cell: null, person_height_m: 1.5, standing_max_slope_deg: 20,
+  sample_spacing_m: 1, origin_offset_m: 0.01, surface_tolerance_m: null, ray_length_m: 3000, roof_reach_m: 0.2, ground_max_slope_deg: 45.6,
+};
+
+/** The values of a view study, as studyValuesOf makes them, with VIEW_METHOD and *header* (view_from, features): those from the surface are *columns*, those of a
  * standing person *standing* (the same when absent); for each point its left-out mark and whether it is steep (0 and level when absent). */
 export function viewStudyValuesOf(columns: Record<string, number[]>, header: object, marks: { leftOut?: number[]; steep?: number[]; standing?: Record<string, number[]> } = {}): ArrayBuffer {
   const count = Object.values(columns)[0].length, none = new Array<number>(count).fill(0);
-  const packed = new Uint8Array(studyValuesOf(columns, "%", 0, undefined, 1, undefined, true, { ...header, left_out: true, standing: true }));
+  const packed = new Uint8Array(studyValuesOf(columns, "%", 0, undefined, 1, undefined, true, { method: VIEW_METHOD, ...header, left_out: true, standing: true }));
   const eyes = new Uint8Array(Float32Array.from(Object.keys(columns).flatMap((name) => (marks.standing ?? columns)[name])).buffer);
   return Uint8Array.from([...packed, ...eyes, ...(marks.leftOut ?? none), ...(marks.steep ?? none)]).buffer;
 }

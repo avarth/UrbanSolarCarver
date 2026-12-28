@@ -1,6 +1,7 @@
 import { messages } from "../messages";
 import { afterEach, expect, test } from "vitest";
 import type { LossSpread } from "../viewer/study_values";
+import { VIEW_METHOD } from "../viewer/study_values_for_test";
 import { renderForTest, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ViewStudyCard } from "./view_study_card";
 import { ViewResultCard } from "./ViewResultCard";
@@ -14,7 +15,7 @@ afterEach(() => {
 
 const SPREAD: LossSpread = { unaffected: 0.5, some: 0.2, large: 0.2, nothingBefore: 0.1 };
 const CARD: ViewStudyCard = {
-  from: "surfaces", viewpoint: "surface", unit: "%", byFacing: [], features: [], unsuitableShare: 0, included: false, unsupportedShare: 0, method: null, facesAwayShare: 0, belowHorizonOpen: false, onNeighbors: false,
+  from: "surfaces", viewpoint: "surface", unit: "%", byFacing: [], features: [], unsuitableShare: 0, included: false, unsupportedShare: 0, method: VIEW_METHOD, facesAwayShare: 0, belowHorizonOpen: false, onNeighbors: false,
   rows: [
     { case: "without_context", mean: 50, lost: null, loss: null, shareAtTarget: null },
     { case: "none", mean: 31, lost: 0.38, loss: { ...SPREAD, large: 0.9 }, shareAtTarget: null },

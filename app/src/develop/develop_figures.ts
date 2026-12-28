@@ -150,6 +150,8 @@ export interface StepRow {
   name: string;
   /** Its index among the five, 0 the most vertical. */
   index: number;
+  /** Its value of vertical vs spread, which building it sets. */
+  allocation: number;
   /** Its floor area in the unit shown. */
   buildable: string;
   /** What it misses of FAR in the unit shown ("0" within a module, "–" without a FAR). */
@@ -416,6 +418,7 @@ function stepsOf(development: Development, options: DevelopFiguresOptions, fmt: 
   return steps.map((step, index) => ({
     name: messages.shapeStepShortNames[index] ?? formattedNumber(step.allocation),
     index,
+    allocation: step.allocation,
     floorM2: step.floor_area_m2,
     footprintM2: step.footprint_m2,
     heightM: step.height_m,

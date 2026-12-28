@@ -177,11 +177,21 @@ def test_schema_and_modes(client):
     assert [mode["name"] for mode in modes] == list(MODES)
     time_based = modes[0]
     assert set(time_based) == {"name", "description", "needs_epw", "needs_period", "sun_position_only", "experimental", "score_kind",
-                               "weight_unit", "score_unit", "starting_values"}
+                               "weight_unit", "score_unit", "starting_values", "ignored_settings"}
     assert time_based["needs_epw"] is True and time_based["starting_values"]["start_month"] == 12
     assert next(mode for mode in modes if mode["name"] == "radiative_cooling")["experimental"] is True
     assert next(mode for mode in modes if mode["name"] == "view")["starting_values"]["view_regions"] == [
         {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]
+
+
+def test_each_mode_comes_with_the_settings_it_ignores(client):
+    """Those that only other modes read; the standing person belongs to the project in every mode, as view studies read it."""
+    ignored = {mode["name"]: set(mode["ignored_settings"]) for mode in client.get("/api/modes").json()}
+    for name, spec in MODES.items():
+        of_other_modes = set().union(*(other.extra_params for other in MODES.values())) - spec.extra_params
+        assert ignored[name] == of_other_modes - {"person_height_m", "standing_max_slope_deg"}, name
+    assert "balance_temperature" in ignored["time-based"] and "balance_temperature" not in ignored["benefit"]
+    assert not any({"edge_taper", "voxel_size"} & settings for settings in ignored.values())       # read in every mode
 
 
 def test_the_openapi_document_describes_the_routes():

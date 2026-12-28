@@ -132,8 +132,6 @@ function WhichHoursCount({ hoursCounted, disabled, sheetOpen, sheetId, onToggleS
   );
 }
 
-const EXPERIMENTAL_MODE = "radiative_cooling";
-
 /** "Steepest slope of the envelope and voxel size are back to their defaults: ..." */
 function valuesResetText({ settings, mode }: { settings: string[]; mode: string }): string {
   const labels = settings.map((name, index) => (index === 0 ? settingView(name, mode).label : inSentence(settingView(name, mode).label)));
@@ -210,7 +208,7 @@ export function CriterionPanel(props: CriterionPanelProps) {
       {section("settings", (
         <>
           <p className="mode-step-note">{messages.criterionModeLine(plainModeName(form.mode))}</p>
-          {form.mode === EXPERIMENTAL_MODE && <p className="mode-step-note">{messages.radiativeCoolingIsExperimental(plainModeName(form.mode))}</p>}
+          {form.experimentalByMode[form.mode] && <p className="mode-step-note">{messages.modeIsExperimental(plainModeName(form.mode), messages.limitOfExperimentalMode[form.mode])}</p>}
           {form.valuesResetByModeChange !== null && valuesReset && (
             <p className="step-reason mode-values-reset" role="status">{valuesResetText(form.valuesResetByModeChange)}</p>
           )}

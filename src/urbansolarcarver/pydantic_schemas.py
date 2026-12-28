@@ -458,10 +458,9 @@ class UserConfig(BaseModel):
                     "block no ray, to compare with the carving that ignores them")
     epw_path: Optional[str] = Field(None, description="Path to EPW weather file (required for time-based, irradiance and benefit)")
     out_dir: str = Field(..., description="Output directory for carved meshes and diagnostics")
-    final_mesh_format: str = Field(
+    final_mesh_format: Literal["ply", "obj", "stl", "glb"] = Field(
         "ply",
         description="Extension for the envelope mesh and the massing plates (massing writes plates.obj as well). One of {'ply','obj','stl','glb'}",
-        pattern=r"^(ply|obj|stl|glb)$",
     )
 
     # analysis period (required for time-based, irradiance and benefit; unused
@@ -513,6 +512,7 @@ class UserConfig(BaseModel):
     grid_step:     Optional[float] = Field(
         None, gt=0,
         description="Surface sampling spacing (m), at most voxel_size. None (default): half the voxel size.",
+        json_schema_extra={"automatic_voxels": GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET},
     )
     edge_taper:    float = Field(
         0.0, ge=0.0,

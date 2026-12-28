@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import type { StudiesReply } from "../api_client/client";
 import { project } from "../workspace/project_workspace_for_test";
 import type { StudyValues } from "../viewer/study_values_decoder";
+import { VIEW_METHOD } from "../viewer/study_values_for_test";
 import type { ReportPainter } from "./report_pictures";
 import { gatherReportInput, type ReportContext, type ReportSources } from "./gather_report";
 
@@ -108,7 +109,7 @@ const viewStudies = (from: string, settings: object, state = "current") => ({ st
 
 test("a view study has the card of views, and no mean counts the points it leaves out", async () => {
   const values: StudyValues = {
-    header: { frame: [0, 0, 0], point_count: 4, columns: ["open", "max_volume"], unit: "%", geometry: "max_volume", geometry_point_count: 0, view_from: "surfaces",
+    header: { frame: [0, 0, 0], point_count: 4, columns: ["open", "max_volume"], unit: "%", geometry: "max_volume", geometry_point_count: 0, view_from: "surfaces", method: VIEW_METHOD,
               features: [feature("Old name", 80), feature("Hill", 10)] },
     quads: VIEW_QUADS, values: { open: Float32Array.from([80, 0, 40, 0]), max_volume: Float32Array.from([40, 0, 10, 0]) }, leftOut: Uint8Array.from([0, 1, 0, 2]),
     standing: { open: Float32Array.from([90, 0, 70, 60]), max_volume: Float32Array.from([50, 0, 30, 20]) }, steep: STEEP,
@@ -133,7 +134,7 @@ test("a view study has the card of views, and no mean counts the points it leave
 
 test("a study of the building leaves the faces without a figure out of its orientations", async () => {
   const values: StudyValues = {
-    header: { frame: [0, 0, 0], point_count: 4, columns: ["envelope"], unit: "%", geometry: "envelope", geometry_point_count: 4, view_from: "building" },
+    header: { frame: [0, 0, 0], point_count: 4, columns: ["envelope"], unit: "%", geometry: "envelope", geometry_point_count: 4, view_from: "building", method: VIEW_METHOD },
     quads: VIEW_QUADS, values: { envelope: Float32Array.from([80, 60, 40, 0]) }, leftOut: Uint8Array.from([0, 0, 0, 2]),
     standing: { envelope: Float32Array.from([95, 85, 75, 65]) }, steep: STEEP,
   };

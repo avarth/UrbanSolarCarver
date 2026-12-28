@@ -11,6 +11,7 @@ import { messages } from "../messages";
 import type { FormState } from "../settings_form/form_state";
 import { settingView } from "../settings_form/presentation";
 import { SettingField, WarningIcon } from "../settings_form/SettingField";
+import { meshFormatName } from "../settings_form/widgets/MeshFormat";
 import type { StageState } from "../stages";
 import "../theme/panels.css";
 
@@ -47,8 +48,6 @@ export function exportedMassingPath(massingFile: string): string {
 export function meshFormatOf(meshFile: string): string {
   return meshFile.slice(meshFile.lastIndexOf(".") + 1).toLowerCase();
 }
-
-const meshFormatName = (meshFormat: string) => messages.meshFormatNames[meshFormat as keyof typeof messages.meshFormatNames] ?? meshFormat.toUpperCase();
 
 interface DownloadListState {
   project: string;

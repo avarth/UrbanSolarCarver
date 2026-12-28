@@ -371,7 +371,12 @@
       "final_mesh_format": {
         "default": "ply",
         "description": "Extension for the envelope mesh and the massing plates (massing writes plates.obj as well). One of {'ply','obj','stl','glb'}",
-        "pattern": "^(ply|obj|stl|glb)$",
+        "enum": [
+          "ply",
+          "obj",
+          "stl",
+          "glb"
+        ],
         "title": "Final Mesh Format",
         "type": "string"
       },
@@ -563,6 +568,7 @@
             "type": "null"
           }
         ],
+        "automatic_voxels": 0.5,
         "default": null,
         "description": "Surface sampling spacing (m), at most voxel_size. None (default): half the voxel size.",
         "title": "Grid Step"
@@ -1090,7 +1096,22 @@
         "end_month": 12,
         "end_day": 21,
         "end_hour": 14
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "include_harm",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "rays_per_patch",
+        "simulated_weights_path",
+        "tilted_plane_angle_deg",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "irradiance",
@@ -1109,7 +1130,24 @@
         "end_month": 12,
         "end_day": 31,
         "end_hour": 23
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "simulated_weights_path",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "benefit",
@@ -1128,7 +1166,20 @@
         "end_month": 4,
         "end_day": 15,
         "end_hour": 19
-      }
+      },
+      "ignored_settings": [
+        "bliss_k",
+        "dew_point_celsius",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "daylight",
@@ -1140,7 +1191,31 @@
       "score_kind": "weighted_sum",
       "weight_unit": "share of the CIE overcast sky (sums to 1)",
       "score_unit": "m²",
-      "starting_values": {}
+      "starting_values": {},
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "radiative_cooling",
@@ -1152,7 +1227,28 @@
       "score_kind": "weighted_sum",
       "weight_unit": "share of the sky's cooling potential (sums to 1)",
       "score_unit": "m²",
-      "starting_values": {}
+      "starting_values": {},
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "protect_hidden_views",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "tilted_plane",
@@ -1166,7 +1262,31 @@
       "score_unit": "rays",
       "starting_values": {
         "tilted_plane_angle_deg": 45.0
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "rays_per_patch",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "view",
@@ -1202,7 +1322,27 @@
             ]
           }
         ]
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis"
+      ]
     }
   ],
   "criterion_keys": [

@@ -1018,7 +1018,8 @@ export const messages = {
   modeTileDescription: (oneLine: string, description: string, needs: string, engineName: string) =>
     `${oneLine}. ${description} ${needs} Engine name: ${engineName}`,
   // Under the tiles while Night cooling is the chosen mode (the tile itself shows the symbol and the name only).
-  radiativeCoolingIsExperimental: (plainName: string) => `${plainName} is experimental and assumes horizontal test surfaces.`,
+  modeIsExperimental: (plainName: string, limit: string | undefined) => `${plainName} is experimental${limit === undefined ? "" : ` and ${limit}`}.`,
+  limitOfExperimentalMode: { radiative_cooling: "assumes horizontal test surfaces" } as Partial<Record<string, string>>,
 
   // Run buttons. The reasons a run button waits, and those a carving change or a build waits for, fill the same slots:
   // a reason of one sentence has no final period, one of two sentences ends each with one.

@@ -263,14 +263,12 @@ export function SettingsToFix({ step, form, onChange, disabledReason }: Settings
   );
 }
 
-// The engine samples the test surfaces at half the voxel size (pydantic_schemas.py, GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET); the
-// interface does not set the spacing. SettingsStep.test.tsx checks the engine still says so.
-const SAMPLE_SPACING_PER_VOXEL_SIZE = 0.5;
-
-/** "Test surfaces sampled every 0.5 m", for the voxel size shown; null while it is not a number. */
+/** "Test surfaces sampled every 0.5 m", for the voxel size shown; null while it is not a number. The interface does not set the
+ *  spacing: the engine uses a share of the voxel size, which the schema gives. */
 function sampleSpacingLineOf(form: FormState): string | null {
   const voxelSize = shownValue(form, "voxel_size");
-  return typeof voxelSize === "number" ? messages.testSurfacesSampledEvery(voxelSize * SAMPLE_SPACING_PER_VOXEL_SIZE) : null;
+  const share = form.schemaProperties.grid_step?.automatic_voxels;
+  return typeof voxelSize === "number" && share !== undefined ? messages.testSurfacesSampledEvery(voxelSize * share) : null;
 }
 
 /**

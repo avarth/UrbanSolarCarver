@@ -22,7 +22,7 @@ function seen(viewpoint: Viewpoint, patches: number[][], columns: Record<string,
               view_from: "surfaces", below_horizon_open: false, features: null, ...header },
     quads: Float32Array.from(patches.flat()), values: arrays(columns), standing: arrays(standing), steep: Uint8Array.from(patches.map((patch) => (patch === UP ? 0 : 1))),
     ...marks,
-  }, viewpoint, included);
+  }, header.method ?? METHOD, viewpoint, included);
 }
 
 test("each case of a facade study has its mean, and what it loses against the case it is compared with", () => {
@@ -145,5 +145,4 @@ test("how it was calculated gives the rules of the viewpoint with the values use
   expect(features).toContain("Distant feature cells 0.5° by 0.25°, with 4 lines of sight");
   expect(features).not.toContain("50\u00a0%");
   expect(viewpointLineOf(of("standing", {}, { person_height_m: 1.7 }))).toBe("Standing person, eye height 1.7\u00a0m");
-  expect(viewMethodOf(viewStudyCardOf(seen("surface", [SOUTH], { open: [40] }), "none", null, 0))).toEqual([]);
 });

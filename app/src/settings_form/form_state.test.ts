@@ -473,6 +473,12 @@ test("a stored setting the engine ignores in the mode is not sent again; one the
   expect(analysisDiffersFromStored(state)).toBe(false);
 });
 
+test("the service says which stored settings a mode ignores", () => {
+  const modes = MODES.map((mode) => ({ ...mode, ignored_settings: mode.name === "time-based" ? ["max_slope_deg"] : [] }));
+  const settings = { mode: "time-based", balance_temperature: 99, max_slope_deg: 30 };
+  expect(valuesToSend(initialFormState({ schema: SCHEMA, modes, settings, gridPlan: null }))).toEqual({ mode: "time-based", balance_temperature: 99 });
+});
+
 test("a voxel size change sends the voxel size alone: the engine's sample spacing follows it (half the voxel size)", () => {
   const state = formReducer(storedProjectState({ mode: "daylight" }), { type: "values_changed", values: { voxel_size: 0.5 } });
   expect(valuesToSend(state)).toEqual({ mode: "daylight", voxel_size: 0.5 });

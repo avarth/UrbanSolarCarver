@@ -371,6 +371,9 @@ test("Settings names the mode and says when it is experimental; the values a mod
   expect(rendered.container.textContent).not.toContain("is experimental");
   rendered.rerender(<PanelInStep {...panelProps({ form: formFor("radiative_cooling") })} />);
   expect(rendered.container.textContent).toContain("Night cooling is experimental and assumes horizontal test surfaces.");
+  // The service says which modes are experimental, not the mode's name
+  rendered.rerender(<PanelInStep {...panelProps({ form: { ...formFor("daylight"), experimentalByMode: { daylight: true } } })} />);
+  expect(rendered.container.textContent).toMatch(/is experimental\./);
 });
 
 // A Views criterion looks at distant features or at targets (criteria/ViewTargetPicks.tsx)

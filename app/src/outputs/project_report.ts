@@ -14,7 +14,6 @@ import type { ViewStudyCard } from "../simulate/view_study_card";
 import { viewCaseName, viewPercent, viewComparisonOf, viewFeatureCasesOf, viewMethodOf, viewpointLineOf, viewSurfaceNotesOf, viewWarningsOf } from "../simulate/view_study_words";
 import { settingView } from "../settings_form/presentation";
 import type { PipelineStage, StageState } from "../stages";
-import { DEFAULT_STANDING_SLOPE } from "../viewer/viewpoint";
 import { cividis } from "../viewer/colour_scales";
 import { studyPaletteColour, valuePaletteOf } from "../viewer/study_palettes";
 import type { StudyStand, StudyStatistics } from "../viewer/study_values";
@@ -452,7 +451,7 @@ function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: st
 
 /** The surfaces left out of a view study because they do not suit its viewpoint, with their slope, area and share. */
 const unsuitableLine = (view: ViewStudyCard, area: number) =>
-  text.withArea(text.unsuitableSurfaces[view.viewpoint](formattedNumber(view.method?.standing_max_slope_deg ?? DEFAULT_STANDING_SLOPE)), `${square(area)}, ${viewPercent(view.unsuitableShare * 100)}`);
+  text.withArea(text.unsuitableSurfaces[view.viewpoint](formattedNumber(view.method.standing_max_slope_deg)), `${square(area)}, ${viewPercent(view.unsuitableShare * 100)}`);
 
 /** The results of a view study from its viewpoint: its scenarios in one table (a study of the building has one), then the distant features,
  *  the notes and the orientations. The surfaces left out are among the facts above them, so a warning says only what else is questionable. */
@@ -497,7 +496,7 @@ function studyPart(study: ReportStudy, index: number): string[] {
       ...rowIf(study.period !== null, text.period, () => study.period!),
       ...rowIf(target !== null && unit !== null, text.target, () => withUnit(formattedNumber(target!), unit!)),
       ...rowIf(card !== null && card.sunDayStep > 1, text.counted, () => messages.resultQuick(card!.sunDayStep)),
-      ...rowIf(view !== null && view.method !== null, text.rules, () => text.rulesPlace(messages.viewMethodTitle)),
+      ...rowIf(view !== null, text.rules, () => text.rulesPlace(messages.viewMethodTitle)),
     ]),
   ];
   if (view !== null && (view.rows.length > 0 || view.facesAwayShare > 0 || view.unsuitableShare > 0)) return [...head, ...viewPart(study, view)];
