@@ -38,6 +38,13 @@ export function viewWarningsOf(card: ViewStudyCard, exclusionsListed = false): s
           ...(card.unsupportedShare >= 0.01 ? [messages.viewUnsupportedSlope(viewPercent(card.unsupportedShare * 100))] : [])];
 }
 
+/** What the result card warns of: why there is no figure at all, and slopes with nothing under them, whose figures are too high. What else is
+ *  left out or counted is in the project report. */
+export function viewResultWarningsOf(card: ViewStudyCard): string[] {
+  if (card.rows.length > 0) return card.unsupportedShare >= 0.01 ? [messages.viewUnsupportedSlope(viewPercent(card.unsupportedShare * 100))] : [];
+  return card.unsuitableShare === 1 ? viewWarningsOf(card) : viewSurfaceNotesOf(card);
+}
+
 /** The viewpoint of *card* as a line: "Standing person, 1.5 m above the surface". */
 export function viewpointLineOf(card: ViewStudyCard): string {
   return messages.viewpointLine[card.viewpoint](withUnit(formattedNumber(card.method?.person_height_m ?? DEFAULT_PERSON_HEIGHT), messages.units.metres));
@@ -68,15 +75,6 @@ export function viewSurfaceNotesOf(card: ViewStudyCard): string[] {
   return [
     ...(card.facesAwayShare > 0 ? [messages.viewFacesAway(viewPercent(card.facesAwayShare * 100))] : []),
     ...(card.onNeighbors ? [messages.viewOnNeighbors] : []),
-  ];
-}
-
-/** What the figures of *card* leave out or take as open. */
-export function viewNotesOf(card: ViewStudyCard): string[] {
-  return [
-    ...viewSurfaceNotesOf(card),
-    ...(card.belowHorizonOpen && card.rows.length > 0 ? [messages.viewBelowHorizonOpen] : []),
-    ...(card.groundLeftOut ? [messages.resultGroundLeftOut] : []),
   ];
 }
 

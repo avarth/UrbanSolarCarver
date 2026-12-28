@@ -1,5 +1,6 @@
 // The 3D pictures of the project report. A second 3D view, outside the window, draws the same layers the workspaces draw, on white and
-// from the app's first view direction, and gives each picture as a JPEG data address, so the view on screen does not move. It is
+// from the
+// app's first view direction or the view the user chose, and gives each picture as a JPEG data address, so the view on screen does not move. It is
 // open only while a report is written.
 import * as THREE from "three";
 import type { CriterionCarvingSummary } from "../api_client/client";
@@ -10,9 +11,10 @@ import {
   buildingMassingLayer, carvedByCriterionLayer, contextLayer, envelopeLayer, keptVoxelColouring, keptVoxelsLayer, massingOutsideLayer, massingReceivedLayer,
   massingRoomLayer, baseVolumeLayer, maxVolumeLayer, splitScorePoints, studyValuesLayer, terrainLayer, testSurfacesLayer, viewBandLayer, type BandFeature, type LayerName,
 } from "../viewer/layers";
+import { northDirection } from "../viewer/compass";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
-import { ViewerScene } from "../viewer/scene";
+import { ViewerScene, type CameraView } from "../viewer/scene";
 import { voxelCentres, type ScorePoints } from "../viewer/score_points_decoder";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { viewBandOnRing, type ViewBand } from "../viewer/view_band";
@@ -39,6 +41,8 @@ export interface ReportGeometry {
   massingReceived: THREE.BufferGeometry | null;
   massingOutside: THREE.BufferGeometry | null;
   carvedByCriterion: CarvedByCriterion | null;
+  /** The view every picture is taken from, in local coordinates; null: the app's first view, with each picture framed on what it shows. */
+  view: CameraView | null;
 }
 
 /** The kept voxels of a criterion in the colours of their scores, and the range those run over (null: one colour, or heights). */
@@ -63,11 +67,23 @@ export interface ReportPainter {
   kept: (points: ScorePoints, carving: NonNullable<CriterionCarvingSummary["carving"]>) => KeptPicture | null;
   massing: () => string | null;
   study: (values: StudyValues, stand: StudyStand, range: [number, number]) => string | null;
+  /** The furthest the project has come among its surroundings, for its tile on the start screen: the massing, else the envelope, else the sites. A
+   *  morning sun lights it, from the north-east when the site is *southern*. */
+  overview: (southern: boolean) => string | null;
   dispose: () => void;
 }
 
 // The view looks down at about 36 degrees, so a site is lower in the picture than its sphere: the sphere's radius is cut to this share
 const SITE_FRAME_SHARE = 0.82;
+// A tile's picture has some of the surroundings around the maximum volume: more around a tall one, less around wide and low ones, whose
+// sphere is mostly empty
+const TILE_FRAME_SHARE_LOW = 0.8;
+const TILE_FRAME_SHARE_TALL = 1.2;
+// The sun of a tile's picture: a morning one, 60 degrees off the noon side, low enough for shadows that show the heights
+const TILE_SUN_FROM_NOON_DEGREES = 60;
+const TILE_SUN_ALTITUDE_DEGREES = 38;
+const TILE_SUN_INTENSITY = 4.2;
+const TILE_SKY_INTENSITY = 2.3;
 
 /** The area of a mesh's triangles, in m². */
 function areaOf(mesh: THREE.BufferGeometry): number {
@@ -127,8 +143,10 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
       drawn.push(name);
     }
     scene.setEnvelopeSeeThrough(envelopeSeeThrough);
-    scene.turnToFirstView();        // framing the band looks from lower down
-    if (band !== null) scene.frameBand(band);
+    if (geometry.view === null) scene.turnToFirstView();        // framing the band looks from lower down
+    else scene.showView(geometry.view);
+    if (band !== null) scene.frameBand(band);                   // from the side of the view
+    else if (geometry.view !== null) return scene.picture();
     else if (wholeSite && !siteBox.isEmpty()) scene.frameBox(siteBox.min.toArray(), siteBox.max.toArray(), { instant: true, closer: SITE_FRAME_SHARE });
     else scene.frameAll(true);
     return scene.picture();
@@ -184,6 +202,27 @@ export function openReportPainter(geometry: ReportGeometry): ReportPainter | nul
         massing_received: stand === "massing" ? massingReceived() : null,
         study_values: patches,
       }, { wholeSite: true, envelopeSeeThrough: stand === "envelope" });
+    },
+    overview: (southern) => {
+      const built = geometry.massing !== null ? { building_massing: massing(), massing_received: massingReceived() }
+        : geometry.envelope !== null ? { max_volume: maxVolume("ghost"), envelope: envelope() }
+          : { max_volume: maxVolume("solid"), test_surfaces: geometry.testSurfaces && surfaces(geometry.testSurfaces) };
+      if (geometry.massing === null && geometry.envelope === null && geometry.maxVolume === null && geometry.context === null && geometry.terrain === null) return null;
+      scene.setGroundAid("off");       // a ring with its bearings cannot be read at the size of a tile
+      take(built, { wholeSite: true });
+      if (geometry.view === null && geometry.maxVolume !== null) {      // nearer than the report's: around the volume alone, as test surfaces may reach far
+        geometry.maxVolume.computeBoundingBox();
+        const { min, max } = geometry.maxVolume.boundingBox!;
+        const tallness = Math.min(1, (max.z - min.z) / Math.max(max.x - min.x, max.y - min.y));
+        scene.frameBox(min.toArray(), max.toArray(), { instant: true, closer: THREE.MathUtils.lerp(TILE_FRAME_SHARE_LOW, TILE_FRAME_SHARE_TALL, tallness) });
+      }
+      const altitude = THREE.MathUtils.degToRad(TILE_SUN_ALTITUDE_DEGREES);
+      const [east, north] = northDirection(geometry.northDegrees + (southern ? TILE_SUN_FROM_NOON_DEGREES : 180 - TILE_SUN_FROM_NOON_DEGREES));
+      scene.setSunStudy([east * Math.cos(altitude), north * Math.cos(altitude), Math.sin(altitude)], true,
+                        { sunColour: colourToken("light-morning"), sunIntensity: TILE_SUN_INTENSITY, skyIntensity: TILE_SKY_INTENSITY });
+      const image = scene.picture(colourToken("picture-ground"));
+      scene.setSunStudy(null, false);
+      return image;
     },
     dispose: () => {
       scene.dispose();

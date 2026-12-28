@@ -198,7 +198,7 @@ class FakeService {
   projects: ProjectSummary[] = [
     { name: "Plot 7", created: "2026-10-17T09:00:00", modified: "2026-10-17T09:00:00", mode: "time-based", example: "perimeter_block" },
   ];
-  examples: ExampleInfo[] = [{ name: "perimeter_block", title: "Perimeter block", mode: "time-based", description: "A closed block.", project: null }];
+  examples: ExampleInfo[] = [{ name: "perimeter_block", title: "Perimeter block", modes: ["time-based"], needs_weather_file: false, description: "A closed block.", project: null }];
   folder: ProjectsFolderReply = { path: "D:\\USC projects", source: "default", can_change: true };
   /** Settings saves are refused with 409 (a run the page does not know of); false: they are stored. */
   refuseConfigSaves = false;
@@ -237,6 +237,10 @@ class FakeService {
       this.folder = { ...this.folder, path: "E:\\Other projects", source: "preference" };
       this.projects = this.projectsOfOtherFolder;
       return json({ status: "changed", path: this.folder.path, problem: null });
+    }
+    if (method === "POST" && path === "/api/projects-folder/move-projects") {
+      this.projects = [...this.projects, { name: "Plot 7", created: "2026-10-17T09:00:00", modified: "2026-10-17T09:00:00", mode: "time-based" }];
+      return json({ moved: ["Plot 7"], problems: [] });
     }
     const projectRoute = /^\/api\/projects\/([^/]+)(\/.*)?$/.exec(path);
     if (projectRoute === null) return json({ detail: "Not found" }, 404);
@@ -481,11 +485,12 @@ test("a project opened while the folder picker is open is closed when the folder
   let closePicker: () => void = () => {};
   service.pickerClosesWhen = new Promise((resolve) => { closePicker = resolve; });
   await renderApp(service);
+  // The start screen waits while the picker is open; the window that names a new project was open before it here, as nothing in the page can have it.
+  click(page().querySelector(".start-new-project")!);
   click(buttonNamed("Change folder"));
   await settle();
-  // The start screen waits while the picker is open; a project is opened past it here, as nothing in the page can.
-  type(page().querySelector<HTMLInputElement>(".start-name-field")!, "Plot 9");
-  await act(async () => page().querySelector(".start-new-project")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  type(dialog().querySelector("input")!, "Plot 9");
+  await act(async () => dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   await settle();
   expect(topBarMenuButton()!.textContent).toContain("Plot 9");
   await act(async () => closePicker());
@@ -516,6 +521,10 @@ test("a changed projects folder shows its path and reads the project list again"
   expect(page().querySelector(".start-projects-folder")!.textContent).toContain("E:\\Other projects");
   expect(startChoice("Elsewhere")).toBeDefined();
   expect(startChoice("Plot 7")).toBeUndefined();
+  await act(async () => click(buttonNamed("Move project", dialog())));
+  await settle();
+  expect(service.requests).toContain("POST /api/projects-folder/move-projects");
+  expect(startChoice("Plot 7")).toBeDefined();      // the list is read again after the move
 });
 
 test("a refusal without a reason is said in a sentence with its status, not as the error's name", async () => {

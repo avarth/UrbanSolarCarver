@@ -1,56 +1,49 @@
 // The result card in the bottom right corner of Simulate's view (simulate design, section 3), for the selected study of sun or sky: a table of
-// the cases on the study's surfaces (the empty site, the maximum volume, what the study has on the site), with the mean, the lowest tenth
-// (10th percentile), the reduction against the empty site and, with a target, the share of points at or above it. The faces of the study's
-// building have a table of their own ("The massing"), with the reduction by its own shade, and one by orientation in a fold, closed at first,
-// so the card stays small over the view. A table without points is left out, and a result without test points shows no card.
+// the cases on the study's surfaces (the empty site, the maximum volume, what the study has on the site), with the mean, the reduction
+// against the empty site and, with a target, the share of points at or above it; and how that loss is spread. The faces of the study's
+// building have a table of their own ("The massing"), by orientation. A table without points is left out, and a result without test
+// points shows no card. How the figures are calculated is in the documentation and in the project report, not here (user, 2026-12-27).
 import { messages } from "../messages";
 import { formattedNumber } from "../format_numbers";
-import { FACING_GROUPS, type StudyStatistics } from "../viewer/study_values";
-import { FiguresTable, type FiguresRow } from "./FiguresTable";
+import { FACING_GROUPS } from "../viewer/study_values";
+import { FiguresTable } from "./FiguresTable";
+import { LossSpread } from "./LossSpread";
 import { ResultCardFrame } from "./ResultCardFrame";
 import type { StudyCard } from "./study_card";
 import { viewPercent } from "./view_study_words";
 
-const hasPoints = (statistics: StudyStatistics | null): statistics is StudyStatistics => statistics !== null && !Number.isNaN(statistics.mean);
+interface ResultCardProps {
+  card: StudyCard;
+  /** The view is coloured by the share each point keeps, and the switch to and from it. */
+  whereShown: boolean;
+  onShowWhere: (shown: boolean) => void;
+}
 
-const rowOf = (name: string, { mean, lowestTenth, shareAtTarget, keptShare }: StudyStatistics): FiguresRow =>
-  ({ name, mean, lowestTenth, shareAtTarget, lost: keptShare === null ? null : Math.max(0, 1 - keptShare) });
-
-export function ResultCard({ card }: { card: StudyCard }) {
-  const { unit, rows, groundLeftOut, sunDayStep } = card;
-  const own = card.building !== null && hasPoints(card.building.statistics) ? card.building : null;
-  if (rows.length === 0 && own === null) return null;           // a result without test points has nothing to say
-  const orientations = own === null ? [] : FACING_GROUPS.flatMap((group) => {
-    const statistics = own.byFacing[group];
-    return hasPoints(statistics) ? [rowOf(messages.resultFacings[group], statistics)] : [];
+export function ResultCard({ card, whereShown, onShowWhere }: ResultCardProps) {
+  const { rows, loss, sunDayStep, building } = card;
+  if (rows.length === 0 && building === null) return null;           // a result without test points has nothing to say
+  const ofPercent = card.unit === messages.units.percent;
+  const format = ofPercent ? viewPercent : formattedNumber, unit = ofPercent ? undefined : card.unit;
+  const facings = building === null ? [] : FACING_GROUPS.flatMap((group) => {
+    const figures = building.byFacing[group];
+    return figures === null ? [] : [{ name: messages.resultFacings[group], ...figures }];
   });
-  const ofPercent = unit === messages.units.percent;
-  const format = ofPercent ? viewPercent : formattedNumber;
-  const selfShading = { title: messages.resultSelfShading, help: messages.resultSelfShadingHelp };
   return (
     <ResultCardFrame>
       {sunDayStep > 1 && <p className="result-card-note">{messages.resultQuick(sunDayStep)}</p>}
-      {!ofPercent && <p className="result-card-note">{messages.resultUnit(unit)}</p>}
       {rows.length > 0 && (
         <div className="result-card-block">
-          {own !== null && <h3>{messages.resultSurroundings}</h3>}
-          <FiguresTable title={messages.studyAccountFor} label={messages.resultSurroundings} format={format}
-                        decrease={{ title: messages.viewColumns.lost, help: messages.viewLostNote.building }}
+          {building !== null && <h3>{messages.resultSurroundings}</h3>}
+          <FiguresTable title={messages.studyAccountFor} label={messages.resultSurroundings} unit={unit} format={format}
                         rows={rows.map((row) => ({ ...row, name: messages.studyStands[row.case] }))} />
-          {groundLeftOut && <p className="result-card-note">{messages.resultGroundLeftOut}</p>}
+          {loss !== null && <LossSpread spread={loss} stand={messages.studyStands[rows.at(-1)!.case]} whereShown={whereShown} onShowWhere={onShowWhere} />}
         </div>
       )}
-      {own !== null && (
-        <div className="result-card-block result-card-building">
-          <h3>{messages.resultBuilding[own.stand]}</h3>
-          <FiguresTable title={messages.resultFacingColumn} label={messages.resultBuilding[own.stand]} format={format} decrease={selfShading}
-                        rows={[rowOf(messages.resultAllFaces, own.statistics)]} />
-          {orientations.length > 1 && (
-            <details className="result-card-facings-fold">
-              <summary>{messages.resultByFacing}</summary>
-              <FiguresTable title={messages.resultFacingColumn} label={messages.resultByFacing} format={format} decrease={selfShading} rows={orientations} />
-            </details>
-          )}
+      {building !== null && (
+        <div className="result-card-block">
+          <h3>{messages.resultBuilding[building.stand]}</h3>
+          <FiguresTable title={messages.resultFacingColumn} label={messages.resultBuilding[building.stand]} unit={unit} format={format}
+                        rows={[{ name: messages.resultAllFaces, ...building.figures }, ...(facings.length > 1 ? facings : [])]} />
         </div>
       )}
     </ResultCardFrame>

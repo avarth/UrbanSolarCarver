@@ -90,10 +90,9 @@
 .study-label-row, .viewpoint-switch-label { display: flex; align-items: center; gap: var(--space-unit); }
 .study-field-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
-/* Where a view study looks from, in its settings and on its result card. */
+/* Where a view study looks from, in its settings. */
 .study-viewpoint { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
 .viewpoint-switch { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-unit); }
-.view-result-card .viewpoint-switch > span { color: var(--colour-muted); font-size: var(--text-secondary); }
 .view-include { display: flex; align-items: center; gap: var(--space-unit); font-size: var(--text-secondary); }
 .view-warning { margin: 0; color: var(--colour-error); font-size: var(--text-secondary); }
 
@@ -164,19 +163,17 @@
 .result-card-facings { width: 100%; border-collapse: collapse; font-size: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .result-card-facings th, .result-card-facings td { padding: 2px 0 2px 8px; text-align: right; vertical-align: bottom; font-weight: 400; }
 .result-card-facings th:first-child { padding-left: 0; text-align: left; }
-.result-card-facings tbody th, .figures-table-decrease { white-space: nowrap; }
+.result-card-facings tbody th { white-space: nowrap; }
 .result-card-facings thead th { color: var(--colour-muted); }
-.result-card-facings ~ .result-card-note, .view-result-card .result-card-note { margin: 8px 0 0; }
-.view-result-card .view-card-viewpoint { margin: 4px 0 8px; }
-.view-result-card .view-warning, .view-result-card .view-include { margin: 0 0 6px; }
-.view-method dl { margin: 4px 0 0; }
-.view-method dl > div { display: grid; grid-template-columns: 38% 1fr; gap: 10px; padding: 3px 0; border-top: 1px solid var(--colour-line); }
-.view-method dt { color: var(--colour-muted); }
-.view-method dd { margin: 0; }
+.view-result-card .view-warning { margin: 0 0 6px; }
+.loss-spread { display: flex; flex-wrap: wrap; margin-top: 8px; }
+.loss-spread h3 { flex-basis: 100%; margin: 0; }
+.result-card .loss-spread-where { order: 5; margin-top: 8px; border: 1px solid var(--colour-accent); }
+.result-card .loss-spread-where[aria-pressed="true"] { background: var(--colour-accent); color: var(--colour-panel); }
 .viewer-pane:has(.result-card) .viewer-legend { bottom: 124px; }
 .viewer-pane:has(.result-card-minimised) .viewer-legend { bottom: 56px; }
-.viewer-pane:has(.result-card-building:not(:has(.result-card-facings-fold[open]))) .viewer-legend { bottom: 200px; }
-.viewer-pane:has(.result-card-facings-fold[open]) .viewer-legend { bottom: 300px; }
+.viewer-pane:has(.loss-spread) .viewer-legend { bottom: 250px; }
+.viewer-pane:has(.result-card-block + .result-card-block) .viewer-legend { bottom: 420px; }
 
 /* Up to 1000 px the popover goes under the panel instead of beside it. */
 @media (max-width: 1000px) {

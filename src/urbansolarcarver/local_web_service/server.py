@@ -33,9 +33,9 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
-from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, location_data, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
+from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, location_data, project_move, project_pictures, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
 from .api_models import (
-    CarvingUpdatesRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
+    CarvingUpdatesRequest, ReportViewRequest, DrawnSurfaceRequest, FacingIntoMassReply, GroundOutline, OutlinesReply, PickedSurfacesRequest, SurfacePicksReply, SurfaceSetNameRequest, TerrainHeightsReply,
     TerrainHeightsRequest,
 )
 from .api_models import (
@@ -44,7 +44,7 @@ from .api_models import (
     ContextBlocksReply, ContextBlocksRequest,
     CancelRunReply, ColdPeriodReply, ConfigErrorReply, ConfigReply, ConfigValuesRequest, CreateCriterionRequest, CreateProjectRequest,
     CriterionEntry, CriterionOrderRequest, CriterionSettingsReply, ErrorDetailReply, ExampleInfo, ExampleProject, FieldErrorReply, HealthReply, InputFileInfo, InputFilesReply, InspectedFile, InspectReply, MissingInputsReply, ModeInfo, ProjectDetail, RemovedInputsReply, RestoreOriginalRequest, RestoreRemovedInputRequest,
-    ProjectsFolderChoiceReply, ProjectsFolderReply, ProjectsFolderSource, ProjectSummary, RenameProjectRequest, RunSummary, SkippedSurfaces, SkyDome, StageStatusReply, StartRunReply, StartRunRequest, StoredFileChangedReply, SunChart, SunPath, SunPositions, TurnSurfacesRequest,
+    MoveProjectsReply, ProjectsFolderChoiceReply, ProjectsFolderReply, ProjectsFolderSource, ProjectSummary, RenameProjectRequest, RunSummary, SkippedSurfaces, SkyDome, StageStatusReply, StartRunReply, StartRunRequest, StoredFileChangedReply, SunChart, SunPath, SunPositions, TurnSurfacesRequest,
     UpdateCriterionRequest, AddStudyRequest, ReorderStudiesRequest, StudiesReply, StudyEntry, StudyWithState, UpdateStudyRequest,
     NewLibraryEntryRequest, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingRequest, TypicalBuildingWeightsReply,
     TypicalBuildingProgressReply, UpdateLibraryEntryRequest, MaxVolumeSourceRequest, SitesReply, SitesRequest, HeightsJson,
@@ -176,6 +176,7 @@ class _ProjectsFolderInUse:
     def __init__(self, store: ProjectStore, worker: RunWorker, source: ProjectsFolderSource, device: str):
         self._current = _FolderState(store, worker, source)     # replaced whole, so a reader never sees a store of one folder with a worker of another
         self._device = device
+        self._store_before: ProjectStore | None = None          # of the folder used before the last switch, whose projects can be moved here
         self.folder_lock = threading.Lock()
         self.picker_lock = threading.Lock()     # one folder picker at a time
 
@@ -192,15 +193,11 @@ class _ProjectsFolderInUse:
         return self._current.source
 
     def can_change(self) -> bool:
-        current = self._current
-        return current.source != "command_line" and current.worker.active_project() is None
+        return self._current.worker.active_project() is None
 
     def refuse_unless_changeable(self) -> None:
-        """Raises ProjectError (409) when the folder was given on the command line or a run is active."""
-        current = self._current
-        if current.source == "command_line":
-            raise ProjectError("The projects folder was given with --projects-folder; start without it to change the folder here.", status_code=409)
-        active_project = current.worker.active_project()
+        """Raises ProjectError (409) when a run is active."""
+        active_project = self._current.worker.active_project()
         if active_project is not None:
             raise ProjectError(f"A run of project '{active_project}' is active. Wait for it to finish or cancel it before changing the projects folder.",
                                status_code=409)
@@ -216,8 +213,21 @@ class _ProjectsFolderInUse:
                 user_preferences.write_projects_folder_preference(folder)
             except OSError as error:
                 raise ProjectError(f"The folder {folder} cannot be used as the projects folder: {error}", status_code=422) from error
-            store = ProjectStore(folder, self._device)
+            store, earlier = ProjectStore(folder, self._device), self.store
             self._current = _FolderState(store, self._current.worker.for_store(store), "preference")
+            if earlier.projects_folder.resolve() != folder.resolve():
+                self._store_before = earlier
+
+    def move_projects_here(self) -> MoveProjectsReply:
+        """Move the projects of the folder used before to the one in use. No run starts and no switch happens meanwhile.
+
+        ProjectError (409) when a run is active, or the folder was not changed since the start.
+        """
+        with self.folder_lock:
+            self.refuse_unless_changeable()
+            if self._store_before is None:
+                raise ProjectError("The projects folder has not been changed, so there are no projects to move.", status_code=409)
+            return project_move.move_projects(self._store_before, self.store)
 
 
 class _FrontEndFiles(StaticFiles):
@@ -240,8 +250,7 @@ def create_app(projects_folder: Path, token: str, port: int, device: str = "auto
     *worker* defaults to a RunWorker for *device*; a given worker brings its own ProjectStore, which the
     routes then use, so its projects folder is the one that counts. *warm_up* defaults to a GpuWarmUp that
     is never started (the state stays ``not_started``); ``usc ui`` passes one it has started.
-    *projects_folder_source* says where the folder came from (``command_line``, ``preference`` or ``default``); a folder
-    from the command line cannot be changed in the app. *choose_folder_function* shows the folder picker and *open_folder_function*
+    *projects_folder_source* says where the folder came from (``command_line``, ``preference`` or ``default``). *choose_folder_function* shows the folder picker and *open_folder_function*
     opens a project's folder in the file manager (tests give fakes).
     A *static_folder* without ``index.html`` (the front-end is not built) leaves the app with the API only.
     """
@@ -306,6 +315,16 @@ def _example_input_files(example: ExampleProject) -> list[tuple[str, str, bytes]
     return files
 
 
+def _example_info(example: ExampleProject, project: str | None) -> ExampleInfo:
+    """An example as the start screen lists it; *project* was made from it."""
+    modes = list(dict.fromkeys([example.mode, *(criterion.mode for criterion in example.more_criteria if not criterion.bypassed)]))
+    # A mode that reads only the sun's position works from the example's typed location
+    reads_weather = any(MODES[mode].needs_epw and not MODES[mode].sun_position_only for mode in modes)
+    return ExampleInfo(name=example.name, title=example.title, description=example.description, modes=modes,
+                       needs_weather_file=reads_weather and not example.weather, picture=project_pictures.example_picture_fingerprint(example.name),
+                       project=project)
+
+
 def _same_project(first_name: str, second_name: str) -> bool:
     """Whether two request names address one project folder (Windows folder names ignore letter case)."""
     return validate_project_name(first_name).lower() == validate_project_name(second_name).lower()
@@ -349,7 +368,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
             status = stage_status_reply(store, name)
             project_json = store.read_project_json(name)
             return ProjectDetail(
-                name=summary.name, created=summary.created, modified=summary.modified, example=summary.example,
+                name=summary.name, created=summary.created, modified=summary.modified, example=summary.example, picture=summary.picture,
                 settings=store.read_settings(name),
                 inputs={role: store.input_files(name, role) for role in (*MESH_ROLES, WEATHER_ROLE)},
                 joined_bounds=store.joined_bounds(name), weather_location=store.weather_location(name),
@@ -358,7 +377,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
                 carving_chain=project_json.carving_chain, criteria=project_json.criteria,
                 criterion_status=status.criteria, mode_to_choose=project_json.mode_to_choose,
                 carving_updates_itself=project_json.carving_updates_itself,
-                inspect_prompt_answered=project_json.inspect_prompt_answered)
+                inspect_prompt_answered=project_json.inspect_prompt_answered, report_view=project_json.report_view)
 
     def run_folder_of(name: str) -> Path:
         return folder_in_use.store.open(name) / RUN_FOLDER
@@ -390,7 +409,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
             raise ProjectError("The folder picker is already open on this computer.", status_code=409)
         try:
             try:
-                chosen_folder = choose_folder_function(folder_in_use.store.projects_folder)
+                chosen_folder = choose_folder_function(folder_picker.user_folder())
             except FolderPickerUnavailable as error:
                 return ProjectsFolderChoiceReply(status="unavailable", path=str(folder_in_use.store.projects_folder), problem=str(error))
             if chosen_folder is None:
@@ -399,6 +418,11 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
             return ProjectsFolderChoiceReply(status="changed", path=str(folder_in_use.store.projects_folder), problem=None)
         finally:
             folder_in_use.picker_lock.release()
+
+    @router.post("/projects-folder/move-projects", responses={409: _ERROR_RESPONSES[409]})
+    def move_projects() -> MoveProjectsReply:
+        """Move the projects of the folder used before the last change to the folder in use; one whose name is taken there stays."""
+        return folder_in_use.move_projects_here()
 
     @router.get("/projects")
     def list_projects() -> list[ProjectSummary]:
@@ -414,8 +438,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     def examples() -> list[ExampleInfo]:
         examples_in_order = read_examples()
         project_of_example = folder_in_use.store.projects_of_examples({example.name: example.title for example in examples_in_order})
-        return [ExampleInfo(name=example.name, title=example.title, description=example.description, mode=example.mode,
-                            project=project_of_example[example.name]) for example in examples_in_order]
+        return [_example_info(example, project_of_example[example.name]) for example in examples_in_order]
+
+    @router.get("/examples/{example}/picture", responses={404: {"model": ErrorDetailReply, "description": "There is no such example, or it has no picture."}})
+    def example_picture(example: str) -> FileResponse:
+        """The picture of a packaged example on the start screen."""
+        if example not in {candidate.name for candidate in read_examples()} or not project_pictures.example_picture_path(example).is_file():
+            raise ProjectError(f"There is no picture of an example '{example}'.", status_code=404)
+        return FileResponse(project_pictures.example_picture_path(example), headers=NO_CACHE)
 
     @router.post("/projects/{name}/examples/{example}", responses={404: {"model": ErrorDetailReply, "description": "There is no such example."}, **_ERROR_RESPONSES})
     def create_example_project(name: str, example: str) -> ProjectDetail:
@@ -801,6 +831,35 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
             project_json = store.read_project_json(name)
             project_json.carving_updates_itself = request.on
             store.write_project_json(name, project_json)
+        return Response(status_code=204)
+
+    @router.put("/projects/{name}/report-view", status_code=204, response_class=Response, responses=_ERROR_RESPONSES)
+    def set_report_view(name: str, request: ReportViewRequest) -> Response:
+        """The view of the project report's 3D pictures (Outputs > Report); null: the standard one. A choice of the page's, not of a
+        result: it is stored during a run too."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            project_json = store.read_project_json(name)
+            project_json.report_view = request.view
+            store.write_project_json(name, project_json)
+        return Response(status_code=204)
+
+    @router.get("/projects/{name}/picture", responses=_ERROR_RESPONSES)
+    def project_picture(name: str) -> FileResponse:
+        """The project's picture on the start screen; 404 before it has one."""
+        store = folder_in_use.store
+        with store.project_lock(name):
+            path = project_pictures.picture_path(store, name)
+        return FileResponse(path, headers=NO_CACHE)
+
+    @router.put("/projects/{name}/picture/{fingerprint}", status_code=204, response_class=Response, responses=_ERROR_RESPONSES)
+    def save_project_picture(name: str, fingerprint: str, file: UploadFile = File(...)) -> Response:
+        """Store the picture the app drew of the project (a JPEG), with the fingerprint of what it shows. It is no input and no setting:
+        nothing goes out of date and the project does not count as changed."""
+        store = folder_in_use.store
+        data = file.file.read(project_pictures.MAX_FILE_BYTES + 1)
+        with store.project_lock(name):
+            project_pictures.save_picture(store, name, fingerprint, data)
         return Response(status_code=204)
 
     @router.post("/projects/{name}/inspect-prompt-answered", status_code=204, response_class=Response, responses=_ERROR_RESPONSES)

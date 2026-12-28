@@ -335,6 +335,25 @@ class RestoreBaseImageRequest(BaseModel):
     opacity: float = Field(ge=0, le=1)
 
 
+ViewCoordinate = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class ReportViewJson(BaseModel):
+    """The camera of the project report's 3D pictures, chosen in Outputs: where it stands and what it looks at, in the model's coordinates (m)."""
+    position: tuple[ViewCoordinate, ViewCoordinate, ViewCoordinate]
+    target: tuple[ViewCoordinate, ViewCoordinate, ViewCoordinate]
+
+    @model_validator(mode="after")
+    def _looks_somewhere(self) -> "ReportViewJson":
+        if self.position == self.target:
+            raise ValueError("The view needs two different points: where it is seen from and what it looks at.")
+        return self
+
+
+class ReportViewRequest(BaseModel):
+    view: ReportViewJson | None     # None: back to the standard view
+
+
 class ProjectJson(BaseModel):
     """The content of a project's project.json."""
     name: str
@@ -377,6 +396,7 @@ class ProjectJson(BaseModel):
     # setting); "typed" while no location is typed
     time_zone_origin: TimeZoneOrigin = "typed"
     base_image: BaseImageJson | None = None    # the user's map or plan under the model in the 3D view (base_image.py)
+    report_view: ReportViewJson | None = None  # None: the pictures of the project report have the app's first view
 
     @model_validator(mode="before")
     @classmethod
@@ -625,6 +645,7 @@ class ProjectSummary(BaseModel):
     modified: str               # ISO 8601, UTC: newest modification time of project.json and config.yaml
     mode: str
     example: str | None = None  # the example the project came from (examples.json name), None for other projects
+    picture: str | None = None  # the fingerprint of the project's picture (project_pictures.py), None before it has one
 
 
 class GridPlanReply(BaseModel):
@@ -647,7 +668,7 @@ class ProjectsFolderReply(BaseModel):
     """The folder the projects live in, where that choice came from, and whether the browser may change it now."""
     path: str
     source: ProjectsFolderSource
-    can_change: bool            # false when the folder came from the command line, or while a run is active
+    can_change: bool            # false while a run is active
 
 
 class ProjectsFolderChoiceReply(BaseModel):
@@ -655,6 +676,18 @@ class ProjectsFolderChoiceReply(BaseModel):
     status: Literal["changed", "cancelled", "unavailable"]
     path: str                   # the projects folder after the request
     problem: str | None         # why the picker is unavailable; None otherwise
+
+
+class ProjectNotMoved(BaseModel):
+    """A project that stayed in the earlier projects folder, or whose original did, and why."""
+    name: str
+    reason: str
+
+
+class MoveProjectsReply(BaseModel):
+    """The projects moved from the projects folder used before, and what went wrong for others."""
+    moved: list[str]
+    problems: list[ProjectNotMoved]
 
 
 class ConfigReply(BaseModel):
@@ -1101,6 +1134,7 @@ class ExampleProject(BaseModel):
     distant_features: list[ExampleDistantFeature] = []   # optional: what its Views criteria keep in view
     drawn_test_surfaces: list[ExampleDrawnSurface] = []  # optional: test surfaces drawn on the ground
     picked_test_surfaces: list[ExamplePickedSurface] = []    # optional: test surfaces picked on the context or the maximum volume
+    report_view: ReportViewJson | None = None       # optional: the view of the project report's pictures
 
 
 class ExampleInfo(BaseModel):
@@ -1108,7 +1142,9 @@ class ExampleInfo(BaseModel):
     name: str
     title: str
     description: str
-    mode: str
+    modes: list[str]            # of its criteria that are on, in carving order, each once
+    needs_weather_file: bool    # a criterion reads weather data and the example comes without a file: the user adds one
+    picture: str | None = None  # the fingerprint of its picture, None without one
     project: str | None = None  # the existing project made from this example (the most recently modified), None when there is none
 
 
@@ -1228,6 +1264,7 @@ class ProjectDetail(BaseModel):
     created: str                # ISO 8601, UTC
     modified: str               # ISO 8601, UTC
     example: str | None = None  # as in ProjectSummary: the app offers "Reset to the example" when it is set
+    picture: str | None = None  # as in ProjectSummary
     settings: dict              # without the paths and device the service owns; the shared ones and those of one criterion (default: the first)
     inputs: dict[str, list[InputFileInfo]]      # role -> files, for every role
     joined_bounds: list[list[float]] | None     # as in InputFilesReply
@@ -1244,6 +1281,7 @@ class ProjectDetail(BaseModel):
     mode_to_choose: bool = False    # as in ProjectJson
     carving_updates_itself: bool = True     # as in ProjectJson
     inspect_prompt_answered: bool = False   # as in ProjectJson
+    report_view: ReportViewJson | None = None   # as in ProjectJson
 
 
 class CancelRunReply(BaseModel):

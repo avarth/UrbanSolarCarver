@@ -2,8 +2,8 @@
 // study of the new building, which has one case, its faces by the way they face. The points without a figure (ground under the buildings,
 // surfaces that face none of the chosen distant features, surfaces that do not suit the viewpoint) are in none of them. The Simulate view and
 // the project report read the same figures from here.
-import { columnOf, countedPoints, distributionOf, facingGroups, FACING_GROUPS, OPEN_COLUMN, patchFacing, ROOF_NORMAL_Z, shareAtOrAbove, valuesAt,
-  type FacingGroup, type StudyStand } from "../viewer/study_values";
+import { columnOf, countedPoints, facingGroups, FACING_GROUPS, lossSpreadOf, meanOf, OPEN_COLUMN, patchFacing, ROOF_NORMAL_Z, shareAtOrAbove, valuesAt,
+  type FacingGroup, type LossSpread, type StudyStand } from "../viewer/study_values";
 import { FACES_AWAY, INSIDE_NEIGHBOR, type MeansByColumn, type ViewMethod } from "../viewer/study_values_decoder";
 import { suits, type SeenValues, type Viewpoint } from "../viewer/viewpoint";
 
@@ -15,7 +15,6 @@ export type ViewCase = typeof WITHOUT_CONTEXT | StudyStand;
 
 interface Figures {
   mean: number;
-  lowestTenth: number;
   /** The share of points (0 to 1) at or above the target; null without one. */
   shareAtTarget: number | null;
 }
@@ -25,6 +24,8 @@ export interface ViewCaseRow extends Figures {
   /** The share of the compared case's view that this case takes away (0 to 1): the empty site against the site without neighbors, the
    *  others against the empty site. Null without that case, or when it sees nothing. */
   lost: number | null;
+  /** How that loss is spread over the points; null without the compared case. */
+  loss: LossSpread | null;
 }
 
 export interface ViewStudyCard {
@@ -46,8 +47,6 @@ export interface ViewStudyCard {
   unsupportedShare: number;
   /** The project has no terrain, so the directions below the horizon count as open (the metrics that look there). */
   belowHorizonOpen: boolean;
-  /** Points on ground under the building or under a neighbor were left out. */
-  groundLeftOut: boolean;
   /** Surfaces that face up stand on a neighbor's roof, so there is no case without neighbors: it would remove what they stand on. */
   onNeighbors: boolean;
   /** The rules and tolerances of the calculation; null for a result that does not record them. */
@@ -57,19 +56,20 @@ export interface ViewStudyCard {
 interface Column {
   values: Float32Array;
   mean: number;
-  lowestTenth: number;
 }
 
 /** What the card needs that does not depend on the target. */
 export interface ViewStudyCardParts {
+  /** The points the cases and their losses are taken over. */
+  counted: Uint32Array;
   card: Omit<ViewStudyCard, "rows" | "byFacing">;
-  cases: { case: ViewCase; column: Column; lost: number | null }[];
+  cases: { case: ViewCase; column: Column; lost: number | null; loss: LossSpread | null }[];
   byFacing: { facing: FacingGroup; column: Column }[];
 }
 
 function columnAt(values: Float32Array, indices: Uint32Array): Column {
   const picked = valuesAt(values, indices);
-  return { values: picked, ...distributionOf(picked) };
+  return { values: picked, mean: meanOf(picked) };
 }
 
 const caseOf = (column: string): ViewCase => (column === OPEN_COLUMN ? "none" : column as ViewCase);
@@ -97,7 +97,8 @@ export function viewStudyCardPartsOf(values: SeenValues, stand: StudyStand, nort
   const cases = columns.map((column) => {
     const compared = column === WITHOUT_CONTEXT ? undefined : held.get(column === OPEN_COLUMN ? WITHOUT_CONTEXT : OPEN_COLUMN);
     const own = held.get(column)!;
-    return { case: caseOf(column), column: own, lost: compared === undefined || compared.mean <= 0 ? null : 1 - own.mean / compared.mean };
+    return { case: caseOf(column), column: own, lost: compared === undefined || compared.mean <= 0 ? null : 1 - own.mean / compared.mean,
+             loss: compared === undefined ? null : lossSpreadOf(own.values, compared.values) };
   });
   const isCounted = new Uint8Array(count);
   for (const point of counted) isCounted[point] = 1;
@@ -111,20 +112,20 @@ export function viewStudyCardPartsOf(values: SeenValues, stand: StudyStand, nort
       from, viewpoint, unit: header.unit, features: features.length > 1 ? features.map((feature) => ({ name: feature.name, means: feature[viewpoint][included ? "all" : "suitable"] })) : [],
       unsuitableShare: shareOf(unsuitable, seen), included, facesAwayShare: shareOf(away, included ? seen : seen - unsuitable),
       unsupportedShare: viewpoint === "standing" ? shareOf(header.unsupported_slope_count?.[included ? "all" : "suitable"] ?? 0, included ? seen : seen - unsuitable) : 0,
-      belowHorizonOpen: header.below_horizon_open === true, groundLeftOut: onGround > 0, onNeighbors, method: header.method ?? null,
+      belowHorizonOpen: header.below_horizon_open === true, onNeighbors, method: header.method ?? null,
     },
-    cases, byFacing: byFacing.length > 1 ? byFacing : [],
+    counted, cases, byFacing: byFacing.length > 1 ? byFacing : [],
   };
 }
 
 const figuresOf = (column: Column, target: number | null): Figures =>
-  ({ mean: column.mean, lowestTenth: column.lowestTenth, shareAtTarget: shareAtOrAbove(column.values, target) });
+  ({ mean: column.mean, shareAtTarget: shareAtOrAbove(column.values, target) });
 
 /** The card from its *parts*, at *target* (the low end by value, which "at target" reads). */
 export function viewStudyCardFromParts(parts: ViewStudyCardParts, target: number | null): ViewStudyCard {
   return {
     ...parts.card,
-    rows: parts.cases.map((each) => ({ case: each.case, ...figuresOf(each.column, target), lost: each.lost })),
+    rows: parts.cases.map((each) => ({ case: each.case, ...figuresOf(each.column, target), lost: each.lost, loss: each.loss })),
     byFacing: parts.byFacing.map(({ facing, column }) => ({ facing, ...figuresOf(column, target) })),
   };
 }

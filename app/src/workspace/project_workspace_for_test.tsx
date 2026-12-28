@@ -210,6 +210,9 @@ export class FakeService {
   carvingUpdatesItself = true;
   /** The body of every PUT carving-updates. */
   readonly carvingUpdateChoices: { on: boolean }[] = [];
+  /** The body of every PUT report-view; refused with 500 while *refusesReportViews*. */
+  readonly reportViews: { view: { position: number[]; target: number[] } | null }[] = [];
+  refusesReportViews = false;
   // Surface sets (design/test-surfaces-on-context.md)
   /** The picks of each picked set by its stored file, as GET surface-sets/{file}/picks gives them and POST surface-sets/picked stores them. */
   surfacePicks: Record<string, SurfacePick[]> = {};
@@ -461,6 +464,10 @@ export class FakeService {
     }
     if (method === "POST" && path === "/mode-chosen") return new Response(null, { status: 204 });
     if (method === "POST" && path === "/inspect-prompt-answered") return new Response(null, { status: 204 });
+    if (method === "PUT" && path === "/report-view") {
+      this.reportViews.push(JSON.parse(String(init!.body)));
+      return this.refusesReportViews ? new Response(JSON.stringify({ message: "disk full" }), { status: 500 }) : new Response(null, { status: 204 });
+    }
     if (method === "PUT" && path === "/carving-updates") {
       const choice = JSON.parse(String(init!.body)) as { on: boolean };
       this.carvingUpdateChoices.push(choice);

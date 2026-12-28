@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from urbansolarcarver.local_web_service.project_pictures import EXAMPLE_PICTURE_FILE_NAME
 from urbansolarcarver.local_web_service.projects import SERVICE_OWNED_SETTINGS
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import UserConfig
@@ -19,7 +20,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_FOLDER = REPOSITORY_ROOT / "src" / "urbansolarcarver"
 EXAMPLE_PROJECTS_FOLDER = PACKAGE_FOLDER / "example_projects"
 WEATHER_FILE_NAME = "USA_CO_Golden-NREL.724666_TMY3.epw"
-MAXIMUM_EXAMPLE_PROJECTS_BYTES = 2_750_000
+MAXIMUM_EXAMPLE_PROJECTS_BYTES = 3_000_000
 APP_FOLDER = REPOSITORY_ROOT / "app"
 BUILD_INFO_PATH = PACKAGE_FOLDER / "ui_static" / "build_info.json"
 
@@ -33,7 +34,7 @@ def source_of(packaged_file: Path) -> Path:
 
 
 def packaged_files():
-    return [path for path in EXAMPLE_PROJECTS_FOLDER.rglob("*") if path.is_file() and path.name != "examples.json"]
+    return [path for path in EXAMPLE_PROJECTS_FOLDER.rglob("*") if path.is_file() and path.name not in ("examples.json", EXAMPLE_PICTURE_FILE_NAME)]
 
 
 def test_packaged_examples_match_the_examples_folder():
@@ -43,7 +44,7 @@ def test_packaged_examples_match_the_examples_folder():
         assert packaged.read_bytes() == source.read_bytes(), f"{packaged} differs from {source}: copy it again"
 
 
-def test_packaged_examples_are_under_two_and_three_quarter_megabytes():
+def test_packaged_examples_are_under_three_megabytes():
     total_bytes = sum(path.stat().st_size for path in EXAMPLE_PROJECTS_FOLDER.rglob("*") if path.is_file())
     assert total_bytes < MAXIMUM_EXAMPLE_PROJECTS_BYTES
 

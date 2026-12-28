@@ -289,7 +289,7 @@ def test_the_examples_are_listed_with_a_description(client):
     examples = client.get("/api/examples").json()
     assert [(example["name"], example["title"], example["description"]) for example in examples] == [
         (example.name, example.title, example.description) for example in read_examples()]
-    assert all(set(example) == {"name", "title", "description", "mode", "project"} and example["title"] and example["description"] for example in examples)
+    assert all(set(example) == {"name", "title", "description", "modes", "needs_weather_file", "picture", "project"} and example["title"] and example["description"] for example in examples)
 
 
 def example_by_name(name):
@@ -647,7 +647,7 @@ def test_a_damaged_preference_file_is_replaced_by_the_next_write(home_folder, tm
     assert user_preferences.read_projects_folder_preference() == tmp_path / "projects"
 
 
-@pytest.mark.parametrize("source, can_change", [("default", True), ("preference", True), ("command_line", False)])
+@pytest.mark.parametrize("source, can_change", [("default", True), ("preference", True), ("command_line", True)])
 def test_the_projects_folder_is_reported_with_its_source(projects_folder, source, can_change):
     client, _ = build_client(projects_folder, projects_folder_source=source)
     reply = client.get("/api/projects-folder")
@@ -671,7 +671,7 @@ def test_choosing_a_folder_switches_the_projects_and_remembers_the_folder(projec
 
     assert reply.status_code == 200
     assert reply.json() == {"status": "changed", "path": str(new_folder), "problem": None}
-    assert picker.initial_folders == [projects_folder]
+    assert picker.initial_folders == [folder_picker.user_folder()]
     assert [project["name"] for project in client.get("/api/projects").json()] == ["in-new"]
     assert client.get("/api/projects-folder").json() == {"path": str(new_folder), "source": "preference", "can_change": True}
     assert user_preferences.read_projects_folder_preference() == new_folder
@@ -788,14 +788,11 @@ def test_an_unknown_projects_folder_source_fails_at_startup(projects_folder):
         create_app(projects_folder, TOKEN, PORT, projects_folder_source="comand_line")
 
 
-def test_a_folder_given_on_the_command_line_cannot_be_changed(projects_folder, tmp_path, home_folder):
-    picker = FakeFolderPicker(tmp_path / "new")
-    client, _ = build_client(projects_folder, projects_folder_source="command_line", choose_folder_function=picker)
-    reply = client.post("/api/projects-folder/choose")
-    assert reply.status_code == 409
-    assert "--projects-folder" in reply.json()["detail"]
-    assert picker.initial_folders == []
-    assert not user_preferences.preferences_file().exists()
+def test_a_folder_given_on_the_command_line_can_be_changed_too(projects_folder, tmp_path, home_folder):
+    client, _ = build_client(projects_folder, projects_folder_source="command_line", choose_folder_function=FakeFolderPicker(tmp_path / "new"))
+    assert client.post("/api/projects-folder/choose").json()["status"] == "changed"
+    assert client.get("/api/projects-folder").json() == {"path": str(tmp_path / "new"), "source": "preference", "can_change": True}
+    assert user_preferences.read_projects_folder_preference() == tmp_path / "new"
 
 
 def test_a_folder_that_cannot_be_remembered_is_not_switched_to(projects_folder, tmp_path, home_folder, monkeypatch):
@@ -908,6 +905,17 @@ def use_fake_dialog_program(monkeypatch, tmp_path, source):
 def test_choose_folder_gives_the_folder_the_dialog_program_prints_even_with_greek_letters(monkeypatch, tmp_path):
     use_fake_dialog_program(monkeypatch, tmp_path, "import json, sys\nsys.stdout.write(json.dumps({'folder': sys.argv[1] + '/Έργα'}))\n")
     assert folder_picker.choose_folder(tmp_path / "αρχή") == Path(str(tmp_path / "αρχή") + "/Έργα")
+
+
+def test_the_picker_starts_in_the_users_folder(monkeypatch, tmp_path):
+    if sys.platform == "win32":      # the real one, also when USERPROFILE names a folder that is not there; the dialog program gets it too
+        monkeypatch.setenv("USERPROFILE", str(tmp_path / "not there"))
+        assert folder_picker.user_folder().is_dir()
+        use_fake_dialog_program(monkeypatch, tmp_path, "import json, os, sys\nsys.stdout.write(json.dumps({'folder': os.environ['USERPROFILE']}))\n")
+        assert folder_picker.choose_folder(tmp_path) == folder_picker.user_folder()
+    else:
+        monkeypatch.setenv("HOME", str(tmp_path))
+        assert folder_picker.user_folder() == tmp_path
 
 
 def test_choose_folder_gives_none_when_the_dialog_program_reports_a_cancel(monkeypatch, tmp_path):

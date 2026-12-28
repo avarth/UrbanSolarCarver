@@ -9,7 +9,7 @@
 // (use_threshold_updates.ts), whether the performance curve holds for a preview (use_curve_validity.ts), the fetches of the results the service holds (use_result_fetches.ts) and the cards that wait for
 // their numbers after a run (use_criteria_awaiting_numbers.ts).
 import { useState, type ReactNode } from "react";
-import { downloadWithToken, failureTextOf, getHealth, getProject, getRunSummary, getScorePoints, getSkyPatches, getStudies, getStudyValues, reportServiceProblem } from "../api_client/client";
+import { downloadWithToken, failureTextOf, getHealth, getProject, getRunSummary, getScorePoints, getSkyPatches, getStudies, getStudyValues, reportServiceProblem, type ReportView } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
@@ -35,6 +35,21 @@ export interface OutputsOptions {
   sites: SiteOfReport[] | null;
   terrain: boolean;
   geometry: Pick<ReportGeometry, "hemisphere" | "maxVolume" | "baseVolume" | "testSurfaces" | "testSurfaceSets" | "distantFeatures" | "context" | "terrain">;
+  /** A file these draw is still being read. */
+  modelReading: boolean;
+  /** The view the user chose for the report's pictures (null: the standard one), what changes it, and what gives the view on screen for a
+   *  picture of the given shape (null while there is no 3D view). */
+  reportView: ReportView | null;
+  onReportViewChange: (view: ReportView | null) => void;
+  viewOnScreen: (() => CameraView) | null;
+}
+
+/** The project report as last written, kept while the project is open. */
+interface WrittenReport {
+  html: string | null;
+  at: Date | null;
+  writing: boolean;
+  failed: boolean;
 }
 import { exportDownloads, ExportStep, type ExportDownload } from "../steps/ExportStep";
 import { RunProgress, type GoToSetting } from "../common/RunProgress";
@@ -44,6 +59,9 @@ import { developReportOfSettings } from "../develop/develop_figures";
 import { gatherReportInput } from "../outputs/gather_report";
 import { projectReport } from "../outputs/project_report";
 import { ProjectReportPanel } from "../outputs/ProjectReportPanel";
+import { ReportCard } from "../outputs/ReportCard";
+import { modelViewOf, reportViewWords, sceneViewOf } from "../outputs/report_view";
+import type { CameraView } from "../viewer/scene";
 import { openReportPainter, type ReportGeometry } from "../outputs/report_pictures";
 import { decodeScorePoints } from "../viewer/score_points_decoder";
 import { decodeStudyValues } from "../viewer/study_values_decoder";
@@ -124,10 +142,10 @@ const NO_EARLIER_CRITERIA = { ids: [], everyCarvingCurrent: true };
 
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
-  /** The Outputs workspace's panel: the mesh format and every file to take away, the envelope's and the massing's (design/workspace-modes.md). */
-  outputs: () => ReactNode;
+  /** The Outputs workspace's panel: the mesh format, every file to take away, the envelope's and the massing's (design/workspace-modes.md), and the project report. */
+  outputs: (options: OutputsOptions) => ReactNode;
   /** The project report, over the view of Outputs; null while it is not open. */
-  outputsOverlay: (options: OutputsOptions) => ReactNode;
+  outputsOverlay: ReactNode;
   /** The Develop workspace's panel (DevelopView), given the drawn sites (null for a mesh maximum volume) and whether there is a terrain. */
   develop: (options: { sites: SiteOfDevelop[] | null; terrain: boolean }) => ReactNode;
   /** The criterion's carving rule, or, before its first analysis, why there is none yet. */
@@ -139,6 +157,8 @@ export interface ResultSteps {
    *  when none is needed or one is running. */
   stampAction: ReactNode;
   results: RunResults;
+  /** A result is being fetched now. */
+  resultsReading: boolean;
   /** Fetches again the run summary and the view squares when they are shown: they name a Views run's regions by the features' current
    *  names, so a feature renamed, recoloured or deleted shows there at once. */
   reloadFeatureNames: () => void;
@@ -158,7 +178,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const { token, project, onServiceProblem } = useProjectSession();
   const { form, dispatch, flushSave, changeAndSave, stages, runs, runBlocker, projectRunActive } = context;
   const meshFormat = String(shownValue(form, "final_mesh_format") ?? "ply");
-  const [results, reloadResults, reloadSummary, summaryAnswers, fetchResults] = useRunResults({
+  const [results, reloadResults, reloadSummary, summaryAnswers, fetchResults, resultsReading] = useRunResults({
     origin: context.origin, criterionId: context.criterionId, criterionStagesWithResults: context.criterionStagesWithResults,
     carvedByCriterionIds: context.carvedByCriterionIds, activeCriterionIds: context.activeCriterionIds,
     stagesWithResults: (Object.keys(stages) as PipelineStage[]).filter((stage) => stages[stage] !== "missing"),
@@ -168,6 +188,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   // sites, the terrain and the inputs it draws).
   // Each shows in the view it was opened from: the run report opened in Outputs is not over Envelope's view after a switch.
   const [reportOpen, setReportOpen] = useState<"run" | "project" | null>(null);
+  const [report, setReport] = useState<WrittenReport>({ html: null, at: null, writing: false, failed: false });
   // The height moved in the carving step's fold and not handed on yet: the 3D view's cut of the test surfaces follows it.
   const [heldCountedFromHeight, setHeldCountedFromHeight] = useState<number | null>(null);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
@@ -354,7 +375,17 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   };
   // Outputs: the format, usable before any build (a format chosen is written by the next build), and the files of each part built.
   const nothingBuilt = stages.exporting === "missing" && stages.massing === "missing";
-  const outputs = () => (
+  const reportCard = (options: OutputsOptions) => {
+    const { reportView, onReportViewChange, viewOnScreen } = options;
+    return (
+      <ReportCard view={{ words: reportViewWords(reportView, Number(shownValue(form, "north_deg") ?? 0)), chosen: reportView !== null }}
+                  onUseCurrentView={viewOnScreen === null ? null : () => onReportViewChange(modelViewOf(viewOnScreen(), context.origin))}
+                  onResetView={() => onReportViewChange(null)} writtenAt={report.at} writing={report.writing}
+                  disabledReason={runs.activeRun?.project === project ? messages.runInProgress : options.modelReading || resultsReading ? messages.reportWaitsForModel : null}
+                  onGenerate={() => void generateReport(options)} onOpen={() => setReportOpen("project")} />
+    );
+  };
+  const outputs = (options: OutputsOptions) => (
     <ExportStep form={form} disabledReason={activeRunReason(runs.activeRun)}
                 // With nothing built a format change rebuilds nothing, so the lock's reason does not apply
                 formatRunReason={nothingBuilt ? null : formatRunReason}
@@ -363,17 +394,18 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
                                              massingFile: results.summary?.massing?.export_mesh_file ?? null, massing: stages.massing,
                                              stagesBeingRebuilt: stagesStillToFinish })}
                 onDownload={download} formatFeedback={feedback("export_format")} downloadProblem={downloadProblem}
-                onOpenReport={() => setReportOpen("project")} />
+                report={reportCard(options)} />
   );
   // The project report, from the project as stored now and the figures the panels show: a criterion's period and carving rule as
   // its card words them (the form with the criterion's own settings), Develop's figures in m², whatever unit is chosen there.
-  const writeProjectReport = ({ sites, terrain, geometry }: OutputsOptions) => async () => {
+  const writeProjectReport = async ({ sites, terrain, geometry, reportView }: OutputsOptions) => {
     const shown = (name: string) => shownValue(form, name);
     const north = Number(shown("north_deg") ?? 0);
     const voxelSize = shown("voxel_size");
     const { carvedByCriterion } = results;
     const painter = openReportPainter({ ...geometry, origin: context.origin, northDegrees: north, carvedByCriterion, envelope: results.envelope, massing: results.massing,
-                                        massingRoom: results.massingRoom, massingReceived: results.massingReceived, massingOutside: results.massingOutside });
+                                        massingRoom: results.massingRoom, massingReceived: results.massingReceived, massingOutside: results.massingOutside,
+                                        view: reportView === null ? null : sceneViewOf(reportView, context.origin) });
     const input = await gatherReportInput({
       project: () => getProject(token, project),
       summary: () => getRunSummary(token, project),
@@ -396,13 +428,18 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
     }).finally(() => painter?.dispose());
     return projectReport(input);
   };
-  // Written again when a mesh it draws arrives or changes: the report may be opened while they are still read
-  const projectReportPanel = (options: OutputsOptions) => (
-    <ProjectReportPanel write={writeProjectReport(options)} onClose={() => setReportOpen(null)}
-                        revision={[JSON.stringify(stages), JSON.stringify(options.geometry.distantFeatures), options.geometry.testSurfaceSets.map(({ name }) => name).join(), runs.activeRun?.project === project, results.carvedByCriterion !== null,
-                                   ...[options.geometry.maxVolume, options.geometry.testSurfaces, options.geometry.context, options.geometry.terrain, options.geometry.baseVolume,
-                                       results.envelope, results.massing, results.massingRoom, results.massingReceived, results.massingOutside].map((mesh) => mesh?.uuid ?? "")].join(" ")} />
-  );
+  // Written when the user asks, never by itself; a report that fails leaves the last one as it was
+  const generateReport = async (options: OutputsOptions) => {
+    setReportOpen("project");
+    setReport((last) => ({ ...last, writing: true, failed: false }));
+    try {
+      const html = await writeProjectReport(options);
+      setReport({ html, at: new Date(), writing: false, failed: false });
+    } catch (error) {
+      reportServiceProblem(error, onServiceProblem);
+      setReport((last) => ({ ...last, writing: false, failed: true }));
+    }
+  };
 
   // Develop: the massing's settings, its build, its figures and storeys; its files are in Outputs.
   const develop = ({ sites, terrain }: { sites: SiteOfDevelop[] | null; terrain: boolean }) => (
@@ -426,7 +463,8 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   return {
     content,
     outputs,
-    outputsOverlay: (options) => (reportOpen === "project" ? projectReportPanel(options) : null),
+    outputsOverlay: reportOpen !== "project" ? null
+      : <ProjectReportPanel report={report.writing || report.failed ? null : report.html} failed={report.failed} onClose={() => { setReportOpen(null); setReport((last) => ({ ...last, failed: false })); }} />,
     develop,
     carvingRule,
     pinnedAction: { criteria: criteriaRunBar },
@@ -448,6 +486,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
       overlayContent: reportOpen === "run" ? <RunReportPanel onClose={() => setReportOpen(null)} /> : null,
     },
     results,
+    resultsReading,
     reloadFeatureNames: () => void fetchResults((["summary", "viewSquares"] as const).filter((name) => results[name] !== null)),
     criteriaAwaitingNumbers,
     warningsOf,

@@ -37,17 +37,65 @@ export interface StudyView {
   unit: string;
   /** The study is out of date: its values are drawn dimmed. */
   dimmed: boolean;
+  /** One byte per point, 1 for the points that keep their colour while the others are drawn grey (largeLossMarks); null or absent: all do. */
+  marked?: Uint8Array | null;
 }
 
 export interface StudyStatistics {
   mean: number;
-  /** The 10th percentile, interpolated between the two nearest points as numpy does. */
-  lowestTenth: number;
   /** The share of points (0 to 1) at or above the target; null without one. Every point stands for about the same test area. */
   shareAtTarget: number | null;
   /** The sum of the values over the sum of the no-build values (0 to 1): what the geometry keeps of what the site gives with nothing
    * built; null when the no-build case gives nothing. */
   keptShare: number | null;
+  /** How that loss is spread over the points; null without no-build values. */
+  loss: LossSpread | null;
+}
+
+/** The shares of the points (0 to 1, together 1) by what they lose of their no-build value. */
+export interface LossSpread {
+  /** Less than UNAFFECTED_BELOW. */
+  unaffected: number;
+  /** Up to LARGE_LOSS. */
+  some: number;
+  /** More than LARGE_LOSS. */
+  large: number;
+  /** The no-build case gives them nothing, so there is nothing to lose. */
+  nothingBefore: number;
+}
+
+/** A point that loses less than this share of its no-build value counts as unaffected. */
+export const UNAFFECTED_BELOW = 0.01;
+/** A point that loses more than this share of its no-build value has a large loss: guidance on daylight (BRE, BR 209) takes a reduction to under
+ *  0.8 times the former value as noticeable. */
+export const LARGE_LOSS = 0.2;
+/** A part of the points below this share would read as 0.0 %: it is not named, and its points are not marked. */
+export const SMALLEST_NAMED_SHARE = 0.0005;
+
+/** Whether a point with *value* loses more than LARGE_LOSS of its no-build value *open*; one the no-build case gives nothing loses nothing. */
+const isLargeLoss = (value: number, open: number, tolerance: number) => open > tolerance && 1 - value / open > LARGE_LOSS;
+
+/** Which of all the points are the ones lossSpreadOf counts as a large loss among the points *counted*: one byte per point, 1 for those. */
+export function largeLossMarks(values: Float32Array, open: Float32Array, counted: Uint32Array): Uint8Array {
+  const tolerance = noBuildTolerance(valuesAt(open, counted));
+  const marks = new Uint8Array(values.length);
+  for (const point of counted) if (isLargeLoss(values[point], open[point], tolerance)) marks[point] = 1;
+  return marks;
+}
+
+/** How the loss from *open* to *values* is spread over the points; null without points. */
+export function lossSpreadOf(values: Float32Array, open: Float32Array): LossSpread | null {
+  if (values.length === 0) return null;
+  const tolerance = noBuildTolerance(open);
+  let unaffected = 0, some = 0, large = 0, nothingBefore = 0;
+  for (let point = 0; point < values.length; point++) {
+    if (open[point] <= tolerance) nothingBefore += 1;
+    else if (isLargeLoss(values[point], open[point], tolerance)) large += 1;
+    else if (1 - values[point] / open[point] < UNAFFECTED_BELOW) unaffected += 1;
+    else some += 1;
+  }
+  const count = values.length;
+  return { unaffected: unaffected / count, some: some / count, large: large / count, nothingBefore: nothingBefore / count };
 }
 
 /** What *values* keep of the no-build values: their sum over the open column's (0 to 1); null when the open column sums to nothing. */
@@ -74,11 +122,11 @@ export function percentile(sortedValues: Float32Array, share: number): number {
   return sortedValues[below] + (sortedValues[above] - sortedValues[below]) * (position - below);
 }
 
-/** The mean and the lowest tenth: the part of the statistics that does not depend on the target. */
-export function distributionOf(values: Float32Array): Omit<StudyStatistics, "shareAtTarget" | "keptShare"> {
+/** The mean; NaN without values. */
+export function meanOf(values: Float32Array): number {
   let sum = 0;
   for (let point = 0; point < values.length; point++) sum += values[point];
-  return { mean: values.length ? sum / values.length : NaN, lowestTenth: percentile(Float32Array.from(values).sort(), 0.1) };
+  return values.length ? sum / values.length : NaN;
 }
 
 /** The share of points at or above *target*; null without a target (0 is none: every point reaches it) or without points. */
@@ -90,7 +138,8 @@ export function shareAtOrAbove(values: Float32Array, target: number | null): num
 }
 
 export function statisticsOf(values: Float32Array, target: number | null, open?: Float32Array): StudyStatistics {
-  return { ...distributionOf(values), shareAtTarget: shareAtOrAbove(values, target), keptShare: open === undefined ? null : keptShareOf(values, open) };
+  return { mean: meanOf(values), shareAtTarget: shareAtOrAbove(values, target), keptShare: open === undefined ? null : keptShareOf(values, open),
+           loss: open === undefined ? null : lossSpreadOf(values, open) };
 }
 
 /** The highest value; 0 for no values (a scale from 0 to 0). */

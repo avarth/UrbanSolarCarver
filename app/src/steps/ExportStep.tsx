@@ -118,8 +118,8 @@ interface ExportStepProps {
   downloadProblem: string | null;
   /** A line above the format: in Outputs, that nothing is built yet; null or absent: none. */
   note?: string | null;
-  /** Opens the project report, under the files. */
-  onOpenReport: () => void;
+  /** The Report card, under the files. */
+  report: ReactNode;
 }
 
 function DownloadIcon() {
@@ -153,7 +153,7 @@ function DownloadRows({ downloads, onDownload, reasonId }: { downloads: ExportDo
 }
 
 export function ExportStep({ form, downloads, disabledReason, formatRunReason, onFormatChange, onDownload, formatFeedback, downloadProblem, note = null,
-                            onOpenReport }: ExportStepProps) {
+                            report }: ExportStepProps) {
   const reasonId = useId(), modelsId = useId(), dataId = useId();
   const models = downloads.filter((download) => download.group === "models"), data = downloads.filter((download) => download.group === "data");
   return (
@@ -172,8 +172,8 @@ export function ExportStep({ form, downloads, disabledReason, formatRunReason, o
         <h3 id={dataId} className="output-card-title">{messages.outputsDataTitle}</h3>
         <DownloadRows downloads={data} onDownload={onDownload} reasonId={reasonId} />
       </section>
-      <button type="button" className="secondary-button output-report-button" onClick={onOpenReport}>{messages.openReport}</button>
       {downloadProblem !== null && <p className="setting-error"><WarningIcon /><span>{downloadProblem}</span></p>}
+      {report}
     </>
   );
 }

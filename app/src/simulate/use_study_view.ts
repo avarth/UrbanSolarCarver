@@ -18,7 +18,7 @@ import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 import type { RunLoop } from "../common/run_state";
 import { valuePaletteOf, type StudyPalette } from "../viewer/study_palettes";
-import { columnOf, countedPoints, highestOf, percentile, valuesAt, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
+import { columnOf, countedPoints, highestOf, largeLossMarks, OPEN_COLUMN, percentile, SMALLEST_NAMED_SHARE, valuesAt, type ColourBy, type StudyStand, type StudyView, STUDY_STANDS } from "../viewer/study_values";
 import { decodeStudyValues, MissingPatchesError, type HeldPatches, type StudyValues } from "../viewer/study_values_decoder";
 import { seenWith } from "../viewer/viewpoint";
 
@@ -69,6 +69,9 @@ export interface StudyViewHook {
   /** How the values are coloured (kept across studies): share of the no-build value, or the value. */
   colourBy: ColourBy;
   setColourBy: (colourBy: ColourBy) => void;
+  /** The points that lose a large part of what the empty site gives keep their colour and the others are grey (kept across studies). */
+  largeLossShown: boolean;
+  setLargeLossShown: (shown: boolean) => void;
   /** The selected study is shown on the view (its values, legend and result card); off, nothing of it is drawn. */
   shownOnView: boolean;
   setShownOnView: (shown: boolean) => void;
@@ -114,6 +117,7 @@ function useSeenValues(result: StudyValues | null, settings: Record<string, unkn
 export function useStudyView({ studies, active, runs, editDisabled, northDegrees, viewFeatures = NO_FEATURES }: StudyViewSource): StudyViewHook {
   const { token, project, onServiceProblem } = useProjectSession();
   const [chosenColourBy, setColourBy] = useState<ColourBy>("value");
+  const [largeLossShown, setLargeLossShown] = useState(false);
   const [shownOnView, setShownOnView] = useState(true);
   // By share: each study's range, while the app is open.
   const [shareRanges, setShareRanges] = useState<Record<string, [number, number]>>({});
@@ -213,6 +217,14 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
     const made = viewStudyCardFromParts(viewParts, target);
     return selected?.state === "current" ? withFeatureNames(made, namesOfPicked(featuresPickedBy(selected.entry), viewFeatures)) : made;
   }, [viewParts, target, selected, viewFeatures]);
+  // The points of the bar's first part. A study without any keeps all its colours: it has no button to turn the marks off with
+  const counted = parts?.counted ?? viewParts?.counted ?? null;
+  const largeShare = (parts === null ? viewParts?.cases.at(-1)?.loss : parts.loss)?.large ?? 0;
+  const marked = useMemo(() => {
+    const open = values?.values[OPEN_COLUMN];
+    if (!largeLossShown || largeShare < SMALLEST_NAMED_SHARE || shown === null || open === undefined || counted === null) return null;
+    return largeLossMarks(shown, open, counted);
+  }, [largeLossShown, largeShare, shown, values, counted]);
   // The points of a view study without a figure (drawn grey) set no end of the colours
   const valued = useMemo(() => (shown === null ? null : values?.leftOut == null ? shown : valuesAt(shown, countedPoints(undefined, shown.length, values.leftOut))), [shown, values]);
   const highest = useMemo(() => (valued === null ? 0 : highestOf(valued)), [valued]);
@@ -274,13 +286,13 @@ export function useStudyView({ studies, active, runs, editDisabled, northDegrees
   };
 
   return {
-    geometry, colourBy, setColourBy, shownOnView, setShownOnView, setRangeEnd,
+    geometry, colourBy, setColourBy, largeLossShown, setLargeLossShown, shownOnView, setShownOnView, setRangeEnd,
     waitingForRun: active && running && hasResult && values === null,
     studyOutOfDate: active && shownOnView && selected?.state === "out_of_date",       // a hidden study shows no stamp
     skyDome: drawn && loadedSky?.id === selectedId ? loadedSky.dome : null,
     skyDomeMissing: drawn && loadedSky?.id === selectedId && loadedSky.dome === null && selected?.entry.metric !== "sun_hours" && viewFrom === null,
     skyDomeTitle,
-    view: drawn ? { values, column, colourBy, range: [low, high], palette, unit, dimmed: selected.state === "out_of_date" } : null,
+    view: drawn ? { values, column, colourBy, range: [low, high], palette, unit, dimmed: selected.state === "out_of_date", marked } : null,
     legend: drawn && valued !== null && valued.length > 0 ? { label, unit, mode: colourBy, scale, low, high, palette, disabled: !byShare && editDisabled } : null,
     card: drawn ? card : null,
     viewCard: drawn ? viewCard : null,

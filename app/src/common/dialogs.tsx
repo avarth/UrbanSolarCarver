@@ -100,18 +100,19 @@ export function DialogFrame({ title, busy, onClose, describedBy, wide = false, c
   );
 }
 
-export function DialogButtons({ confirmLabel, confirmDisabled, busy, onCancel, cancelHasFocus = false }: {
+export function DialogButtons({ confirmLabel, confirmDisabled, busy, onCancel, cancelLabel = messages.cancel, cancelHasFocus = false }: {
   confirmLabel: string;
   confirmDisabled: boolean;
   busy: boolean;
   onCancel: () => void;
+  cancelLabel?: string;
   /** For a confirmation without a field: the focus starts on Cancel, so Enter does not confirm by mistake. */
   cancelHasFocus?: boolean;
 }) {
   return (
     <div className="project-dialog-buttons">
       <button type="button" className="secondary-button" disabled={busy} onClick={onCancel} data-autofocus={cancelHasFocus || undefined}>
-        {messages.cancel}
+        {cancelLabel}
       </button>
       <button type="submit" className="primary-button" disabled={confirmDisabled || busy}>{confirmLabel}</button>
     </div>

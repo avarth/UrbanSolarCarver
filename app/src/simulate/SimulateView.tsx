@@ -10,7 +10,7 @@ import { messages } from "../messages";
 import type { ViewportTheme } from "../viewer/colour_scales";
 import type { RunLoop } from "../common/run_state";
 import { RunProgress } from "../common/RunProgress";
-import { INCLUDE_UNSUITABLE, VIEWPOINT_SETTING, type StandingPerson } from "../viewer/viewpoint";
+import type { StandingPerson } from "../viewer/viewpoint";
 import { TargetLegend } from "../viewer_overlays/TargetLegend";
 import { ResultCard } from "./ResultCard";
 import { ViewResultCard } from "./ViewResultCard";
@@ -56,7 +56,6 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
                                onStoredFilesChange, studyView, notice }: SimulateViewProps) {
   const { project, onServiceProblem } = useProjectSession();
   const [popoverStudyId, setPopoverStudyId] = useState<string | null>(null);
-  const [cardProblem, setCardProblem] = useState<{ id: string; text: string } | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const runEnded = runs.activeRun === null;
@@ -103,13 +102,6 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
   };
   const add = (source: StudySource) => attempt(async () => openPopover((await studies.add(source)).id));
 
-  // The viewpoint of the study in the view, switched on its result card
-  const changeShown = (values: Record<string, unknown>) => {
-    const id = studies.selectedId;
-    if (id === null) return;
-    void attempt(() => studies.update(id, { values })).then((text) => setCardProblem(text === null ? null : { id, text }));
-  };
-
   const fileNames = Object.fromEntries(storedTestSurfaces.map((file) => [file.name, file.shown_name ?? file.name]));
   const shown = studies.studies.find((study) => study.entry.id === popoverStudyId) ?? null;
   const popover = shown === null ? null : (
@@ -132,6 +124,7 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
   const studyNames = Object.fromEntries(studies.studies.map((study) => [study.entry.id, study.entry.name]));
 
   const { legend, card, viewCard } = studyView;
+  const where = { whereShown: studyView.largeLossShown, onShowWhere: studyView.setLargeLossShown };
   return (
     <>
       <div ref={view} className="simulate-view" data-covers-view-left>
@@ -153,11 +146,8 @@ export function SimulateView({ studies, criteria, storedTestSurfaces, hasSurroun
                       palette={legend.palette} disabled={legend.disabled} onRangeEndChange={studyView.setRangeEnd}
                       onColourByChange={studyView.shareOffered ? studyView.setColourBy : undefined} />
       )}
-      {card !== null && <ResultCard card={card} />}
-      {viewCard !== null && (
-        <ViewResultCard key={studies.selectedId} card={viewCard} disabled={editDisabledReason !== null} problem={cardProblem?.id === studies.selectedId ? cardProblem.text : null}
-                        onViewpoint={(viewpoint) => changeShown({ [VIEWPOINT_SETTING]: viewpoint })} onInclude={(included) => changeShown({ [INCLUDE_UNSUITABLE]: included })} />
-      )}
+      {card !== null && <ResultCard card={card} {...where} />}
+      {viewCard !== null && <ViewResultCard card={viewCard} {...where} />}
     </>
   );
 }

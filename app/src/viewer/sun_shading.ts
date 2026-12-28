@@ -12,6 +12,13 @@ const SUN_INTENSITY = 2.4;
 const SKY_INTENSITY_WITH_SHADOWS = 1.1;
 const GROUND_SHADOW_OPACITY = 0.3;
 
+/** The light of a picture that is no study: the sun's colour and strength, and a sky light bright enough that the shade keeps its colours. */
+export interface PictureLight {
+  sunColour: string;
+  sunIntensity: number;
+  skyIntensity: number;
+}
+
 /** What the sun shading needs of the view. */
 export interface SunShadingHost {
   scene: THREE.Scene;
@@ -38,6 +45,7 @@ export class SunShading {
   private readonly host: SunShadingHost;
   private direction: THREE.Vector3 | null = null;
   private shadows = false;
+  private skyIntensityWithShadows = SKY_INTENSITY_WITH_SHADOWS;
   private readonly skyIntensity: number;
   private readonly fixedIntensity: number;
 
@@ -53,8 +61,11 @@ export class SunShading {
     host.scene.add(this.light, this.light.target, this.ground);
   }
 
-  /** The sun toward *direction* (null: none), casting shadows when *shadows*. */
-  set(direction: Point3 | null, shadows: boolean): void {
+  /** The sun toward *direction* (null: none), casting shadows when *shadows*, in the light of a study or of *picture*. */
+  set(direction: Point3 | null, shadows: boolean, picture: PictureLight | null = null): void {
+    this.light.color.set(picture?.sunColour ?? 0xffffff);
+    this.light.intensity = picture?.sunIntensity ?? SUN_INTENSITY;
+    this.skyIntensityWithShadows = picture?.skyIntensity ?? SKY_INTENSITY_WITH_SHADOWS;
     this.direction = direction === null ? null : new THREE.Vector3(...direction).normalize();
     this.shadows = shadows && direction !== null;
   }
@@ -64,7 +75,7 @@ export class SunShading {
     const casting = this.shadows && this.direction !== null;
     this.light.visible = casting;
     this.light.castShadow = casting;
-    this.host.skyLight.intensity = casting ? SKY_INTENSITY_WITH_SHADOWS : this.skyIntensity;
+    this.host.skyLight.intensity = casting ? this.skyIntensityWithShadows : this.skyIntensity;
     this.host.fixedLight.intensity = casting ? 0 : this.fixedIntensity;
     for (const mesh of this.host.shadowMeshes()) {
       mesh.castShadow = casting;

@@ -16,7 +16,7 @@
 // (use_base_image.ts, edited in Inputs, Base image) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
 // (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting to focus
 // (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { failureTextOf, markModeChosen, reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
 import { ProjectSessionContext } from "../api_client/project_session";
@@ -51,7 +51,7 @@ import { useStudyView } from "../simulate/use_study_view";
 import { featuresPickedBy, obstaclesBlockStudy } from "../simulate/study_features";
 import { useSunStudy } from "../simulate/use_sun_study";
 import { SunPanel } from "../simulate/SunPanel";
-import { NO_VIEWER_RESULTS, ViewerPane } from "../viewer_overlays/ViewerPane";
+import { NO_VIEWER_RESULTS, ViewerPane, type PictureView } from "../viewer_overlays/ViewerPane";
 import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
 import { carvedByNote, InputsStep } from "../steps/InputsStep";
@@ -90,6 +90,9 @@ import { isLocationSetting, LOCATION_SETTINGS } from "../settings_form/site_loca
 import { projectViewStateOf } from "./workspace_view_state";
 import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 import { CarvingUpdatesGroup, useCarvingUpdates } from "./use_carving_updates";
+import { sceneViewOf, useReportView } from "../outputs/report_view";
+import { PICTURE_HEIGHT, PICTURE_WIDTH } from "../outputs/report_html";
+import { useProjectPicture } from "./use_project_picture";
 import { useInspectPrompt, useSelectPromptedFile } from "./use_inspect_prompt";
 import { useSettingToFocus } from "./use_setting_to_focus";
 import { DEFAULT_SITE_HEIGHT, useSiteEditing } from "./use_site_editing";
@@ -313,6 +316,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const [setupOpen, setSetupOpen] = useState(props.startsWithSetup === true);
   // The carving reruns as its settings change: the project's choice (project.json), in Settings > Carving.
   const { carvingUpdatesItself, changeCarvingUpdates } = useCarvingUpdates(project);
+  // The view of the report's pictures (project.json), and what gives the view on screen for it
+  const [reportView, changeReportView] = useReportView(project);
+  // Gives the view on screen for a picture of the report; null while there is no 3D view. A function in a state is set through another.
+  const [pictureView, setPictureView] = useState<PictureView | null>(null);
+  const keepPictureView = useCallback((give: PictureView | null) => setPictureView(() => give), []);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsContent = useRef<HTMLDivElement>(null);
   const closeSettings = () => {
@@ -886,8 +894,16 @@ function OpenProject(props: ProjectWorkspaceProps) {
                 testSurfaceSets: files.test_surfaces.filter(({ name }) => Object.hasOwn(testSurfacesMesh.byFile, name))
                   .map(({ name, shown_name: shownName }) => ({ name: shownName ?? name, geometry: testSurfacesMesh.byFile[name] })),
                 distantFeatures: viewFeatures.features.map(({ id, name, colour, squares = [] }) => ({ id, name, colour, squares })) },
+    modelReading: [maxVolumeMesh, testSurfacesMesh, contextMesh, contextBlocksMesh, terrainMesh, baseVolume].some(({ reading }) => reading),
+    reportView, onReportViewChange: changeReportView, viewOnScreen: pictureView === null ? null : () => pictureView(PICTURE_WIDTH / PICTURE_HEIGHT),
   };
-  const outputsViewer = { overlayContent: resultSteps.outputsOverlay(reportOptions), testSurfacesCut: null };
+  // The project's picture on the start screen, from the same meshes as the report's
+  const { envelope = null, massing = null, massingReceived = null } = resultSteps.viewer.results ?? {};
+  useProjectPicture({
+    ...reportOptions.geometry, envelope, massing, massingReceived, origin, northDegrees, massingRoom: null, massingOutside: null, carvedByCriterion: null,
+    view: reportView === null ? null : sceneViewOf(reportView, origin),
+  }, project.picture ?? null, runActive || reportOptions.modelReading || resultSteps.resultsReading, (siteLocation?.latitude ?? 0) < 0);
+  const outputsViewer = { overlayContent: resultSteps.outputsOverlay, testSurfacesCut: null };
   const shownByDefault = props.mode === "inputs" ? LAYERS_SHOWN_IN_INPUTS : simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
     : developing ? layersShownInDevelop(designResults?.massing != null) : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
   // The maximum volume is solid in Inputs, and in Simulate under a study that stands on it; a ghost elsewhere.
@@ -960,7 +976,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
         <aside ref={outputsPanel} className="workspace-panel outputs-panel" aria-label={messages.workspaceModes.outputs}>
           <h2 ref={outputsTitle} className="outputs-title" tabIndex={-1}>{messages.workspaceModes.outputs}</h2>
           {saveFailureNotice}
-          {resultSteps.outputs()}
+          {resultSteps.outputs(reportOptions)}
         </aside>
       )}
       <aside ref={panel} className="workspace-panel steps-panel" hidden={props.mode !== "design"} onScrollCapture={keepScroll}>
@@ -969,7 +985,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
                        pinnedAction={saveFailureNotice === null && openStepAction === null ? null : <>{saveFailureNotice}{openStepAction}</>} />
       </aside>
       <section className="workspace-view">
-        <ViewerPane maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
+        <ViewerPane pictureViewRef={keepPictureView} maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} pointedShape={pointedShape} onSurfaceSetPointed={pointSurfaceSet}
                     sunStudy={sunStudy.view} sunTool={sunTool} viewBand={viewBand} requestViewBand={bandOffered ? () => setViewBandRequested(true) : null}
                     viewBandNote={bandNeedsVolume ? messages.backdropDistantFeaturesNeedVolume : null} viewTargets={targetsDrawn}

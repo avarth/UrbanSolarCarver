@@ -6,7 +6,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CriterionEntry, PerformanceSummary } from "../api_client/client";
 import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { studyValuesOf, viewStudyValuesOf } from "../viewer/study_values_for_test";
 import { TARGET_SAVE_DELAY_MILLISECONDS } from "../simulate/use_study_view";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
@@ -564,7 +564,7 @@ test("selecting another study draws its values; only one study is drawn", async 
   expect(simulateService.requests).toContain("GET /studies/1/values");
   expect(studyLayerSummary()).toBe("3 points");
   expect(scene().visibleLayers.has("study_values")).toBe(true);
-  expect(cardLines()).toEqual(["Empty site | 4 | 4 | ", "Maximum volume | 2 | 1.2 | 50.0 %"]);
+  expect(cardLines()).toEqual(["Empty site | 4 | ", "Maximum volume | 2 | 50.0 %"]);
   await selectStudy("Sky view factor");
   expect(simulateService.requests).toContain("GET /studies/2/values");
   expect(studyLayerSummary()).toBe("2 points");      // the one layer now holds the second study's values
@@ -607,7 +607,7 @@ test("a study on the envelope draws it see-through with its values, the criteria
   expect([...scene().visibleLayers].sort()).toEqual(["envelope", "study_values"]);
   expect(scene().dimmed.size).toBe(0);         // the envelope out of date in Design is not dimmed here
   expect(scene().envelopeSeeThrough).toBe(true);
-  expect(cardLines()).toEqual(["Empty site | 4 | 4 | ", "Maximum volume | 2 | 2 | 50.0 %", "Envelope | 3.5 | 3.1 | 12.5 %"]);
+  expect(cardLines()).toEqual(["Empty site | 4 | ", "Maximum volume | 2 | 50.0 %", "Envelope | 3.5 | 12.5 %"]);
   expect(stamp()).toBeNull();
 
   // Back in Design the steps' layers and the envelope's own look come back, without the study.
@@ -632,7 +632,7 @@ test("a study on nothing draws its no-build values with the maximum volume as a 
   expect([...scene().visibleLayers].sort()).toEqual(["max_volume", "study_values"]);
   const maxVolume = scene().layers.get("max_volume")!.children[0] as THREE.Mesh;
   expect((maxVolume.material as THREE.Material).opacity).toBeLessThan(1);
-  expect(cardLines()).toEqual(["Empty site | 3 | 2.2"]);
+  expect(cardLines()).toEqual(["Empty site | 3"]);
 });
 
 test("a result of another geometry than the study accounts for now is not drawn until it runs again", async () => {
@@ -647,6 +647,27 @@ test("a result of another geometry than the study accounts for now is not drawn 
   expect(stamp()!.textContent).toContain("Out of date");
 });
 
+test("the button on the result card greys the points that do not lose over 20 %, whatever the legend colours by, and back", async () => {
+  await openSimulate(undefined, (service) => {
+    service.studies = [study("1", "sky_view", ["facades.obj"], "current")];
+    service.valuesOf = { 1: studyValuesOf({ open: [90, 90], max_volume: [40, 90] }, "%") };
+  });
+  await selectStudy("Sky view factor");
+  const where = () => container().querySelector<HTMLButtonElement>(".loss-spread-where")!;
+  const title = () => container().querySelector(".target-legend-title")!.textContent;
+  const colourOf = (point: number) => {
+    const colours = (scene().layers.get("study_values") as THREE.Mesh).geometry.getAttribute("color");
+    return new THREE.Color(colours.getX(point * 4), colours.getY(point * 4), colours.getZ(point * 4)).getHexString();
+  };
+  const [losing, unaffected] = [colourOf(0), colourOf(1)];
+  act(() => where().click());
+  expect(where().getAttribute("aria-pressed")).toBe("true");
+  expect([colourOf(0), colourOf(1)]).toEqual([losing, "8c8c8c"]);
+  expect(title()).toBe("Sky view factor (%)");         // the colours still mean what the legend says
+  act(() => where().click());
+  expect([colourOf(0), colourOf(1)]).toEqual([losing, unaffected]);
+});
+
 test("a study that samples its geometry's faces has a block for them on the result card, by facing", async () => {
   await openSimulate(undefined, (service) => {
     service.studies = [study("1", "sun_hours", ["facades.obj"], "current", null, { ...SUN_HOURS_SETTINGS, sample_geometry: true })];
@@ -655,9 +676,8 @@ test("a study that samples its geometry's faces has a block for them on the resu
   });
   await selectStudy("Sun hours, 21 Dec");
   expect(studyLayerSummary()).toBe("4 points");
-  expect([...container().querySelectorAll(".result-card h3")].map((heading) => heading.textContent)).toEqual(["Study surfaces", "The maximum volume"]);
-  expect(cardLines()).toEqual(["Empty site | 4 | 4 | ", "Maximum volume | 3 | 2.2 | 25.0 %", "All faces | 4.5 | 3.3 | 25.0 %"]);
-  expect(container().querySelector(".result-card-facings-fold")).toBeNull();         // all of one orientation: the row above says it all
+  expect([...container().querySelectorAll(".result-card h3")].map((heading) => heading.textContent)).toEqual(["Study surfaces", "Maximum volume compared with the empty site", "The maximum volume"]);
+  expect(cardLines()).toEqual(["Empty site | 4 | ", "Maximum volume | 3 | 25.0 %", "All faces | 4.5"]);
 });
 
 test("dragging the target mark or pressing arrow keys moves the target and saves it with the study", async () => {
@@ -681,7 +701,7 @@ test("dragging the target mark or pressing arrow keys moves the target and saves
   await settle();
   // Shown at once: the mark, the card, and the same layer recoloured in place (points below the target muted).
   expect(targetMark().getAttribute("aria-valuenow")).toBe("5");
-  expect(cardLines()).toEqual(["Empty site | 8 | 8 |  | 100 %", "Maximum volume | 4 | 0.6 | 50.0 % | 50 %"]);
+  expect(cardLines()).toEqual(["Empty site | 8 |  | 100 %", "Maximum volume | 4 | 50.0 % | 50 %"]);
   expect(scene().layers.get("study_values")).toBe(layer);
   expect(colours.version).toBeGreaterThan(coloursVersion);
   expect(scene().redraws).toBeGreaterThan(redraws);
@@ -706,7 +726,7 @@ test("dragging the target mark or pressing arrow keys moves the target and saves
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { target: null } });
   expect(simulateService.studyPatches).toHaveLength(3);
   expect(targetMark().getAttribute("aria-valuetext")).toBe("0 h");          // no target: the low end is back at 0
-  expect(cardLines()).toEqual(["Empty site | 8 | 8 | ", "Maximum volume | 4 | 0.6 | 50.0 %"]);      // no column for a target
+  expect(cardLines()).toEqual(["Empty site | 8 | ", "Maximum volume | 4 | 50.0 %"]);      // no column for a target
 });
 
 test("a saved high end at or below the target counts as none: the colours run from the target to the 99th percentile", async () => {
@@ -740,7 +760,7 @@ test("by share the two ends are percentages kept for the study while the app is 
     service.valuesOf = { 1: studyValuesOf({ open: [4, 4], max_volume: [1, 4] }) };
   });
   const legend = () => container().querySelector(".target-legend")!;
-  expect([...legend().querySelectorAll(".target-legend-colour-by button")].map((button) => button.textContent)).toEqual(["Value (h)", "% of empty site"]);
+  expect([...legend().querySelectorAll(".target-legend-colour-by button")].map((button) => button.textContent)).toEqual(["Value (h)", "Compared with empty site (%)"]);
   colourByShare();
   expect(targetMark().getAttribute("aria-valuetext")).toBe("0\u00a0%");
   const layer = scene().layers.get("study_values")!;
@@ -983,13 +1003,13 @@ test("a view study of the new building is coloured by value alone, with its own 
   expect(container().querySelector(".target-legend-title")!.textContent).toBe("Open view, 30° band, standing person (%)");
   expect(targetBar().style.background).toContain(cssColour(studyPaletteColour("sky", 1)));      // a view study has its own palette
   expect(container().querySelector(".target-legend-colour-by")).toBeNull();
-  expect(card()!.textContent).toContain("Maximum volume");
+  expect(card()!.textContent).toContain("The maximum volume");
   expect(card()!.textContent).not.toContain("empty site");
   await chooseAddStudy("From test surfaces", "Views");
   expect(simulateService.studies.at(-1)!.entry.view_from).toBe("surfaces");
 });
 
-test("switching the viewpoint on the card saves it and shows the other values of the same result, with no new run", async () => {
+test("switching the viewpoint in the study's settings saves it and shows the other values of the same result, with no new run", async () => {
   await openSimulate(undefined, (service) => {
     service.valuesOf = { "1": viewStudyValuesOf({ open: [10, 30, 20] }, { view_from: "surfaces" }, { steep: [0, 1, 1], standing: { open: [90, 70, 60] } }) };
     service.studies = [viewStudy("surfaces", "view_band", "current", { geometry: "none", viewpoint: "standing" })];
@@ -997,17 +1017,15 @@ test("switching the viewpoint on the card saves it and shows the other values of
   await settle();
   const mean = () => card()!.querySelector("tbody td")!.textContent!.replace("\u00a0", " ");
   expect(mean()).toBe("90 %");
-  expect(card()!.querySelector(".view-warning")!.textContent).toContain("67\u00a0% of the area is excluded, because it is steeper than 20°");
+  expect(card()!.querySelector(".view-warning, .viewpoint-switch")).toBeNull();
+  await openStudySettings("Open view, 30° band");
   const reads = simulateService.count("GET /studies/1/values");
-  await clickAndSettle([...card()!.querySelectorAll<HTMLButtonElement>(".viewpoint-switch button")][1]);
+  await clickAndSettle([...studyPopover()!.querySelectorAll<HTMLButtonElement>(".viewpoint-switch .segmented-switch button")][1]);
   expect(simulateService.studyPatches.at(-1)).toEqual({ id: "1", body: { values: { viewpoint: "surface" } } });
   expect(mean()).toBe("25 %");
   expect(container().querySelector(".target-legend-title")!.textContent).toContain("facade or window");
   expect(simulateService.simulationsStarted).toBe(0);
   expect(simulateService.count("GET /studies/1/values")).toBe(reads);
-  await clickAndSettle(card()!.querySelector<HTMLInputElement>(".view-include input")!);
-  expect(mean()).toBe("20 %");
-  expect(card()!.querySelector(".view-warning")!.textContent).toContain("The results include surfaces within 20° of horizontal");
 });
 
 test("a view study without a viewpoint draws nothing", async () => {
@@ -1032,5 +1050,4 @@ test("a study of distant features names them as they are called in its result, a
   expect(Number(container().querySelector('.target-legend-mark[data-end="high"]')!.getAttribute("aria-valuenow"))).toBeGreaterThan(70);
   expect(container().querySelector(".target-legend-colour-by")).not.toBeNull();
   expect(card()!.textContent).toContain("Sea");
-  expect(card()!.textContent).toContain("99 % of the surface faces away from the features.".replace(" %", "\u00a0%"));
 });

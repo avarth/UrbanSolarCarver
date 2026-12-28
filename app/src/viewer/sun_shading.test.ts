@@ -45,6 +45,17 @@ test("while the sun casts shadows the fixed light is off, the sky light low and 
   expect([host.skyLight.intensity, host.fixedLight.intensity]).toEqual([2, 3]);
 });
 
+test("a picture has a light of its own; the next study has the study's again", () => {
+  const { host } = hostWith(new THREE.Mesh());
+  const shading = new SunShading(host);
+  shading.set([0, -1, 1], true, { sunColour: "#ff0000", sunIntensity: 4, skyIntensity: 2.5 });
+  shading.prepare();
+  expect([shading.light.color.getHexString(), shading.light.intensity, host.skyLight.intensity]).toEqual(["ff0000", 4, 2.5]);
+  shading.set([0, -1, 1], true);
+  shading.prepare();
+  expect([shading.light.color.getHexString(), shading.light.intensity, host.skyLight.intensity]).toEqual(["ffffff", 2.4, 1.1]);
+});
+
 test("the ground catches shadows just under the site, and not with the terrain shown or nothing loaded", () => {
   const { host } = hostWith(new THREE.Mesh());
   const shading = new SunShading(host);

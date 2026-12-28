@@ -1605,6 +1605,18 @@
           "facades_of_the_houses_uphill.ply"
         ]
       }
-    ]
+    ],
+    "report_view": {
+      "position": [
+        71,
+        197,
+        197
+      ],
+      "target": [
+        -2,
+        -27,
+        12
+      ]
+    }
   }
 ]

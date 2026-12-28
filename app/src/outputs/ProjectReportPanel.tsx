@@ -1,8 +1,7 @@
-// The project report over the 3D view, written when the panel opens and again when a run ends or a stage changes; the one shown stays
-// until the new one is written. It is drawn in a frame of its own, as the HTML file saved, with scripts off.
+// The project report over the 3D view, as it was written when the user asked for it (ReportCard.tsx). It is drawn in a frame of its own, as the HTML file saved, with scripts off.
 // The browser prints that frame, also to a PDF; the Word file is made from the same document (report_docx.ts).
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { reportServiceProblem, saveBlob } from "../api_client/client";
+import { useRef, useState } from "react";
+import { saveBlob } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { messages } from "../messages";
 import { ReportPanel } from "../steps/RunReportPanel";
@@ -18,28 +17,15 @@ function followContents(event: MouseEvent): void {
 }
 
 interface ProjectReportPanelProps {
-  /** Writes the report: an HTML document. */
-  write: () => Promise<string>;
+  /** The report, an HTML document; null while it is written. */
+  report: string | null;
+  /** It could not be written. */
+  failed: boolean;
   onClose: () => void;
-  /** Changes when the report has to be written again. */
-  revision?: string;
 }
 
-export function ProjectReportPanel({ write, onClose, revision = "" }: ProjectReportPanelProps) {
-  const { project, onServiceProblem } = useProjectSession();
-  const [report, setReport] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const writeReport = useEffectEvent(write);
-  const reportProblem = useEffectEvent((error: unknown) => onServiceProblem(error));
-  useEffect(() => {
-    let stale = false;
-    writeReport().then((html) => { if (!stale) setReport(html); }).catch((error) => {
-      if (stale) return;
-      reportServiceProblem(error, reportProblem);
-      setFailed(true);
-    });
-    return () => { stale = true; };
-  }, [project, revision]);
+export function ProjectReportPanel({ report, failed, onClose }: ProjectReportPanelProps) {
+  const { project } = useProjectSession();
   const frame = useRef<HTMLIFrameElement>(null);
   const [word, setWord] = useState<"idle" | "writing" | "failed">("idle");
   const saveWord = async (html: string) => {

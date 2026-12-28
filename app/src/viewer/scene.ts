@@ -18,7 +18,7 @@ import { LAYER_NAMES, SURROUNDING_LAYERS, applyLayerAppearance, dimmedAppearance
 import type { Hemisphere } from "./sky_dome";
 import { layerHooks } from "./layer_hooks";
 import { skylineCubeMap } from "./skyline";
-import { isSolidMesh, SunShading } from "./sun_shading";
+import { isSolidMesh, SunShading, type PictureLight } from "./sun_shading";
 import { fitTextSpritesToView } from "./text_sprite";
 import type { ViewBand } from "./view_band";
 import { GRID } from "./view_squares";
@@ -43,6 +43,12 @@ export interface CameraState {
   metresPerPixel: number;      // at the orbit target
 }
 
+/** Where a camera stands and what it looks at, in the scene's local coordinates (m). */
+export interface CameraView {
+  position: Point3;
+  target: Point3;
+}
+
 export interface LayerDescription {
   label: string;
   detail: string | null;
@@ -60,7 +66,7 @@ const CLICK_OCCLUDING_LAYERS: readonly LayerName[] = SURROUNDING_LAYERS.filter((
 // How much farther than the nearest occluding hit a layer's hit may be and still take the click: test surfaces lie on context faces.
 const CLICK_OCCLUSION_TOLERANCE_METRES = 0.05;
 const TOP_VIEW_TILT_RADIANS = 1e-3;         // a hair off straight down, so "up" on the screen is defined and points north
-const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();     // from the south-south-west, above
+export const FIRST_VIEW_DIRECTION = new THREE.Vector3(-0.5, -0.9, 0.75).normalize();     // from the south-south-west, above
 const PICTURE_QUALITY = 0.9;
 const EMPTY_SCENE_RADIUS_METRES = 60;
 const BAND_VIEW_ELEVATION_RADIANS = (15 * Math.PI) / 180;      // frameBand looks at the band a little from above
@@ -97,6 +103,19 @@ export function metresPerPixelAt(distanceMetres: number, fieldOfViewDegrees: num
 export function shiftPicture(camera: THREE.PerspectiveCamera, shiftPixels: number, widthPixels: number, heightPixels: number, downPixels = 0): void {
   if (shiftPixels !== 0 || downPixels !== 0) camera.setViewOffset(widthPixels, heightPixels, -shiftPixels, -downPixels, widthPixels, heightPixels);
   else camera.clearViewOffset();
+}
+
+/**
+ * The view a picture of another shape needs to show all that a view on screen shows. The screen's camera at *offset* from the point it
+ * turns about, *turnsAbout*, has its picture panned by *pan* ([pixels right, pixels down]), and the part of the view no panel covers is
+ * *freeAspect* wide for its height; the picture is *pictureAspect*. It looks at the middle of that part, from as far as the wider of the two asks.
+ */
+export function pictureViewOf({ turnsAbout, offset, screenRight, screenUp, pan, metresPerPixel, freeAspect }: {
+  turnsAbout: THREE.Vector3; offset: THREE.Vector3; screenRight: THREE.Vector3; screenUp: THREE.Vector3; pan: readonly [number, number]; metresPerPixel: number; freeAspect: number;
+}, pictureAspect: number): CameraView {
+  const target = turnsAbout.clone().addScaledVector(screenRight, -pan[0] * metresPerPixel).addScaledVector(screenUp, pan[1] * metresPerPixel);
+  const position = target.clone().addScaledVector(offset, Math.max(1, freeAspect / pictureAspect));
+  return { position: position.toArray(), target: target.toArray() };
 }
 
 /**
@@ -376,9 +395,9 @@ export class ViewerScene {
   }
 
   /** The sun tool: the sun toward *sun* (a vector toward it in model coordinates; null for none), casting shadows on the solid layers
-   *  and the ground when *shadows*. */
-  setSunStudy(sun: Point3 | null, shadows: boolean): void {
-    this.sunShading.set(sun, shadows);
+   *  and the ground when *shadows*; in the light of *picture* where the view is no study. */
+  setSunStudy(sun: Point3 | null, shadows: boolean, picture?: PictureLight): void {
+    this.sunShading.set(sun, shadows, picture);
     this.requestRender();
   }
 
@@ -387,10 +406,10 @@ export class ViewerScene {
     this.requestRender();
   }
 
-  /** The view as it stands, drawn on white at once, as the data address of a JPEG (the project report's pictures). */
-  picture(): string {
+  /** The view as it stands, drawn on *ground* at once, as the data address of a JPEG: white for the project report's pictures. */
+  picture(ground = "#ffffff"): string {
     const background = this.scene.background;
-    this.scene.background = new THREE.Color("#ffffff");
+    this.scene.background = new THREE.Color(ground);
     this.sunShading.prepare();
     this.renderer.render(this.scene, this.camera);
     const image = this.renderer.domElement.toDataURL("image/jpeg", PICTURE_QUALITY);     // before the browser clears the drawing buffer
@@ -441,6 +460,23 @@ export class ViewerScene {
   turnToFirstView(): void {
     const distance = this.camera.position.distanceTo(this.controls.target);
     this.moveCamera(this.controls.target.clone(), FIRST_VIEW_DIRECTION.clone().multiplyScalar(distance), true);
+  }
+
+  /** The view on screen as a picture *aspect* wide for its height has to be taken, to show all of the part no floating panel covers. */
+  pictureView(aspect: number): CameraView {
+    const width = Math.max(1, this.container.clientWidth), height = Math.max(1, this.container.clientHeight);
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    return pictureViewOf({
+      turnsAbout: this.controls.target, offset, pan: [this.userPan.x, this.userPan.y],
+      screenRight: new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion), screenUp: new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion),
+      metresPerPixel: metresPerPixelAt(offset.length(), this.camera.fov, height), freeAspect: Math.max(1, width - this.insetPixels()) / height,
+    }, aspect);
+  }
+
+  /** Takes the camera to *view* at once. */
+  showView({ position, target }: CameraView): void {
+    const lookedAt = new THREE.Vector3(...target);
+    this.moveCamera(lookedAt, new THREE.Vector3(...position).sub(lookedAt), true);
   }
 
   /** Moves the camera, in its current direction, so every visible layer fits the view. */

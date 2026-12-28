@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   addCriterion, addCriterionTestSurface, addStudyTestSurface, deleteCriterion, duplicateCriterion, getCarvedByCriterion, getCriterionKeys, getCriterionSettings, getSkyPatches,
   getFacingIntoMass, getSunPath, getViewSquares, putSharedSettings, removeCriterionTestSurface, reorderCriteria, reuseTestSurface, updateCriterion,
-  ApiError, addInput, chooseProjectsFolder, deleteProject, failureTextOf, getHealth, getInputFiles, getProjectsFolder, getScorePoints, openProjectFolder,
+  ApiError, addInput, chooseProjectsFolder, deleteProject, failureTextOf, getHealth, getInputFiles, getProjectsFolder, getScorePoints, moveProjects, openProjectFolder,
   projectDownloadUrl,
   readTokenFromLaunchUrl, renameProject, resetProjectToExample, runFileUrl, serviceProblemOf, startRun,
 } from "./client";
@@ -137,6 +137,7 @@ test("the projects folder and the project management requests go to their routes
   vi.stubGlobal("fetch", fetchStub);
   await getProjectsFolder("secret");
   await chooseProjectsFolder("secret");
+  await moveProjects("secret");
   await renameProject("secret", "Plot 7", "Plot 8");
   await deleteProject("secret", "Plot 7", "Plot 7");
   await resetProjectToExample("secret", "Plot 7");
@@ -144,12 +145,13 @@ test("the projects folder and the project management requests go to their routes
   expect(fetchStub.mock.calls.map(([address, options]) => `${options?.method ?? "GET"} ${address}`)).toEqual([
     "GET /api/projects-folder",
     "POST /api/projects-folder/choose",
+    "POST /api/projects-folder/move-projects",
     "POST /api/projects/Plot%207/rename",
     "DELETE /api/projects/Plot%207?confirm_name=Plot%207",
     "POST /api/projects/Plot%207/reset-to-example",
     "POST /api/projects/Plot%207/open-folder",
   ]);
-  expect(JSON.parse(fetchStub.mock.calls[2][1]!.body as string)).toEqual({ new_name: "Plot 8" });
+  expect(JSON.parse(fetchStub.mock.calls[3][1]!.body as string)).toEqual({ new_name: "Plot 8" });
 });
 
 test("the criteria calls go to their routes with their bodies", async () => {

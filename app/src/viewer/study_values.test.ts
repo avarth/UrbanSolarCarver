@@ -1,16 +1,16 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { facingGroups, highestOf, noBuildTolerance, percentile, statisticsOf, valuesAt } from "./study_values";
+import { facingGroups, highestOf, largeLossMarks, lossSpreadOf, noBuildTolerance, percentile, statisticsOf, valuesAt } from "./study_values";
 
 test("a target of 0 is no target: every point is at or above it", () => {
   expect(statisticsOf(Float32Array.from([0, 1]), 0).shareAtTarget).toBeNull();
 });
 
-test("statisticsOf gives mean, 10th percentile and share at the target", () => {
+test("statisticsOf gives the mean and the share at the target", () => {
   const values = Float32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   const statistics = statisticsOf(values, 7.5);
   expect(statistics.mean).toBeCloseTo(5);
-  expect(statistics.lowestTenth).toBeCloseTo(1);            // the 10th percentile, interpolated as numpy does
+  expect(statistics.loss).toBeNull();                       // nothing to compare with
   expect(statistics.shareAtTarget).toBeCloseTo(3 / 11);     // 8, 9 and 10 are at or above the target
   expect(statisticsOf(values, 10).shareAtTarget).toBeCloseTo(1 / 11);      // at the target counts
   expect(statisticsOf(values, null).shareAtTarget).toBeNull();
@@ -18,6 +18,14 @@ test("statisticsOf gives mean, 10th percentile and share at the target", () => {
   const unsorted = Float32Array.from([3, 1, 2]);
   statisticsOf(unsorted, null);
   expect(Array.from(unsorted)).toEqual([3, 1, 2]);
+});
+
+test("the loss is spread over the points: unaffected, up to 20 %, more, and those with nothing to lose", () => {
+  const open = Float32Array.from([100, 100, 100, 100, 0, 100, 100, 100]);
+  const spread = lossSpreadOf(Float32Array.from([100, 99.5, 98, 81, 0, 79, 0, 120]), open)!;
+  expect(spread).toEqual({ unaffected: 3 / 8, some: 2 / 8, large: 2 / 8, nothingBefore: 1 / 8 });
+  expect(statisticsOf(open, null, open).loss).toEqual({ unaffected: 7 / 8, some: 0, large: 0, nothingBefore: 1 / 8 });
+  expect(lossSpreadOf(new Float32Array(0), new Float32Array(0))).toBeNull();
 });
 
 test("the 10th percentile interpolates between the two nearest points", () => {
@@ -55,4 +63,13 @@ test("facingGroups puts roofs apart and each facade in the sector of the compass
   expect(Array.from(turned.N)).toEqual([3]);
   expect(Array.from(turned.W)).toEqual([2, 6]);
   expect(Array.from(valuesAt(Float32Array.from([5, 6, 7, 8]), Uint32Array.from([3, 1])))).toEqual([8, 6]);
+});
+
+test("the marks of a large loss are the points the spread counts as one, among the counted points only", () => {
+  const open = Float32Array.from([100, 100, 100, 0, 100, 100]);
+  const values = Float32Array.from([79, 81, 0, 0, 10, 100]);
+  const counted = Uint32Array.from([0, 1, 2, 3, 5]);        // the fifth point is not counted (ground under a building)
+  const marks = largeLossMarks(values, open, counted);
+  expect(Array.from(marks)).toEqual([1, 0, 1, 0, 0, 0]);
+  expect(lossSpreadOf(valuesAt(values, counted), valuesAt(open, counted))!.large).toBeCloseTo(marks.reduce((sum, mark) => sum + mark, 0) / counted.length);
 });

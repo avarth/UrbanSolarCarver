@@ -695,7 +695,8 @@ export function carvedByCriterionLayer({ voxels, colours, voxelSize }: CarvedByC
 
 // The study of Simulate ------------------------------------------------------------------------------------------------------
 
-/** The colour of a view study's points without a value (study_values_decoder leftOut): no palette's, in either theme. */
+/** The colour of a view study's points without a value (study_values_decoder leftOut) and of those not marked (StudyView.marked): no
+ *  palette's, in either theme. */
 export const NO_VALUE_COLOUR = "#8c8c8c";
 
 /** Writes each point's colour into its four corners of *colours*, as studyValuesLayer describes. */
@@ -723,9 +724,10 @@ function paintStudyValues(colours: Float32Array, view: StudyView): void {
   } else {
     for (let point = 0; point < count; point++) paint(point, rampAt(shown[point]));
   }
-  if (studyValues.leftOut !== undefined) {
+  const { leftOut } = studyValues, marked = view.marked ?? undefined;
+  if (leftOut !== undefined || marked !== undefined) {
     const grey = new THREE.Color(NO_VALUE_COLOUR);
-    for (let point = 0; point < count; point++) if (studyValues.leftOut[point] !== 0) paint(point, grey);
+    for (let point = 0; point < count; point++) if ((leftOut !== undefined && leftOut[point] !== 0) || marked?.[point] === 0) paint(point, grey);
   }
 }
 

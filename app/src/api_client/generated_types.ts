@@ -92,6 +92,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects-folder/move-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Projects
+         * @description Move the projects of the folder used before the last change to the folder in use; one whose name is taken there stays.
+         */
+        post: operations["move_projects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -119,6 +139,26 @@ export interface paths {
         };
         /** Examples */
         get: operations["examples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/examples/{example}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Example Picture
+         * @description The picture of a packaged example on the start screen.
+         */
+        get: operations["example_picture"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1004,6 +1044,68 @@ export interface paths {
          *     stored during a run too.
          */
         put: operations["set_carving_updates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/report-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Report View
+         * @description The view of the project report's 3D pictures (Outputs > Report); null: the standard one. A choice of the page's, not of a
+         *     result: it is stored during a run too.
+         */
+        put: operations["set_report_view"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Picture
+         * @description The project's picture on the start screen; 404 before it has one.
+         */
+        get: operations["project_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/picture/{fingerprint}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Project Picture
+         * @description Store the picture the app drew of the project (a JPEG), with the fingerprint of what it shows. It is no input and no setting:
+         *     nothing goes out of date and the project does not count as changed.
+         */
+        put: operations["save_project_picture"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1997,6 +2099,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_save_project_picture */
+        Body_save_project_picture: {
+            /** File */
+            file: string;
+        };
         /**
          * CancelRunReply
          * @description Whether the run was stopped by this request; False when it had already ended.
@@ -2321,8 +2428,12 @@ export interface components {
             title: string;
             /** Description */
             description: string;
-            /** Mode */
-            mode: string;
+            /** Modes */
+            modes: string[];
+            /** Needs Weather File */
+            needs_weather_file: boolean;
+            /** Picture */
+            picture?: string | null;
             /** Project */
             project?: string | null;
         };
@@ -2660,6 +2771,16 @@ export interface components {
             };
         };
         /**
+         * MoveProjectsReply
+         * @description The projects moved from the projects folder used before, and what went wrong for others.
+         */
+        MoveProjectsReply: {
+            /** Moved */
+            moved: string[];
+            /** Problems */
+            problems: components["schemas"]["ProjectNotMoved"][];
+        };
+        /**
          * NearestCityReply
          * @description The listed city nearest to the site (location_data.py), which the app names the site after.
          */
@@ -2781,6 +2902,8 @@ export interface components {
             modified: string;
             /** Example */
             example?: string | null;
+            /** Picture */
+            picture?: string | null;
             /** Settings */
             settings: {
                 [key: string]: unknown;
@@ -2827,6 +2950,17 @@ export interface components {
              * @default false
              */
             inspect_prompt_answered: boolean;
+            report_view?: components["schemas"]["ReportViewJson"] | null;
+        };
+        /**
+         * ProjectNotMoved
+         * @description A project that stayed in the earlier projects folder, or whose original did, and why.
+         */
+        ProjectNotMoved: {
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * ProjectSummary
@@ -2843,6 +2977,8 @@ export interface components {
             mode: string;
             /** Example */
             example?: string | null;
+            /** Picture */
+            picture?: string | null;
         };
         /**
          * ProjectsFolderChoiceReply
@@ -2897,6 +3033,28 @@ export interface components {
         ReorderStudiesRequest: {
             /** Ids */
             ids: string[];
+        };
+        /**
+         * ReportViewJson
+         * @description The camera of the project report's 3D pictures, chosen in Outputs: where it stands and what it looks at, in the model's coordinates (m).
+         */
+        ReportViewJson: {
+            /** Position */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /** Target */
+            target: [
+                number,
+                number,
+                number
+            ];
+        };
+        /** ReportViewRequest */
+        ReportViewRequest: {
+            view: components["schemas"]["ReportViewJson"] | null;
         };
         /** RestoreBaseImageRequest */
         RestoreBaseImageRequest: {
@@ -3889,6 +4047,35 @@ export interface operations {
             };
         };
     };
+    move_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveProjectsReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
     list_projects: {
         parameters: {
             query?: never;
@@ -3967,6 +4154,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExampleInfo"][];
+                };
+            };
+        };
+    };
+    example_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                example: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description There is no such example, or it has no picture. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5996,6 +6223,131 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CarvingUpdatesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    set_report_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    project_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    save_project_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                fingerprint: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_save_project_picture"];
             };
         };
         responses: {

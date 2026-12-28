@@ -1124,6 +1124,9 @@ def test_the_hillside_example_has_sites_on_a_slope_and_a_bay_below_the_horizon(t
         ("View of the bay, before", "none"), ("View of the bay, after", "massing"), ("Sun on 21 June, before", "none"),
         ("Sun on 21 June, after", "massing"), ("Daylight of the houses, before", "none"), ("Daylight of the houses, after", "massing")]
     assert {tuple(study.test_surface_files) for study in store.studies("p")} == {("facades_of_the_houses_uphill.ply",)}
+    # the report's pictures look from the bay, above, at the plots and the houses behind them
+    (eye_x, eye_y, eye_z), (x, y, z) = project.report_view.position, project.report_view.target
+    assert eye_y - y > 2 * abs(eye_x - x) and eye_z > z
 
 
 def test_an_example_with_a_drawn_park_and_a_distant_feature_stores_both_for_the_criteria_that_use_them(tmp_path):

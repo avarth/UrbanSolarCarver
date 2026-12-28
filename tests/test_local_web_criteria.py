@@ -592,6 +592,19 @@ def test_the_carving_switch_is_kept_in_project_json_and_set_during_a_run_too(cli
     assert client.get("/api/projects/p").json()["carving_updates_itself"] is False
 
 
+def test_the_report_view_is_kept_in_project_json_and_null_takes_it_away(client_with_inputs):
+    client = client_with_inputs
+    assert client.get("/api/projects/p").json()["report_view"] is None                    # the standard view until one is chosen
+    view = {"position": [10.0, -20.5, 30.0], "target": [0.0, 0.0, 5.0]}
+    assert client.put("/api/projects/p/report-view", json={"view": view}).status_code == 204
+    assert client.get("/api/projects/p").json()["report_view"] == view
+    for refused in ({"position": [1, 2, 3], "target": [1, 2, 3]}, {"position": [1, 2], "target": [0, 0, 0]}):
+        assert client.put("/api/projects/p/report-view", json={"view": refused}).status_code == 422
+    assert client.get("/api/projects/p").json()["report_view"] == view
+    assert client.put("/api/projects/p/report-view", json={"view": None}).status_code == 204
+    assert client.get("/api/projects/p").json()["report_view"] is None
+
+
 def test_the_inspect_prompt_is_answered_once_per_project_and_kept_in_project_json(client_with_inputs):
     client = client_with_inputs
     assert client.get("/api/projects/p").json()["inspect_prompt_answered"] is False     # asked after the first test surface file

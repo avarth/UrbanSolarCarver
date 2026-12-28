@@ -33,10 +33,11 @@ const base: ProjectReportInput = {
   pictures: { testSurfaceSets: [], site: null, envelope: null, carvedByCriterion: null, massing: null },
 };
 const CARD: StudyCard = {
-  unit: "kWh/m²", sunDayStep: 1, groundLeftOut: false, building: null,
-  rows: [{ case: "envelope", mean: 700, lowestTenth: 120, shareAtTarget: null, lost: 0.2 }],
+  unit: "kWh/m²", sunDayStep: 1, loss: null, building: null,
+  rows: [{ case: "envelope", mean: 700, shareAtTarget: null, lost: 0.2 }],
 };
-const figures = (mean: number, keptShare: number) => ({ mean, lowestTenth: 0, shareAtTarget: null, keptShare });
+const spread = (large: number) => ({ unaffected: 1 - large, some: 0, large, nothingBefore: 0 });
+const figures = (mean: number, keptShare: number) => ({ mean, shareAtTarget: null, keptShare, loss: spread(0.125) });
 const STUDY: ReportStudy = { name: "Solar energy on the neighbors", metric: "solar_energy", measures: "Solar energy", state: "current", stand: "envelope", period: "1 Jan to 31 Dec", target: null,
                              card: CARD, picture: PICTURE, range: [0, 1400], measuredOn: ["Ground"], area: 11772, areaUnderBuilding: 297, areaUnsuitable: 0, surfacesByOrientation: [], view: null,
                              cases: [{ stand: "none", statistics: figures(1067, 1) }, { stand: "max_volume", statistics: figures(1021, 0.9562) }, { stand: "envelope", statistics: figures(1027, 0.9621) }],
@@ -98,8 +99,8 @@ test("a study's cases in one table with a decimal, its building by orientation; 
   const studies = [STUDY, { ...STUDY, name: "Daylight", state: "not_run" as const, card: null, picture: null }, { ...STUDY, name: "Quick", card: { ...CARD, sunDayStep: 7 } }];
   const input = { ...base, stages: BUILT, summary: SUMMARY, studies };
   expect(rowsOf(captioned(input, "Solar energy on the study surfaces"))).toEqual([
-    ["Scenario", "Mean, kWh/m²", "Lowest 10\u00a0%, kWh/m²", "Reduction compared with the empty site"],
-    ["Empty site", "1\u202f067", "0", "–"], ["Maximum volume", "1\u202f021", "0", "4.4\u00a0%"], ["Envelope", "1\u202f027", "0", "3.8\u00a0%"]]);
+    ["Scenario", "Mean, kWh/m²", "Reduction compared with the empty site", "Loses over 20\u00a0%"],
+    ["Empty site", "1\u202f067", "–", "–"], ["Maximum volume", "1\u202f021", "4.4\u00a0%", "12.5\u00a0%"], ["Envelope", "1\u202f027", "3.8\u00a0%", "12.5\u00a0%"]]);
   expect(rowsOf(captioned(input, messages.report.orientationTable("Solar energy"))).slice(1).map(([name, , mean]) => [name, mean])).toEqual([["Facing up", "1\u202f292"], ["North", "144"]]);
   const text = textOf(input);
   expect(text).toContain(`Ground (${formatNumber(11772, "m²")})`);
@@ -187,21 +188,21 @@ test("the distant features are named by colour under the first picture; two or m
 
 const METHOD = { downward_within_deg: 25.8, direction_count: 720, feature_cell_height_deg: null, lines_per_cell: null, person_height_m: 1.5, standing_max_slope_deg: 20, sample_spacing_m: 1, origin_offset_m: 0.01, surface_tolerance_m: null, ray_length_m: 3000, roof_reach_m: 0.2,
                  ground_max_slope_deg: 45.6, feature_cell_deg: null };
-const viewFigures = (mean: number) => ({ mean, lowestTenth: 5, shareAtTarget: null });
+const viewFigures = (mean: number) => ({ mean, shareAtTarget: null });
 const VIEWS: ReportStudy = { ...STUDY, name: "Views of the square", metric: "view_band", measures: "Open view, 30° band", period: null, card: null, cases: [], areaUnderBuilding: 0, buildingByOrientation: [], range: [0, 100],
   surfacesByOrientation: [{ orientation: "up", share: 0.5, statistics: figures(40, 0.5), emptyMean: 80 }, { orientation: "S", share: 0.5, statistics: figures(10, 0.25), emptyMean: 40 }],
-  view: { from: "surfaces", viewpoint: "surface", unit: "%", byFacing: [], features: [], unsuitableShare: 0, included: false, unsupportedShare: 0, method: METHOD, facesAwayShare: 0, belowHorizonOpen: true, groundLeftOut: false, onNeighbors: false, rows: [
-    { case: "without_context", ...viewFigures(90), lost: null }, { case: "none", ...viewFigures(81), lost: 0.1 }, { case: "envelope", ...viewFigures(40.5), lost: 0.5 }] } };
+  view: { from: "surfaces", viewpoint: "surface", unit: "%", byFacing: [], features: [], unsuitableShare: 0, included: false, unsupportedShare: 0, method: METHOD, facesAwayShare: 0, belowHorizonOpen: true, onNeighbors: false, rows: [
+    { case: "without_context", ...viewFigures(90), lost: null, loss: null }, { case: "none", ...viewFigures(81), lost: 0.1, loss: spread(0.2) }, { case: "envelope", ...viewFigures(40.5), lost: 0.5, loss: spread(0.75) }] } };
 const FROM_ENVELOPE: ReportStudy = { ...VIEWS, name: "Views from the envelope", measuredOn: [], area: 0, surfacesByOrientation: [],
   buildingByOrientation: VIEWS.surfacesByOrientation.map((row) => ({ ...row, emptyMean: null, statistics: { ...row.statistics, keptShare: null } })),
-  view: { ...VIEWS.view!, from: "building", viewpoint: "standing", rows: [{ case: "envelope", ...viewFigures(40), lost: null }],
+  view: { ...VIEWS.view!, from: "building", viewpoint: "standing", rows: [{ case: "envelope", ...viewFigures(40), lost: null, loss: null }],
           features: [{ name: "Sea", means: { envelope: 12 } }, { name: "Hill", means: null }] } };
 const viewReport = (study: ReportStudy) => ({ ...base, stages: BUILT, summary: SUMMARY, studies: [study] });
 
 test("views from test surfaces have a table of the cases from their viewpoint, and the orientations compared with the empty site", () => {
   const input = viewReport(VIEWS);
-  expect(rowsOf(captioned(input, "Open view, 30° band, by scenario (facade or window)"))).toEqual([["Scenario", "Mean, %", "Lowest 10\u00a0%, %", "Reduction"], ["Without neighbors", "90", "5", "–"],
-                                                                         ["Empty site", "81", "5", "10.0\u00a0%"], ["Envelope", "40.5", "5", "50.0\u00a0%"]]);
+  expect(rowsOf(captioned(input, "Open view, 30° band, by scenario (facade or window)"))).toEqual([["Scenario", "Mean, %", "Reduction", "Loses over 20\u00a0%"], ["Without neighbors", "90", "–", "–"],
+                                                                         ["Empty site", "81", "10.0\u00a0%", "20.0\u00a0%"], ["Envelope", "40.5", "50.0\u00a0%", "75.0\u00a0%"]]);
   const text = textOf(input);
   expect(text).toContain(messages.report.viewReductionNote.both);
   expect(text).toContain("Reduction compared with the empty site");
@@ -218,7 +219,7 @@ test("the colour scales of a view study are those of views, and a solar study's 
 
 test("views from the building have one octagon of their means, with no empty site and no self-shading", () => {
   const input = viewReport(FROM_ENVELOPE), text = textOf(input);
-  expect(rowsOf(captioned(input, "Open view, 30° band, from the envelope (standing person)"))).toEqual([["Scenario", "Mean, %", "Lowest 10\u00a0%, %"], ["Envelope", "40", "5"]]);
+  expect(rowsOf(captioned(input, "Open view, 30° band, from the envelope (standing person)"))).toEqual([["Scenario", "Mean, %"], ["Envelope", "40"]]);
   expect(documentOf(input).body.innerHTML.match(/aria-label="Mean open view/g)).toHaveLength(1);
   expect(text.slice(text.lastIndexOf("1. Views from the envelope"))).not.toMatch(/self-shading|empty site/i);
   expect(rowsOf(captioned(input, "Open view, 30° band, by distant feature"))).toEqual([["Feature", "Envelope, %"], ["Sea", "12"], ["Hill", "–"]]);
@@ -268,7 +269,7 @@ test("the terms at the end are those the report uses, and no others", () => {
   };
   const solar = termsOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS], studies: [STUDY] });
   for (const words of ["Cutoff", "Cube of 1\u00a0m", "Performance", "What reaches the test surfaces, as a percentage of what they would receive with the site empty.",
-                       messages.report.metricDefinitions.solar_energy, "Self-shading", "Lowest 10\u00a0%"]) expect(solar).toContain(words);
+                       messages.report.metricDefinitions.solar_energy, "Self-shading", "Loses over 20\u00a0%"]) expect(solar).toContain(words);
   for (const words of ["FAR", "View kept", "Without neighbors", "Balance temperature"]) expect(solar).not.toContain(words);
   // A report without studies has the terms of its criteria alone
   const terms = [...documentOf({ ...base, stages: BUILT, summary: SUMMARY, criteria: [ROOFS] }).querySelectorAll("table")].at(-1)!;

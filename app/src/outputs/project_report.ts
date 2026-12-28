@@ -444,8 +444,8 @@ function orientationFigures(study: ReportStudy, rows: OrientationRow[], unit: st
   return [
     heading(4, name),
     figure(pair([means, ...reduced]), text.octagonCaption(study.measures)),
-    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), text.inUnit(text.lowestTenth, unit), ...(words === null ? [] : [text.inUnit(words.compared, unit), words.reduction])],
-          rows.map(({ orientation, share, statistics, emptyMean }) => [text.orientationNames[orientation], percent(share), formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth),
+    table([text.orientation, text.surfaceShare, text.inUnit(text.mean, unit), ...(words === null ? [] : [text.inUnit(words.compared, unit), words.reduction])],
+          rows.map(({ orientation, share, statistics, emptyMean }) => [text.orientationNames[orientation], percent(share), formattedNumber(statistics.mean),
                                                                       ...(words === null ? [] : [emptyMean === null ? NONE : formattedNumber(emptyMean), finePercent(reductionOf(statistics.keptShare))])]), { caption: text.orientationTable(study.measures) }),
   ];
 }
@@ -459,14 +459,14 @@ const unsuitableLine = (view: ViewStudyCard, area: number) =>
 function viewPart(study: ReportStudy, view: ViewStudyCard): string[] {
   const { target, measures } = study, stand = standName(study.stand), ofBuilding = view.from === "building";
   const comparison = viewComparisonOf(view), seen = messages.viewpointLegend[view.viewpoint];
-  const header = [text.caseColumn, text.inUnit(text.mean, view.unit), text.inUnit(text.lowestTenth, view.unit), ...(comparison === null ? [] : [text.viewReduction]), ...(target === null ? [] : [text.atTarget])];
+  const header = [text.caseColumn, text.inUnit(text.mean, view.unit), ...(comparison === null ? [] : [text.viewReduction, text.largeLoss]), ...(target === null ? [] : [text.atTarget])];
   const cases = viewFeatureCasesOf(view);
   return [
     ...viewWarningsOf(view, study.areaUnsuitable > 0 && view.rows.length > 0).map((warning) => notice(warning)),
     picture(study.picture, ofBuilding ? text.viewPicture(measures, stand, seen) : text.studyPicture(measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(measures, view.unit), valueColourOf(study), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
     ...(view.rows.length === 0 ? [] : [table(header, view.rows.map((row) => [
-      viewCaseName(row.case), formattedNumber(row.mean), formattedNumber(row.lowestTenth), ...(comparison === null ? [] : [finePercent(row.lost)]), ...(target === null ? [] : [finePercent(row.shareAtTarget)])]),
+      viewCaseName(row.case), formattedNumber(row.mean), ...(comparison === null ? [] : [finePercent(row.lost), finePercent(row.loss?.large ?? null)]), ...(target === null ? [] : [finePercent(row.shareAtTarget)])]),
       { caption: ofBuilding ? text.viewPicture(measures, stand, seen) : text.viewCasesTable(measures, seen) })]),
     ...(comparison === null ? [] : [paragraph(text.viewReductionNote[comparison])]),
     ...(cases.length === 0 || view.features.length === 0 ? [] : [table([messages.viewFeatureColumn, ...cases.map((each) => text.inUnit(viewCaseName(each.case), view.unit))], view.features.map((feature) =>
@@ -479,7 +479,7 @@ function viewPart(study: ReportStudy, view: ViewStudyCard): string[] {
 
 function studyPart(study: ReportStudy, index: number): string[] {
   const { card, view, target, cases } = study;
-  const building = card?.building?.statistics;
+  const building = card?.building?.figures;
   const measured = listed(study.measuredOn);
   const unit = card?.unit ?? view?.unit ?? null;
   const head = [
@@ -505,13 +505,13 @@ function studyPart(study: ReportStudy, index: number): string[] {
   const buildingFaces = text.facesOf(standName(study.stand));
   // The empty site is what the others are compared with
   const row = (stand: string, statistics: StudyStatistics): string[] => [
-    messages.studyStands[stand] ?? stand, formattedNumber(statistics.mean), formattedNumber(statistics.lowestTenth), stand === "none" ? NONE : finePercent(reductionOf(statistics.keptShare)),
+    messages.studyStands[stand] ?? stand, formattedNumber(statistics.mean), ...(stand === "none" ? [NONE, NONE] : [finePercent(reductionOf(statistics.keptShare)), finePercent(statistics.loss?.large ?? null)]),
     ...(target === null ? [] : [finePercent(statistics.shareAtTarget)])];
   return [
     ...head,
     picture(study.picture, text.studyPicture(study.measures, messages.studyStands[study.stand] ?? study.stand, study.stand === "none"),
             scale(text.inUnit(study.measures, card.unit), valueColourOf(study), formattedNumber(study.range[0]), formattedNumber(study.range[1]))),
-    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.inUnit(text.lowestTenth, card.unit), text.reduction, ...(target === null ? [] : [text.atTarget])],
+    cases.length === 0 ? "" : table([text.caseColumn, text.inUnit(text.mean, card.unit), text.reduction, text.largeLoss, ...(target === null ? [] : [text.atTarget])],
                                     cases.map((each) => row(each.stand, each.statistics)), { caption: text.casesTable(study.measures) }),
     ...orientationFigures(study, study.surfacesByOrientation, card.unit, text.surfacesByOrientation, { compared: text.emptySite, reduction: text.reduction }),
     ...orientationFigures(study, study.buildingByOrientation, card.unit, buildingFaces, { compared: text.withoutOwnShade, reduction: text.selfShading }),
@@ -554,8 +554,8 @@ function termsPart(input: ProjectReportInput): string[] {
     ...metrics,
     ...(compared ? [terms.emptySite] : []),
     ...(views.some(({ rows }) => rows.some((row) => row.case === "without_context")) ? [terms.withoutNeighbors] : []),
-    ...(shown.length > 0 ? [terms.mean, terms.lowestTenth] : []),
-    ...(compared ? [terms.reduction] : []),
+    ...(shown.length > 0 ? [terms.mean] : []),
+    ...(compared ? [terms.reduction, terms.largeLoss] : []),
     ...(solar.some(({ buildingByOrientation }) => buildingByOrientation.length > 1) ? [terms.selfShading] : []),
   ];
   return defined.length === 0 ? [] : [heading(2, text.termsHeading), table(text.termColumns, defined, { words: true })];

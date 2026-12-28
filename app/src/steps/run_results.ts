@@ -110,16 +110,17 @@ interface RunResultsSource {
 /**
  * The results, the function that fetches again what the given stages write (its promise resolves once every fetch has ended),
  * the one that fetches the run summary again, how many summary requests have been answered, and the one that fetches the named
- * results again.
+ * results again; last, whether any result is being fetched now.
  */
 export function useRunResults({ origin, stagesWithResults, criterionId, criterionStagesWithResults, carvedByCriterionIds = null,
                                activeCriterionIds }: RunResultsSource): [RunResults, (stages: readonly string[]) => Promise<void>, () => Promise<void>, number,
-                               (names: readonly ResultName[]) => Promise<void>] {
+                               (names: readonly ResultName[]) => Promise<void>, boolean] {
   const { token, project, onServiceProblem } = useProjectSession();
   const [results, setResults] = useState<RunResults>(NO_RESULTS);
   // How many summary requests have been answered, kept or failed: a card waiting for numbers after a run waits for an answer, not
   // for a summary that differs (a failed one, or the first run's, may leave it null as before).
   const [summaryAnswers, setSummaryAnswers] = useState(0);
+  const [fetchesOut, setFetchesOut] = useState(0);
   const latestRequest = useRef<Partial<Record<ResultName, number>>>({});
   const carvedByKey = carvedByCriterionIds === null ? null : carvedByCriterionIds.join(",");
   const source = useLatest({ token, origin, criterionId, carvedByKey, onServiceProblem });
@@ -189,7 +190,8 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
         keep(null, !isMissingResult && (!reported || error instanceof MeshNotReadableError));
       });
     });
-    return Promise.all(fetches).then(() => undefined);     // each fetch handles its own failure, so none rejects
+    setFetchesOut((out) => out + 1);
+    return Promise.all(fetches).then(() => setFetchesOut((out) => out - 1));     // each fetch handles its own failure, so none rejects
   }, [project, fetchResult, source]);
 
   // The thresholding of the criteria also writes what the by-criterion layer shows.
@@ -199,6 +201,7 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
   const fetchAtOpen = useEffectEvent(() => {
     fetchResults(resultsAtOpen(stagesWithResults, criterionStagesWithResults));
   });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- counts the requests it sends, so the first render already waits for them
   useEffect(() => fetchAtOpen(), []);
 
   // The criteria that are on changed (or, at open, are there): the new layer is asked for when every criterion has run, and replaces the
@@ -270,7 +273,7 @@ export function useRunResults({ origin, stagesWithResults, criterionId, criterio
   }, [originKey]);
 
   const reloadSummary = useCallback(() => fetchResults(["summary"]), [fetchResults]);
-  return [results, reload, reloadSummary, summaryAnswers, fetchResults];
+  return [results, reload, reloadSummary, summaryAnswers, fetchResults, fetchesOut > 0];
 }
 
 interface FollowedRun {

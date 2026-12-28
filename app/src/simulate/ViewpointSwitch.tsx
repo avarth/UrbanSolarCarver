@@ -1,5 +1,5 @@
 // Where a view study looks from, Standing person or Facade or window, and the choice to count the surfaces that do not suit it. Drawn in the
-// study's settings and on its result card. The study's settings give it the project's
+// study's settings, which give it the project's
 // *person*, for a tooltip with what each viewpoint is. Neither viewpoint is pressed until the user has picked one.
 import { useId } from "react";
 import { messages } from "../messages";

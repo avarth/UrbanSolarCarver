@@ -1,21 +1,22 @@
 // The figures of a study's result card, from its values: the points that are not on the study's geometry (its test surfaces, the
-// surroundings, the terrain and the ground) apart from those on it, whole and by the way they face. The Simulate view and the project
-// report read the same figures from here.
-import { columnOf, countedPoints, distributionOf, FACING_GROUPS, facingGroups, keptShareOf, OPEN_COLUMN, shareAtOrAbove, valuesAt, type FacingGroup,
-  type StudyGeometry, type StudyStand, type StudyStatistics } from "../viewer/study_values";
+// surroundings, the terrain and the ground) apart from those on it, whole and by the way they face.
+import { columnOf, countedPoints, FACING_GROUPS, facingGroups, keptShareOf, lossSpreadOf, meanOf, OPEN_COLUMN, shareAtOrAbove, valuesAt, type FacingGroup,
+  type LossSpread, type StudyGeometry, type StudyStand } from "../viewer/study_values";
 import type { StudyValues } from "../viewer/study_values_decoder";
 
-export interface StudyCaseRow {
-  case: StudyStand;
+export interface StudyFigures {
   mean: number;
-  lowestTenth: number;
   /** The share of points (0 to 1) at or above the target; null without one. */
   shareAtTarget: number | null;
+}
+
+export interface StudyCaseRow extends StudyFigures {
+  case: StudyStand;
   /** The share (0 to 1) of the empty site's value that this case takes away; null for the empty site, and when that gives nothing. */
   lost: number | null;
 }
 
-/** The result card's content: the statistics of the points that are not on the study's geometry, without the ground it stands on, and
+/** The result card's content: the figures of the points that are not on the study's geometry, without the ground it stands on, and
  *  of those on it, whole and by facing. */
 export interface StudyCard {
   unit: string;
@@ -25,27 +26,26 @@ export interface StudyCard {
    *  (its column is in the result of a study on the envelope, the massing or the base volume) and what the study has on the site; none
    *  when the study samples none of them. */
   rows: StudyCaseRow[];
-  /** Points on ground under a building were left out of them. */
-  groundLeftOut: boolean;
+  /** How the loss to what the study has on the site is spread over those points; null for a study on nothing. */
+  loss: LossSpread | null;
   /** The faces of the study's geometry; null when the study does not sample them. */
-  building: { stand: StudyGeometry; statistics: StudyStatistics; byFacing: Record<FacingGroup, StudyStatistics | null> } | null;
+  building: { stand: StudyGeometry; figures: StudyFigures; byFacing: Record<FacingGroup, StudyFigures | null> } | null;
 }
 
-/** The part of the statistics that does not depend on the target, of *values* and of their no-build values *open*; null for no points. */
-function partOf(values: Float32Array, open: Float32Array | null) {
-  if (values.length === 0) return null;
-  return { values, distribution: distributionOf(values), kept: open === null ? null : keptShareOf(values, open) };
-}
+/** The part of the figures that does not depend on the target; null for no points. */
+const partOf = (values: Float32Array) => (values.length === 0 ? null : { values, mean: meanOf(values) });
 
 type Part = ReturnType<typeof partOf>;
 
-const withTarget = (part: Part, target: number | null): StudyStatistics | null =>
-  part === null ? null : { ...part.distribution, shareAtTarget: shareAtOrAbove(part.values, target), keptShare: part.kept };
+const withTarget = (part: Part, target: number | null): StudyFigures | null =>
+  part === null ? null : { mean: part.mean, shareAtTarget: shareAtOrAbove(part.values, target) };
 
 /** What the card's figures need that does not depend on the target, from the values *shown* (a column of *values*). */
 export interface StudyCardParts {
-  cases: { case: StudyStand; part: NonNullable<Part> }[];
-  groundLeftOut: boolean;
+  /** The points the cases and the loss are taken over. */
+  counted: Uint32Array;
+  cases: { case: StudyStand; part: NonNullable<Part>; kept: number | null }[];
+  loss: LossSpread | null;
   building: Part;
   byFacing: Record<FacingGroup, Part> | null;
 }
@@ -61,15 +61,15 @@ export function studyCardPartsOf(values: StudyValues, shown: Float32Array, geome
   const openAtCounted = open === null ? null : valuesAt(open, counted);
   const stands = [...new Set<StudyStand>(["none", "max_volume", geometry])].filter((stand) => stand !== "max_volume" || geometry !== "none");
   return {
+    counted,
     cases: stands.flatMap((stand) => {
       const column = stand === geometry ? shown : values.values[columnOf(stand)];
-      const part = column === undefined ? null : partOf(valuesAt(column, counted), openAtCounted);
-      return part === null ? [] : [{ case: stand, part }];
+      const part = column === undefined ? null : partOf(valuesAt(column, counted));
+      return part === null ? [] : [{ case: stand, part, kept: openAtCounted === null ? null : keptShareOf(part.values, openAtCounted) }];
     }),
-    groundLeftOut: counted.length < split,
-    building: partOf(shown.subarray(split), open === null ? null : open.subarray(split)),
-    byFacing: facing === null ? null : Object.fromEntries(FACING_GROUPS.map((group) =>
-      [group, partOf(valuesAt(shown, facing[group]), open === null ? null : valuesAt(open, facing[group]))])) as Record<FacingGroup, Part>,
+    loss: geometry === "none" || openAtCounted === null ? null : lossSpreadOf(valuesAt(shown, counted), openAtCounted),
+    building: partOf(shown.subarray(split)),
+    byFacing: facing === null ? null : Object.fromEntries(FACING_GROUPS.map((group) => [group, partOf(valuesAt(shown, facing[group]))])) as Record<FacingGroup, Part>,
   };
 }
 
@@ -79,12 +79,11 @@ export function studyCardFromParts(parts: StudyCardParts, values: StudyValues, g
   return {
     unit: values.header.unit,
     sunDayStep: values.header.sun_day_step ?? 1,
-    rows: parts.cases.map(({ case: stand, part }) => ({ case: stand, ...part.distribution, shareAtTarget: shareAtOrAbove(part.values, target),
-                                                      lost: stand === "none" || part.kept === null ? null : Math.max(0, 1 - part.kept) })),
-    groundLeftOut: parts.groundLeftOut,
+    rows: parts.cases.map(({ case: stand, part, kept }) => ({ case: stand, ...withTarget(part, target)!, lost: stand === "none" || kept === null ? null : Math.max(0, 1 - kept) })),
+    loss: parts.loss,
     building: building === null || geometry === "none" || parts.byFacing === null ? null : {
-      stand: geometry, statistics: building,
-      byFacing: Object.fromEntries(FACING_GROUPS.map((group) => [group, withTarget(parts.byFacing![group], target)])) as Record<FacingGroup, StudyStatistics | null>,
+      stand: geometry, figures: building,
+      byFacing: Object.fromEntries(FACING_GROUPS.map((group) => [group, withTarget(parts.byFacing![group], target)])) as Record<FacingGroup, StudyFigures | null>,
     },
   };
 }

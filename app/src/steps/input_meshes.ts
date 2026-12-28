@@ -3,7 +3,7 @@
 // joined into one geometry in local coordinates, fetched again when the files, their contents or the local origin change.
 // A file the service accepted (the engine reads it) that the view cannot parse is left out of the drawing and named in its
 // input box (UX 11); the role's other files are still drawn.
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { inputFileUrl, type InputFileInfo } from "../api_client/client";
@@ -54,9 +54,11 @@ export interface InputGeometry {
   byFile: Record<string, THREE.BufferGeometry>;
   /** One text per file the view cannot draw, naming the file, for its input box. */
   drawingProblems: string[];
+  /** The files are being read, for the first time or again: the geometry is not there yet, or is the last one. */
+  reading: boolean;
 }
 
-const NOTHING_LOADED: InputGeometry = { geometry: null, byFile: {}, drawingProblems: [] };
+const NOTHING_LOADED: InputGeometry = { geometry: null, byFile: {}, drawingProblems: [], reading: false };
 
 /** The joined mesh of a role's files in local coordinates; reloaded when the files, their contents or the local origin change. *urlOf*
  *  gives the address of a file when it is not the role's stored file (the joined maximum volume of a project that uses its sites). */
@@ -64,6 +66,7 @@ export function useInputGeometry(role: MeshRole, files: InputFileInfo[], origin:
                                  urlOf?: (fileName: string) => string): InputGeometry {
   const { token, project, onServiceProblem } = useProjectSession();
   const [loaded, setLoaded] = useState<InputGeometry>(NOTHING_LOADED);
+  const [answeredKey, setAnsweredKey] = useState<string | null>(null);
   if (files.length === 0 && loaded !== NOTHING_LOADED) setLoaded(NOTHING_LOADED);
   // The files and the origin are read as they are when the key says to load again.
   const reloadKey = JSON.stringify([files.map((file) => file.name), origin, revision]);
@@ -82,7 +85,8 @@ export function useInputGeometry(role: MeshRole, files: InputFileInfo[], origin:
           else failedRequest ??= outcome.reason;
         });
         const parts = Object.values(byFile);
-        setLoaded({ geometry: parts.length > 0 ? joinedGeometry(parts) : null, byFile, drawingProblems });
+        setLoaded({ geometry: parts.length > 0 ? joinedGeometry(parts) : null, byFile, drawingProblems, reading: false });
+        setAnsweredKey(reloadKey);
         if (parts.length > 0) onLoaded();
         // A failed request may mean a lost token or a stopped engine: the app tells which, and leaves a refusal of another kind
         if (failedRequest !== null) onServiceProblem(failedRequest);
@@ -92,5 +96,6 @@ export function useInputGeometry(role: MeshRole, files: InputFileInfo[], origin:
     };
   });
   useEffect(() => load(), [reloadKey, project, role]);
-  return loaded;
+  const reading = files.length > 0 && answeredKey !== reloadKey;
+  return useMemo(() => ({ ...loaded, reading }), [loaded, reading]);
 }

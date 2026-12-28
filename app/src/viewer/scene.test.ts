@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { addStyleSheetForTest } from "../viewer_overlays/render_for_test";
-import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, shiftPicture, ViewerScene, type CameraState, type PointerRay } from "./scene";
+import { cameraOrientation, describeView, metresPerPixelAt, nextGroundAid, panAsPictureShift, pictureViewOf, shiftPicture, ViewerScene, type CameraState, type PointerRay } from "./scene";
 
 // What the renderer and the skyline's render targets were asked to free, in order
 const freed = vi.hoisted(() => [] as string[]);
@@ -377,6 +377,22 @@ test("a pan of the controls is turned into a shift of the picture: the orbit poi
   expect(Math.abs(after[1] - before[1])).toBeLessThan(1e-6);
   scene.frameAll(true);                                      // a framing takes the pan back
   expect(scene.toScreen([0, 0, 0])![0]).toBeCloseTo(before[0], 6);
+});
+
+test("a picture's view looks at the middle of what the screen shows, and stands farther back when the picture is narrower", () => {
+  // From the south, 100 m away, half a metre a pixel; the picture is panned 20 px to the right and 10 px down
+  const screen = { turnsAbout: new THREE.Vector3(0, 0, 5), offset: new THREE.Vector3(0, -100, 0), screenRight: new THREE.Vector3(1, 0, 0), screenUp: new THREE.Vector3(0, 0, 1),
+                   pan: [20, 10] as const, metresPerPixel: 0.5, freeAspect: 1 };
+  expect(pictureViewOf(screen, 5 / 3)).toEqual({ position: [-10, -100, 10], target: [-10, 0, 10] });
+  expect(pictureViewOf({ ...screen, pan: [0, 0], freeAspect: 2 }, 1)).toEqual({ position: [0, -200, 5], target: [0, 0, 5] });
+});
+
+test("a view taken for a picture and shown again puts the camera where it was", () => {
+  const { scene } = viewerWithACube();
+  scene.showView({ position: [30, -40, 20], target: [1, 2, 3] });
+  const again = scene.pictureView(1000);                  // a picture wide enough for all the screen shows
+  again.position.forEach((value, axis) => expect(value).toBeCloseTo([30, -40, 20][axis], 6));
+  again.target.forEach((value, axis) => expect(value).toBeCloseTo([1, 2, 3][axis], 6));
 });
 
 test("a pan's movement as pixels: right of the screen for a move left, down for a move up", () => {

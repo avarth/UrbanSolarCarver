@@ -1,5 +1,5 @@
-// The dialogs of the project menu (R2 7.2): Rename, checked by the project-name rule before it is sent; Delete, which names the
-// project and its folder and waits for the project name to be typed; Reset to the example, after a confirmation; and the reason
+// The dialogs of the start screen and the project menu (R2 7.2): New project, which asks for a name; Rename, checked by the project-name rule before it is sent; Delete, which names the
+// project and its folder and waits for the project name to be typed; Reset to the example, after a confirmation; Move projects, after the projects folder changed; and the reason
 // Open folder failed. Each is modal: the focus moves into it and stays there with Tab, and Escape or Cancel closes it (not while
 // its request is out). A refusal of the service is shown in the dialog in the service's words, and the dialog stays open. The frame,
 // buttons and request are common/dialogs.tsx.
@@ -35,6 +35,34 @@ export function sameProjectName(firstName: string, secondName: string): boolean 
 export function projectFolderPath(projectsFolder: string, projectName: string): string {
   const separator = projectsFolder.includes("\\") ? "\\" : "/";
   return projectsFolder.endsWith(separator) ? `${projectsFolder}${projectName}` : `${projectsFolder}${separator}${projectName}`;
+}
+
+/** New project: the name is all it asks; the setup window that opens over the new project asks for the rest, and may be skipped. */
+export function NewProjectDialog({ onCreate, onClose }: { onCreate: (name: string) => Promise<string | null>; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const { problem, setProblem, busy, send } = useDialogRequest(onClose);
+  const fieldId = useId();
+  const hintId = useId();
+  const create = (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    const nameProblem = projectNameProblem(name);
+    if (nameProblem !== null) return setProblem(nameProblem);
+    void send(() => onCreate(withoutSurroundingSpaces(name)));
+  };
+  return (
+    <DialogFrame title={messages.newProject} busy={busy} onClose={onClose}>
+      <form className="project-dialog-form" onSubmit={create}>
+        <label htmlFor={fieldId}>{messages.projectNameLabel}</label>
+        <input id={fieldId} className="setting-number project-dialog-field" value={name} maxLength={PROJECT_NAME_MAXIMUM_LENGTH} autoComplete="off"
+               aria-describedby={hintId} aria-invalid={problem !== null || undefined}
+               onChange={(event) => { setName(event.target.value); setProblem(null); }} />
+        <p id={hintId} className="start-hint">{messages.projectNameHint}</p>
+        <ProblemLine problem={problem} />
+        <DialogButtons confirmLabel={messages.createProject} confirmDisabled={!name.trim()} busy={busy} onCancel={onClose} />
+      </form>
+    </DialogFrame>
+  );
 }
 
 interface RenameProjectDialogProps {
@@ -127,6 +155,42 @@ export function ResetProjectDialog({ projectName, exampleTitle, onReset, onClose
         <p id={explanationId}>{messages.resetProjectExplanation(projectName, exampleTitle)}</p>
         <ProblemLine problem={problem} />
         <DialogButtons confirmLabel={messages.resetProjectButton} confirmDisabled={false} busy={busy} onCancel={onClose} cancelHasFocus />
+      </form>
+    </DialogFrame>
+  );
+}
+
+interface MoveProjectsDialogProps {
+  count: number;
+  from: string;
+  to: string;
+  /** Resolves with the reason the service refused, or null once the projects are moved. */
+  onMove: () => Promise<string | null>;
+  onClose: () => void;
+}
+
+/** After the projects folder changed: whether the projects of the earlier one move along. */
+export function MoveProjectsDialog({ count, from, to, onMove, onClose }: MoveProjectsDialogProps) {
+  const { problem, busy, send } = useDialogRequest(onClose);
+  const explanationId = useId();
+  const move = (event: FormEvent) => {
+    event.preventDefault();
+    if (!busy) void send(onMove);
+  };
+  return (
+    <DialogFrame title={messages.moveProjectsTitle(count)} busy={busy} onClose={onClose} describedBy={explanationId}>
+      <form className="project-dialog-form" onSubmit={move}>
+        <div id={explanationId}>
+          <p>{messages.moveProjectsExplanation(count)}</p>
+          <dl className="project-dialog-folders">
+            <dt>{messages.moveFrom}</dt><dd className="project-dialog-path">{from}</dd>
+            <dt>{messages.moveTo}</dt><dd className="project-dialog-path">{to}</dd>
+          </dl>
+        </div>
+        <p className="start-hint" role="status">{busy ? messages.movingProjects : messages.moveProjectsCare}</p>
+        <ProblemLine problem={problem} />
+        <DialogButtons confirmLabel={messages.moveProjectsButton(count)} confirmDisabled={false} busy={busy} onCancel={onClose}
+                       cancelLabel={count === 1 ? messages.leaveProject : messages.leaveProjects} cancelHasFocus />
       </form>
     </DialogFrame>
   );

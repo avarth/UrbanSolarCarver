@@ -4,7 +4,7 @@ import { messages } from "../messages";
 import type { FeatureMeans, StudyValues, StudyValuesHeader } from "../viewer/study_values_decoder";
 import { seenFrom, type Viewpoint } from "../viewer/viewpoint";
 import { viewStudyCardOf } from "./view_study_card";
-import { unsuitableText, viewMethodOf, viewNotesOf, viewpointLineOf, viewWarningsOf } from "./view_study_words";
+import { unsuitableText, viewMethodOf, viewSurfaceNotesOf, viewpointLineOf, viewWarningsOf } from "./view_study_words";
 
 // One patch each: level and facing up; upright and facing south, or north (its corners wound the other way).
 const UP = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
@@ -33,7 +33,7 @@ test("each case of a facade study has its mean, and what it loses against the ca
   expect(rows.map((row) => row.mean)).toEqual([50, 31, 17, 26]);
   expect(rows.map((row) => row.lost === null ? null : Number(row.lost.toFixed(2)))).toEqual([null, 0.38, 0.45, 0.16]);
   expect(rows.map((row) => row.shareAtTarget)).toEqual([1, 1, 0, 0]);
-  expect(rows[1].lowestTenth).toBeCloseTo(30.2);
+  expect(rows.map((row) => row.loss?.large ?? null)).toEqual([null, 1, 1, 0]);      // the envelope takes 19 % and 13 %
 });
 
 test("a standing person counts the level surfaces with the values of their eyes, a facade the steep ones with its own", () => {
@@ -65,7 +65,6 @@ test("the points left out are in no figure, and the share that faces away counts
   expect(card.rows[0].mean).toBe(50);
   expect(card.facesAwayShare).toBeCloseTo(1 / 3);
   expect(card.unsuitableShare).toBe(0);
-  expect(card.groundLeftOut).toBe(true);
 });
 
 test("a person looks all around, so no surface faces away from the features for them", () => {
@@ -83,8 +82,8 @@ test("a study of the building has its faces by the way they face, and its roofs 
   const building = [[UP, SOUTH, SOUTH, NORTH], { envelope: [90, 40, 20, 10] }, { view_from: "building", geometry_point_count: 4, below_horizon_open: true }] as const;
   const of = (viewpoint: Viewpoint, included = false) => viewStudyCardOf(seen(viewpoint, [...building[0]], building[1] as never, building[2], {}, included), "envelope", 30, 0);
   const facades = of("surface");
-  expect(facades.rows).toEqual([{ case: "envelope", mean: expect.closeTo(70 / 3), lowestTenth: 12, lost: null, shareAtTarget: expect.closeTo(1 / 3) }]);
-  expect(facades.byFacing).toEqual([{ facing: "N", mean: 10, lowestTenth: 10, shareAtTarget: 0 }, { facing: "S", mean: 30, lowestTenth: 22, shareAtTarget: 0.5 }]);
+  expect(facades.rows).toEqual([{ case: "envelope", mean: expect.closeTo(70 / 3), lost: null, loss: null, shareAtTarget: expect.closeTo(1 / 3) }]);
+  expect(facades.byFacing).toEqual([{ facing: "N", mean: 10, shareAtTarget: 0 }, { facing: "S", mean: 30, shareAtTarget: 0.5 }]);
   expect(facades.belowHorizonOpen).toBe(true);
   expect(of("surface", true).byFacing.map(({ facing }) => facing)).toEqual(["roof", "N", "S"]);
   expect(of("standing").byFacing).toEqual([]);          // the roofs alone, which the table has already
@@ -107,9 +106,9 @@ test("surfaces facing up that stand on a neighbor have no case without neighbors
   const of = (viewpoint: Viewpoint, onNeighbors = true) => viewStudyCardOf(seen(viewpoint, [UP, SOUTH], columns, { on_neighbors: onNeighbors }), "max_volume", null, 0);
   expect(of("standing").rows.map((row) => row.case)).toEqual(["none", "max_volume"]);
   expect(of("surface").rows.map((row) => row.case)).toEqual(["without_context", "none", "max_volume"]);
-  expect(viewNotesOf(of("standing"))).toContain(messages.viewOnNeighbors);
-  expect(viewNotesOf(of("surface"))).not.toContain(messages.viewOnNeighbors);
-  expect(viewNotesOf(of("standing", false))).not.toContain(messages.viewOnNeighbors);
+  expect(viewSurfaceNotesOf(of("standing"))).toContain(messages.viewOnNeighbors);
+  expect(viewSurfaceNotesOf(of("surface"))).not.toContain(messages.viewOnNeighbors);
+  expect(viewSurfaceNotesOf(of("standing", false))).not.toContain(messages.viewOnNeighbors);
 });
 
 test("the warning of unsuitable surfaces gives the share, the limit and whether they are counted", () => {

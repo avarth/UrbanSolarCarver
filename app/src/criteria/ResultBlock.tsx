@@ -3,6 +3,7 @@
 // every kind has, adds a bar of the maximum volume in parts: what the criterion kept, what its rule and its slope limit removed, and what
 // the criteria before it removed. A part whose share reads 0.0 % is neither drawn nor named.
 import type { ReactNode } from "react";
+import { ShareBar } from "../common/ShareBar";
 import { formatNumber } from "../format_numbers";
 import { messages } from "../messages";
 import { Subheading } from "../settings_form/Subheading";
@@ -69,17 +70,7 @@ export function VolumeRow({ figures }: { figures: VolumeFigures }) {
   const note = readsAsNone(figures.parts.removedByEarlierCriteria) ? words.ofMaximumVolume : words.ofMaximumVolumeAndReceived(blockShareText(figures.volumeOfReceived));
   return (
     <ResultRow name={words.volume} figure={blockShareText(figures.volume)} notes={[note]}>
-      <span className="volume-bar" role="img" aria-label={words.volumeBarLabel(shown.map(({ text }) => text))}>
-        {shown.map(({ className, share }) => <span key={className} className={`volume-bar-part volume-bar-part-${className}`} style={{ flexGrow: share }} />)}
-      </span>
-      <span className="volume-bar-key" aria-hidden="true">
-        {shown.map(({ className, text }) => (
-          <span key={className} className="volume-bar-key-part">
-            <span className={`volume-bar-swatch volume-bar-part-${className}`} />
-            {text}
-          </span>
-        ))}
-      </span>
+      <ShareBar parts={shown} label={words.volumeBarLabel(shown.map(({ text }) => text))} />
     </ResultRow>
   );
 }

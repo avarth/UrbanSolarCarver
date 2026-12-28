@@ -9,10 +9,10 @@
   flex-direction: column;
   gap: calc(var(--space-unit) * 5);
   overflow-y: auto;
-  padding: calc(var(--space-unit) * 10) max(16px, calc((100% - 1120px) / 2)) calc(var(--space-unit) * 4);
+  padding: calc(var(--space-unit) * 10) max(16px, calc((100% - 1200px) / 2)) calc(var(--space-unit) * 4);
 }
 
-.start-heading { margin: 0; font-size: var(--text-key-number); font-weight: 700; }
+.start-heading { margin: 0; font-size: 26px; letter-spacing: -0.01em; font-weight: 700; }
 
 /* The warm-up notice: one line with its spinner. */
 .start-device-card {
@@ -28,72 +28,36 @@
 .start-device-card p { margin: 0; }
 .start-device-status { font-weight: 600; }
 
-.start-cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr);
-  gap: calc(var(--space-unit) * 5);
-  align-items: stretch;
-}
-
-@media (max-width: 899px) {
-  .start-cards { grid-template-columns: minmax(0, 1fr); }
-}
-
-.start-card {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space-unit) * 4);
-  padding: calc(var(--space-unit) * 5);
-  border: 1px solid var(--colour-line);
-  border-radius: var(--radius-large);
-  background: var(--colour-panel);
-}
-
-.start-card-heading { display: flex; align-items: flex-start; gap: calc(var(--space-unit) * 3); }
-.start-card-heading h2 { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
-.start-card-heading .start-hint { margin-top: 2px; }
-
-.start-card-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-large);
-  background: var(--colour-accent-soft);
-  color: var(--colour-accent);
-}
-
-.start-new-project {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(var(--space-unit) * 2);
-}
-
-.start-new-project .primary-button { margin-top: var(--space-unit); }
-.start-name-field.setting-number { width: 100%; box-sizing: border-box; }
+.start-section { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
+.start-section + .start-section { margin-top: calc(var(--space-unit) * 6); }
+.start-section-heading { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 3); }
 .start-hint { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
-.start-choice-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-unit);
-  max-height: 360px;
-  margin: 0 calc(var(--space-unit) * -2);
+/* The projects folder, and Show all at the right */
+.start-section-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--space-unit) * 4); }
+.start-show-all { flex: none; font-size: var(--text-secondary); }
+
+/* Four tiles in a row in a wide window, fewer in a narrower one. A tile is its picture with the words under it, on the page itself */
+.start-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: calc(var(--space-unit) * 6) calc(var(--space-unit) * 5);
+  margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 
+/* The picture's row and the words' row; the menu or the "i" sits at the right of the words */
+.start-tile { display: grid; grid-template: auto auto / 1fr auto; align-content: start; min-width: 0; }
+
 .start-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: calc(var(--space-unit) * 2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-small);
+  grid-area: 1 / 1 / 3 / 3;
+  display: grid;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-large);
   background: transparent;
   color: var(--colour-ink);
   font: inherit;
@@ -101,34 +65,60 @@
   cursor: pointer;
 }
 
-.start-choice:hover { border-color: var(--colour-line); background: var(--colour-chrome); }
+.start-choice:focus-visible { outline: 2px solid var(--colour-accent); outline-offset: 3px; }
 .start-choice:disabled { cursor: default; }
-.start-choice-name { font-weight: 600; }
+.start-choice:hover:enabled .start-choice-name { color: var(--colour-accent); }
+.start-choice:hover:enabled .start-tile-picture { box-shadow: 0 0 0 2px var(--colour-accent); }
+.start-choice-text { display: flex; flex-direction: column; gap: 1px; padding: calc(var(--space-unit) * 2) calc(var(--space-unit) * 9) 0 0; }
+.start-choice-name { font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .start-choice-detail { color: var(--colour-muted); font-size: var(--text-secondary); }
-.start-choice-row { display: flex; align-items: flex-start; gap: var(--space-unit); }
-.start-choice-row .start-choice { flex: 1; min-width: 0; }
 
-/* The foot of a card (the projects folder of Open a project), below a line. */
-.start-card-foot {
-  margin-top: auto;
-  padding-top: calc(var(--space-unit) * 3);
-  border-top: 1px solid var(--colour-line);
+/* The pictures are sunlit in both themes, a little dimmer in the dark one; the drawing of a tile without one follows the theme */
+.start-tile-picture {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 5 / 3;
+  border-radius: var(--radius-large);
+  background: color-mix(in srgb, var(--colour-line) 45%, var(--colour-chrome));
+}
+
+.start-tile-picture img, .start-tile-picture svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+body[data-theme="dark"] .start-tile-picture img { filter: brightness(0.85); }
+.start-tile-top { fill: var(--colour-panel); }
+.start-tile-side { fill: color-mix(in srgb, var(--colour-line) 80%, var(--colour-muted)); }
+.start-tile-front { fill: color-mix(in srgb, var(--colour-line) 60%, var(--colour-muted)); }
+
+.start-tile-action { grid-area: 2 / 2; align-self: start; z-index: 1; padding-top: var(--space-unit); }
+.start-tile-action .setting-info-anchor { display: block; margin: var(--space-unit) 0 0; }
+
+/* The newest project takes two columns and two rows, where the window has two columns */
+@media (min-width: 560px) {
+  .start-tiles-first-large > .start-tile:first-child {
+    grid-area: span 2 / span 2;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+  }
+
+  .start-tiles-first-large > .start-tile:first-child .start-tile-picture { aspect-ratio: auto; min-height: 260px; }
+  .start-tiles-first-large > .start-tile:first-child .start-choice-name { font-size: var(--text-key-number); }
 }
 
 .start-projects-folder {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-unit);
   min-width: 0;
 }
 
 .start-projects-folder p { margin: 0; }
 .start-projects-folder code { font-family: var(--font-family-code); }
+.start-projects-folder-choice { display: flex; align-items: baseline; gap: calc(var(--space-unit) * 3); min-width: 0; }
+.start-projects-folder-choice .link-button { flex: none; font-size: var(--text-secondary); }
 
 /* The folder's path on one line, cut at the end; the whole path shows on hover. */
 .start-projects-folder-line {
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -246,6 +236,16 @@
 .project-dialog-form { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); }
 .project-dialog-field.setting-number { box-sizing: border-box; width: 100%; }
 .project-dialog-path { font-family: var(--font-family-code); overflow-wrap: anywhere; }
+
+.project-dialog-folders {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-unit) calc(var(--space-unit) * 3);
+  margin: calc(var(--space-unit) * 2) 0 0;
+}
+
+.project-dialog-folders dt { color: var(--colour-muted); }
+.project-dialog-folders dd { margin: 0; }
 
 .project-dialog-buttons {
   display: flex;
@@ -1047,6 +1047,9 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .volume-bar-part-rule { background: var(--colour-carved); }
 .volume-bar-part-slope { background: var(--colour-slope-limit); }
 .volume-bar-part-earlier { background: color-mix(in srgb, var(--colour-muted) 40%, transparent); }
+.volume-bar-part-loss-large { background: var(--colour-carved); }
+.volume-bar-part-loss-some { background: color-mix(in srgb, var(--colour-carved) 45%, var(--colour-panel)); }
+.volume-bar-part-loss-none { background: var(--colour-accent); }
 .volume-bar-key {
   order: 4;
   display: flex;
@@ -1342,7 +1345,9 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
   background: var(--colour-panel);
 }
 .output-card-title { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
-.output-report-button { align-self: flex-start; }
+.report-view { display: flex; flex-direction: column; gap: var(--space-unit); }
+.report-view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space-unit) * 2); }
+.report-view-actions > button { align-self: center; }
 
 /* One row per file, the whole row its download button: the name, the file type, out of date, and the download mark at the end */
 .download-list { display: flex; flex-direction: column; margin: 0 calc(var(--space-unit) * -1); padding: 0; list-style: none; }

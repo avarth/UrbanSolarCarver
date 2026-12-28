@@ -53,6 +53,9 @@
   /* The lights of the 3D view: white from the sky and the sun, grey from the ground */
   --colour-light-sky: #ffffff;
   --colour-light-ground: #8a9499;
+  /* The pictures on the start screen's tiles: the light of a morning sun, and the ground behind the model */
+  --colour-light-morning: #fff0d6;
+  --colour-picture-ground: #cfdfe8;
 
   /* On the dark viewport */
   --colour-overlay-on-dark: #2b3a45;

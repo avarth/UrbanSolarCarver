@@ -74,7 +74,7 @@ def _check_folder_has_a_recycle_bin(project_folder: Path) -> None:
             "no recycle bin, so UrbanSolarCarver leaves it in place instead of deleting it for good. You can delete it in the file manager.")
 
 
-def _check_nothing_is_a_link(project_folder: Path) -> None:
+def check_nothing_is_a_link(project_folder: Path) -> None:
     """Raise ProjectRemovalRefused for the first link at or below *project_folder*; links are never followed.
 
     ``os.walk`` goes into a folder only when the caller asks for the next entry, so a link to a folder is refused
@@ -121,7 +121,7 @@ def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Pat
         raise ProjectRemovalRefused(
             f"{PROJECT_JSON_FILE_NAME} in the folder '{project_folder.name}' names the project '{project_json.name}', so it is left as it is.")
     _check_folder_has_a_recycle_bin(project_folder)
-    _check_nothing_is_a_link(Path(projects_folder) / project_name)
+    check_nothing_is_a_link(Path(projects_folder) / project_name)
     return project_folder
 
 
@@ -150,6 +150,12 @@ def discard_folder(path: Path) -> None:
         shutil.rmtree(path)
         return
     send2trash.send2trash(str(path))
+
+
+def recycle_folder(folder: Path) -> None:
+    """Move *folder* to the recycle bin or trash; ProjectRemovalRefused, with the reason, where there is none or it fails (the folder then stays)."""
+    _check_folder_has_a_recycle_bin(folder)
+    move_to_recycle_bin(folder)
 
 
 def move_to_recycle_bin(folder: Path) -> None:

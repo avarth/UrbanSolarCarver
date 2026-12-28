@@ -6,7 +6,7 @@ import type * as THREE from "three";
 import { CubeTexture } from "three";
 import { vi } from "vitest";
 import type { Point3 } from "./local_origin";
-import type { CameraState, GroundAid, LayerName, PointerButton, PointerRay, ViewClick, ViewerScene, ViewportTheme } from "./scene";
+import type { CameraState, CameraView, GroundAid, LayerName, PointerButton, PointerRay, ViewClick, ViewerScene, ViewportTheme } from "./scene";
 import type { ViewBand } from "./view_band";
 import type { Hemisphere } from "./sky_dome";
 
@@ -132,6 +132,15 @@ export class FakeViewerScene implements Pick<ViewerScene, keyof ViewerScene> {
   viewsFromTheTop = 0;
   viewsFromTheTopAtCurrentZoom = 0;
   turnToFirstView(): void {}
+  /** The view on screen, and the views the camera was taken to, in order; the scene of the pane is not that of the report's pictures. */
+  viewOnScreen: CameraView = { position: [100, 0, 20], target: [0, 0, 0] };
+  static viewsShown: CameraView[] = [];
+  pictureView(): CameraView {
+    return this.viewOnScreen;
+  }
+  showView(view: CameraView): void {
+    FakeViewerScene.viewsShown.push(view);
+  }
   frameAll(): void {
     this.framedAll += 1;
   }

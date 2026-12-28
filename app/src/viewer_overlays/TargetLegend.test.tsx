@@ -96,7 +96,7 @@ test("by share the scale is 0 to 100 % in viridis, the switch is offered, and no
   expect([...container().querySelectorAll(".target-legend-ends > span")].map((end) => end.textContent))
     .toEqual(["0 %", "100 %"]);
   const buttons = [...container().querySelectorAll<HTMLButtonElement>(".target-legend-colour-by button")];
-  expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Value (h)", "false"], ["% of empty site", "true"]]);
+  expect(buttons.map((button) => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Value (h)", "false"], ["Compared with empty site (%)", "true"]]);
   act(() => buttons[0].click());
   expect(onColourByChange).toHaveBeenCalledWith("value");
   expect(container().querySelector(".target-legend-palette")).toBeNull();

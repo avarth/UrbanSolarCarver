@@ -276,21 +276,22 @@ test("Files in Outputs moves the keyboard focus to the Outputs heading", async (
   expect(document.activeElement).toBe(outputsPanel()!.querySelector(".outputs-title"));
 });
 
-const openReport = async () => {
-  await act(async () => buttonIn(container().querySelector<HTMLElement>(".outputs-panel")!, "Open report").click());
+const reportCard = () => [...container().querySelectorAll<HTMLElement>(".outputs-panel .output-card")].find((card) => card.querySelector("h3")!.textContent === "Report")!;
+const generateReport = async (label = "Generate report") => {
+  await act(async () => buttonIn(reportCard(), label).click());
   await settle();
 };
 const reportFrame = () => container().querySelector<HTMLIFrameElement>(".run-report-panel iframe");
 
-test("Open report is under the Data card, also with nothing built; the report opens over the view, and Download there saves '<project> report.html'", async () => {
+test("the Report card is under the Data card, also with nothing built; the report generated opens over the view, and Download there saves '<project> report.html'", async () => {
   service = new FakeService(NOTHING_RUN, null);
   await openWorkspace(service, project(NOTHING_RUN));
   await switchMode("outputs");
   await settle();
   const cards = [...container().querySelectorAll(".outputs-panel .output-card")];
-  expect(cards.map((card) => card.querySelector("h3")!.textContent)).toEqual(["3D models", "Data"]);
-  expect(cards[1].nextElementSibling!.textContent).toBe("Open report");
-  await openReport();
+  expect(cards.map((card) => card.querySelector("h3")!.textContent)).toEqual(["3D models", "Data", "Report"]);
+  expect(container().querySelector(".run-report-panel")).toBeNull();
+  await generateReport();
   const panel = container().querySelector<HTMLElement>(".run-report-panel")!;
   expect([...panel.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Print or save as PDF", "Download Word", "Download HTML", "Close"]);
   expect(reportFrame()!.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");       // nothing in the document runs
@@ -339,11 +340,67 @@ test("with the parts built the report has their figures and pictures, and nothin
   await openWorkspace(service, project(BOTH_BUILT));
   await switchMode("outputs");
   await settle();
-  await openReport();
+  await generateReport();
   const shown = reportFrame()!.getAttribute("srcdoc")!;
   expect(shown).toContain("Carved envelope (white) within the maximum volume");
   expect(shown).toMatch(/<img src="data:/);
   expect(service.requests).not.toContain("GET /run/files/run_report.md");
+});
+
+test("a report is written only when asked for: a run leaves it as it is, and it opens again as it was until it is generated again", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: MASSING };
+  await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "obj" }));
+  await switchMode("outputs");
+  await settle();
+  expect(buttonIn(reportCard(), "Open report")).toBeUndefined();
+  await generateReport();
+  const first = reportFrame()!.getAttribute("srcdoc")!;
+  act(() => buttonIn(container().querySelector<HTMLElement>(".run-report-panel")!, "Close").click());
+  expect(reportCard().textContent).toMatch(/Generated at \d\d:\d\d\. Later changes are not in it\./);
+
+  await chooseMeshFormat("stl");
+  expect(buttonIn(reportCard(), "Generate again").disabled).toBe(true);
+  expect(reasonOf(buttonIn(reportCard(), "Generate again"))).toBe("A run is in progress");
+  service.summary = { carving: CARVING, envelope: null, massing: MASSING };
+  FakeWebSocket.opened[0].send({ type: "run_finished", stages: ["exporting", "massing"], files: [] });
+  await settle();
+  act(() => buttonIn(reportCard(), "Open report").click());
+  expect(reportFrame()!.getAttribute("srcdoc")).toBe(first);
+  await generateReport("Generate again");
+  expect(reportFrame()!.getAttribute("srcdoc")).not.toBe(first);
+});
+
+test("the pictures have the standard view until one is taken from the screen, which the project keeps; Reset goes back", async () => {
+  service = new FakeService(BOTH_BUILT, CARVING);
+  service.summary = { carving: CARVING, envelope: { ...ENVELOPE, mesh_file: "export.obj" }, massing: MASSING };
+  await openWorkspace(service, project(BOTH_BUILT));
+  await switchMode("outputs");
+  await settle();
+  const words = () => reportCard().querySelector(".report-view-words")!.textContent;
+  expect(words()).toBe("From the south-west (standard)");
+  expect(buttonIn(reportCard(), "Reset")).toBeUndefined();
+  FakeViewerScene.viewsShown = [];
+  await generateReport();
+  expect(FakeViewerScene.viewsShown).toEqual([]);
+  act(() => buttonIn(container().querySelector<HTMLElement>(".run-report-panel")!, "Close").click());
+
+  await act(async () => buttonIn(reportCard(), "Use current view").click());
+  expect(words()).toBe("From the east");
+  const { view } = service.reportViews[0];
+  expect(view!.position.map((value, axis) => value - view!.target[axis])).toEqual([100, 0, 20]);
+  await generateReport("Generate again");
+  expect(FakeViewerScene.viewsShown.length).toBeGreaterThan(0);
+  expect(FakeViewerScene.viewsShown[0]).toEqual({ position: [100, 0, 20], target: [0, 0, 0] });
+  act(() => buttonIn(container().querySelector<HTMLElement>(".run-report-panel")!, "Close").click());
+
+  await act(async () => buttonIn(reportCard(), "Reset").click());
+  expect(service.reportViews.at(-1)).toEqual({ view: null });
+  expect(words()).toBe("From the south-west (standard)");
+  service.refusesReportViews = true;                      // not stored: the view shown is the project's again
+  await act(async () => buttonIn(reportCard(), "Use current view").click());
+  await settle();
+  expect(words()).toBe("From the south-west (standard)");
 });
 
 test("a report opened in Outputs is not over Envelope's view after a switch", async () => {
@@ -352,7 +409,7 @@ test("a report opened in Outputs is not over Envelope's view after a switch", as
   await openWorkspace(service, project(BOTH_BUILT));
   await switchMode("outputs");
   await settle();
-  await openReport();
+  await generateReport();
   expect(container().querySelector(".run-report-panel")).not.toBeNull();
   await switchMode("design");
   await settle();

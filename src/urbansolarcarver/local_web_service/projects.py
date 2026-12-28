@@ -245,6 +245,16 @@ def _name_list(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def picture_files(project_folder: Path) -> list[Path]:
+    """The project's picture (project_pictures.py), oldest first: one, or two for the moment one replaces another."""
+    return sorted(project_folder.glob("picture-*.jpg"), key=lambda path: path.stat().st_mtime)
+
+
+def _picture_fingerprint(project_folder: Path) -> str | None:
+    pictures = picture_files(project_folder)
+    return pictures[-1].stem.removeprefix("picture-") if pictures else None
+
+
 class ProjectStore:
     """The projects under one projects folder."""
 
@@ -363,6 +373,7 @@ class ProjectStore:
                 modified=self._modified(project_folder),
                 mode=self._mode(project_folder, project_json),
                 example=example.name if example is not None else None,
+                picture=_picture_fingerprint(project_folder),
             )
 
     def create_example_project(self, name: str, example: ExampleProject, example_files: list[tuple[str, str, bytes]]) -> Path:
@@ -442,6 +453,10 @@ class ProjectStore:
                             self.use_study_test_surface(name, entry.id, file_name)
                         for file_name in set(entry.test_surface_files) - set(study.test_surfaces):
                             self.remove_study_test_surface(name, entry.id, file_name)
+                if example.report_view is not None:
+                    project_json = self.read_project_json(name)
+                    project_json.report_view = example.report_view
+                    self.write_project_json(name, project_json)
             except BaseException:
                 shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
                 raise

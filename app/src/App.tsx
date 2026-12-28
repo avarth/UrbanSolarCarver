@@ -14,8 +14,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   chooseProjectsFolder, createProject, createProjectFromExample, deleteProject, failureTextOf, getExamples, getHealth, getModes, getProject, getProjectsFolder,
-  getCriterionKeys, getSchema, listProjects, openProjectFolder, readTokenFromLaunchUrl, renameProject, resetProjectToExample, serviceProblemOf,
-  type ExampleInfo, type HealthReply, type ModeInfo, type ProjectDetail, type ProjectsFolderReply, type ProjectSummary,
+  getCriterionKeys, getSchema, listProjects, moveProjects, openProjectFolder, readTokenFromLaunchUrl, renameProject, resetProjectToExample, serviceProblemOf,
+  type ExampleInfo, type HealthReply, type ModeInfo, type MoveProjectsReply, type ProjectDetail, type ProjectsFolderReply, type ProjectSummary,
 } from "./api_client/client";
 import { useLeavingInspect } from "./inspect/UnsavedTurnsDialog";
 import { messages, type MessagePart } from "./messages";
@@ -353,11 +353,22 @@ export function App() {
         setOpenProject(null);
         readStartScreenLists();
       }
-      return choice.status === "unavailable" ? { status: "unavailable", problem: choice.problem ?? "" } : { status: choice.status };
+      if (choice.status === "unavailable") return { status: "unavailable", problem: choice.problem ?? "" };
+      return choice.status === "changed" ? { status: "changed", path: choice.path } : { status: "cancelled" };
     } catch (error) {
       return { status: "refused", reason: failureText(error) };
     } finally {
       void readProjectsFolder();      // the folder in use, and whether it may change (a run elsewhere may have started)
+    }
+  };
+
+  const moveProjectsHere = async (): Promise<MoveProjectsReply | string> => {
+    try {
+      return await moveProjects(accessToken);
+    } catch (error) {
+      return failureText(error);
+    } finally {
+      readStartScreenLists();
     }
   };
 
@@ -396,14 +407,14 @@ export function App() {
           <ThemeButton theme={theme} onChange={setTheme} />
         </header>
         {openProject === null && (
-          <StartScreen health={health} projects={projects} examples={examplesCurrent ? examples : null} projectsFolder={projectsFolder}
+          <StartScreen accessToken={accessToken} health={health} projects={projects} examples={examplesCurrent ? examples : null} projectsFolder={projectsFolder}
                        activeRunProject={runs.activeRun?.project ?? null} projectActions={projectActions} headingTakesFocus={focusStartScreenHeading}
                        onCreateProject={(name) => openFrom(createProject(accessToken, name), true)}
                        onOpenProject={(name) => openFrom(getProject(accessToken, name))}
                        onTryExample={(example) => openFrom(example.project
                          ? getProject(accessToken, example.project)       // made from this example before (R2 7.4)
                          : createProjectFromExample(accessToken, freeProjectName(example.title, (projects ?? []).map((project) => project.name)), example.name))}
-                       onChangeProjectsFolder={changeProjectsFolder} onShowAbout={() => setAboutOpen(true)} />
+                       onChangeProjectsFolder={changeProjectsFolder} onMoveProjects={moveProjectsHere} onShowAbout={() => setAboutOpen(true)} />
         )}
         {openProject !== null && setup !== null && (
           <ProjectWorkspace key={`${openProject.name}/${openProjectResets}`} token={accessToken} project={openProject} schema={setup.schema} modes={setup.modes} criterionKeys={setup.criterionKeys}

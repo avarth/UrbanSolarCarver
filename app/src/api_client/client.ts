@@ -48,6 +48,7 @@ export type ViewSquaresResult = Schemas["ViewSquaresResult"];
 export type SkippedSurfaces = Schemas["SkippedSurfaces"];
 export type ProjectsFolderReply = Schemas["ProjectsFolderReply"];
 export type ProjectsFolderChoiceReply = Schemas["ProjectsFolderChoiceReply"];
+export type MoveProjectsReply = Schemas["MoveProjectsReply"];
 export type CriterionEntry = Schemas["CriterionEntry"];
 export type CriterionCarvingSummary = Schemas["CriterionCarvingSummary"];
 export type ChainSummary = Schemas["ChainSummary"];
@@ -69,6 +70,7 @@ export type TypicalBuildingWeightsReply = Schemas["TypicalBuildingWeightsReply"]
 export type TypicalBuildingProgressReply = Schemas["TypicalBuildingProgressReply"];
 export type TypicalBuildingLibraryEntry = Schemas["TypicalBuildingLibraryEntry"];
 export type BaseImageInfo = Schemas["BaseImageInfo"];
+export type ReportView = Schemas["ReportViewJson"];
 export type BaseImageReply = Schemas["BaseImageReply"];
 export type BaseImageAlignment = Schemas["BaseImageAlignment"];
 export type RestoreBaseImageRequest = Schemas["RestoreBaseImageRequest"];
@@ -234,6 +236,9 @@ export const getProjectsFolder = (token: string) => requestJson<ProjectsFolderRe
 /** Shows the folder picker on this computer (the browser sends no path); resolves once it is closed. */
 export const chooseProjectsFolder = (token: string) => requestJson<ProjectsFolderChoiceReply>(token, "/api/projects-folder/choose", "POST");
 
+/** Moves the projects of the folder used before the last change to the one in use; resolves once they are moved. */
+export const moveProjects = (token: string) => requestJson<MoveProjectsReply>(token, "/api/projects-folder/move-projects", "POST");
+
 export const renameProject = (token: string, name: string, newName: string) =>
   requestJson<ProjectDetail>(token, `${projectPath(name)}/rename`, "POST", { new_name: newName });
 
@@ -271,6 +276,25 @@ export const getGroundOutline = (token: string, project: string, fileName: strin
 /** Whether the app reruns the carving as its settings change (Settings > Carving); stored in the project, during a run too. */
 export async function setCarvingUpdates(token: string, project: string, on: boolean): Promise<void> {
   await send(token, `${projectPath(project)}/carving-updates`, "PUT", JSON.stringify({ on }), "application/json");
+}
+
+/** Stores the view of the project report's 3D pictures; null: the standard one. During a run too. */
+export async function setReportView(token: string, project: string, view: ReportView | null): Promise<void> {
+  await send(token, `${projectPath(project)}/report-view`, "PUT", JSON.stringify({ view }), "application/json");
+}
+
+// The pictures of the start screen's tiles. The fingerprint in an address changes with the picture, so a new one is not taken from the cache.
+export const projectPictureUrl = (project: string, fingerprint: string) => `${projectPath(project)}/picture?v=${encodeURIComponent(fingerprint)}`;
+export const examplePictureUrl = (example: string, fingerprint: string) =>
+  `/api/examples/${encodeURIComponent(example)}/picture?v=${encodeURIComponent(fingerprint)}`;
+
+export const getPicture = async (token: string, address: string): Promise<Blob> => (await send(token, address)).blob();
+
+/** Stores the picture the app drew of the project, a JPEG, with the fingerprint of what it shows. During a run too. */
+export async function saveProjectPicture(token: string, project: string, fingerprint: string, picture: Blob): Promise<void> {
+  const form = new FormData();
+  form.append("file", picture, "picture.jpg");
+  await send(token, `${projectPath(project)}/picture/${fingerprint}`, "PUT", form);     // the browser sets the multipart boundary
 }
 
 /** Opens the project folder in the file manager of this computer. */

@@ -12,7 +12,7 @@
 // Without WebGL (a remote desktop, a blocked graphics card) the scene cannot start: the view says so, and the steps go on working.
 // Framing leaves out the part of the view a panel lies over (leftInsetOf), so the model is never hidden behind it; the picture shifts and the camera still orbits about the centre of the compass ring.
 // The shift follows the panels as they open, close or resize, and the window as it resizes (watchPanelsCoveringView), so that point stays in the middle of the free part of the view.
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import type * as THREE from "three";
 import type { RunSummary, SkippedSurfaces, SkyDome } from "../api_client/client";
 import type { Alignment } from "../base_image/alignment";
@@ -29,7 +29,7 @@ import {
 } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
-import { DEFAULT_SKY_DOME_OPACITY, ViewerScene, type CameraState, type GroundAid, type LayerName, type PointerRay, type ViewportTheme } from "../viewer/scene";
+import { DEFAULT_SKY_DOME_OPACITY, ViewerScene, type CameraState, type CameraView, type GroundAid, type LayerName, type PointerRay, type ViewportTheme } from "../viewer/scene";
 import { voxelCentres, type ScorePoints } from "../viewer/score_points_decoder";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { sunPathLegend, sunPathObjects, type SunPathWithNorth } from "../viewer/sun_path";
@@ -236,7 +236,12 @@ export interface ViewPainting {
   painter: (scene: ViewerScene, skylineSources: readonly (THREE.Object3D | null)[], onBand: (band: THREE.Object3D | null) => void) => ReactNode;
 }
 
+/** The view on screen for a picture of the given shape (width over height). */
+export type PictureView = (aspect: number) => CameraView;
+
 export interface ViewerPaneProps {
+  /** Filled with what gives the view on screen for a picture of the given shape (the project report's), while there is a 3D view. */
+  pictureViewRef?: Ref<PictureView>;
   maxVolume: THREE.BufferGeometry | null;
   /** The part of the maximum volume below the base heights: drawn solid, the rest dotted (design/base-height.md). */
   baseVolume?: THREE.BufferGeometry | null;
@@ -396,7 +401,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
                              analysisCurrent = false, skyDomeTitle, skyDomeChoiceRemembered = true, study = null, studyOutOfDate = false, envelopeSeeThrough = false, inspect = null, sunStudy = null, sunTool = null,
                              viewBand = null, requestViewBand = null, viewBandNote = null, viewTargets = null, sceneTool = null, stampAction = null, outOfDateNote = messages.viewerStampOutOfDateNotes.design, massingLegend = false, testSurfacesCut = null,
                              baseImage = null, baseImageAlignment = null, baseImageOpacity = 1, onBaseImageOpacityChange = NO_OPACITY_CHANGE,
-                             painting = null }: ViewerPaneProps) {
+                             painting = null, pictureViewRef }: ViewerPaneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<ViewerScene | null>(null);
   const [sceneUnavailable] = useState(() => !browserHasWebGl());
@@ -447,6 +452,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     };
   }, [sceneUnavailable]);
 
+  useImperativeHandle(scene === null ? undefined : pictureViewRef, () => (aspect: number) => scene!.pictureView(aspect), [scene]);
   useEffect(() => scene?.setViewportTheme(theme), [scene, theme]);
   useEffect(() => scene?.setGroundAid(groundAid), [scene, groundAid]);
   useEffect(() => scene?.setNorth(northDegrees), [scene, northDegrees]);
@@ -635,13 +641,13 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   useSceneLayers(scene, layers);
   const present = layers.filter(({ listed }) => listed).map(({ name }) => name);
 
-  const { colourBy: studyColourBy, range: [studyLow, studyHigh] = [], palette: studyPalette, column: studyColumn } = drawnStudy ?? {};
+  const { colourBy: studyColourBy, range: [studyLow, studyHigh] = [], palette: studyPalette, column: studyColumn, marked: studyMarked } = drawnStudy ?? {};
   const paintStudy = useEffectEvent(() => {
     if (drawnStudy === null || studyObject === null) return;
     layerHooks(studyObject).recolour?.(drawnStudy);
     scene?.redraw();
   });
-  useEffect(() => paintStudy(), [studyObject, studyColumn, studyColourBy, studyLow, studyHigh, studyPalette]);
+  useEffect(() => paintStudy(), [studyObject, studyColumn, studyColourBy, studyLow, studyHigh, studyPalette, studyMarked]);
 
   // Pointing at a square of the band names its feature and the square's bearings and altitudes (a feature the criterion does not keep in
   // view says so), or under "Still seen" how much of it is still seen (the scene shows the text at the pointer). Pointing at a target

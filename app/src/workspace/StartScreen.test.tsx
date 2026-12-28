@@ -1,6 +1,6 @@
 import { act } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { HealthReply, ProjectsFolderReply } from "../api_client/client";
+import type { HealthReply, MoveProjectsReply, ProjectsFolderReply } from "../api_client/client";
 import { click, renderForTest, type, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { ProjectActions } from "./ProjectMenu";
 import { exampleTitleOf, newestFirst, StartScreen, type ProjectsFolderChange } from "./StartScreen";
@@ -10,6 +10,7 @@ let rendered: RenderedOverlay | null = null;
 afterEach(() => {
   rendered?.unmount();
   rendered = null;
+  vi.unstubAllGlobals();
 });
 
 const WARMING_UP: HealthReply = { version: "1.4.0", warm_up: { state: "running" } };
@@ -17,7 +18,7 @@ const PROJECTS = [
   { name: "Older", created: "2026-10-01T09:00:00", modified: "2026-10-02T09:00:00", mode: "time-based" },
   { name: "Newer", created: "2026-10-01T09:00:00", modified: "2026-10-16T14:05:00", mode: "irradiance" },
 ];
-const EXAMPLES = [{ name: "new_building", title: "New building among neighbors", mode: "irradiance", description: "A plot of about 18 by 17 m." }];
+const EXAMPLES = [{ name: "new_building", title: "New building among neighbors", modes: ["irradiance", "daylight"], needs_weather_file: true, description: "A plot of about 18 by 17 m." }];
 const FOLDER: ProjectsFolderReply = { path: "D:\\USC projects", source: "default", can_change: true };
 const NO_ACTIONS: ProjectActions = {
   openFolder: async () => null, rename: async () => null, delete: async () => null, resetToExample: async () => null,
@@ -25,9 +26,9 @@ const NO_ACTIONS: ProjectActions = {
 
 function startScreen(health: HealthReply | null, handlers: Partial<Parameters<typeof StartScreen>[0]> = {}) {
   return (
-    <StartScreen health={health} projects={PROJECTS} examples={EXAMPLES} projectsFolder={FOLDER} activeRunProject={null} projectActions={NO_ACTIONS}
+    <StartScreen accessToken="token" health={health} projects={PROJECTS} examples={EXAMPLES} projectsFolder={FOLDER} activeRunProject={null} projectActions={NO_ACTIONS}
                  onCreateProject={async () => null} onOpenProject={async () => null} onTryExample={async () => null}
-                 onChangeProjectsFolder={async () => ({ status: "cancelled" })} onShowAbout={() => {}} {...handlers} />
+                 onChangeProjectsFolder={async () => ({ status: "cancelled" })} onMoveProjects={async () => ({ moved: [], problems: [] })} onShowAbout={() => {}} {...handlers} />
   );
 }
 
@@ -52,7 +53,7 @@ test("while the GPU warms up, the device notice has the spinner, Preparing the G
 test("the page heading is Projects; the version is in the footer, not under the heading", () => {
   rendered = renderForTest(startScreen({ version: "1.4.0", warm_up: { state: "ready", device_name: "NVIDIA RTX 4070" } }));
   expect(rendered.container.querySelector("h1")!.textContent).toBe("Projects");
-  expect(rendered.container.querySelector(".start-cards")!.textContent).not.toContain("Version");
+  expect([...rendered.container.querySelectorAll(".start-section")].some((part) => part.textContent!.includes("Version"))).toBe(false);
   expect(rendered.container.querySelector(".start-footer")!.textContent).toBe("Version 1.4.0AboutNVIDIA RTX 4070");
 });
 
@@ -77,51 +78,110 @@ test("after the warm-up the footer's device line names the GPU, the CPU, or the 
   expect(rendered.container.querySelector(".start-device-line")!.textContent).toContain("setup_env.py");
 });
 
-test("three cards: a new project with the name hint, the projects newest first, the examples with their descriptions", () => {
-  rendered = renderForTest(startScreen(WARMING_UP));
-  const cards = [...rendered.container.querySelectorAll(".start-card")];
-  expect(cards.map((card) => card.querySelector("h2")!.textContent)).toEqual(["New project", "Open a project", "Try an example"]);
-  expect(cards.every((card) => card.querySelector(".start-card-icon svg[aria-hidden='true']") !== null)).toBe(true);
-  expect(cards[1].querySelector(".start-card-foot .start-projects-folder")).not.toBeNull();       // the folder at the foot of the list
-  expect(cards[1].querySelector<HTMLElement>(".start-projects-folder-line")!.title).toBe(FOLDER.path);
-  expect(cards[0].textContent).toContain("Up to 64 letters, numbers, spaces, hyphens or underscores.");
-  expect([...cards[1].querySelectorAll(".start-choice-name")].map((name) => name.textContent)).toEqual(["Newer", "Older"]);
-  expect(cards[1].querySelector(".start-choice-detail")!.textContent).toBe("16 Oct 2026, 14:05");
-  expect(cards[2].textContent).toContain("New building among neighborsA plot of about 18 by 17 m. Criterion: Solar energy.");
+const section = (at: number) => rendered!.container.querySelectorAll<HTMLElement>(".start-section")[at];
+const projectNames = () => [...section(0).querySelectorAll(".start-choice-name")].map((name) => name.textContent);
+const newProjectButton = () => rendered!.container.querySelector<HTMLButtonElement>(".start-new-project")!;
+const dialog = () => rendered!.container.querySelector<HTMLElement>('[role="dialog"]');
+const submitDialog = () => act(async () => {
+  dialog()!.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 });
 
-test("Create project sends the name; a refusal is shown under the field", async () => {
+test("the projects as tiles, newest first, then the examples with their criteria and what they need; the description is behind the i", () => {
+  rendered = renderForTest(startScreen(WARMING_UP));
+  expect([...rendered.container.querySelectorAll("h1, h2")].map((heading) => heading.textContent)).toEqual(["Projects", "Examples"]);
+  expect(projectNames()).toEqual(["Newer", "Older"]);
+  expect(section(0).querySelector(".start-choice-detail")!.textContent).toBe("16 Oct 2026, 14:05");
+  expect(section(0).querySelector<HTMLElement>(".start-projects-folder-line")!.title).toBe(FOLDER.path);
+  const example = section(1).querySelector(".start-tile")!;
+  expect([...example.querySelectorAll(".start-choice-text > span")].map((line) => line.textContent)).toEqual(
+    ["New building among neighbors", "Solar energy, Daylight", "Needs an EPW weather file"]);
+  expect(example.textContent).not.toContain("A plot of about");
+  click(example.querySelector(".setting-info")!);
+  expect(example.querySelector('[role="tooltip"]')!.textContent).toBe("A plot of about 18 by 17 m.");
+});
+
+test("the five newest projects show first, the newest large; Show all shows the rest and Show fewer hides them again", () => {
+  const many = Array.from({ length: 10 }, (_, day) => ({ ...PROJECTS[0], name: `Plot ${day + 1}`, modified: `2026-10-${10 + day}T09:00:00` }));
+  rendered = renderForTest(startScreen(WARMING_UP, { projects: many }));
+  const showAll = () => rendered!.container.querySelector<HTMLButtonElement>(".start-show-all")!;
+  expect(projectNames()).toEqual(["Plot 10", "Plot 9", "Plot 8", "Plot 7", "Plot 6"]);
+  expect([0, 1].map((at) => section(at).querySelector(".start-tiles-first-large") !== null)).toEqual([true, false]);
+  expect(showAll().textContent).toBe("Show all 10");
+  click(showAll());
+  expect(projectNames()).toHaveLength(10);
+  expect(showAll().textContent).toBe("Show fewer");
+  click(showAll());
+  expect(projectNames()).toHaveLength(5);
+  rendered.rerender(startScreen(WARMING_UP));
+  expect(rendered.container.querySelector(".start-show-all")).toBeNull();
+});
+
+test("a tile shows the project's own picture, else its example's, else a drawing; each is asked for with the token", async () => {
+  const asked: [string, string | null][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (address: string, options: { headers: Headers }) => {
+    asked.push([address, options.headers.get("X-USC-Token")]);
+    return address.includes("broken") ? new Response("", { status: 404 }) : new Response(new Blob(["jpeg"]));
+  }));
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => `blob:${asked.length}` }));
+  const row = { ...PROJECTS[0] };
+  rendered = renderForTest(startScreen(WARMING_UP, {
+    projects: [{ ...row, name: "Own", picture: "aa11", example: "new_building" }, { ...row, name: "From example", example: "new_building" },
+               { ...row, name: "New" }, { ...row, name: "broken", picture: "bb22" }],
+    examples: [{ ...EXAMPLES[0], picture: "cc33" }],
+  }));
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+  expect(asked.map(([address]) => address).sort()).toEqual(
+    ["/api/examples/new_building/picture?v=cc33", "/api/examples/new_building/picture?v=cc33", "/api/projects/Own/picture?v=aa11", "/api/projects/broken/picture?v=bb22"]);
+  expect(asked.every(([, token]) => token === "token")).toBe(true);
+  expect([...section(0).querySelectorAll(".start-tile")].map((tile) => tile.querySelector("img") !== null)).toEqual([true, true, false, false]);
+  expect(section(0).querySelectorAll(".start-tile-picture svg")).toHaveLength(2);
+});
+
+test("without projects a line says how to begin, and the examples follow", () => {
+  rendered = renderForTest(startScreen(WARMING_UP, { projects: [] }));
+  expect(section(0).textContent).toContain("No projects yet. Start a new one, or open an example.");
+  expect(section(1).querySelectorAll(".start-tile")).toHaveLength(1);
+});
+
+test("New project asks for a name in a window; a refusal is shown under the field, and Cancel gives the focus back", async () => {
   const onCreateProject = vi.fn(async () => "A project named 'Plot 7' already exists.");
   rendered = renderForTest(startScreen(WARMING_UP, { onCreateProject }));
-  const field = rendered.container.querySelector<HTMLInputElement>(".start-name-field")!;
+  expect(dialog()).toBeNull();
+  click(newProjectButton());
+  const field = dialog()!.querySelector("input")!;
+  expect(document.activeElement).toBe(field);
+  type(field, "Plot/7");
+  await submitDialog();
+  expect(onCreateProject).not.toHaveBeenCalled();       // a name the service would refuse is not sent
+  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toContain("Use up to 64 letters");
   type(field, " Plot 7 ");
-  await act(async () => {
-    rendered!.container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-  });
+  await submitDialog();
   expect(onCreateProject).toHaveBeenCalledWith("Plot 7");
-  expect(rendered.container.querySelector('[role="alert"]')!.textContent).toBe("A project named 'Plot 7' already exists.");
+  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe("A project named 'Plot 7' already exists.");
+  click([...dialog()!.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!);
+  expect(dialog()).toBeNull();
+  expect(document.activeElement).toBe(newProjectButton());
 });
 
 test("choosing an example or a project opens it", async () => {
   const onTryExample = vi.fn(async () => null);
   const onOpenProject = vi.fn(async () => null);
   rendered = renderForTest(startScreen(WARMING_UP, { onTryExample, onOpenProject }));
-  await act(async () => click(rendered!.container.querySelectorAll(".start-card")[2].querySelector(".start-choice")!));
+  await act(async () => click(section(1).querySelector(".start-choice")!));
   expect(onTryExample).toHaveBeenCalledWith(EXAMPLES[0]);
-  await act(async () => click(rendered!.container.querySelectorAll(".start-card")[1].querySelector(".start-choice")!));
+  await act(async () => click(section(0).querySelector(".start-choice")!));
   expect(onOpenProject).toHaveBeenCalledWith("Newer");
   expect(newestFirst(PROJECTS).map((project) => project.name)).toEqual(["Newer", "Older"]);
 });
 
-test("the projects folder is shown under Open a project, with Change folder", () => {
+test("the projects folder is shown under the projects, with Change folder", () => {
   rendered = renderForTest(startScreen(WARMING_UP));
-  const card = rendered.container.querySelectorAll(".start-card")[1];
-  expect(card.querySelector(".start-projects-folder")!.textContent).toContain("Projects folder: D:\\USC projects");
+  expect(section(0).querySelector(".start-projects-folder")!.textContent).toContain("Projects folder: D:\\USC projects");
   expect(changeFolderButton()).toBeDefined();
 });
 
 test("a changed folder or a cancelled picker shows no problem", async () => {
-  await changeFolderTo({ status: "changed" });
+  await changeFolderTo({ status: "changed", path: FOLDER.path });
   expect(folderLine().querySelector('[role="alert"]')).toBeNull();
   rendered!.unmount();
   await changeFolderTo({ status: "cancelled" });
@@ -151,10 +211,64 @@ test("while the picker is open, the button waits and the page says where the pic
   expect(changeFolderButton()!.disabled).toBe(false);
 });
 
-test("without can_change the button is hidden and the line says why: the command line, or a run", () => {
-  rendered = renderForTest(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "command_line", can_change: false } }));
-  expect(changeFolderButton()).toBeUndefined();
-  expect(folderLine().textContent).toContain("This folder was given with --projects-folder. To change it here, start usc ui without it.");
+const NEW_FOLDER: ProjectsFolderReply = { path: "E:\\Work", source: "preference", can_change: true };
+const buttonIn = (part: Element, label: string) => [...part.querySelectorAll("button")].find((button) => button.textContent === label);
+const moveDialog = () => rendered!.container.querySelector('[role="dialog"]');
+
+/** The start screen after its two projects stayed behind in D:\USC projects. */
+async function changeToNewFolder(onMoveProjects: () => Promise<MoveProjectsReply | string>) {
+  const handlers = { onChangeProjectsFolder: async () => ({ status: "changed", path: NEW_FOLDER.path }) as const, onMoveProjects };
+  rendered = renderForTest(startScreen(WARMING_UP, handlers));
+  await act(async () => click(changeFolderButton()!));
+  rendered.rerender(startScreen(WARMING_UP, { ...handlers, projects: [], projectsFolder: NEW_FOLDER }));
+}
+
+test("once the folder has changed, a window asks whether the projects move along; leaving them keeps the line that says where they are", async () => {
+  const onMoveProjects = vi.fn(async () => ({ moved: [], problems: [] }));
+  await changeToNewFolder(onMoveProjects);
+  expect(moveDialog()!.textContent).toContain("Your 2 projects are still in the earlier folder.FromD:\\USC projectsToE:\\Work");
+  await act(async () => click(buttonIn(moveDialog()!, "Leave them there")!));
+  expect(moveDialog()).toBeNull();
+  expect(onMoveProjects).not.toHaveBeenCalled();
+  expect(folderLine().textContent).toContain("Your 2 projects are still in D:\\USC projects.");
+  await act(async () => click(buttonIn(folderLine(), "Move them here")!));
+  expect(moveDialog()).not.toBeNull();
+});
+
+test("moved projects are counted, and one that stayed is named with the reason and can be tried again", async () => {
+  await changeToNewFolder(async () => ({ moved: ["Newer"], problems: [{ name: "Older", reason: "The new folder has a project of this name." }] }));
+  await act(async () => click(buttonIn(moveDialog()!, "Move 2 projects")!));
+  expect(moveDialog()).toBeNull();
+  expect(folderLine().textContent).toContain("1 project moved.");
+  expect(folderLine().textContent).toContain("Older: The new folder has a project of this name.");
+  expect(buttonIn(folderLine(), "Move it here")).toBeDefined();
+});
+
+test("a refused move keeps the window open with the reason; all moved leaves nothing to move", async () => {
+  const answers: (MoveProjectsReply | string)[] = ["A run is active.", { moved: ["Newer", "Older"], problems: [] }];
+  await changeToNewFolder(async () => answers.shift()!);
+  await act(async () => click(buttonIn(moveDialog()!, "Move 2 projects")!));
+  expect(moveDialog()!.querySelector('[role="alert"]')!.textContent).toBe("A run is active.");
+  await act(async () => click(buttonIn(moveDialog()!, "Move 2 projects")!));
+  expect(moveDialog()).toBeNull();
+  expect(folderLine().textContent).toContain("2 projects moved.");
+  expect(folderLine().textContent).not.toContain("still in");
+});
+
+test("nothing is asked when the same folder is chosen again, or when the earlier one had no projects", async () => {
+  await changeFolderTo({ status: "changed", path: FOLDER.path });
+  expect(moveDialog()).toBeNull();
+  rendered!.unmount();
+  rendered = renderForTest(startScreen(WARMING_UP, { projects: [], onChangeProjectsFolder: async () => ({ status: "changed", path: NEW_FOLDER.path }) }));
+  await act(async () => click(changeFolderButton()!));
+  expect(moveDialog()).toBeNull();
+  expect(folderLine().textContent).not.toContain("still in");
+});
+
+test("a folder given with --projects-folder can be changed too; during a run the button is hidden and the line says why", () => {
+  rendered = renderForTest(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "command_line", can_change: true } }));
+  expect(changeFolderButton()).toBeDefined();
+  expect(folderLine().textContent).not.toContain("--projects-folder");
   rendered.rerender(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "preference", can_change: false } }));
   expect(changeFolderButton()).toBeUndefined();
   expect(folderLine().textContent).toContain("The projects folder can be changed once the run has ended.");
@@ -162,7 +276,7 @@ test("without can_change the button is hidden and the line says why: the command
 
 test("each project has its menu; the run of a project makes its own menu wait, not the others'", () => {
   rendered = renderForTest(startScreen(WARMING_UP, { activeRunProject: "older" }));
-  const card = rendered.container.querySelectorAll(".start-card")[1];
+  const card = section(0);
   const menuButtons = [...card.querySelectorAll<HTMLButtonElement>(".project-menu-button")];
   expect(menuButtons.map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for Newer", "Actions for Older"]);
   click(menuButtons[1]);
@@ -175,16 +289,14 @@ test("each project has its menu; the run of a project makes its own menu wait, n
 test("while the folder picker is open, every choice of the start screen waits, described by the line about the picker", async () => {
   let answer: (outcome: ProjectsFolderChange) => void = () => {};
   rendered = renderForTest(startScreen(WARMING_UP, { onChangeProjectsFolder: () => new Promise((resolve) => { answer = resolve; }) }));
-  const field = rendered.container.querySelector<HTMLInputElement>(".start-name-field")!;
-  type(field, "Plot 9");
   click(changeFolderButton()!);
   const pickerLineId = folderLine().querySelector('[role="status"]')!.id;
   const waiting = [
     ...rendered.container.querySelectorAll<HTMLButtonElement>(".start-choice"),
     ...rendered.container.querySelectorAll<HTMLButtonElement>(".project-menu-button"),
-    rendered.container.querySelector<HTMLButtonElement>(".start-new-project button[type=submit]")!,
+    newProjectButton(),
   ];
-  expect(waiting).toHaveLength(2 + 1 + 2 + 1);       // two projects, one example, two menus, Create project
+  expect(waiting).toHaveLength(2 + 1 + 2 + 1);       // two projects, one example, two menus, New project
   for (const button of waiting) {
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("aria-describedby")).toBe(pickerLineId);
@@ -208,7 +320,7 @@ test("after a rename the focus goes to the renamed project's menu once the list 
   expect(document.activeElement).toBe(menuOf("Oldest"));
 });
 
-test("after a delete the focus goes to the projects heading once the project is gone from the list", async () => {
+test("after a delete the focus goes to the page heading once the project is gone from the list", async () => {
   const projectActions: ProjectActions = { ...NO_ACTIONS, delete: vi.fn(async () => null) };
   rendered = renderForTest(startScreen(WARMING_UP, { projectActions }));
   click(rendered.container.querySelector('[aria-label="Actions for Older"]')!);
@@ -219,7 +331,7 @@ test("after a delete the focus goes to the projects heading once the project is 
     rendered!.container.querySelector('[role="dialog"] form')!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
   rendered.rerender(startScreen(WARMING_UP, { projectActions, projects: [PROJECTS[1]] }));
-  expect(document.activeElement).toBe(rendered.container.querySelectorAll(".start-card h2")[1]);
+  expect(document.activeElement).toBe(rendered.container.querySelector("h1"));
 });
 
 test("Reset to the example is offered only once the examples are read, and names the example by its title", () => {
@@ -249,8 +361,7 @@ test("a rename the next list does not show gives up on the focus: a later list d
     rendered!.container.querySelector('[role="dialog"] form')!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
   rendered.rerender(startScreen(WARMING_UP, { projectActions, projects: [...PROJECTS] }));
-  const nameField = rendered.container.querySelector<HTMLInputElement>(".start-name-field")!;
-  nameField.focus();
+  newProjectButton().focus();
   rendered.rerender(startScreen(WARMING_UP, { projectActions, projects: [PROJECTS[1], { ...PROJECTS[0], name: "Oldest" }] }));
-  expect(document.activeElement).toBe(nameField);
+  expect(document.activeElement).toBe(newProjectButton());
 });

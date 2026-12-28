@@ -91,7 +91,7 @@ test.each([[true, "Terrain around the site"], [false, "Flat ground"]])("the repo
 test("the pictures of what is built; one that fails is left out, and the report goes on", async () => {
   const problem = vi.spyOn(console, "error").mockImplementation(() => {});
   const painter: ReportPainter = { site: () => { throw new Error("lost"); }, testSurfaceSets: () => [], envelope: () => "data:envelope", carvedByCriterion: () => null, kept: () => null,
-                                   massing: () => "data:massing", study: (_values, stand) => `data:${stand}`, dispose: () => {} };
+                                   massing: () => "data:massing", study: (_values, stand) => `data:${stand}`, overview: () => null, dispose: () => {} };
   const input = await gatherReportInput(sources(), { ...CONTEXT, painter });
   expect(input.pictures).toEqual({ site: null, testSurfaceSets: [], envelope: "data:envelope", carvedByCriterion: null, massing: null });     // the massing is not built
   expect(input.studies.map(({ picture }) => picture)).toEqual(["data:max_volume", null, null]);
