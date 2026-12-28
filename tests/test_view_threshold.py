@@ -10,7 +10,9 @@ import pytest
 import trimesh
 import yaml
 
-from _plot_scene import DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, VIEW_CUTOFF, plot_scene
+from _plot_scene import (
+    DAYLIGHT_CUTOFF_CARVING_LESS, PLOT_CUTOFFS, SCENE_SETTINGS, VIEW_CUTOFF, grid_before_2026_12_28, plot_scene,
+)
 from test_view_mode import EAST, NORTH, SOUTH
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.load_config import build_config
@@ -30,6 +32,17 @@ def south_preprocessed(tmp_path_factory):
     folder = tmp_path_factory.mktemp("south")
     scene = plot_scene(folder)
     pre = preprocessing(scene.config(folder / "run", "view", view_regions=[SOUTH]), folder / "run" / "preprocessing")
+    return scene, folder, pre
+
+
+@pytest.fixture(scope="module")
+def south_preprocessed_on_the_earlier_grid(tmp_path_factory):
+    """As south_preprocessed, on the grid the bisection's results were recorded on."""
+    from urbansolarcarver import preprocessing
+    folder = tmp_path_factory.mktemp("south_earlier_grid")
+    scene = plot_scene(folder)
+    with grid_before_2026_12_28():
+        pre = preprocessing(scene.config(folder / "run", "view", view_regions=[SOUTH]), folder / "run" / "preprocessing")
     return scene, folder, pre
 
 
@@ -450,9 +463,14 @@ def test_by_default_the_share_asked_is_reached_within_the_resolution_of_the_curv
 # the view it reached (to 4 decimals) and the voxels it kept, of 3211.
 @pytest.mark.parametrize("asked, view_kept_by_search, voxels_kept_by_search",
                          [(0.5, 0.5396, 984), (0.75, 0.7612, 862), (0.9, 0.9098, 509)])
-def test_without_a_slope_limit_the_curve_carves_no_more_than_the_search(asked, view_kept_by_search,
-                                                                        voxels_kept_by_search, thresholding_summary):
-    summary = thresholding_summary(threshold={"method": "view_kept", "value": asked}, max_slope_deg=90.0)
+def test_without_a_slope_limit_the_curve_carves_no_more_than_the_search(asked, view_kept_by_search, voxels_kept_by_search,
+                                                                        south_preprocessed_on_the_earlier_grid, tmp_path):
+    from urbansolarcarver import thresholding
+    scene, folder, pre = south_preprocessed_on_the_earlier_grid
+    config = scene.config(folder / "run", "view", view_regions=[SOUTH], threshold={"method": "view_kept", "value": asked},
+                          max_slope_deg=90.0)
+    result = thresholding(pre, config, tmp_path / "thresholding")
+    summary = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text(encoding="utf-8"))
     assert asked - 1e-9 <= summary["view"]["view_kept"] <= view_kept_by_search + 1e-9
     assert summary["voxels_kept"] >= voxels_kept_by_search
 

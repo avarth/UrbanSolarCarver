@@ -271,8 +271,9 @@ def _earlier_comparison(out_dir: Path):
 
 
 # Raised when the figures of the development block change meaning, so a run does not reuse the steps an older version compared.
-# Written as development.figures_version since 2: a floor that draws no plate is no storey.
-FIGURES_VERSION = 2
+# Written as development.figures_version since 2: a floor that draws no plate is no storey. 3: nor does it keep a site from
+# being named as empty.
+FIGURES_VERSION = 3
 
 
 def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:

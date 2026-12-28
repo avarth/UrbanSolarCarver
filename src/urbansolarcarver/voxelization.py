@@ -153,7 +153,8 @@ def voxelize_mesh(
       on CUDA or the Warp CPU device); only when Warp cannot run on
       *device* does it use trimesh voxelization plus fill.  Sealed interior
       cavities are then filled with scipy's binary_fill_holes.
-    - The grid is axis-aligned, cubic, and centred on the mesh bounding box.
+    - The grid is axis-aligned and cubic; the lower corner of the mesh bounding
+      box lies on a voxel corner (grid_planning.plan_voxel_grid).
     - Results are cached per session (see `_voxelize_cache_key`).
     """
 

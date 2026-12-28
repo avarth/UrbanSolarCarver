@@ -10,10 +10,12 @@ kept; ``assert_carves_the_north_side`` checks which side went. With ``north_deg`
 north points that many degrees clockwise from +Y (the ``north_deg`` setting), and the street and the neighbour lie
 on that side."""
 import json
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import pytest
 import trimesh
 
 PLOT_HALF_WIDTH = 6.0           # the plot spans -6 to 6 m across and along north
@@ -33,15 +35,34 @@ SCENE_SETTINGS = dict(
 JANUARY_DAY = dict(start_month=1, start_day=1, start_hour=8, end_month=1, end_day=1, end_hour=16)
 
 # One cutoff per sky-patch mode at these settings, each midway between two scores and carving 70 % of the score (daylight and
-# night cooling in m², the other two in kWh over JANUARY_DAY). Of the plot's 3,211 voxels daylight keeps 1,914, irradiance
-# and benefit 1,939 (every hour of that day is below the balance point, so their scores are the same), and radiative_cooling
-# 1,961 with the street as the test surface (test_sky_modes_unchanged.py), since it refuses a facade.
-PLOT_CUTOFFS = {"daylight": 0.073208, "irradiance": 1.0671, "benefit": 1.0671, "radiative_cooling": 0.18224}
-# The same for a view criterion with the SOUTH region of test_view_mode.py, in m² of fully hidden view: these carve 70 % and
-# 50 % of the score and keep 1,301 and 1,925 voxels.
-VIEW_CUTOFF, VIEW_CUTOFF_CARVING_LESS = 0.79201, 0.86528
-# Daylight before a view criterion: keeps 2,642 voxels (carves 40 % of the score), so part of the view stays blocked.
-DAYLIGHT_CUTOFF_CARVING_LESS = 0.12545
+# night cooling in m², the other two in kWh over JANUARY_DAY). Of the plot's 2,592 voxels daylight keeps 1,499, irradiance
+# and benefit 1,503 (every hour of that day is below the balance point, so their scores are the same), and radiative_cooling
+# 1,504 with the street as the test surface (test_sky_modes_unchanged.py), since it refuses a facade.
+PLOT_CUTOFFS = {"daylight": 0.071196, "irradiance": 1.0429, "benefit": 1.0429, "radiative_cooling": 0.16384}
+# The same for a view criterion with the SOUTH region of test_view_mode.py, in m² of fully hidden view: these carve 50 % and
+# 40 % of the score and keep 1,174 and 1,484 voxels.
+VIEW_CUTOFF, VIEW_CUTOFF_CARVING_LESS = 0.83017, 0.88113
+# Daylight before a view criterion: keeps 2,105 voxels (carves 40 % of the score), so part of the view stays blocked.
+DAYLIGHT_CUTOFF_CARVING_LESS = 0.11841
+
+
+@contextmanager
+def grid_before_2026_12_28():
+    """The voxel grid where it lay until 2026-12-28, centred on the maximum volume, for the tests that compare a run with
+    results recorded before that day."""
+    from urbansolarcarver import voxelization
+    from urbansolarcarver.grid_planning import VoxelGridPlan
+
+    def centred(bounds, voxel_size, margin_frac):
+        low, high = np.asarray(bounds, dtype=np.float64)
+        longest_side = float(np.max(high - low))
+        resolution = int(np.ceil(longest_side * (1 + 2 * margin_frac) / voxel_size))
+        extent = resolution * voxel_size
+        return VoxelGridPlan(resolution=resolution, voxel_size=float(voxel_size), origin=(low + high) / 2.0 - extent / 2.0,
+                             extent=extent)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(voxelization, "plan_voxel_grid", centred)
+        yield
 
 
 @dataclass(frozen=True)

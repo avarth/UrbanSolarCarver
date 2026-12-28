@@ -518,7 +518,7 @@ def test_joining_closes_the_seams_of_roofs_with_split_vertices(tmp_path):
 
 @pytest.mark.slow
 def test_a_perimeter_block_carved_through_the_service_equals_the_cli_run_on_its_files(tmp_path):
-    """The service's run of a project keeps the voxels the CLI keeps from the same files (150,569 of them at the default sample
+    """The service's run of a project keeps the voxels the CLI keeps from the same files (142,956 of them at the default sample
     spacing, half the voxel size)."""
     from typer.testing import CliRunner
     from urbansolarcarver.carver_cli import app
@@ -549,7 +549,7 @@ def test_a_perimeter_block_carved_through_the_service_equals_the_cli_run_on_its_
     cli_mask = np.load(tmp_path / "cli_run" / "thresholding" / "mask.npy")
     # The kept voxels of the block with a new project's settings. After a deliberate change of those settings or of the carving,
     # rerun `usc run` (as above) and take the new count from mask.npy.
-    assert int((cli_mask > 0).sum()) == 150_569
+    assert int((cli_mask > 0).sum()) == 142_956
     assert np.array_equal(service_mask, cli_mask)
 
 
@@ -647,7 +647,7 @@ def test_grid_plan_and_budget_use_the_joined_max_volume(tmp_path):
     assert store.write_config_from_values("p", {"mode": "daylight"}).grid_plan is None
     store.add_input("p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
     reply = store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 1.0})
-    assert reply.grid_plan.resolution == 11            # 10 m side + 1% margin each side, rounded up
+    assert reply.grid_plan.resolution == 12            # 10 m side + 1% margin each side, each rounded up to a voxel
     with pytest.raises(ConfigError) as err:
         store.write_config_from_values("p", {"mode": "daylight", "voxel_size": 0.0125, "grid_step": 0.0125})
     assert err.value.errors[0].field == "voxel_size"

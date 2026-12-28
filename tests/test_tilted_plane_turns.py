@@ -92,7 +92,9 @@ def test_plane_rotates_around_a_convex_right_angle_corner():
     """Outside a convex 90 degree corner (panels facing +y and +x, meeting at
     the origin) no panel faces the wedge x > 0, y > 0. The plane rotated
     around the corner caps each column there at its distance from the
-    corner (45 degrees: one metre of height per metre of distance)."""
+    corner (45 degrees: one metre of height per metre of distance), taken at the
+    column's nearest point (up to 0.71 m nearer than its centre) and rounded down
+    to whole voxels."""
     panels = [
         _vertical_panel((0.0, 0.0), (-15.0, 0.0)),   # faces +y
         _vertical_panel((0.0, -15.0), (0.0, 0.0)),   # faces +x
@@ -102,7 +104,7 @@ def test_plane_rotates_around_a_convex_right_angle_corner():
     wedge = (heights > 0) & (distance_to_corner <= 15.0)
     assert wedge.sum() > 100
     error = heights[wedge] - distance_to_corner[wedge]
-    assert np.abs(error).max() <= 1.5, (
+    assert np.abs(error).max() <= 1.71, (
         f"column heights in the corner wedge differ from the distance to the "
         f"corner by up to {np.abs(error).max():.1f} voxels"
     )

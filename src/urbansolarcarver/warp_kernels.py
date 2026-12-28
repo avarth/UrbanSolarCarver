@@ -1137,6 +1137,44 @@ if _warp_available:
         wp.overload(_skin_follows_mass_behind_kernel,
                     {"values_in": wp.array(dtype=_dtype), "values_out": wp.array(dtype=_dtype)})
 
+    @wp.func
+    def _faces_touch_at(mesh_id: wp.uint64, ro: wp.vec3, rd: wp.vec3, t_hit: float, hit_face: int, hit_normal: wp.vec3,
+                        tolerance: float) -> int:
+        """1 when the ray crosses, within *tolerance* of its hit at *t_hit*, another face that faces the other way: the wall two
+        touching bodies share, which the ray leaves and enters at once (or the edge of a body that it only touches)."""
+        hit = ro + rd * t_hit
+        reach = wp.vec3(tolerance, tolerance, tolerance)
+        across = wp.dot(rd, hit_normal)
+        query = wp.mesh_query_aabb(mesh_id, hit - reach, hit + reach)
+        face = int(0)
+        while wp.mesh_query_aabb_next(query, face):
+            if face == hit_face:
+                continue
+            a = wp.mesh_eval_position(mesh_id, face, 1.0, 0.0)
+            b = wp.mesh_eval_position(mesh_id, face, 0.0, 1.0)
+            c = wp.mesh_eval_position(mesh_id, face, 0.0, 0.0)
+            normal = wp.cross(b - a, c - a)
+            slope = wp.dot(rd, normal)
+            if slope * across >= 0.0:
+                continue
+            if wp.abs(wp.dot(normal, a - ro) / slope - t_hit) > tolerance:
+                continue
+            # The ray passes the triangle when it is on one side of its three edges (an edge counts)
+            u = wp.dot(rd, wp.cross(a - hit, b - hit)) / slope
+            v = wp.dot(rd, wp.cross(b - hit, c - hit)) / slope
+            w = wp.dot(rd, wp.cross(c - hit, a - hit)) / slope
+            if wp.min(u, wp.min(v, w)) >= -1.0e-6:
+                return 1
+        return 0
+
+    @wp.func
+    def _voxel_of(p: wp.vec3, grid_origin: wp.vec3, cell_size: float, resolution: int) -> int:
+        """The flat index of the voxel that holds *p*, clamped to the grid."""
+        x = wp.clamp(int(wp.floor((p[0] - grid_origin[0]) / cell_size)), 0, resolution - 1)
+        y = wp.clamp(int(wp.floor((p[1] - grid_origin[1]) / cell_size)), 0, resolution - 1)
+        z = wp.clamp(int(wp.floor((p[2] - grid_origin[2]) / cell_size)), 0, resolution - 1)
+        return x * resolution * resolution + y * resolution + z
+
     @wp.kernel
     def _parity_voxelize_kernel(
         mesh_id: wp.uint64,
@@ -1158,7 +1196,9 @@ if _warp_available:
         finds successive mesh crossings (at most 256).  Voxels whose centres
         lie between an odd crossing and the next even one get one inside
         vote, and every crossing marks the voxel that contains it as
-        surface.  Each thread owns its column and the three per-axis
+        surface.  Where two bodies share a wall the ray leaves one and enters
+        the other at once: two crossings, so it stays inside (_faces_touch_at).
+        Each thread owns its column and the three per-axis
         launches run one after another, so no atomics are needed.
         """
         tid = wp.tid()
@@ -1210,6 +1250,13 @@ if _warp_available:
             # always moves past the hit.
             eps_t = wp.max(eps, t_hit * 1.0e-6)
 
+            if _faces_touch_at(mesh_id, ro, rd, t_hit, q.face, q.normal, eps_t) == 1:
+                if inside == 1:         # solid on both sides
+                    surface[_voxel_of(ro + rd * (t_hit - eps_t), grid_origin, cell_size, resolution)] = 1
+                    surface[_voxel_of(ro + rd * (t_hit + eps_t), grid_origin, cell_size, resolution)] = 1
+                t_off = t_hit + eps_t
+                continue
+
             # Mark the surface voxel on the SOLID side of the crossing:
             # nudge the hit point forward when entering, backward when
             # exiting.  Without the nudge, a surface lying exactly on a
@@ -1218,16 +1265,7 @@ if _warp_available:
                 p = ro + rd * (t_hit + eps_t)
             else:
                 p = ro + rd * (t_hit - eps_t)
-            hx = int(wp.floor((p[0] - grid_origin[0]) / cell_size))
-            hy = int(wp.floor((p[1] - grid_origin[1]) / cell_size))
-            hz = int(wp.floor((p[2] - grid_origin[2]) / cell_size))
-            if hx < 0: hx = 0
-            if hy < 0: hy = 0
-            if hz < 0: hz = 0
-            if hx >= resolution: hx = resolution - 1
-            if hy >= resolution: hy = resolution - 1
-            if hz >= resolution: hz = resolution - 1
-            surface[hx * res_sq + hy * resolution + hz] = 1
+            surface[_voxel_of(p, grid_origin, cell_size, resolution)] = 1
 
             pos = ro[axis] + t_hit
             if inside == 1:

@@ -41,15 +41,15 @@ def test_tilted_plane_removes_what_rises_above_the_plane_from_the_facades_foot(t
     assert not (voxels.kept & (voxels.height - 0.5 > plane_high)).any()
 
 
-# The removed voxels measured 2026-11-02 on the scene's settings, on the CPU. After a deliberate change of the scene
+# The removed voxels measured 2026-12-28 on the scene's settings, on the CPU. After a deliberate change of the scene
 # or of the scoring, take the new value from the run's thresholding diagnostics (voxels_original - voxels_kept).
-@pytest.mark.parametrize("mode,removed", [("time-based", 2077), ("irradiance", 1272), ("daylight", 1297)])
+@pytest.mark.parametrize("mode,removed", [("time-based", 1689), ("irradiance", 1089), ("daylight", 1093)])
 def test_each_sun_and_sky_mode_carves_the_plots_side_toward_the_neighbour(tmp_path, request, mode, removed):
     epw_path = None if mode == "daylight" else request.getfixturevalue("example_epw_path")
     voxels = _carve(tmp_path, mode, epw_path)
     assert_carves_the_north_side(voxels)
     # Within 2 %: irradiance with its weights taken from the opposite sky (each patch given the value of the one
-    # 180 degrees round) removes 1532 voxels, still on the north side.
+    # 180 degrees round) removed 1532 voxels where the right one removed 1272 (2026-11-02), still on the north side.
     assert int(voxels.removed.sum()) == pytest.approx(removed, rel=0.02)
 
 

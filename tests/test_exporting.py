@@ -22,8 +22,8 @@ def _run_to_thresholding(tmp_path, offset, grid_step=1.0):
 
 @pytest.mark.parametrize("offset", [np.zeros(3), _UTM_OFFSET], ids=["origin", "utm"])
 def test_full_mask_exports_the_voxelized_volume_in_place(tmp_path, offset):
-    """With every voxel kept, the mesh is the voxelized max volume: its bounds
-    match the 10 m cube to within one voxel, also far from the origin."""
+    """With every voxel kept, the mesh is the voxelized max volume: the 10 m cube
+    itself at 1 m voxels, also far from the origin."""
     from urbansolarcarver import exporting
     cfg, thr = _run_to_thresholding(tmp_path, offset)
     np.save(thr.mask_path, np.ones_like(np.load(thr.mask_path), dtype=bool))
@@ -31,11 +31,10 @@ def test_full_mask_exports_the_voxelized_volume_in_place(tmp_path, offset):
     result = exporting(thr, cfg, tmp_path / "run" / "exporting")
     mesh = trimesh.load(result.export_path, force="mesh")
     expected = np.array([offset - 5.0, offset + 5.0])
-    assert np.abs(mesh.bounds - expected).max() <= 1.0 + 1e-6
-    # Corners lie on the 1 m voxel lattice, which (with the default margin)
-    # starts half a voxel outside the cube.  float32 rounding would move
-    # them off it by up to 0.25 m.
-    rel = mesh.vertices - (offset - 5.5)
+    assert np.abs(mesh.bounds - expected).max() < 1e-6
+    # Corners lie on the 1 m voxel lattice, which starts at the cube's corner.
+    # float32 rounding would move them off it by up to 0.25 m.
+    rel = mesh.vertices - (offset - 5.0)
     assert np.abs(rel - np.round(rel)).max() < 1e-6
 
 
@@ -46,7 +45,8 @@ def test_diagnostics_and_report(tmp_path):
     from urbansolarcarver import exporting
     cfg, thr = _run_to_thresholding(tmp_path, np.zeros(3))
     occupancy = np.load(tmp_path / "run" / "preprocessing" / "voxel_grid.npy").astype(bool)
-    mask = np.load(thr.mask_path)
+    mask = occupancy.copy()
+    mask[:, :, : mask.shape[2] // 2] = False        # the upper half of the cube: a solid the cleanup takes nothing from
     # A voxel none of whose 26 neighbours is kept: the cubic path's cleanup drops it (fewer than 2 neighbours).
     lone = tuple(np.argwhere(~ndimage.binary_dilation(mask, structure=np.ones((3, 3, 3))) & occupancy)[0])
     mask[lone] = True
