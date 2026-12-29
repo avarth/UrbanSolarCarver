@@ -597,6 +597,33 @@ test("the line under the skipped surfaces counts them by reason", () => {
     .toBe("3 of 43 surfaces not protected: 2 not flat, 1 too small for the grid.");
 });
 
+test("the skipped surfaces are drawn in the local origin, with their count by reason in the layers menu", () => {
+  const skippedSurfaces = { surface_count: 4, surfaces: [{ reason: "non-planar" as const, vertices: [[10, 20, 0], [11, 20, 0], [10, 21, 3]] }] };
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} shownByDefault={["skipped_surfaces"]} localOrigin={[10, 20, 0]}
+                                       results={{ ...NO_VIEWER_RESULTS, skippedSurfaces }} />);
+  const layer = FakeViewerScene.latest!.layers.get("skipped_surfaces") as THREE.Mesh<THREE.BufferGeometry>;
+  expect([...layer.geometry.getAttribute("position").array]).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 3]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("skipped_surfaces")).toBe(true);
+  click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
+  expect(layerRow("Skipped test surfaces").querySelector<HTMLElement>(".viewer-layer-info")!.title).toBe("1 of 4 surfaces not protected: 1 not flat.");
+});
+
+test("the removed voxels are drawn apart from the kept ones, and shown once ticked", () => {
+  const scorePoints: ScorePoints = {
+    ...VIEW_SCORE_POINTS, header: { ...VIEW_SCORE_POINTS.header, shape: [3, 1, 1], occupied_count: 3, point_count: 3 }, indices: Uint32Array.from([0, 1, 2]),
+    scores: Float32Array.from([0.5, 20, 30]), kept: Uint8Array.from([1, 0, 0]), comparedScores: Float32Array.from([5, 20, 30]),
+  };
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("view")} shownByDefault={["kept_voxels"]} results={{ ...NO_VIEWER_RESULTS, scorePoints,
+    carving: { ...VIEW_CARVING, voxels_occupied: 3, voxels_removed: 2 } }} />);
+  const scene = FakeViewerScene.latest!;
+  expect((scene.layers.get("kept_voxels") as THREE.InstancedMesh).count).toBe(1);
+  expect(scene.layers.get("carved_voxels")).not.toBeNull();
+  expect(scene.visibleLayers.has("carved_voxels")).toBe(false);
+  click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
+  click(layerRow("Removed voxels").querySelector("input")!);
+  expect(scene.visibleLayers.has("carved_voxels")).toBe(true);
+});
+
 // The view features' band ---------------------------------------------------------
 
 const SEA = { id: 1, name: "Sea", colour: "#3d85c6", squares: [[100, 13]] as [number, number][] };
