@@ -8,7 +8,7 @@ import {
   openStep, pressRunAnalysis, project, settingsButton, settle, showCriterionEditor, startWorkspaceTest, stepIsOpen, stepRow, surfaceSetsBox, switchMode, typeAndLeave,
   unmountWorkspace, waitForTheSave,
 } from "./project_workspace_for_test";
-import type { WorkspaceSteps } from "./ProjectWorkspace";
+import type { WorkspaceSteps } from "./use_navigation";
 
 vi.mock("../viewer/scene", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../viewer/scene")>()), ViewerScene: (await import("../viewer/fake_scene_for_test")).FakeViewerScene,
