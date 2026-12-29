@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
 from ...mode_registry import MODES
-from .. import folder_picker, project_pictures
+from .. import folder_picker, input_file_changes, new_projects, project_config, project_location, project_pictures, stored_files
 from ..api_models import (
     CarvingUpdatesRequest, ConfigErrorReply, CreateProjectRequest, ErrorDetailReply, ExampleInfo, ExampleProject, MoveProjectsReply,
     NEW_PROJECT_MODE, ProjectDetail, ProjectSummary, ProjectsFolderChoiceReply, ProjectsFolderReply, RenameProjectRequest,
@@ -24,6 +24,7 @@ from ..api_models import (
 )
 from ..example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from ..folder_picker import FolderPickerUnavailable
+from ..joined_files import joined_bounds
 from ..projects import CONFIG_FILE_NAME, MESH_ROLES, ProjectError, ProjectStore, WEATHER_ROLE, example_of_project
 from ..stage_records import stage_status_reply
 from .shared import CRITERION_RESPONSES, ERROR_RESPONSES, NO_CACHE, ProjectsFolderInUse
@@ -73,11 +74,11 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
             project_json = store.read_project_json(name)
             return ProjectDetail(
                 name=summary.name, created=summary.created, modified=summary.modified, example=summary.example, picture=summary.picture,
-                settings=store.read_settings(name),
-                inputs={role: store.input_files(name, role) for role in (*MESH_ROLES, WEATHER_ROLE)},
-                joined_bounds=store.joined_bounds(name), weather_location=store.weather_location(name),
-                weather_latitude=store.weather_latitude(name), **store.site_location_fields(name, project_json),
-                stage_status=status, grid_plan=store.stored_grid_plan(name),
+                settings=project_config.read_settings(store, name),
+                inputs={role: input_file_changes.input_files(store, name, role) for role in (*MESH_ROLES, WEATHER_ROLE)},
+                joined_bounds=joined_bounds(store, name), weather_location=project_location.weather_location(store, name),
+                weather_latitude=project_location.weather_latitude(store, name), **project_location.site_location_fields(store, name, project_json),
+                stage_status=status, grid_plan=project_config.stored_grid_plan(store, name),
                 carving_chain=project_json.carving_chain, criteria=project_json.criteria,
                 criterion_status=status.criteria, mode_to_choose=project_json.mode_to_choose,
                 carving_updates_itself=project_json.carving_updates_itself,
@@ -117,7 +118,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.post("/projects", responses={409: _NAME_IN_USE, 422: {"model": ConfigErrorReply}})
     def create_project(request: CreateProjectRequest) -> ProjectDetail:
         store = folder_in_use.store
-        store.create(request.name, request.mode or NEW_PROJECT_MODE, mode_to_choose=request.mode is None)
+        new_projects.create_project(store, request.name, request.mode or NEW_PROJECT_MODE, mode_to_choose=request.mode is None)
         return project_detail(store, request.name)
 
     @router.get("/examples")
@@ -142,7 +143,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
         if chosen is None:
             raise ProjectError(f"There is no example '{example}'.", status_code=404)
         example_files = example_input_files(chosen)
-        store.create_example_project(name, chosen, example_files)
+        new_projects.create_example_project(store, name, chosen, example_files)
         return project_detail(store, name)
 
     @router.post("/projects/{name}/rename", responses={
@@ -179,7 +180,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
             example = example_of_project(project_json)
             if example is None:
                 raise ProjectError(f"'{project_json.name}' was not made from an example, so there is nothing to reset it to.", status_code=422)
-            store.reset_project_to_example(name, example, example_input_files(example))
+            new_projects.reset_project_to_example(store, name, example, example_input_files(example))
             return project_detail(store, project_json.name)
 
     @router.post("/projects/{name}/open-folder", status_code=204, response_class=Response,
@@ -212,7 +213,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
                    responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}})
     def dismiss_input_changes(name: str) -> Response:
         """Forget the notices of stored input files changed in the project folder; a missing file stays listed until it is back or removed."""
-        folder_in_use.store.dismiss_input_changes(name)
+        stored_files.dismiss_changes(folder_in_use.store, name)
         return Response(status_code=204)
 
     @router.put("/projects/{name}/carving-updates", status_code=204, response_class=Response, responses=ERROR_RESPONSES)

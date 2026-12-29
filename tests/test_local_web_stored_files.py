@@ -272,16 +272,16 @@ def test_a_file_being_copied_or_locked_is_tried_again(chain_of_two, monkeypatch)
 def test_a_max_volume_whose_joined_file_cannot_be_replaced_still_dates_the_stages(chain_of_two, monkeypatch):
     store = chain_of_two
     _replace_on_disk(store, "max_volume", "volume.ply", box_bytes([0, 0, 5], extents=(12, 12, 10)))
-    real_replace = ProjectStore._replace_joined_file
+    real_replace = stored_files.replace_joined_file
 
     def replaced_then_failed(project_folder, role, joined_temporary_path):
         real_replace(project_folder, role, joined_temporary_path)
         raise OSError("the disk went away after the move")
 
-    monkeypatch.setattr(ProjectStore, "_replace_joined_file", staticmethod(replaced_then_failed))
+    monkeypatch.setattr(stored_files, "replace_joined_file", replaced_then_failed)
     with pytest.raises(ProjectError):
         store.refresh_changed_inputs("p")
-    monkeypatch.setattr(ProjectStore, "_replace_joined_file", staticmethod(real_replace))
+    monkeypatch.setattr(stored_files, "replace_joined_file", real_replace)
     assert set(stage_status(store, "p").values()) == {"out_of_date"}
     store.refresh_changed_inputs("p")       # finds the joined file in place; the stages stay out of date
     assert set(stage_status(store, "p").values()) == {"out_of_date"}

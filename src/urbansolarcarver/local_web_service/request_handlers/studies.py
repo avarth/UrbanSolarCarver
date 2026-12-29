@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
 
-from .. import simulation
+from .. import project_location, simulation, study_changes, surface_sets
 from ..api_models import (
     AddStudyRequest, ErrorDetailReply, ReorderStudiesRequest, SkyDome, StartRunReply, StudiesReply, StudyEntry, StudyWithState,
     UpdateStudyRequest,
@@ -32,13 +32,13 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         folder_in_use.refresh_changed_inputs(name)
         with store.project_lock(name):
             studies = []
-            for study in store.studies(name):
+            for study in study_changes.studies(store, name):
                 state, reason = simulation.study_state(store, name, study)
                 studies.append(StudyWithState(entry=study, state=state, reason=reason,
                                               steep_share=simulation.shown_steep_share(store, name, study, state),
                                               geometries=simulation.result_geometries(store, name, study.id)))
             return StudiesReply(studies=studies, metrics=metric_infos(store.weather_file_path(name) is not None,
-                                                                      store.site_location(name) is not None,
+                                                                      project_location.site_location(store, name) is not None,
                                                                       bool(painted_features(store.read_project_json(name)))))
 
     @router.post("/projects/{name}/studies", responses={**_STUDY_RESPONSES, 404: {"model": ErrorDetailReply, "description": "There is no such criterion."}})
@@ -46,14 +46,14 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         """Add a study from a metric (its default period and settings, no test surface files), like a criterion (its metric, period,
         mode settings and test surface file names), or a view study of a kind. None or more than one is 422."""
         with folder_in_use.writable_project(name) as store:
-            return store.add_study(name, metric=request.metric, from_criterion=request.from_criterion, view_from=request.view_from)
+            return study_changes.add_study(store, name, metric=request.metric, from_criterion=request.from_criterion, view_from=request.view_from)
 
     @router.put("/projects/{name}/studies/order", responses={409: ERROR_RESPONSES[409], 422: ERROR_RESPONSES[422]})
     def reorder_studies(name: str, request: ReorderStudiesRequest) -> list[StudyEntry]:
         """Put the studies in the order of *ids*, which names each study once (else 422)."""
         with folder_in_use.writable_project(name) as store:
-            store.reorder_studies(name, request.ids)
-            return store.studies(name)
+            study_changes.reorder_studies(store, name, request.ids)
+            return study_changes.studies(store, name)
 
     @router.patch("/projects/{name}/studies/{study_id}", responses=_STUDY_RESPONSES)
     def update_study(name: str, study_id: str, request: UpdateStudyRequest) -> StudyEntry:
@@ -62,20 +62,20 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         target = request.target if "target" in request.model_fields_set else NOT_SENT
         target_max = request.target_max if "target_max" in request.model_fields_set else NOT_SENT
         with folder_in_use.writable_project(name) as store:
-            return store.update_study(name, study_id, name=request.name, metric=request.metric, values=request.values, target=target,
-                                      target_max=target_max)
+            return study_changes.update_study(store, name, study_id, name=request.name, metric=request.metric, values=request.values, target=target,
+                                              target_max=target_max)
 
     @router.post("/projects/{name}/studies/{study_id}/duplicate", responses=_STUDY_RESPONSES)
     def duplicate_study(name: str, study_id: str) -> StudyEntry:
         """Add a copy of a study (its metric, settings and test surface files, not its results) at the end of the list."""
         with folder_in_use.writable_project(name) as store:
-            return store.duplicate_study(name, study_id)
+            return study_changes.duplicate_study(store, name, study_id)
 
     @router.delete("/projects/{name}/studies/{study_id}", status_code=204, response_class=Response, responses=_STUDY_RESPONSES)
     def delete_study(name: str, study_id: str) -> Response:
         """Remove a study and move its results folder to the recycle bin; its id is not used again."""
         with folder_in_use.writable_project(name) as store:
-            store.delete_study(name, study_id)
+            study_changes.delete_study(store, name, study_id)
         return Response(status_code=204)
 
     @router.post("/projects/{name}/studies/{study_id}/test-surfaces", responses=_STUDY_RESPONSES)
@@ -83,19 +83,19 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         """Add an uploaded test surface file to a study (multipart, as a criterion's); a stored file of that name is replaced."""
         data = file.file.read()
         with folder_in_use.writable_project(name) as store:
-            return store.add_study_test_surface(name, study_id, file.filename or "", data)
+            return surface_sets.add_study_test_surface(store, name, study_id, file.filename or "", data)
 
     @router.put("/projects/{name}/studies/{study_id}/test-surfaces/{file_name}", responses=_STUDY_RESPONSES)
     def use_study_test_surface(name: str, study_id: str, file_name: str) -> StudyEntry:
         """Let a study use a test surface file that is stored already (404 when it is not)."""
         with folder_in_use.writable_project(name) as store:
-            return store.use_study_test_surface(name, study_id, file_name)
+            return surface_sets.use_study_test_surface(store, name, study_id, file_name)
 
     @router.delete("/projects/{name}/studies/{study_id}/test-surfaces/{file_name}", responses=_STUDY_RESPONSES)
     def remove_study_test_surface(name: str, study_id: str, file_name: str) -> StudyEntry:
         """Take a test surface file out of a study; the stored file goes to the recycle bin when no criterion or study lists it."""
         with folder_in_use.writable_project(name) as store:
-            return store.remove_study_test_surface(name, study_id, file_name)
+            return surface_sets.remove_study_test_surface(store, name, study_id, file_name)
 
     @router.get("/projects/{name}/studies/{study_id}/values", response_class=Response,
                 responses={200: {"content": {"application/octet-stream": {}}}, 404: _STUDY_RESPONSES[404]})

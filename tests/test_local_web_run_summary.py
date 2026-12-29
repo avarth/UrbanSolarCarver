@@ -14,7 +14,7 @@ from local_web_test_support import (
     write_fake_run,
 )
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features, save_view_features
 from urbansolarcarver.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.run_summary import (

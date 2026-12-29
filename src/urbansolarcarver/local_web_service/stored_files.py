@@ -12,29 +12,21 @@ the same way once, by building its joined files and comparing them with those in
 from __future__ import annotations
 
 import contextlib
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 
-from . import picked_surfaces, test_surfaces
+from . import picked_surfaces, project_config, surface_sets, test_surfaces
 from .criteria import looks_at_targets
 from .api_models import ChangedFileNotice, InputFileChange, ProjectJson, StoredFileRecord
-from .project_names import ProjectError
+from .joined_files import (
+    file_record, join_test_surfaces_again, load_stored_meshes, record_stored_file, replace_joined_file, role_meshes, same_joined_content, stored_file_path, users_of_files, write_joined_temporary_file,
+)
+from .projects import JOINED_FOLDER, WEATHER_ROLE, ProjectError
+from .site_input import update_kept_volume
 
 # The words a message uses for a role.
 ROLE_WORDS = {"max_volume": "maximum volume", "test_surfaces": "test surface", "context": "context", "terrain": "terrain", "weather": "weather"}
-
-
-def file_record(path: Path) -> StoredFileRecord:
-    """The size, modification time and content digest of a stored file."""
-    status = path.stat()
-    return StoredFileRecord(size=status.st_size, modified_ns=status.st_mtime_ns, digest=test_surfaces.content_digest(path))
-
-
-def record_stored_file(project_json: ProjectJson, role: str, file_name: str, path: Path) -> None:
-    """Keep the record of a file the service has just stored, so refresh_changed_inputs takes it as it is."""
-    project_json.stored_files.setdefault(role, {})[file_name] = file_record(path)
 
 
 def refresh_changed_inputs(store, name: str) -> bool:
@@ -51,11 +43,16 @@ def refresh_changed_inputs(store, name: str) -> bool:
     keeps its old record, so it is tried again; the other roles go ahead and the first error is raised at the end as a
     StoredFilesNotRead, which names every file that could not be read or built in, so a caller about one file can go on when the
     trouble is in another. project.json is written only when something in it changed.
+
+    This function runs when a project is opened, when its stage status or its
+    studies are read, and when a run or a simulation starts. So it is also the
+    place that converts a project from the development branch of the Views
+    mode (project_config.store_typed_regions_as_features).
     """
-    from .projects import WEATHER_ROLE      # projects.py builds on this module
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)
+        project_config.store_typed_regions_as_features(store, name, project_json)
         as_read = project_json.model_dump()
         first_error: ProjectError | None = None
         not_read: set[tuple[str, str]] = set()      # (role, file name) of every file that could not be read or built in
@@ -63,7 +60,7 @@ def refresh_changed_inputs(store, name: str) -> bool:
         suspects: dict[str, dict[str, tuple[StoredFileRecord | None, StoredFileRecord]]] = {}
         for role, file_names in project_json.input_files.items():
             for file_name in file_names:
-                path = store._stored_file_path(project_folder, role, file_name)
+                path = stored_file_path(project_folder, role, file_name)
                 try:
                     status = path.stat()
                 except OSError:
@@ -103,7 +100,7 @@ def refresh_changed_inputs(store, name: str) -> bool:
                 else:
                     changed_names = _join_mesh_role_again(store, name, project_folder, project_json, role, sorted(files))
                     if role in picked_surfaces.JOINED_MASS and changed_names:      # picked sets follow what they were picked on
-                        store.rebuild_picked_sets(project_folder, project_json)
+                        surface_sets.rebuild_picked_sets(project_folder, project_json)
             except (ProjectError, OSError) as error:
                 first_error = first_error or (error if isinstance(error, ProjectError) else _not_read(role, ", ".join(sorted(files)), error))
                 not_read.update((role, file_name) for file_name in files)
@@ -115,7 +112,7 @@ def refresh_changed_inputs(store, name: str) -> bool:
             project_json.stored_files.setdefault(role, {})[file_name] = new_record
         if _picked_sets_written_before(store, project_folder, project_json):      # once: their touching pieces were one surface
             try:
-                store.rebuild_picked_sets(project_folder, project_json)
+                surface_sets.rebuild_picked_sets(project_folder, project_json)
             except ProjectError as error:
                 first_error = first_error or error
         noticed_on =datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -165,7 +162,7 @@ def build_in_test_surface_file(project_folder: Path, project_json: ProjectJson, 
     """
     path = test_surfaces.stored_path(project_folder, file_name)
     meshes = test_surfaces.load_stored_meshes(project_folder, [file_name])
-    file_names_by_key = _users_of_files(project_json, [file_name])
+    file_names_by_key = users_of_files(project_json, [file_name])
     joined_files = test_surfaces.build_joined_files(project_folder, file_names_by_key, meshes)
     try:
         test_surfaces.install_joined_files(project_folder, joined_files)
@@ -173,34 +170,6 @@ def build_in_test_surface_file(project_folder: Path, project_json: ProjectJson, 
         test_surfaces.remove_temporary_files(joined_files)
     project_json.input_files[test_surfaces.ROLE][file_name] = len(meshes[file_name].faces)
     record_stored_file(project_json, test_surfaces.ROLE, file_name, path)
-
-
-def _users_of_files(project_json: ProjectJson, file_names: list[str]) -> dict[str, list[str]]:
-    """The criteria and studies (keys of test_surfaces.build_joined_files) that list any of *file_names*, with all the files each lists."""
-    users = {criterion.id: criterion.test_surface_files for criterion in project_json.criteria}
-    users.update({test_surfaces.study_key(study.id): study.test_surface_files for study in project_json.studies})
-    return {key: names for key, names in users.items() if set(names) & set(file_names)}
-
-
-def join_test_surfaces_again(project_folder: Path, project_json: ProjectJson, file_names: list[str]) -> list[str]:
-    """Build again the joined files of the criteria and studies that list any of *file_names*; the names of those files listed by a
-    joined file that came out different (only those joined files are replaced), and of those a Views criterion has as targets."""
-    meshes = test_surfaces.load_stored_meshes(project_folder, file_names)
-    for file_name, mesh in meshes.items():
-        project_json.input_files[test_surfaces.ROLE][file_name] = len(mesh.faces)
-    file_names_by_key = _users_of_files(project_json, file_names)
-    joined_files = test_surfaces.build_joined_files(project_folder, file_names_by_key, meshes)
-    try:
-        different = {key: path for key, path in joined_files.items()
-                     if not _same_joined_content(path, test_surfaces.joined_path_of_key(project_folder, key))}
-        test_surfaces.install_joined_files(project_folder, different)
-    finally:
-        test_surfaces.remove_temporary_files(joined_files)
-    # A set that is a Views criterion's target is in no joined file, but a run reads the file itself: its change is noticed too
-    # (the criterion goes out of date by the fingerprint of its targets).
-    targets = {file_name for criterion in project_json.criteria for file_name in criterion.view_target_files}
-    in_joined_files = {file_name for key in different for file_name in file_names_by_key[key] if file_name in file_names}
-    return sorted(in_joined_files | (targets & set(file_names)))
 
 
 def _join_mesh_role_again(store, name: str, project_folder: Path, project_json: ProjectJson, role: str, file_names: list[str]) -> list[str]:
@@ -211,35 +180,24 @@ def _join_mesh_role_again(store, name: str, project_folder: Path, project_json: 
     it current on the new file (a newer record compares the joined files themselves). The records are written later; until then the
     next look builds the file again and finds it in place.
     """
-    from .projects import JOINED_FOLDER
-    meshes = store._load_stored_meshes(project_folder, role, list(project_json.input_files.get(role, {})))
+    meshes = load_stored_meshes(project_folder, role, list(project_json.input_files.get(role, {})))
     for file_name in file_names:
         project_json.input_files[role][file_name] = len(meshes[file_name].faces)
-    joined_temporary_path = store._write_joined_temporary_file(
-        project_folder, role, store._role_meshes(project_json, role, [meshes[file_name] for file_name in sorted(meshes)]))
+    joined_temporary_path = write_joined_temporary_file(
+        project_folder, role, role_meshes(project_json, role, [meshes[file_name] for file_name in sorted(meshes)]))
     try:
-        if _same_joined_content(joined_temporary_path, project_folder / JOINED_FOLDER / f"{role}.ply"):
+        if same_joined_content(joined_temporary_path, project_folder / JOINED_FOLDER / f"{role}.ply"):
             return []
         project_json.inputs_revision += 1
         store.write_project_json(name, project_json)
-        store._replace_joined_file(project_folder, role, joined_temporary_path)
+        replace_joined_file(project_folder, role, joined_temporary_path)
         if role == "max_volume":        # a base height's level follows the mesh's lowest point
-            from .site_input import update_kept_volume
             if update_kept_volume(project_folder, project_json):
-                store._update_optional_paths(project_folder, name)
+                project_config.update_optional_paths(store, project_folder, name)
     finally:
         if joined_temporary_path is not None:
             joined_temporary_path.unlink(missing_ok=True)
     return file_names
-
-
-def _same_joined_content(new_path: Path | None, old_path: Path) -> bool:
-    """Whether a joined file built now holds what the one in place holds: the same bytes. None is a joined file to be removed."""
-    if new_path is None:
-        return not old_path.is_file()
-    if not old_path.is_file():
-        return False
-    return os.path.getsize(new_path) == os.path.getsize(old_path) and test_surfaces.content_digest(new_path) == test_surfaces.content_digest(old_path)
 
 
 def input_changes(store, name: str) -> list[InputFileChange]:
@@ -255,7 +213,7 @@ def input_changes(store, name: str) -> list[InputFileChange]:
 def missing_files(store, project_folder: Path, project_json: ProjectJson) -> list[tuple[str, str]]:
     """The recorded input files that are not in the project folder, by role and name."""
     return sorted((role, file_name) for role, file_names in project_json.input_files.items() for file_name in file_names
-                  if not store._stored_file_path(project_folder, role, file_name).is_file())
+                  if not stored_file_path(project_folder, role, file_name).is_file())
 
 
 def refuse_missing_files(store, name: str, job: str) -> None:

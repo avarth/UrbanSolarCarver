@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from urbansolarcarver.local_web_service.project_pictures import EXAMPLE_PICTURE_FILE_NAME
-from urbansolarcarver.local_web_service.projects import SERVICE_OWNED_SETTINGS
+from urbansolarcarver.local_web_service.project_config import SERVICE_OWNED_SETTINGS
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import UserConfig
 from urbansolarcarver.stage_settings import (

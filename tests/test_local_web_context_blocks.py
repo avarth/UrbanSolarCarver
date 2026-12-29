@@ -1,4 +1,5 @@
 """Drawn context blocks: the model, its checks and volumes, the joined context, saving and the routes."""
+from urbansolarcarver.local_web_service import context_block_changes
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson, ProjectJson
 from urbansolarcarver.local_web_service.context_blocks import block_meshes, refused_blocks
 
@@ -108,7 +109,7 @@ def test_a_context_file_changed_in_the_folder_is_joined_again_with_the_blocks(tm
 
 import pytest  # noqa: E402
 from local_web_test_support import build_client, create_project, write_fake_chain_run  # noqa: E402
-from urbansolarcarver.local_web_service.context_blocks import save_context_blocks  # noqa: E402
+from urbansolarcarver.local_web_service.context_block_changes import save_context_blocks  # noqa: E402
 from urbansolarcarver.local_web_service.projects import ProjectError  # noqa: E402
 from urbansolarcarver.local_web_service.stage_records import stage_status_reply  # noqa: E402
 
@@ -143,7 +144,7 @@ def test_a_failed_replace_of_the_joined_context_answers_a_sentence_not_a_bare_er
 
     def locked(*args):
         raise PermissionError("context.ply is in use by another program")
-    monkeypatch.setattr(store, "_replace_joined_file", locked)
+    monkeypatch.setattr(context_block_changes, "replace_joined_file", locked)
     with pytest.raises(ProjectError) as failed:
         save_context_blocks(store, "p", [block("Block 1", square(100, 100))])
     message = str(failed.value)
@@ -197,8 +198,8 @@ def test_renaming_a_block_does_not_build_the_joined_context_again(tmp_path, monk
     store.add_input("p", "context", "town.ply", TOWN)
     save_context_blocks(store, "p", [block("Block 1", square(100, 100))])
     builds = []
-    original = store._write_joined_temporary_file
-    monkeypatch.setattr(store, "_write_joined_temporary_file", lambda *args: builds.append(1) or original(*args))
+    original = context_block_changes.write_joined_temporary_file
+    monkeypatch.setattr(context_block_changes, "write_joined_temporary_file", lambda *args: builds.append(1) or original(*args))
     revision = store.read_project_json("p").inputs_revision
     reply = save_context_blocks(store, "p", [block("Shop", square(100, 100))])
     assert [entry.name for entry in reply.blocks] == ["Shop"] and builds == []
@@ -210,8 +211,8 @@ def test_a_second_block_edit_does_not_read_the_context_files_again(tmp_path, mon
     store.add_input("p", "context", "town.ply", TOWN)
     save_context_blocks(store, "p", [block("Block 1", square(100, 100), height=10)])
     reads = []
-    original = store._load_stored_meshes
-    monkeypatch.setattr(store, "_load_stored_meshes", lambda *args: reads.append(args[1]) or original(*args))
+    original = context_block_changes.load_stored_meshes
+    monkeypatch.setattr(context_block_changes, "load_stored_meshes", lambda *args: reads.append(args[1]) or original(*args))
     save_context_blocks(store, "p", [block("Block 1", square(100, 100), height=14)])
     assert reads == [] and joined_context_faces(store) == TOWN_FACES + BLOCK_FACES
     path = store.input_file_path("p", "context", "town.ply")              # a changed file is read again

@@ -144,7 +144,8 @@ def test_sets_are_added_and_deleted_as_inputs_of_the_project_and_a_set_in_use_is
 
 from urbansolarcarver.io import load_mesh, save_mesh  # noqa: E402
 from urbansolarcarver.local_web_service.projects import ProjectStore  # noqa: E402
-from urbansolarcarver.local_web_service.stored_files import record_stored_file, refresh_changed_inputs  # noqa: E402
+from urbansolarcarver.local_web_service.joined_files import record_stored_file  # noqa: E402
+from urbansolarcarver.local_web_service.stored_files import refresh_changed_inputs  # noqa: E402
 
 # A single-sheet wall x = 0 (z 0 to 5) with a canopy z = 5 over its east side (x 0 to 5): not a closed body
 SHEET_L = trimesh.Trimesh([[0, 0, 0], [0, 10, 0], [0, 10, 5], [0, 0, 5], [5, 0, 5], [5, 10, 5]], [[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4]])

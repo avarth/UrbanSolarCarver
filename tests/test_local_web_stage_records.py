@@ -16,9 +16,9 @@ from local_web_test_support import (
 from urbansolarcarver.stage_settings import PIPELINE_STAGES
 from urbansolarcarver.local_web_service import test_surfaces
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson, ViewFeatureJson, ViewFeaturesBody
-from urbansolarcarver.local_web_service.context_blocks import save_context_blocks
+from urbansolarcarver.local_web_service.context_block_changes import save_context_blocks
 from urbansolarcarver.local_web_service.projects import ProjectStore
-from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features, save_view_features
 from urbansolarcarver.local_web_service.stage_records import (
     choose_stages, criterion_status, envelope_voxel_size, forget_stages, inputs_fingerprint, missing_inputs, record_stages, run_settings,
     stage_status,

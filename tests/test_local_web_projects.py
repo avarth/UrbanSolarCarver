@@ -25,13 +25,13 @@ from urbansolarcarver.io import load_mesh
 from urbansolarcarver.run_context import RunContext, run_context
 from urbansolarcarver.surface_sampling import discretize_surface_with_normals
 
-from urbansolarcarver.local_web_service import project_removal, projects
+from urbansolarcarver.local_web_service import criteria, joined_files, project_removal, projects, uploads
 from urbansolarcarver.local_web_service.api_models import PROJECT_FORMAT
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from urbansolarcarver.local_web_service.project_removal import ProjectRemovalRefused
-from urbansolarcarver.local_web_service.projects import (
-    CriterionConfigError, ProjectError, ProjectStore, mesh_extension_refusal, sanitize_file_name,
-)
+from urbansolarcarver.local_web_service.project_config import CriterionConfigError
+from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
+from urbansolarcarver.local_web_service.uploads import mesh_extension_refusal, sanitize_file_name
 from urbansolarcarver.local_web_service.request_handlers.projects import example_input_files
 from urbansolarcarver.local_web_service.stage_records import stage_status
 
@@ -233,7 +233,7 @@ def test_an_unreadable_test_surface_file_is_named_with_what_to_export(tmp_path):
 
 def test_no_refusal_asks_for_a_z_up_glb():
     # glTF is Y-up and USC turns every GLB from Y-up: a GLB exported with Z up would load lying on its side
-    for template in projects.UNREADABLE_FORMATS.values():
+    for template in uploads.UNREADABLE_FORMATS.values():
         message = template.replace("{file}", "f")
         assert "GLB or DXF, in metres, with Z up" not in message and "GLB, in metres, with Z up" not in message
 
@@ -408,7 +408,7 @@ def test_failed_join_after_an_upload_leaves_files_and_project_json_as_they_were(
     before = _state_of(store, tmp_path)
     def failing_save_mesh(mesh, path):
         raise OSError("disk full")
-    monkeypatch.setattr(projects, "save_mesh", failing_save_mesh)
+    monkeypatch.setattr(joined_files, "save_mesh", failing_save_mesh)
     for file_name in ("b.ply", "a.ply"):    # a new file, then a replacement of an existing one
         with pytest.raises(ProjectError) as err:
             store.add_input("p", "max_volume", file_name, box_bytes([30, 0, 5]))
@@ -421,7 +421,7 @@ def test_failed_join_after_a_removal_leaves_files_and_project_json_as_they_were(
     store.add_input("p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
     store.add_input("p", "max_volume", "b.ply", box_bytes([30, 0, 5]))
     before = _state_of(store, tmp_path)
-    monkeypatch.setattr(projects, "save_mesh", lambda mesh, path: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(joined_files, "save_mesh", lambda mesh, path: (_ for _ in ()).throw(OSError("disk full")))
     with pytest.raises(ProjectError):
         store.remove_input("p", "max_volume", "a.ply")
     assert _state_of(store, tmp_path) == before
@@ -645,10 +645,10 @@ def test_config_yaml_holds_the_service_paths_relative_to_the_project_folder(tmp_
     store = ProjectStore(tmp_path, device="cpu")
     store.create("sunny", "time-based"); store.create("bright", "daylight")
     sunny = yaml.safe_load((tmp_path / "sunny/config.yaml").read_text(encoding="utf-8"))
-    assert {key: sunny[key] for key in projects.SERVICE_PATHS} == projects.SERVICE_PATHS
+    assert {key: sunny[key] for key in criteria.SERVICE_PATHS} == criteria.SERVICE_PATHS
     assert sunny["device"] == "cpu"
     bright = yaml.safe_load((tmp_path / "bright/config.yaml").read_text(encoding="utf-8"))
-    assert {key: bright.get(key) for key in projects.SERVICE_PATHS} == {**projects.SERVICE_PATHS, "epw_path": None}
+    assert {key: bright.get(key) for key in criteria.SERVICE_PATHS} == {**criteria.SERVICE_PATHS, "epw_path": None}
 
 
 def test_simulated_weights_path_from_the_browser_is_never_stored(tmp_path):
@@ -681,11 +681,11 @@ def test_joined_bounds_do_not_need_the_engine_loader(tmp_path, monkeypatch):
     """The bounds are read without load_mesh's fix_normals, which takes most of its time and does not move a vertex."""
     store = ProjectStore(tmp_path); store.create("p", "daylight")
     store.add_input("p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
-    expected_bounds = projects.load_mesh(str(tmp_path / "p" / "inputs" / "joined" / "max_volume.ply")).bounds.tolist()
+    expected_bounds = joined_files.load_mesh(str(tmp_path / "p" / "inputs" / "joined" / "max_volume.ply")).bounds.tolist()
 
     def refuse(path):
         raise AssertionError("joined_bounds called load_mesh")
-    monkeypatch.setattr(projects, "load_mesh", refuse)
+    monkeypatch.setattr(joined_files, "load_mesh", refuse)
     assert store.joined_bounds("p") == expected_bounds == [[-5.0, -5.0, 0.0], [5.0, 5.0, 10.0]]
 
 
@@ -1591,6 +1591,7 @@ def test_typed_regions_of_a_views_criterion_become_features_it_picks(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("p", "daylight")
     _write_typed_regions(store, "p", [[{"name": "Region 1", "outline": TYPED_RECTANGLE}]])
+    store.refresh_changed_inputs("p")      # as when the project is opened
     project_json = store.read_project_json("p")
     [feature] = project_json.view_features
     assert (feature.id, feature.name, len(feature.squares)) == (1, "Region 1", 45 * 5)
@@ -1610,6 +1611,7 @@ def test_typed_regions_keep_colour_but_not_their_ground_and_a_taken_name_gets_a_
            "level_m": 12.5, "colour": "#3d85c6"}
     hills = {"name": "Sea", "outlines": [[[10.0, 4.0], [20.0, 4.0], [20.0, 8.0], [10.0, 8.0]]]}
     _write_typed_regions(store, "p", [[sea], [hills, sea]])
+    store.refresh_changed_inputs("p")
     project_json = store.read_project_json("p")
     assert [(f.id, f.name, f.colour) for f in project_json.view_features] == [(1, "Sea", "#3d85c6"), (2, "Sea 2", "#e07a5f")]
     assert all(set(f.model_dump()) == {"id", "name", "colour", "squares", "blocks_sun_and_sky"} for f in project_json.view_features)

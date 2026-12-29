@@ -621,7 +621,7 @@ def test_a_metric_names_the_envelope_criterion_it_measures_when_the_names_differ
 def _paint(store, name, *features):
     """Store the project's distant features, each (id, name, squares)."""
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-    from urbansolarcarver.local_web_service.view_features import save_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import save_view_features
     save_view_features(store, name, ViewFeaturesBody(features=[
         ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares) for number, title, squares in features]))
 
@@ -694,7 +694,7 @@ def test_a_study_that_turns_to_distant_features_starts_with_every_painted_one(pr
 
 
 def _views_criterion(store, name):
-    from urbansolarcarver.local_web_service.view_features import pick_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features
     criterion = store.add_criterion(name, "view")
     store.use_test_surface(name, criterion.id, "surface.ply")
     pick_view_features(store, name, criterion.id, [2])

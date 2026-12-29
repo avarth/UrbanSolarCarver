@@ -7,7 +7,7 @@ from typing import Callable
 from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from .. import base_image
+from .. import base_image, input_file_changes, surface_sets
 from ..api_models import (
     BaseImageAlignmentRequest, BaseImageOpacityRequest, BaseImageReply, DrawnSurfaceRequest, ErrorDetailReply, GroundOutline,
     InputFileInfo, InputFilesReply, PickedSurfacesRequest, RemovedInputsReply, RestoreBaseImageRequest, RestoreRemovedInputRequest,
@@ -30,15 +30,15 @@ def build_router(folder_in_use: ProjectsFolderInUse, open_folder_function: Calla
         data = file.file.read()
         with store.project_lock(name):
             folder_in_use.refuse_while_running(name)
-            return store.add_input(name, role, file.filename or "", data)
+            return input_file_changes.add_input(store, name, role, file.filename or "", data)
 
     @router.get("/projects/{name}/inputs/{role}")
     def input_files(name: str, role: str) -> list[InputFileInfo]:
-        return folder_in_use.store.input_files(name, role)
+        return input_file_changes.input_files(folder_in_use.store, name, role)
 
     @router.get("/projects/{name}/inputs/{role}/{file_name}")
     def input_file(name: str, role: str, file_name: str) -> FileResponse:
-        return FileResponse(folder_in_use.store.input_file_path(name, role, file_name), headers=NO_CACHE)
+        return FileResponse(input_file_changes.input_file_path(folder_in_use.store, name, role, file_name), headers=NO_CACHE)
 
     @router.delete("/projects/{name}/inputs/{role}/{file_name}", responses=ERROR_RESPONSES)
     def remove_input(name: str, role: str, file_name: str,
@@ -48,7 +48,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, open_folder_function: Calla
         store = folder_in_use.store
         with store.project_lock(name):
             folder_in_use.refuse_while_running(name)
-            return store.remove_input(name, role, file_name, drop_target_picks)
+            return input_file_changes.remove_input(store, name, role, file_name, drop_target_picks)
 
     @router.post("/projects/{name}/inputs/{role}/restore", responses=ERROR_RESPONSES)
     def restore_removed_input(name: str, role: str, request: RestoreRemovedInputRequest) -> InputFilesReply:
@@ -56,18 +56,18 @@ def build_router(folder_in_use: ProjectsFolderInUse, open_folder_function: Calla
         store = folder_in_use.store
         with store.project_lock(name):
             folder_in_use.refuse_while_running(name)
-            return store.restore_removed_input(name, role, request.kept_as, request.file_name)
+            return input_file_changes.restore_removed_input(store, name, role, request.kept_as, request.file_name)
 
     @router.get("/projects/{name}/removed-inputs", responses={404: CRITERION_RESPONSES[404]})
     def removed_inputs(name: str) -> RemovedInputsReply:
         """How many removed inputs the project folder keeps under inputs/removed/."""
-        return RemovedInputsReply(count=folder_in_use.store.removed_inputs_count(name))
+        return RemovedInputsReply(count=input_file_changes.removed_inputs_count(folder_in_use.store, name))
 
     @router.post("/projects/{name}/removed-inputs/open-folder", status_code=204, response_class=Response,
                  responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, 422: ERROR_RESPONSES[422]})
     def open_removed_inputs_folder(name: str) -> Response:
         """Open inputs/removed/ of the project in the file manager of this computer (made when missing)."""
-        folder = folder_in_use.store.removed_inputs_folder(name)
+        folder = input_file_changes.removed_inputs_folder(folder_in_use.store, name)
         try:
             folder.mkdir(parents=True, exist_ok=True)
             open_folder_function(folder)
@@ -80,30 +80,30 @@ def build_router(folder_in_use: ProjectsFolderInUse, open_folder_function: Calla
         """Make a surface set from picks on the surroundings: a new stored test surface file, or
         the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT."""
         with folder_in_use.writable_project(name) as store:
-            return store.pick_surface_set(name, request.picks, request.name, request.replace)
+            return surface_sets.pick_surface_set(store, name, request.picks, request.name, request.replace)
 
     @router.post("/projects/{name}/surface-sets/drawn", responses=ERROR_RESPONSES)
     def draw_surface_set(name: str, request: DrawnSurfaceRequest) -> InputFileInfo:
         """Make a surface set from an outline drawn on the ground: a new stored test surface file,
         or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT."""
         with folder_in_use.writable_project(name) as store:
-            return store.draw_surface_set(name, request.outline, request.name, request.replace)
+            return surface_sets.draw_surface_set(store, name, request.outline, request.name, request.replace)
 
     @router.get("/projects/{name}/surface-sets/{file_name}/outline", responses=ERROR_RESPONSES)
     def surface_set_outline(name: str, file_name: str) -> GroundOutline:
         """The outline of a set drawn on the ground (Edit outline)."""
-        return folder_in_use.store.surface_set_outline(name, file_name)
+        return surface_sets.surface_set_outline(folder_in_use.store, name, file_name)
 
     @router.put("/projects/{name}/surface-sets/{file_name}/name", responses=ERROR_RESPONSES)
     def rename_surface_set(name: str, file_name: str, request: SurfaceSetNameRequest) -> InputFileInfo:
         """Show a stored test surface file by another name; the file keeps its stored name."""
         with folder_in_use.writable_project(name) as store:
-            return store.rename_surface_set(name, file_name, request.name)
+            return surface_sets.rename_surface_set(store, name, file_name, request.name)
 
     @router.get("/projects/{name}/surface-sets/{file_name}/picks", responses=ERROR_RESPONSES)
     def surface_set_picks(name: str, file_name: str) -> SurfacePicksReply:
         """The picks of a set picked on the surroundings (Edit picks)."""
-        return SurfacePicksReply(picks=folder_in_use.store.surface_set_picks(name, file_name))
+        return SurfacePicksReply(picks=surface_sets.surface_set_picks(folder_in_use.store, name, file_name))
 
     @router.get("/projects/{name}/base-image", responses=ERROR_RESPONSES)
     def base_image_info(name: str) -> BaseImageReply:

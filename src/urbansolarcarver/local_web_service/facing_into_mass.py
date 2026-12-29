@@ -26,7 +26,7 @@ import trimesh
 
 from ..errors import InputError
 from ..io import load_mesh
-from . import inspection, test_surfaces
+from . import input_file_changes, inspection, test_surfaces
 from .api_models import FacingIntoMassReply
 from .criteria import OPTIONAL_SERVICE_PATHS
 from .projects import ProjectError, ProjectStore
@@ -81,7 +81,7 @@ def check_test_surface_file(store: ProjectStore, name: str, file_name: str) -> F
     """The surfaces of the test surface file *file_name* that face into the context, kept until the file or the context file
     changes. ProjectError 404 for a file that is not a recorded test surface file or not in the folder, 422 when it or a
     mass cannot be read."""
-    path = store.input_file_path(name, test_surfaces.ROLE, file_name)
+    path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
     if not path.is_file():
         raise ProjectError(f"There is no {test_surfaces.ROLE} file named '{file_name}'.", status_code=404)
     project_folder = store.open(name)

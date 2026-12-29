@@ -14,7 +14,7 @@ from pathlib import Path
 from .base_image import image_size
 from .example_catalog import EXAMPLE_PROJECTS_FOLDER
 from .project_names import ProjectError
-from .projects import ProjectStore, picture_files
+from .projects import ProjectStore, picture_files, write_bytes_atomically
 
 EXAMPLE_PICTURE_FILE_NAME = "picture.jpg"
 MAX_SIDE_PX = 2048
@@ -34,7 +34,7 @@ def save_picture(store: ProjectStore, name: str, fingerprint: str, data: bytes) 
     project_folder = store.open(name)
     earlier = picture_files(project_folder)
     path = project_folder / f"picture-{fingerprint}.jpg"
-    store._write_bytes_atomically(path, data)
+    write_bytes_atomically(path, data)
     for old in earlier:
         if old != path:
             old.unlink(missing_ok=True)

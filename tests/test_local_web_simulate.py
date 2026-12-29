@@ -22,7 +22,7 @@ from urbansolarcarver import solar_check
 from urbansolarcarver.engine_requests import handle_engine_request
 from urbansolarcarver.local_web_service import simulation
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson
-from urbansolarcarver.local_web_service.context_blocks import save_context_blocks
+from urbansolarcarver.local_web_service.context_block_changes import save_context_blocks
 from urbansolarcarver.local_web_service.criteria import split_settings
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import RunConflict
@@ -860,7 +860,8 @@ def test_cancel_stops_a_simulation(tmp_path):
 def test_a_study_takes_the_projects_obstacles(service):
     from urbansolarcarver.check_settings import settings_digest
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-    from urbansolarcarver.local_web_service.view_features import outline_of_rectangle, save_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import save_view_features
+    from urbansolarcarver.local_web_service.view_features import outline_of_rectangle
     _client, worker, _engine = service
     store = worker.store
     store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
@@ -940,7 +941,7 @@ def test_a_ground_result_from_before_the_covered_ground_was_marked_is_out_of_dat
 
 def paint(store, name, *features):
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-    from urbansolarcarver.local_web_service.view_features import save_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import save_view_features
     save_view_features(store, name, ViewFeaturesBody(features=[
         ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares, blocks_sun_and_sky=blocks)
         for number, title, squares, blocks in features]))

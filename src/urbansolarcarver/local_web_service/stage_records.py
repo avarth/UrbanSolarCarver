@@ -35,7 +35,7 @@ from ..errors import ConfigError
 from ..mode_registry import MODES
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES, has_performance_measure, stage_folder, stages_needed_for, stages_to_rerun
-from . import stored_files, test_surfaces, typical_building, view_features
+from . import project_config, project_location, stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
 from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building, written_view_target_files
 from .projects import (
@@ -220,7 +220,7 @@ def _project_status(store: ProjectStore, name: str) -> _ProjectStatus:
 def criterion_config(store: ProjectStore, name: str, criterion_id: str) -> UserConfig | None:
     """The validated config of a criterion; None when its stored settings do not validate."""
     try:
-        return store.load_project_config(name, criterion_id)
+        return project_config.load_project_config(store, name, criterion_id)
     except ConfigError:
         return None
 
@@ -354,7 +354,7 @@ def _read_what_plates_tell(plates_path: Path, _modified_ns: int, _size: int) -> 
 def _settings_changed(store: ProjectStore, name: str, stage: str, record: StageRecord, current_config: UserConfig) -> bool:
     """Whether the stage would run again with the current settings; a record that no longer builds a valid config counts as changed."""
     try:
-        recorded_config = store.config_from_settings(name, record.config)
+        recorded_config = project_config.config_from_settings(store, name, record.config)
     except ConfigError:     # e.g. an engine update since the run removed or newly validates a setting
         return True
     return stage in stages_to_rerun(recorded_config, current_config, [stage])
@@ -426,7 +426,7 @@ def envelope_voxel_size(store: ProjectStore, name: str) -> float | None:
     if record is None:
         return _voxel_size_of_the_exporting_chain(store.open(name) / RUN_FOLDER)
     try:
-        return store.config_from_settings(name, record.config).voxel_size
+        return project_config.config_from_settings(store, name, record.config).voxel_size
     except ConfigError:
         return None
 
@@ -482,7 +482,7 @@ def run_settings(store: ProjectStore, name: str) -> RunSettings:
         project_folder = store.open(name)
         active = active_criteria(project_json.criteria)
         active_ids = [criterion.id for criterion in active]
-        criteria = {criterion_id: store.read_stored_config(name, criterion_id) for criterion_id in active_ids}
+        criteria = {criterion_id: project_config.read_stored_config(store, name, criterion_id) for criterion_id in active_ids}
         building_users = [criterion.id for criterion in active if uses_typical_building(criterion)]
         building_key = typical_building.current_key(store, name, project_json) if building_users else None
         building = typical_building.building_of(project_json) if building_users else None
@@ -490,7 +490,7 @@ def run_settings(store: ProjectStore, name: str) -> RunSettings:
             inputs_revision=project_json.inputs_revision, inputs_fingerprint=inputs_fingerprint(project_folder),
             inputs_fingerprint_without_weather=inputs_fingerprint(project_folder, with_weather=False), criteria=criteria,
             test_surfaces_fingerprints={criterion_id: test_surfaces.fingerprint(project_folder, criterion_id) for criterion_id in active_ids},
-            leaf_settings=criteria[active_ids[-1]] if active_ids else store.read_stored_config(name),
+            leaf_settings=criteria[active_ids[-1]] if active_ids else project_config.read_stored_config(store, name),
             weights_keys={criterion_id: building_key for criterion_id in building_users},
             typical_building_values=building.values if building is not None else None,
             view_feature_ids={criterion_id: feature_ids for criterion_id in active_ids
@@ -568,7 +568,7 @@ def missing_inputs(store: ProjectStore, name: str) -> list[str]:
     absent += [f"{test_surfaces.ROLE}:{criterion.id}" for criterion in active
                if not criterion.test_surface_files or not test_surfaces.joined_path(project_folder, criterion.id).is_file()]
     if not (project_folder / INPUTS_FOLDER / WEATHER_FILE_NAME).is_file():
-        location_typed = store.typed_site_location(name) is not None
+        location_typed = project_location.typed_site_location(store, name) is not None
         if any(names_weather_file(criterion.settings.get("mode"), location_typed) for criterion in active):
             absent.append(WEATHER_ROLE)
     if (any(uses_typical_building(criterion) for criterion in active)

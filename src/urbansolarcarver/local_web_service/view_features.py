@@ -5,12 +5,12 @@ altitudes -30 + 2r to -28 + 2r degrees); a square is ``(column, row)``. The engi
 written for it as rectangles, one outline each (``region_of_feature``), and a typed region is read back as squares
 (``squares_inside``).
 
-The features belong to the project (``ProjectJson.view_features``, saved whole by ``save_view_features``); a Views criterion picks
-some (``CriterionEntry.view_feature_ids``, ``pick_view_features``) and config.yaml gives it their regions as ``view_regions``
+The features belong to the project (``ProjectJson.view_features``, saved whole by view_feature_changes.py); a Views criterion picks
+some (``CriterionEntry.view_feature_ids``) and config.yaml gives it their regions as ``view_regions``
 (``criteria.engine_settings``). A feature the person ticks as blocking sun and sky is also written once at the top of config.yaml,
 in ``sky_obstacles`` (``sky_obstacles_of``), whatever criteria pick it, and a study takes the same list. Projects made on the
 branch of the Views mode stored typed regions in their criteria; ``features_from_typed_regions`` turns them into features when the
-project is read.
+project is opened.
 """
 from __future__ import annotations
 
@@ -22,8 +22,7 @@ import numpy as np
 from ..errors import ConfigError, ConfigFieldError
 from ..view_regions import outline_mask
 from . import picked_surfaces
-from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson, ViewFeaturesBody, ViewFeaturesReply
-from .project_names import ProjectError
+from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson, ViewFeaturesReply
 
 SQUARE_DEG = 2
 COLUMNS = 180
@@ -295,57 +294,6 @@ def squares_of_cells(az_low_deg, az_high_deg, altitude_low_deg, altitude_high_de
 def features_reply(project_json: ProjectJson) -> ViewFeaturesReply:
     return ViewFeaturesReply(features=project_json.view_features, eye_height_m=project_json.view_eye_height_m,
                              next_id=project_json.next_view_feature_id)
-
-
-def save_view_features(store, name: str, body: ViewFeaturesBody) -> ViewFeaturesReply:
-    """Store the whole list of the project's view features and the eye height, and write config.yaml again: a criterion that picks
-    a changed feature then goes out of date by its settings (a rename or a colour change is not part of them). The picks of a
-    feature that is gone are removed from every criterion. ProjectError 422 names every problem (refused_features), or a new feature
-    numbered below next_view_feature_id (a deleted feature's number, which a run record may still name), and then nothing changes. The inputs revision is never raised: a tick of "Blocks sun and sky" puts the criteria and studies that use it out of date through their settings digest, not through the inputs."""
-    with store.project_lock(name):
-        refused = refused_features(body.features)
-        if refused:
-            raise ProjectError(" ".join(refused), status_code=422)
-        project_json = store.read_project_json(name)
-        stored_ids = {feature.id for feature in project_json.view_features}
-        taken_before = sorted(feature.id for feature in body.features
-                              if feature.id not in stored_ids and feature.id < project_json.next_view_feature_id)
-        if taken_before:
-            raise ProjectError(f"The distant feature number {', '.join(map(str, taken_before))} belonged to a deleted feature; give a new "
-                               f"feature the number {project_json.next_view_feature_id} or above.", status_code=422)
-        if ([feature.model_dump() for feature in body.features] == [feature.model_dump() for feature in project_json.view_features]
-                and body.eye_height_m == project_json.view_eye_height_m):
-            return features_reply(project_json)
-        kept_ids = {feature.id for feature in body.features}
-        for criterion in project_json.criteria:
-            criterion.view_feature_ids = [feature_id for feature_id in criterion.view_feature_ids if feature_id in kept_ids]
-        project_json.view_features = list(body.features)
-        project_json.view_eye_height_m = body.eye_height_m
-        project_json.next_view_feature_id = max([project_json.next_view_feature_id, *(feature.id + 1 for feature in body.features)])
-        store._rewrite_chain(name, store.open(name), project_json)
-        return features_reply(project_json)
-
-
-def pick_view_features(store, name: str, criterion_id: str, ids: list[int]) -> CriterionEntry:
-    """The features a Views criterion keeps in view, in order, and config.yaml written again. ProjectError 404 for an unknown
-    criterion, 422 for a criterion of another mode, an id without a feature or an id given twice; nothing changes then."""
-    from .criteria import find_criterion     # criteria writes the regions of the picks with this module's functions
-    with store.project_lock(name):
-        project_folder = store.open(name)
-        project_json = store.read_project_json(name)
-        entry = find_criterion(project_json, criterion_id)
-        if not is_views_criterion(entry):
-            raise ProjectError(f"{entry.name} is not a Views criterion: only a Views criterion keeps distant features in view.", status_code=422)
-        known = {feature.id for feature in project_json.view_features}
-        unknown = [str(feature_id) for feature_id in ids if feature_id not in known]
-        if unknown:
-            raise ProjectError(f"There is no distant feature numbered {', '.join(unknown)}.", status_code=422)
-        if len(set(ids)) != len(ids):
-            raise ProjectError("A distant feature is picked twice.", status_code=422)
-        if entry.view_feature_ids != ids:
-            entry.view_feature_ids = list(ids)
-            store._rewrite_chain(name, project_folder, project_json)
-        return entry
 
 
 def features_from_typed_regions(project_json: ProjectJson) -> bool:

@@ -7,7 +7,7 @@ from __future__ import annotations
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
 
-from .. import view_features
+from .. import criterion_changes, project_config, surface_sets, view_feature_changes
 from ..api_models import (
     ConfigReply, ConfigValuesRequest, CreateCriterionRequest, CriterionEntry, CriterionOrderRequest, CriterionSettingsReply,
     UpdateCriterionRequest, ViewFeaturePicksRequest, ViewTargetPicksRequest,
@@ -27,7 +27,7 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         store = folder_in_use.store
         with store.project_lock(name):
             entry = find_criterion(store.read_project_json(name), criterion_id)      # 404 for an unknown criterion
-            return CriterionSettingsReply(criterion_id=entry.id, settings=store.read_settings(name, entry.id))
+            return CriterionSettingsReply(criterion_id=entry.id, settings=project_config.read_settings(store, name, entry.id))
 
     @router.put("/projects/{name}/shared-settings", responses={409: ERROR_RESPONSES[409], 422: CONFIG_OR_MESSAGE_ERROR})
     def save_shared_settings(name: str, request: ConfigValuesRequest) -> ConfigReply:
@@ -35,13 +35,13 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         refused (422, the fields named); a value that makes any criterion that is on invalid is refused too. The reply holds the shared
         settings as stored and the grid plan."""
         with folder_in_use.writable_project(name) as store:
-            return store.write_shared_settings(name, request.values)
+            return project_config.write_shared_settings(store, name, request.values)
 
     @router.post("/projects/{name}/criteria", responses={409: ERROR_RESPONSES[409], 422: CONFIG_OR_MESSAGE_ERROR})
     def add_criterion(name: str, request: CreateCriterionRequest) -> CriterionEntry:
         """Add a criterion of a mode at the end of the chain, with the mode's starting values and no test surfaces."""
         with folder_in_use.writable_project(name) as store:
-            return store.add_criterion(name, request.mode, request.name)
+            return criterion_changes.add_criterion(store, name, request.mode, request.name)
 
     @router.patch("/projects/{name}/criteria/{criterion_id}", responses={**CRITERION_RESPONSES, 422: CONFIG_OR_MESSAGE_ERROR})
     def update_criterion(name: str, criterion_id: str, request: UpdateCriterionRequest) -> CriterionEntry:
@@ -52,8 +52,8 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         message; settings that do not validate are 422 with the fields. Nothing changes then.
         """
         with folder_in_use.writable_project(name) as store:
-            return store.update_criterion(name, criterion_id, name=request.name, colour=request.colour,
-                                          bypassed=request.bypassed, values=request.values, energy_weighted=request.energy_weighted)
+            return criterion_changes.update_criterion(store, name, criterion_id, name=request.name, colour=request.colour,
+                                                      bypassed=request.bypassed, values=request.values, energy_weighted=request.energy_weighted)
 
     @router.delete("/projects/{name}/criteria/{criterion_id}", status_code=204, response_class=Response,
                    responses=CRITERION_RESPONSES)
@@ -61,20 +61,20 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         """Remove a criterion with its results and its joined test surface file; its id is not used again. The only criterion of a
         project is not removed (422)."""
         with folder_in_use.writable_project(name) as store:
-            store.delete_criterion(name, criterion_id)
+            criterion_changes.delete_criterion(store, name, criterion_id)
         return Response(status_code=204)
 
     @router.post("/projects/{name}/criteria/{criterion_id}/duplicate", responses=CRITERION_RESPONSES)
     def duplicate_criterion(name: str, criterion_id: str) -> CriterionEntry:
         """Add a copy of a criterion, with its settings and test surfaces, at the end of the chain."""
         with folder_in_use.writable_project(name) as store:
-            return store.duplicate_criterion(name, criterion_id)
+            return criterion_changes.duplicate_criterion(store, name, criterion_id)
 
     @router.put("/projects/{name}/criteria/order", responses={409: ERROR_RESPONSES[409], 422: ERROR_RESPONSES[422]})
     def reorder_criteria(name: str, request: CriterionOrderRequest) -> list[CriterionEntry]:
         """Put the criteria in the order of *ids*, which names each criterion once (else 422)."""
         with folder_in_use.writable_project(name) as store:
-            store.reorder_criteria(name, request.ids)
+            criterion_changes.reorder_criteria(store, name, request.ids)
             return store.criteria(name)
 
     @router.post("/projects/{name}/criteria/{criterion_id}/test-surfaces", responses=CRITERION_RESPONSES)
@@ -82,25 +82,25 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         """Add an uploaded test surface file to a criterion (multipart, as the inputs upload)."""
         data = file.file.read()
         with folder_in_use.writable_project(name) as store:
-            return store.add_criterion_test_surface(name, criterion_id, file.filename or "", data)
+            return surface_sets.add_criterion_test_surface(store, name, criterion_id, file.filename or "", data)
 
     @router.put("/projects/{name}/criteria/{criterion_id}/test-surfaces/{file_name}", responses=CRITERION_RESPONSES)
     def use_test_surface(name: str, criterion_id: str, file_name: str) -> CriterionEntry:
         """Let a criterion use a test surface file that is stored already (404 when it is not)."""
         with folder_in_use.writable_project(name) as store:
-            return store.use_test_surface(name, criterion_id, file_name)
+            return surface_sets.use_test_surface(store, name, criterion_id, file_name)
 
     @router.delete("/projects/{name}/criteria/{criterion_id}/test-surfaces/{file_name}", responses=CRITERION_RESPONSES)
     def remove_criterion_test_surface(name: str, criterion_id: str, file_name: str) -> CriterionEntry:
         """Take a test surface file out of a criterion; the stored file is deleted when no criterion uses it any more."""
         with folder_in_use.writable_project(name) as store:
-            return store.remove_criterion_test_surface(name, criterion_id, file_name)
+            return surface_sets.remove_criterion_test_surface(store, name, criterion_id, file_name)
 
     @router.put("/projects/{name}/criteria/{criterion_id}/view-features", responses=CRITERION_RESPONSES)
     def pick_view_features(name: str, criterion_id: str, request: ViewFeaturePicksRequest) -> CriterionEntry:
         """The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature."""
         with folder_in_use.writable_project(name) as store:
-            return view_features.pick_view_features(store, name, criterion_id, request.ids)
+            return view_feature_changes.pick_view_features(store, name, criterion_id, request.ids)
 
     @router.put("/projects/{name}/criteria/{criterion_id}/view-targets", responses=CRITERION_RESPONSES)
     def set_view_targets(name: str, criterion_id: str, request: ViewTargetPicksRequest) -> CriterionEntry:
@@ -108,6 +108,6 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
         kinds of picks are kept, config.yaml gets the kind looked at. 422 for a criterion of another mode, a file that is not a stored
         surface set, a file given twice, or a test surface of the criterion."""
         with folder_in_use.writable_project(name) as store:
-            return store.set_view_targets(name, criterion_id, request.look_at, request.files)
+            return surface_sets.set_view_targets(store, name, criterion_id, request.look_at, request.files)
 
     return router

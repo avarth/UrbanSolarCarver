@@ -9,10 +9,12 @@ from pydantic import ValidationError
 from local_web_test_support import box_bytes
 from urbansolarcarver.chain_config import CRITERION_KEYS, is_chain_file, load_chain
 from urbansolarcarver.errors import ConfigError
+from urbansolarcarver.local_web_service import project_config
 from urbansolarcarver.local_web_service.api_models import CriterionEntry
 from urbansolarcarver.local_web_service.criteria import CRITERION_COLOURS, MODE_LABELS, chain_config_document, default_criterion_name, split_settings
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME
-from urbansolarcarver.local_web_service.projects import CriterionConfigError, ProjectError, ProjectStore
+from urbansolarcarver.local_web_service.project_config import CriterionConfigError
+from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
 from urbansolarcarver.mode_registry import MODES
 
 COMMENT_LINE = "# Written by the UrbanSolarCarver app from project.json; change settings in the app."
@@ -42,17 +44,17 @@ def test_a_view_criterion_is_added_without_regions_and_the_rest_of_the_chain_is_
     assert "view_regions" not in store.read_settings("p", entry.id)
     assert "view_regions" not in next(c for c in _stored(store, "p")["criteria"] if c["id"] == entry.id)
     checked = []
-    original = ProjectStore._check_chain_loads
+    original = project_config._check_chain_loads
 
     def recording(project_folder, config_text):
         checked.append([criterion["id"] for criterion in yaml.safe_load(config_text)["criteria"]])
         return original(project_folder, config_text)
-    monkeypatch.setattr(ProjectStore, "_check_chain_loads", staticmethod(recording))
+    monkeypatch.setattr(project_config, "_check_chain_loads", recording)
     store.update_criterion("p", "1", values={"edge_taper": 1.0})
     assert checked == [["1"]]
     assert [c["id"] for c in _stored(store, "p")["criteria"]] == ["1", entry.id]     # the file still holds both
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-    from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features, save_view_features
     save_view_features(store, "p", ViewFeaturesBody(features=[ViewFeatureJson(id=1, name="Sea", colour="#3366aa", squares=[(5, 15)])]))
     pick_view_features(store, "p", entry.id, [1])
     assert checked[-1] == ["1", entry.id]
@@ -476,13 +478,13 @@ def test_a_shared_setting_that_breaks_a_criterion_is_refused(tmp_path, monkeypat
     assert project_json_path.read_bytes() == json_before and config_path.read_bytes() == config_before
     # every criterion that is on is checked, not only the first: a config that fails for the second one alone refuses the save
     # (monkeypatched, since no real shared value breaks only one criterion)
-    original = ProjectStore._config_from_browser_values
+    original = project_config._config_from_browser_values
 
-    def fails_for_the_second(self, project_folder, values, criterion_id, view_regions=()):
+    def fails_for_the_second(store, project_folder, values, criterion_id, view_regions=()):
         if criterion_id == "2":
             raise ConfigError("criterion 2 does not accept this")
-        return original(self, project_folder, values, criterion_id, view_regions)
-    monkeypatch.setattr(ProjectStore, "_config_from_browser_values", fails_for_the_second)
+        return original(store, project_folder, values, criterion_id, view_regions)
+    monkeypatch.setattr(project_config, "_config_from_browser_values", fails_for_the_second)
     with pytest.raises(CriterionConfigError, match="criterion 2") as refused_for_the_second:
         store.write_shared_settings("p", {"voxel_size": 2.0})
     assert refused_for_the_second.value.criterion == "2"                  # the app shows it with that criterion's name
@@ -490,12 +492,12 @@ def test_a_shared_setting_that_breaks_a_criterion_is_refused(tmp_path, monkeypat
     # a bypassed criterion takes no part in the check
     monkeypatch.undo()
     store.update_criterion("p", "2", bypassed=True)
-    monkeypatch.setattr(ProjectStore, "_config_from_browser_values", fails_for_the_second)
+    monkeypatch.setattr(project_config, "_config_from_browser_values", fails_for_the_second)
     assert store.write_shared_settings("p", {"voxel_size": 2.0}).settings["voxel_size"] == 2.0
 
 
 def test_a_shared_setting_over_the_grid_budget_is_refused_with_the_plan(tmp_path):
-    from urbansolarcarver.local_web_service.projects import GridOverBudget
+    from urbansolarcarver.local_web_service.project_config import GridOverBudget
     store = _chain_of_two_with_a_max_volume(tmp_path)
     config_before = _config_path(store, "p").read_bytes()
     with pytest.raises(GridOverBudget) as refused:
@@ -621,7 +623,7 @@ def test_no_criterion_colour_is_grey_like_the_context():
 
 
 def test_a_copy_is_named_once_and_numbered_while_the_name_is_taken():
-    from urbansolarcarver.local_web_service.projects import copy_name
+    from urbansolarcarver.local_web_service.criteria import copy_name
     assert copy_name("Roofs", ["Roofs"]) == "Roofs copy"
     assert copy_name("Roofs copy", ["Roofs", "Roofs copy"]) == "Roofs copy 2"
     assert copy_name("Roofs copy 2", ["Roofs", "Roofs copy", "Roofs copy 2"]) == "Roofs copy 3"

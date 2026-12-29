@@ -678,11 +678,11 @@ def test_a_save_refused_by_the_refresh_writes_nothing(store_after_a_run, monkeyp
     store = store_after_a_run
     before = _stored(store).read_bytes()
 
-    def refresh_fails(name):
+    def refresh_fails(store, name):
         first = ProjectError("The test surface file 'facades.obj' in the project folder could not be read: locked", status_code=422)
         raise stored_files.StoredFilesNotRead(first, frozenset({("test_surfaces", "facades.obj")}))
 
-    monkeypatch.setattr(store, "refresh_changed_inputs", refresh_fails)
+    monkeypatch.setattr(stored_files, "refresh_changed_inputs", refresh_fails)
     for attempt in (lambda: save_turned_surfaces(store, "p", "facades.obj", [0]), lambda: restore_original(store, "p", "facades.obj")):
         with pytest.raises(ProjectError) as refused:
             attempt()
