@@ -110,7 +110,7 @@ export interface InputFiles {
   contextBlocksMesh: InputGeometry;
 }
 
-/** The drawn context blocks (design/context-blocks.md): a block is a Site without base height or original. */
+/** The drawn context blocks: a block is a Site without base height or original. */
 export interface ContextBlocksInput {
   blocks: Site[];
   /** Store the whole list; resolves to null once saved, or the service's reason it was refused (the blocks shown go back). */
@@ -123,17 +123,17 @@ export interface ContextBlocksInput {
   refusal: string | null;
 }
 
-/** The sites of the project and what its maximum volume is made from (design/site-input.md). */
+/** The sites of the project and what its maximum volume is made from. */
 export interface SitesInput {
   /** Null until the service has said. */
   source: MaxVolumeSource | null;
   sites: Site[];
-  /** The pairs of sites that overlap in plan, as the service's last reply said (design/site-holes.md). */
+  /** The pairs of sites that overlap in plan, as the service's last reply said. */
   overlaps: SiteOverlap[];
   /** Store the whole list; resolves to null once saved, or the service's reason it was refused (the sites shown go back). */
   save: (sites: Site[]) => Promise<string | null>;
   setSource: (source: MaxVolumeSource) => Promise<void>;
-  /** The max height and base height of the sites (design/base-height.md). */
+  /** The max height and base height of the sites. */
   heights: Heights;
   /** Store the heights; resolves to null once saved, or the service's reason it refused them (the heights shown go back). */
   setHeights: (heights: Heights) => Promise<string | null>;

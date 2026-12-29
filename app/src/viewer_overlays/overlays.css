@@ -1,5 +1,5 @@
-/* The overlays on the 3D view (UX 8.1): placed in the corners of the view, which is their positioned parent. On the dark
-   viewport they take the *-on-dark tokens (UX 10.1). */
+/* The overlays on the 3D view: placed in the corners of the view, which is their positioned parent. On the dark
+   viewport they take the *-on-dark tokens. */
 
 .viewer-overlay {
   --overlay-gap: 12px;
@@ -76,7 +76,7 @@
 .viewer-toolbar[data-viewport-theme="dark"] > button + button,
 .viewer-toolbar[data-viewport-theme="dark"] > .viewer-backdrop { border-left-color: var(--colour-line-on-dark); }
 
-/* Backdrop (design/backdrop-menu.md): its panel hangs below the toolbar, flush with the button's right edge, over the tool panels */
+/* Backdrop: its panel hangs below the toolbar, flush with the button's right edge, over the tool panels */
 .viewer-backdrop { position: relative; display: flex; }
 .viewer-backdrop > .viewer-backdrop-panel { top: calc(100% + 8px); right: -1px; z-index: 6; }
 .viewer-backdrop-panel .viewer-layers-panel { border-top: none; padding-top: 8px; }
@@ -167,7 +167,7 @@
 .viewer-layers-menu[data-viewport-theme="dark"] .viewer-band-shading,
 .viewer-layers-menu[data-viewport-theme="dark"] .viewer-band-shading button + button { border-color: var(--colour-line-on-dark); }
 
-/* Drawn straight on the viewport (R2 2): no background, border or shadow on either viewport; the letters take the overlay's
+/* Drawn straight on the viewport: no background, border or shadow on either viewport; the letters take the overlay's
    ink, var(--colour-ink) or var(--colour-ink-on-dark), with a thin outline in the viewport colour behind them, so they stay
    legible over the model and the grid. */
 .viewer-overlay.viewer-axis-gizmo {
@@ -258,7 +258,7 @@
   border-radius: 3px;
 }
 
-/* The view and its centre message (the empty state of UX 11). */
+/* The view and its centre message (the empty state). */
 .viewer-pane { position: absolute; inset: 0; overflow: hidden; }
 .viewer-canvas { position: absolute; inset: 0; }
 
@@ -289,7 +289,7 @@
 .viewer-empty-state p { margin: 0; }
 .viewer-centre[data-viewport-theme="dark"] .link-button { color: var(--colour-test-surface-on-dark); }
 
-/* Out of date (UX 6.3): a stamp at the top of the view while a dimmed result is shown, so dimmed results are not taken for
+/* Out of date: a stamp at the top of the view while a dimmed result is shown, so dimmed results are not taken for
    current ones. It has nothing to click and lets the pointer through to the view; it goes once the results are current. */
 .viewer-out-of-date {
   top: var(--overlay-gap);
@@ -329,7 +329,7 @@
 .viewer-out-of-date[data-viewport-theme="dark"] { border-color: var(--colour-out-of-date-on-dark); }
 .viewer-out-of-date[data-viewport-theme="dark"] strong { color: var(--colour-out-of-date-on-dark); }
 
-/* The progress of a run, a thin bar along the top edge of the view (UX 4, 6.3). */
+/* The progress of a run, a thin bar along the top edge of the view. */
 .viewer-run-progress {
   position: absolute;
   top: 0;

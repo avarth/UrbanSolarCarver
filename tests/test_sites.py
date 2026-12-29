@@ -1,4 +1,4 @@
-"""Sites: the volume of a closed outline with elevations raised to a flat top (design/site-input.md)."""
+"""Sites: the volume of a closed outline with elevations raised to a flat top."""
 import numpy as np
 import pytest
 
@@ -103,7 +103,7 @@ def test_the_base_volume_is_the_outline_from_the_bottom_to_the_lowest_vertex_plu
         site_base_volume(Site("b", SLOPED, 20), 0, 90)
 
 
-# ---- Holes (design/site-holes.md) ----
+# ---- Holes ----
 
 def _square(x0, y0, x1, y1, z=100.0):
     return ((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z))

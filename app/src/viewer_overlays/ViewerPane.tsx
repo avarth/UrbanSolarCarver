@@ -1,8 +1,8 @@
-// The 3D view beside the step panel (UX 4, 8): the scene and its overlays, the layers built from what the project has so far.
-// Each step shows its own layers by default (UX 8.2); the layers menu turns them on and off until another step opens.
+// The 3D view beside the step panel: the scene and its overlays, the layers built from what the project has so far.
+// Each step shows its own layers by default; the layers menu turns them on and off until another step opens.
 // The sky dome is the exception: once hidden in the menu it stays hidden on this computer until shown again.
 // The maximum volume is a light solid in Inputs, Mode and Settings and a ghost, off by default, in the later steps. Result
-// layers that are out of date, or being replaced by a run, are dimmed (UX 6.3), and while one of them is shown a stamp at the top
+// layers that are out of date, or being replaced by a run, are dimmed, and while one of them is shown a stamp at the top
 // of the view says so ("Out of date", or "Updating" during a run); a thin bar along the top shows a run's progress. In Simulate
 // the selected study's values are one more layer, dimmed when the study is out of date, and the stamp shows while it is.
 // In Inspect the orientation of the test surfaces is one more layer, which replaces the test surfaces in the view; a click on a surface
@@ -243,15 +243,15 @@ export interface ViewerPaneProps {
   /** Filled with what gives the view on screen for a picture of the given shape (the project report's), while there is a 3D view. */
   pictureViewRef?: Ref<PictureView>;
   maxVolume: THREE.BufferGeometry | null;
-  /** The part of the maximum volume below the base heights: drawn solid, the rest dotted (design/base-height.md). */
+  /** The part of the maximum volume below the base heights: drawn solid, the rest dotted. */
   baseVolume?: THREE.BufferGeometry | null;
   /** The project's surface sets, each with how the criterion in question uses it, and the ticked ones joined by use (one row each in Layers). */
   surfaceSets: SurfaceSetsDrawing;
   /** The sets whose rows were ticked or unticked in the layers menu, by file (the pane does not keep which are shown). */
   onSurfaceSetsShownChange?: (files: readonly string[], shown: boolean) => void;
-  /** The set whose row is pointed at in a list: drawn in magenta whatever its tick (design/surface-set-hover.md); null when none is. */
+  /** The set whose row is pointed at in a list: drawn in magenta whatever its tick; null when none is. */
   pointedSet?: PointedSet | null;
-  /** The site or block whose row is pointed at, drawn in the same magenta (design/site-block-hover.md); null when none is. */
+  /** The site or block whose row is pointed at, drawn in the same magenta; null when none is. */
   pointedShape?: THREE.BufferGeometry | null;
   /** The pointer or the focus entered a set's row in the layers menu (its file), or left it (null). */
   onSurfaceSetPointed?: (file: string | null) => void;
@@ -264,7 +264,7 @@ export interface ViewerPaneProps {
   sunPath: SunPathWithNorth | null;
   /**
    * Where the sun path and the sky dome are drawn, and the compass ring lies: around the maximum volume and the test surfaces
-   * together (R2 2).
+   * together.
    */
   hemisphere: Hemisphere | null;
   maxVolumeAppearance: MaxVolumeAppearance;
@@ -273,7 +273,7 @@ export interface ViewerPaneProps {
   northDegrees: number;
   /** Changing this number frames everything visible (the inputs changed). */
   framingRequest: number;
-  /** Shown in the middle of the view, over the grid (the empty state of UX 11). */
+  /** Shown in the middle of the view, over the grid (the empty state). */
   centreContent: ReactNode;
   results?: ViewerResults;
   /** The local origin the score points are placed in, as the meshes are. */
@@ -371,7 +371,7 @@ const NO_BAND_FEATURES: BandFeature[] = [];
 const NO_OPACITY_CHANGE = (): void => {};
 /** How far behind the nearest face of the context or terrain a set may lie and still be named at the pointer: test surfaces lie on context faces. */
 const SURROUNDINGS_TOLERANCE_METRES = 0.05;
-/** The layers of the toolbar's Backdrop, in its order (design/backdrop-menu.md). */
+/** The layers of the toolbar's Backdrop, in its order. */
 const BACKDROP_LAYERS: readonly BackdropName[] = ["base_image", "sky_dome", "view_features"];
 const RESULT_LAYERS: readonly LayerName[] = ["skipped_surfaces", "kept_voxels", "carved_voxels", "carved_by_criterion", "sky_dome", "envelope", "building_massing",
   "massing_room", "massing_received", "massing_outside"];
@@ -463,7 +463,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // scene. Every layer gets its own copy of the geometry: the scene disposes a layer's objects when the layer is replaced.
   const maxVolumeObject = useMemo(() => scene && maxVolume && maxVolumeLayer(maxVolume.clone(), maxVolumeAppearance), [scene, maxVolume, maxVolumeAppearance]);
   const baseVolumeObject = useMemo(() => scene && baseVolume && baseVolumeLayer(baseVolume.clone(), maxVolumeAppearance), [scene, baseVolume, maxVolumeAppearance]);
-  // The ticked sets in one layer (design/geometry-visibility.md, "How a set is drawn"): the test surfaces of the criterion in question
+  // The ticked sets in one layer: the test surfaces of the criterion in question
   // filled in its colour ("used"), the sets it does not use faint ("unused"), and with no criterion in question every set in the accent
   // colour ("plain"). Its view targets are the view targets' layer. Each part names its sets at the pointer, with their use. The layer is
   // made again only for a new drawing, which the workspace keeps until a set, a tick or the criterion in question changes.
@@ -526,8 +526,8 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // Each carved voxel in the colour of the criterion that removed it, whose id the layer names; the layer is drawn again when a colour
   // changes. It is a layer of up to a million cubes that starts hidden: it is built (and the voxels listed, thinned to the cap of the
   // score points) only while it is shown, and dropped when it is hidden again.
-  // With a base volume (design/base-height.md) it is shown where the maximum volume is, under the maximum volume's dotted edges: without
-  // them nothing marks the max height, and the base volume reads as the whole site (user, 2026-12-17)
+  // With a base volume it is shown where the maximum volume is, under the maximum volume's dotted edges: without
+  // them nothing marks the max height, and the base volume reads as the whole site (decided 2026-12-17)
   const shownAtFirst = (name: LayerName) => {
     if (name === "view_features") return viewBand !== null && viewBand.startsHidden !== true;
     if (name === "base_volume") return shownByDefault.includes("max_volume") || shownByDefault.includes("base_volume");
@@ -735,7 +735,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
   // While painting, the rows whose layers the painting decides cannot be changed, and say why
   const lockedNote = (name: LayerName) => (!isPainting || PAINTING_SHOWS[name] === undefined ? undefined
     : name === "view_features" ? messages.viewFeaturesLayerNote : messages.hiddenWhilePainting);
-  // The base image, the sky dome and the distant features are in the toolbar's Backdrop (design/backdrop-menu.md), not in the Layers menu
+  // The base image, the sky dome and the distant features are in the toolbar's Backdrop, not in the Layers menu
   const backdropRows: BackdropRow[] = BACKDROP_LAYERS.map((name) => ({
     name,
     // With no band drawn (one only on request, on another criterion) the row is unticked whatever was chosen while a band was drawn:

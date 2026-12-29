@@ -1,4 +1,4 @@
-// The menu of a project (R2 7.2), beside each project of the start screen and on the project name in the top bar: Open folder,
+// The menu of a project, beside each project of the start screen and on the project name in the top bar: Open folder,
 // Rename, Delete and, for a project made from an example, Reset to the example. While a run of the project is active the last
 // three wait and say why (the service refuses them then too); Open folder changes nothing and stays. The menu itself (keyboard,
 // placement in the window) is ActionMenu. A dialog it opens gives the focus back to its button.

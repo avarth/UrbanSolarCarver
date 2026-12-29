@@ -1,6 +1,7 @@
-"""Test surfaces drawn on flat ground (design/test-surfaces-on-ground.md): an outline drawn with the site editor, at one elevation
+"""Test surfaces drawn on flat ground: an outline drawn with the site editor, at one elevation
 and with its holes, becomes a stored test surface file facing up. The outline is checked with the site editor's reasons (the app's
-siteProblems), so a refusal here reads as one there. A drawn set does not depend on the context and is never rebuilt."""
+siteProblems), so a refusal here reads as one there. A drawn set does not depend on the context and is never rebuilt.
+It has one outline: a criterion combines sets with its switches."""
 from __future__ import annotations
 
 import numpy as np

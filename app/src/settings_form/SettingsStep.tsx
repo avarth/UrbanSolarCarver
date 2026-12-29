@@ -1,4 +1,4 @@
-// The analysis settings (UX 5.4, 11), drawn by the project settings window (the shared ones, ProjectSettingsDialog) and by a
+// The analysis settings, drawn by the project settings window (the shared ones, ProjectSettingsDialog) and by a
 // criterion's panel (its own): the settings in their groups, the grid under Voxel size, the grid-over-budget message in place of the
 // engine's, and messages that name no single setting. Run analysis (RunAnalysisButton) is pinned at the bottom of the panel in
 // Criteria, with Build envelope and massing (CriteriaRunBar): disabled with the first reason that blocks the run, its run's progress
@@ -206,7 +206,7 @@ export function SaveFailureNotice({ text, onSaveAgain }: { text: SaveFailureText
 type FormErrors = Pick<FormState, "fieldErrors" | "stepErrors"> & { mode?: string };
 
 /**
- * The settings to fix of each place (UX 4.1, 11): the fields with an error of either form, counted in the place that draws them (the
+ * The settings to fix of each place: the fields with an error of either form, counted in the place that draws them (the
  * six period settings are one field, as are the balance temperature and its dead band), and the messages that name no field,
  * counted where they are shown: the shared settings' in the project settings window, the criterion's in Criteria. The step rows
  * and the Settings button in the top bar read them.
@@ -263,14 +263,12 @@ export function SettingsToFix({ step, form, onChange, disabledReason }: Settings
   );
 }
 
-// The engine samples the test surfaces at half the voxel size (pydantic_schemas.py, GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET); the
-// interface does not set the spacing. SettingsStep.test.tsx checks the engine still says so.
-const SAMPLE_SPACING_PER_VOXEL_SIZE = 0.5;
-
-/** "Test surfaces sampled every 0.5 m", for the voxel size shown; null while it is not a number. */
+/** "Test surfaces sampled every 0.5 m", for the voxel size shown; null while it is not a number. The interface does not set the
+ *  spacing: the engine uses a share of the voxel size, which the schema gives. */
 function sampleSpacingLineOf(form: FormState): string | null {
   const voxelSize = shownValue(form, "voxel_size");
-  return typeof voxelSize === "number" ? messages.testSurfacesSampledEvery(voxelSize * SAMPLE_SPACING_PER_VOXEL_SIZE) : null;
+  const share = form.schemaProperties.grid_step?.automatic_voxels;
+  return typeof voxelSize === "number" && share !== undefined ? messages.testSurfacesSampledEvery(voxelSize * share) : null;
 }
 
 /**

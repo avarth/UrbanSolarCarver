@@ -1,5 +1,5 @@
-// The 3D view (UX 8): a three.js scene with Z up in local coordinates, one ground aid (the ground grid, the compass ring or
-// neither, R2 2), and one slot per layer.
+// The 3D view: a three.js scene with Z up in local coordinates, one ground aid (the ground grid, the compass ring or
+// neither), and one slot per layer.
 // Orbit with the left mouse button, pan with the right, zoom with the wheel (while a tool holds the left button: orbit with the right, pan
 // with the middle). A click (a press and release within 5 px and 400 ms)
 // goes to the listeners of onLayerClick, unless an opaque surrounding (context, terrain) is nearer along the ray. Camera moves of frameAll, frameBox and viewTop take 400 ms, and are instant under
@@ -26,7 +26,7 @@ import { GRID } from "./view_squares";
 export type { LayerName } from "./layers";
 export type { ViewportTheme } from "./colour_scales";
 
-/** What lies on the ground (R2 2): nothing, the ground grid of UX 8.1, or the compass ring around the scene. */
+/** What lies on the ground: nothing, the ground grid, or the compass ring around the scene. */
 export type GroundAid = "off" | "grid" | "compass_ring";
 
 /** The ground aids in the order the toolbar button goes through them. */
@@ -126,7 +126,7 @@ export function panAsPictureShift(moved: THREE.Vector3, right: THREE.Vector3, up
   return [-moved.dot(right) / metresPerPixel, moved.dot(up) / metresPerPixel];
 }
 
-/** The view's accessible name (UX 12): the layers on screen, with their counts and whether they are out of date. */
+/** The view's accessible name: the layers on screen, with their counts and whether they are out of date. */
 export function describeView(layers: LayerDescription[]): string {
   if (!layers.length) return messages.viewEmpty;
   const items = layers.map((layer) => [layer.label, layer.detail, layer.dimmed ? messages.outOfDate : null].filter(Boolean).join(", "));
@@ -217,7 +217,7 @@ export class ViewerScene {
   private northDegrees = 0;
   private pictureShift = 0;       // pixels to the right, set when framing: half of what a floating panel covers
   // What the user panned, in pixels right and down: a pan shifts the picture and leaves the orbit point (the compass ring's centre)
-  // where it is (user, 2026-11-08). A framing brings it back to 0.
+  // where it is (decided 2026-11-08). A framing brings it back to 0.
   private readonly userPan = new THREE.Vector2();
   private panAnchor: THREE.Vector3 | null = null;     // the orbit point when the user took hold of the view
   private skyDomeOpacity = DEFAULT_SKY_DOME_OPACITY;
@@ -367,12 +367,12 @@ export class ViewerScene {
     this.refreshLayers();
   }
 
-  /** The hemisphere around the whole scene (R2 2), the one the sun path and the sky dome are drawn on: the compass ring lies on its rim. */
+  /** The hemisphere around the whole scene, the one the sun path and the sky dome are drawn on: the compass ring lies on its rim. */
   setSceneHemisphere(hemisphere: Hemisphere | null): void {
     this.sceneHemisphere = hemisphere;
     this.rebuildGroundAids();
     // The ring can move after the first framing (the test surfaces load after the maximum volume): the orbit point follows its centre,
-    // the camera moved with it, so the view is not turned (user, 2026-11-06: the orbit turns about the compass ring's centre).
+    // the camera moved with it, so the view is not turned (decided 2026-11-06: the orbit turns about the compass ring's centre).
     if (hemisphere === null || this.modelBox().isEmpty()) return;
     const shift = this.contentSphere().centre.sub(this.controls.target);
     if (shift.lengthSq() < 1e-12) return;
@@ -733,7 +733,7 @@ export class ViewerScene {
 
   /**
    * The ground aids, both built and only the chosen one shown. The grid is sized and placed for the maximum volume (or whatever
-   * is in the view without one); the compass ring lies on the rim of the scene hemisphere (R2 2). Without a scene hemisphere
+   * is in the view without one); the compass ring lies on the rim of the scene hemisphere. Without a scene hemisphere
    * (nothing loaded yet) the ring is drawn around the local origin, EMPTY_SCENE_RADIUS_METRES wide, as the grid is.
    */
   private rebuildGroundAids(): void {

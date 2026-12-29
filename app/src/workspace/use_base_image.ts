@@ -1,11 +1,12 @@
-// The base image of the open project (design/base-image.md): the user's own map or plan, which the service keeps with its alignment
+// The base image of the open project: the user's own map or plan, which the service keeps with its alignment
 // and opacity, decoded here into the plane the view draws in its base_image slot. The plane is built once per stored file (its
 // version); a new alignment, local origin or opacity moves or fades the same plane. The alignment's changes have their own Undo and
 // Redo (up to 50 steps, as the sites'); a removed image can be added back, with the alignment and opacity it had, until the next
 // add or removal. A change the service refuses puts back what was shown before and resolves with the reason.
 // An image without a stored alignment (just added, or a file replaced by hand at another size) gets the starting placement once,
 // saved at once and not as a step of Undo; Reset saves the starting placement of that moment. So the alignment shown is always one
-// the service stores: a later change of north or of the maximum volume leaves the image where it is (design/base-image.md, 5).
+// the service stores: a later change of north or of the maximum volume leaves the image where it is. The turn is
+// shown against north, so for a north-up map aligned to the model it says how far the north setting is off.
 // While a two-point match in the view has its four clicks, the plane shows the alignment it fits (the preview) instead of the stored
 // one; the preview is not saved and is not a step of Undo.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";

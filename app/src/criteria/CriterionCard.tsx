@@ -1,4 +1,4 @@
-// One criterion's card in the list (spec 7.2), in three rows. Row 1: a drag handle when the list has several cards (the arrow keys on
+// One criterion's card in the list, in three rows. Row 1: a drag handle when the list has several cards (the arrow keys on
 // it move the card one place), the colour swatch of the criterion in the 3D view, its mode's symbol, then at the right end a switch
 // that is on while the chain uses the criterion, a menu with Rename, Duplicate and Delete, and a chevron that says the card opens.
 // Row 2: its name, whole on up to two lines, across the card. Row 3: one line (its result while current, else its status), across
@@ -59,7 +59,7 @@ export function CriterionCard(props: CriterionCardProps) {
   const disabled = disabledReason !== null;
   const hintId = useId();
   const lineId = useId();
-  // A criterion that is on and protects nothing holds every run: its line is marked (user, 2026-11-11)
+  // A criterion that is on and protects nothing holds every run: its line is marked (decided 2026-11-11)
   const holdsTheRun = !props.entry.bypassed && (props.entry.test_surface_files ?? []).length === 0;
   const mode = String(entry.settings?.mode ?? "");
   const symbol = MODE_TILES.find((tile) => tile.engine_name === mode)?.symbol;

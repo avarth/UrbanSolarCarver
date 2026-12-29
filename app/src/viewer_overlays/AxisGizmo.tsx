@@ -1,5 +1,5 @@
-// The axis gizmo of UX 8.1, bottom left of the 3D view: X, Y and Z as the camera sees them, in the axis colours and lettered.
-// It has no background (R2 2): the axes are drawn straight on the viewport, the letters in the overlay ink of the viewport theme.
+// The axis gizmo, bottom left of the 3D view: X, Y and Z as the camera sees them, in the axis colours and lettered.
+// It has no background: the axes are drawn straight on the viewport, the letters in the overlay ink of the viewport theme.
 import { messages } from "../messages";
 import { axisScreenDirections } from "../viewer/compass";
 import type { ViewportTheme } from "../viewer/scene";

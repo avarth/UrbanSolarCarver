@@ -1,4 +1,4 @@
-// Test surfaces picked on the surroundings or the maximum volume (design/test-surfaces-on-context.md), and the renaming of a surface set. Picking starts in
+// Test surfaces picked on the surroundings or the maximum volume, and the renaming of a surface set. Picking starts in
 // the Site section's Test surfaces box (Pick from surroundings, or Edit picks of a picked set) and ends when the step is not shown any
 // more. Use makes a surface set (or adds to one, or saves an edit), which no criterion uses until it is switched on there; the stored
 // files, the test surfaces drawn and the stage status are read again. The picker itself is ContextPicker, drawn over the 3D view.

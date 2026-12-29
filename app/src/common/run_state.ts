@@ -1,9 +1,9 @@
-// The state of one run as its events arrive (UX 6.3): each stage waiting, running or done, the batch count of the ray tracing,
+// The state of one run as its events arrive: each stage waiting, running or done, the batch count of the ray tracing,
 // the issues, and how the run ended. The engine reports progress 0 of 1 when a stage starts and 1 of 1 when it ends, and the
 // batches of the ray tracing in between; a stage counts as done when a later stage starts or the run finishes, since the
 // last batch of the ray tracing is not the end of its stage.
 //
-// A run of a chain (spec 7.3) runs each criterion's preprocessing and thresholding in the chain's order, then exporting and
+// A run of a chain runs each criterion's preprocessing and thresholding in the chain's order, then exporting and
 // massing: the progress of each is kept under its own key (progressKey), so two criteria's stages do not overwrite each other.
 //
 // useRunLoop runs one pipeline at a time, as the engine does: it starts a run, follows its events and keeps the last run's
@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError, cancelRun, configErrorOf, failureTextOf, reportServiceProblem, startRun, startSimulation as postSimulation, type FieldErrorReply,
 } from "../api_client/client";
-import { subscribeToRunEvents, type RunEvent } from "../api_client/events";
+import { subscribeToRunEvents, type IssueValues, type RunEvent } from "../api_client/events";
 import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 import type { PipelineStage } from "../stages";
@@ -39,13 +39,18 @@ export interface RunIssue {
   /** The study whose simulation raised it; null or absent outside Simulate. */
   study?: string | null;
   code: string;
+  /** The engine's wording, for the command line. */
   message: string;
+  /** The numbers and names of the warning, which the app's sentence uses (issue_text.ts). */
+  values: IssueValues;
 }
 
 export interface RunFailure {
   error_type: string;
   message: string;
   field_errors: FieldErrorReply[];
+  /** The names in the message, which the app's sentence uses (viewFeatureFailureOf); absent: none. */
+  values?: IssueValues;
   /** The criterion whose settings a refused start found invalid (ConfigErrorReply.criterion); absent or null: none named. */
   criterion?: string | null;
 }
@@ -155,12 +160,12 @@ export function runReducer(state: RunState, event: RunEvent, now = Date.now()): 
       return event.study === undefined ? { ...state, stages } : { ...state, stages, study: event.study };
     }
     case "issue":
-      return { ...state, issues: [...state.issues, { stage: event.stage, criterion: event.criterion ?? null, study: event.study ?? null, code: event.code, message: event.message }] };
+      return { ...state, issues: [...state.issues, { stage: event.stage, criterion: event.criterion ?? null, study: event.study ?? null, code: event.code, message: event.message, values: event.values ?? {} }] };
     case "run_finished":
       return { ...state, stages: withEveryStageDone(state.stages), final: "finished", endedAt: now };
     case "run_failed":
       return { ...state, final: "failed", endedAt: now,
-               failure: { error_type: event.error_type, message: event.message, field_errors: event.field_errors } };
+               failure: { error_type: event.error_type, message: event.message, field_errors: event.field_errors, values: event.values } };
     case "run_cancelled":
       return { ...state, final: "cancelled", endedAt: now };
     case "connection_lost":
@@ -235,9 +240,9 @@ export function runProgressShare(state: RunState): number {
 // The loop of runs -------------------------------------------------------------------------------------------------------
 
 /**
- * The button that started a run: its progress and outcome are shown under it (UX 6.3). "build" is Carving's Build envelope and
+ * The button that started a run: its progress and outcome are shown under it. "build" is Carving's Build envelope and
  * massing, which opens the Envelope and massing step and shows its run there; "build_envelope" and "build_massing" are the
- * buttons of that step's two parts (R2 5). "simulate" is Simulate's Run: a simulation of the studies, which shares the engine with
+ * buttons of that step's two parts. "simulate" is Simulate's Run: a simulation of the studies, which shares the engine with
  * the pipeline runs (one job at a time) but none of their stages.
  */
 export type RunOrigin = "carving_run_analysis" | "carving_update" | "build" | "build_envelope" | "build_massing" | "export_format"

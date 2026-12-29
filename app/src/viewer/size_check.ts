@@ -1,4 +1,4 @@
-// The check that a model is in metres (technical spec 7, UX 11): a model more than 10 km or less than 1 m across is likely
+// The check that a model is in metres: a model more than 10 km or less than 1 m across is likely
 // in another unit.
 import { messages } from "../messages";
 import type { Bounds3 } from "./local_origin";

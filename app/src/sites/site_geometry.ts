@@ -1,4 +1,4 @@
-// The geometry of a site (design/site-input.md) in the app: its outline in plan, its area and rise, and the reasons it cannot make a
+// The geometry of a site in the app: its outline in plan, its area and rise, and the reasons it cannot make a
 // volume, the same as the engine's check_site (sites.py), so a refused site is caught before it is sent. Points are [x, y, z] in the
 // input files' coordinates.
 import { messages } from "../messages";
@@ -12,9 +12,9 @@ export interface Site {
   height: number;
   /** The site's own base height (Per site); null or absent: no lower limit. */
   base_height?: number | null;
-  /** Closed outlines strictly inside the outline where nothing is built (design/site-holes.md); absent or empty: none. */
+  /** Closed outlines strictly inside the outline where nothing is built; absent or empty: none. */
   holes?: SitePoint[][];
-  /** An imported site's outline (and holes) as imported, and its file (design/site-import.md); absent for a drawn site. */
+  /** An imported site's outline (and holes) as imported, and its file; absent for a drawn site. */
   original?: { file: string; points: SitePoint[]; holes?: SitePoint[][] } | null;
 }
 
@@ -43,7 +43,7 @@ function samePoints(a: readonly SitePoint[], b: readonly SitePoint[]): boolean {
   return a.length === b.length && a.every((point, index) => point.every((value, axis) => Math.abs(value - b[index][axis]) <= 1e-9));
 }
 
-/** Two sites whose areas overlap in plan, by their indices; *inside*: the first lies wholly inside the second (design/site-holes.md). */
+/** Two sites whose areas overlap in plan, by their indices; *inside*: the first lies wholly inside the second. */
 export interface SiteOverlap {
   first: number;
   second: number;
@@ -59,7 +59,7 @@ export function differsFromOriginal(site: Site): boolean {
     || originalHoles.some((hole, index) => !samePoints(hole, holes[index]));
 }
 
-/** One of the two heights (design/base-height.md): the same for all sites (value, m), or each site's own. */
+/** One of the two heights: the same for all sites (value, m), or each site's own. */
 export interface HeightSetting {
   for_all_sites: boolean;
   value?: number | null;

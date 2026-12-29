@@ -1,8 +1,8 @@
-// The result card in the bottom right corner of Simulate's view (simulate design, section 3), for the selected study of sun or sky: a table of
+// The result card in the bottom right corner of Simulate's view, for the selected study of sun or sky: a table of
 // the cases on the study's surfaces (the empty site, the maximum volume, what the study has on the site), with the mean, the reduction
 // against the empty site and, with a target, the share of points at or above it; and how that loss is spread. The faces of the study's
 // building have a table of their own ("The massing"), by orientation. A table without points is left out, and a result without test
-// points shows no card. How the figures are calculated is in the documentation and in the project report, not here (user, 2026-12-27).
+// points shows no card. How the figures are calculated is in the documentation and in the project report, not here (decided 2026-12-27).
 import { messages } from "../messages";
 import { formattedNumber } from "../format_numbers";
 import { FACING_GROUPS } from "../viewer/study_values";

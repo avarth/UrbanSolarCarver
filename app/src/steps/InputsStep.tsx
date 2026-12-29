@@ -1,4 +1,4 @@
-// The Site section (UX 5.2, spec 7.1; named Inputs until design/new-project-setup.md): one box per input, in this order: the context
+// The Site section (once named Inputs, as this file still is): one box per input, in this order: the context
 // (optional), the project's test surfaces as surface sets (SurfaceSetsBox), which the criteria and studies choose among, the terrain
 // (optional), and the sites or the maximum volume. Each has "Import" (picker, or drop the files onto the box) and a remove button
 // per file; under the boxes the size of all inputs together and the warning when it does not look like metres. The boxes are
@@ -18,7 +18,7 @@ import "../theme/panels.css";
 
 /**
  * "Carved by Daylight, then Sun hours. ..." for a project that was carved further with an earlier version of the app (its
- * record stays, spec 9); null for one that was not.
+ * record stays); null for one that was not.
  */
 export function carvedByNote(chain: readonly { mode: string }[]): string | null {
   return chain.length === 0 ? null : messages.carvedBy(chain.map((step) => plainModeName(step.mode)).join(", then "));
@@ -51,7 +51,7 @@ interface InputsStepProps {
   maxVolumeFooter?: ReactNode;
   /** After the context: the project's test surfaces as surface sets (SurfaceSetsBox). */
   testSurfacesBox?: ReactNode;
-  /** In the Context box: beside Import (Draw), and under the files (the drawn blocks), design/context-blocks.md. */
+  /** In the Context box: beside Import (Draw), and under the files (the drawn blocks). */
   contextExtraAction?: ReactNode;
   contextFooter?: ReactNode;
   /** The removed files kept under inputs/removed/ of the project folder, and opening that folder; absent: no line about them. */
@@ -71,7 +71,7 @@ export function InputsStep({ files, inputsBounds, onAddFiles, onRemoveFile, disa
               extraAction={role === "context" ? contextExtraAction : null} />
   ));
   // Context first, then the test surfaces picked on it, the terrain, and last the sites or the maximum volume: what
-  // is around the site is added before the site is drawn (user, 2026-11-10).
+  // is around the site is added before the site is drawn (decided 2026-11-10).
   return (
     <div className="inputs-step">
       {roleBox("context")}

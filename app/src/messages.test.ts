@@ -36,7 +36,7 @@ test("the grid over budget message groups digits and gives the voxel size to use
   });
 });
 
-test("the GPU line of UX 5.1 names the device", () => {
+test("the GPU line names the device", () => {
   expect(messages.gpuReadyWithDevice("RTX 4070")).toBe("GPU ready: RTX 4070");
 });
 

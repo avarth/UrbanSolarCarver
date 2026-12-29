@@ -6,7 +6,6 @@ import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from "reac
 import { configErrorOf, type ConfigErrorReply, type GridPlanReply, type ModeInfo } from "../api_client/client";
 import { gridIsOverBudget } from "./grid_budget";
 import { errorOfHiddenSetting, shownConfigErrorOf } from "./engine_errors";
-import { engineIgnoresIn } from "./engine_modes";
 import { SETTING_PRESENTATIONS, settingIsShownIn, type SettingView } from "./presentation";
 import { useLatest } from "../hooks/use_latest";
 
@@ -29,6 +28,11 @@ export interface SchemaProperty {
   exclusiveMaximum?: number;
   description?: string;
   $ref?: string;
+  /** What the engine uses for an empty value: the value itself, or a multiple of the voxel size. */
+  automatic_value?: number;
+  automatic_voxels?: number;
+  /** The value that switches the setting off. */
+  off_value?: number;
 }
 
 export interface FormState {
@@ -43,6 +47,7 @@ export interface FormState {
   startingValuesByMode: Record<string, Record<string, unknown>>;
   /** How each mode scores ("weighted_sum", "violation_count"): some automatic values depend on it (the slope limit). */
   scoreKindByMode: Record<string, string>;
+  experimentalByMode: Record<string, boolean>;
   schemaProperties: Record<string, SchemaProperty>;
   /** The messages of the last rejected save, by setting name. */
   fieldErrors: Record<string, string>;
@@ -57,7 +62,7 @@ export interface FormState {
   saveFailure: unknown;
   /**
    * The values the user set that the last mode change carried over, until the new mode's first save answers: a value it
-   * refuses goes back to the new mode's own (UX 5.3, choosing a mode fills its starting values).
+   * refuses goes back to the new mode's own (choosing a mode fills its starting values).
    */
   carriedValues: Record<string, unknown>;
   /** The settings the user emptied: a save sends them as null, since PUT shared-settings merges and would keep the stored value. */
@@ -123,17 +128,19 @@ export function initialFormState({ schema, modes, settings, gridPlan, savesMode 
   const schemaProperties = (schema.properties ?? {}) as Record<string, SchemaProperty>;
   const startingValuesByMode = Object.fromEntries(modes.map((mode) => [mode.name, mode.starting_values]));
   const scoreKindByMode = Object.fromEntries(modes.map((mode) => [mode.name, mode.score_kind]));
+  const experimentalByMode = Object.fromEntries(modes.map((mode) => [mode.name, mode.experimental]));
   const mode = typeof settings.mode === "string" ? settings.mode : String(schemaProperties.mode?.default);
   const startingValues = startingValuesByMode[mode] ?? {};
+  const ignored = modes.find(({ name }) => name === mode)?.ignored_settings ?? [];
   // A stored setting the engine ignores in the mode (one of another mode, left from it or written by hand) is not sent again:
   // the engine would still refuse it when invalid, with no field in this mode to fix it in. A setting the engine reads in every
   // mode stays, though the form may show no field for it (edge_taper): leaving it out would change what the analysis reads.
   const userValues = Object.fromEntries(Object.entries(settings).filter(([name, value]) =>
-    name !== "mode" && !engineIgnoresIn(name, mode) && !(name in startingValues && sameValue(value, startingValues[name]))));
+    name !== "mode" && !ignored.includes(name) && !(name in startingValues && sameValue(value, startingValues[name]))));
   // Stored settings whose grid is over the budget (a larger maximum volume came after them) open with Voxel size to fix, as a
   // save of them would be refused; the message under the field is the step's own (SettingsStep), so the text here stays empty.
   const fieldErrors: Record<string, string> = gridIsOverBudget(gridPlan) ? { voxel_size: "" } : {};
-  return { mode, savesMode, userValues, startingValuesByMode, scoreKindByMode, schemaProperties, fieldErrors, stepErrors: [], gridPlan,
+  return { mode, savesMode, userValues, startingValuesByMode, scoreKindByMode, experimentalByMode, schemaProperties, fieldErrors, stepErrors: [], gridPlan,
            pendingSave: false, changeCount: 0, saveFailure: null, carriedValues: {}, valuesResetByModeChange: null,
            stored: { mode, values: userValues }, storedAnalysisRevision: 0 };
 }
@@ -190,7 +197,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
                stored, storedAnalysisRevision: state.storedAnalysisRevision + (analysisChanged ? 1 : 0) };
     }
     case "save_rejected": {
-      const shownErrors = action.reply.field_errors.map(({ field, message }) => shownConfigErrorOf(field, message, state.mode));
+      const shownErrors = action.reply.field_errors.map((error) => shownConfigErrorOf(error, state.mode));
       // The first save after a mode change: a value it carried over that the new mode refuses goes back to the mode's own,
       // and the form saves again without it.
       const carriedAndRefused = [...new Set(shownErrors.flatMap((shown) => shown.settings))].filter((name) =>
@@ -203,7 +210,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         // as is one on a setting this mode does not show, with the setting's name.
         if (shown.settings.length === 0) stepErrors.push(shown.message);
         for (const setting of shown.settings) {
-          if (!settingIsShownIn(setting, state.mode)) stepErrors.push(errorOfHiddenSetting(setting, shown.message, state.mode));
+          if (!settingIsShownIn(setting, state.mode)) stepErrors.push(errorOfHiddenSetting(setting, shown, state.mode));
           else fieldErrors[setting] = setting in fieldErrors ? `${fieldErrors[setting]} ${shown.message}` : shown.message;
         }
       }
@@ -230,7 +237,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
 }
 
 // The settings of the Settings step that change how the computer runs the analysis (how rays are batched) or how much a study may take,
-// not the results (R2 4.5).
+// not the results.
 const SETTINGS_OF_THE_COMPUTER = new Set(["ray_batch_size", "max_study_points"]);
 
 // The settings preprocessing reads: those of the Settings step but the computer's.
@@ -248,7 +255,7 @@ function sameAnalysisSettings(state: FormState, first: SettingsOfMode, second: S
 
 /**
  * Whether the form's mode or analysis settings differ from the stored ones (a save waits, or was refused): the analysis the
- * stage status calls current is then not the one of the settings shown, and the carving is locked as out of date (UX 5.5).
+ * stage status calls current is then not the one of the settings shown, and the carving is locked as out of date.
  */
 export function analysisDiffersFromStored(state: FormState): boolean {
   return !sameAnalysisSettings(state, state.stored, { mode: state.mode, values: state.userValues });

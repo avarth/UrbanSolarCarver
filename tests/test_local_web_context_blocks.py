@@ -1,4 +1,4 @@
-"""Drawn context blocks (design/context-blocks.md): the model, its checks and volumes, the joined context, saving and the routes."""
+"""Drawn context blocks: the model, its checks and volumes, the joined context, saving and the routes."""
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson, ProjectJson
 from urbansolarcarver.local_web_service.context_blocks import block_meshes, refused_blocks
 
@@ -11,7 +11,7 @@ def block(name, points, height=12.0, holes=()):
     return ContextBlockJson(name=name, points=points, height=height, holes=list(holes))
 
 
-# --- Task 1: the model, its checks and its volumes
+# --- The model, its checks and its volumes
 
 def test_a_square_block_makes_a_closed_volume_from_its_lowest_vertex_up():
     points = square(0, 0)
@@ -45,7 +45,7 @@ def test_a_project_json_without_blocks_reads_as_before():
     assert ProjectJson.model_validate({"name": "p", "created": "2026-11-13T00:00:00+00:00"}).context_blocks == []
 
 
-# --- Task 2: the joined context holds the blocks on every path
+# --- The joined context holds the blocks on every path
 
 import os  # noqa: E402
 
@@ -104,7 +104,7 @@ def test_a_context_file_changed_in_the_folder_is_joined_again_with_the_blocks(tm
     assert trimesh.load(store.open("p") / "inputs" / "joined" / "context.ply").bounds[1][0] > 9.0     # the new file's box
 
 
-# --- Task 3: saving blocks, and the routes
+# --- Saving blocks, and the routes
 
 import pytest  # noqa: E402
 from local_web_test_support import build_client, create_project, write_fake_chain_run  # noqa: E402

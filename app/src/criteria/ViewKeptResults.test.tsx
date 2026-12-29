@@ -206,7 +206,7 @@ test("a view kept nobody has a view of shows a dash, and no share before carving
   expect(notesOf(container)).toEqual([BEFORE_AND_POINTS[1]]);
 });
 
-// A run that looks at targets (design/view-targets.md, "Results and report"): a target is a region, the surface of the targets is the view
+// A run that looks at targets: a target is a region, the surface of the targets is the view
 const TARGETS: ViewKeptSummary = {
   ...VIEW, looks_at: "targets",
   regions: [{ name: "Church", view_kept: 0.75, view_kept_start: 0.02, points_with_view: 8000, points_without_view_left: 2000 },

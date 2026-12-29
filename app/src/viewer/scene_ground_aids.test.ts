@@ -1,4 +1,4 @@
-// The ground aids of the real ViewerScene (R2 2): the ground grid, the compass ring, or neither, and no north arrow on the ground.
+// The ground aids of the real ViewerScene: the ground grid, the compass ring, or neither, and no north arrow on the ground.
 // jsdom has no WebGL and no 2D canvas: the renderer is replaced by one that keeps the scene it is asked to draw, and the canvas
 // gives a 2D context that measures and draws nothing, for the text of the grid and the ring.
 import * as THREE from "three";

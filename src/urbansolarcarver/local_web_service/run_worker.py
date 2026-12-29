@@ -11,22 +11,21 @@ Importing this module does not import torch: the engine and the compute session 
 from __future__ import annotations
 
 import logging
-import re
 import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
-from ..errors import ConfigError, InputError, RunCancelled, StageChainError
-from ..run_context import RunContext
+from ..errors import ConfigError, InputError, RunCancelled, StageChainError, ViewRegionTooSmallError
+from ..run_context import CRITERIA_PROGRESS, IssueValue, RunContext
 from ..stage_settings import PIPELINE_STAGES
 from . import simulation, stored_files, test_surfaces, typical_building, view_features
-from .api_models import StartRunReply
+from .api_models import FieldErrorReply, StartRunReply
 from .projects import RUN_FOLDER, ProjectError, ProjectStore, naming_criterion
 from .studies import find_study
 from .stage_records import (
-    ANALYSIS_STAGES, RunSettings, StageChoice, choose_stages, forget_stages, missing_inputs, record_finished_stages, record_stages,
+    RunSettings, StageChoice, choose_stages, forget_stages, missing_inputs, record_finished_stages, record_stages,
     run_settings, stage_run_ids,
 )
 
@@ -36,9 +35,6 @@ STAGE_CHAIN_MESSAGE = "Results are out of date; run again from the start."
 EXPORTED_MESH_PATTERN = "export.*"      # the exporting stage writes one mesh, named for its format
 MASSING_RESULT_PATTERN = "plates.*"     # plates.json, plates.obj, and the plates in the chosen format when it is not OBJ
 RESULT_FILES = ("run_report.md",)
-# How the engine's run_chain labels what it reports: the progress of criterion <id>, and an issue noticed by a stage of a criterion.
-CRITERION_PROGRESS_LABEL = re.compile(r"criterion ([^\s()]+)")
-CRITERION_ISSUE_LABEL = re.compile(r"criterion ([^\s()]+) \((\w+)\)")
 
 
 class RunConflict(ProjectError):
@@ -288,11 +284,11 @@ class RunWorker:
         except ConfigError as error:
             self._keep_finished_stages(state, choice, settings, run_ids_before)
             return _run_failed_event("ConfigError", str(error), [
-                {"field": field_error.field, "message": field_error.message} for field_error in error.errors])
+                FieldErrorReply.model_validate(field_error).model_dump(mode="json") for field_error in error.errors])
         except Exception as error:
             _log.exception("A run of project '%s' failed", state.project)
             self._keep_finished_stages(state, choice, settings, run_ids_before)
-            return _run_failed_event(type(error).__name__, str(error))
+            return _event_of_error(error)
 
     def _keep_finished_stages(self, state: RunState, choice: StageChoice, settings: RunSettings, run_ids_before: dict) -> None:
         """Record what a stopped run finished. A failure here leaves those stages missing and does not change how the run ended."""
@@ -325,7 +321,7 @@ class RunWorker:
             return {"type": "run_cancelled"}
         except Exception as error:
             _log.exception("A simulation failed")
-            return _run_failed_event(type(error).__name__, str(error))
+            return _event_of_error(error)
 
     def _calculate_typical_building(self, state: RunState, context: RunContext, choice: StageChoice, settings: RunSettings) -> None:
         """Calculate the typical building's weights, as they were when the run started, when a criterion the run preprocesses uses them
@@ -386,29 +382,22 @@ class RunWorker:
 class _IssuesForwarder:
     """Turns progress callbacks and new run issues into events, issues first.
 
-    The engine reports a chain's progress as ``criterion <id>`` and the issues of a criterion's stage as ``criterion <id> (<stage>)``.
-    The first is not forwarded: it sets the criterion that the events of the stages after it name (exporting and massing are built
-    from the whole chain and name none). The second becomes the stage and the criterion; an issue of preprocessing or thresholding
-    that is not named that way (the engine names a criterion's issues when the criterion is done, and some are sent before) names
-    the criterion being run. Any other label is forwarded as it is, with no criterion.
+    An event names the criterion the engine was running, and none for exporting and massing, which are built from the whole chain.
+    The engine's count of the criteria done (CRITERIA_PROGRESS) is not forwarded: the app counts the stages.
     """
 
     def __init__(self, state: RunState, context: RunContext):
         self._state = state
         self._context = context
         self._issues_sent = 0
-        self._criterion: str | None = None      # the criterion the engine reported progress for last
         self._lock = threading.Lock()   # progress can be reported from the engine's own threads
 
     def forward_progress(self, stage: str | None, done: int, total: int) -> None:
         with self._lock:
             self._send_new_issues()
-            criterion_label = CRITERION_PROGRESS_LABEL.fullmatch(stage) if stage is not None else None
-            if criterion_label is not None:
-                self._criterion = criterion_label.group(1)
-                return
-            criterion = self._criterion if stage in ANALYSIS_STAGES else None
-            self._state.emit({"type": "stage_progress", "stage": stage, "criterion": criterion, "done": done, "total": total})
+            if stage != CRITERIA_PROGRESS:
+                self._state.emit({"type": "stage_progress", "stage": stage, "criterion": self._context.current_criterion,
+                                  "done": done, "total": total})
 
     def forward_new_issues(self) -> None:
         with self._lock:
@@ -416,13 +405,8 @@ class _IssuesForwarder:
 
     def _send_new_issues(self) -> None:
         for issue in self._context.issues[self._issues_sent:]:
-            stage = issue.stage
-            criterion_label = CRITERION_ISSUE_LABEL.fullmatch(stage) if stage is not None else None
-            if criterion_label is not None:
-                criterion, stage = criterion_label.groups()
-            else:   # not named by the engine yet (it names a criterion's issues when the criterion is done): the criterion running
-                criterion = self._criterion if stage in ANALYSIS_STAGES else None
-            self._state.emit({"type": "issue", "stage": stage, "criterion": criterion, "code": issue.code, "message": issue.message})
+            self._state.emit({"type": "issue", "stage": issue.stage, "criterion": issue.criterion, "code": issue.code,
+                              "message": issue.message, "values": dict(issue.values)})
         self._issues_sent = len(self._context.issues)
 
 
@@ -458,20 +442,26 @@ class _StudyEventsForwarder:
     def refused_by_the_engine(self, code: str, message: str) -> None:
         with self._lock:
             self._send_new_issues()
-            self._emit_issue(code, message)
+            self._emit_issue(code, message, {})
 
     def _send_new_issues(self) -> None:
         for issue in self._context.issues[self._issues_sent:]:
-            self._emit_issue(issue.code, issue.message)
+            self._emit_issue(issue.code, issue.message, issue.values)
         self._issues_sent = len(self._context.issues)
 
-    def _emit_issue(self, code: str, message: str) -> None:
+    def _emit_issue(self, code: str, message: str, values: Mapping[str, IssueValue]) -> None:
         self._state.emit({"type": "issue", "stage": simulation.SIMULATE_STAGE, "criterion": None, "study": self._study,
-                          "code": code, "message": message})
+                          "code": code, "message": message, "values": dict(values)})
 
 
-def _run_failed_event(error_type: str, message: str, field_errors: list[dict] | None = None) -> dict:
-    return {"type": "run_failed", "error_type": error_type, "message": message, "field_errors": field_errors or []}
+def _run_failed_event(error_type: str, message: str, field_errors: list[dict] | None = None,
+                      values: Mapping[str, IssueValue] | None = None) -> dict:
+    """*values*: the names and numbers the app words the failure with, as an issue's values; empty for most errors."""
+    return {"type": "run_failed", "error_type": error_type, "message": message, "field_errors": field_errors or [], "values": dict(values or {})}
+
+
+def _event_of_error(error: Exception) -> dict:
+    return _run_failed_event(type(error).__name__, str(error), values=error.values if isinstance(error, ViewRegionTooSmallError) else None)
 
 
 def _result_files(run_folder: Path) -> list[str]:

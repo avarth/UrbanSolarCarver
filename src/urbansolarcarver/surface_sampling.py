@@ -722,12 +722,14 @@ def discretize_surface_with_normals(
     problems = [f"{len(idx)} {why} (components {idx[:10]}{'...' if len(idx) > 10 else ''})"
                 for why, idx in skipped.items() if idx]
     if problems:
+        counts = f"{', '.join(problems)} of {len(submeshes)}"
         report_issue(
             "test_surface_components_skipped",
-            f"Test surface: {', '.join(problems)} of {len(submeshes)} components "
+            f"Test surface: {counts} components "
             f"were skipped and are not protected. Each panel must be a single "
             f"flat face (coplanarity tolerance {coplanarity_tol_deg:g} deg); "
             f"explode polysurfaces into planar faces.",
+            counts=counts,
         )
 
     if not all_points:

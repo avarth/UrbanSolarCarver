@@ -10,14 +10,12 @@ import { SettingField } from "./SettingField";
 import { SettingGroup } from "./SettingGroup";
 import { SettingToFocusContext } from "./setting_to_focus";
 
-// The service's schema, with the slope limit's description holding a number of the test's own (60, where the engine says 75), so
-// a test sees SettingField read the automatic slope limit from the description and not from a number it knows.
+// The service's schema, with an automatic slope limit of the test's own (60, where the engine says 75), so a test sees SettingField
+// take it from the schema and not from a number it knows.
 const SCHEMA = {
   ...SERVICE_SCHEMA,
   properties: { ...SERVICE_SCHEMA.properties,
-    max_slope_deg: { ...SERVICE_SCHEMA.properties.max_slope_deg,
-                     description: "It only ever removes voxels. None (default): 60 for the weighted modes (irradiance, benefit, daylight, " +
-                       "radiative_cooling), off for time-based and tilted_plane. 90: off." } },
+    max_slope_deg: { ...SERVICE_SCHEMA.properties.max_slope_deg, automatic_value: 60 } },
 };
 
 const MODES = serviceModes("time-based", "daylight", "tilted_plane", "view");
@@ -83,7 +81,7 @@ test("the analysis period is one widget that changes the six period settings", (
   const onChange = vi.fn();
   rendered = renderForTest(<SettingField view={viewOf("settings", "time-based", "start_month")} form={formFor("time-based")} onChange={onChange} />);
   expect(rendered.container.textContent).toContain("Analysis period");
-  // A date handle moves the start date (R2 4.3); a preset sets both dates.
+  // A date handle moves the start date; a preset sets both dates.
   const startDate = rendered.container.querySelector<HTMLElement>("[role='slider'][aria-label='Start date']")!;
   press(startDate, "ArrowLeft");
   expect(onChange).toHaveBeenLastCalledWith({ start_day: 20 });
@@ -267,6 +265,13 @@ test("Drop pieces smaller than is shown and typed in m³ at the voxel size the f
   expect(onChange).toHaveBeenLastCalledWith({ min_voxels: 322 });
   click(rendered.container.querySelector("button.setting-info")!);
   expect(rendered.container.querySelector("[role='tooltip']")!.textContent).toContain("default 37.5\u00a0m³");
+});
+
+test("Sun positions per hour offers the choices of the schema", () => {
+  const start = formFor("time-based"), { sun_steps_per_hour } = start.schemaProperties;
+  const schemaProperties = { ...start.schemaProperties, sun_steps_per_hour: { ...sun_steps_per_hour, enum: [1, 4, 12] } };
+  rendered = renderForTest(<SettingField view={viewOf("settings", "time-based", "sun_steps_per_hour")} form={{ ...start, schemaProperties }} onChange={() => {}} />);
+  expect([...rendered.container.querySelectorAll("option")].map((option) => option.value)).toEqual(["1", "4", "12"]);
 });
 
 test("Sun positions per hour says per hour in each choice", () => {

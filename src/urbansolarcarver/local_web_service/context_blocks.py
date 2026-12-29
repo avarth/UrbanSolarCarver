@@ -1,5 +1,6 @@
-"""Drawn context blocks (design/context-blocks.md): outlines on the ground extruded to a height, stored in project.json and joined
-into the context with the context files, which they never change. A block's volume is a site's (sites.site_volume)."""
+"""Drawn context blocks: outlines on the ground extruded to a height, stored in project.json and joined
+into the context with the context files, which they never change. The outline is stored and not a mesh made from it, so a block can be
+edited. A block's volume is a site's (sites.site_volume)."""
 from __future__ import annotations
 
 import os

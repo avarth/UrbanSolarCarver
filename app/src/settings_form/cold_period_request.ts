@@ -1,4 +1,4 @@
-// The cold period of the weather file (round 2, section 8), the preset "Cold period from the weather file" of Solar heating. It
+// The cold period of the weather file, the preset "Cold period from the weather file" of Solar heating. It
 // is asked for as soon as the weather file is there, for the balance temperature minus the dead band the form shows (a change is
 // asked for once the values stop changing), so the preset is ready, and shows as chosen, before it is pressed.
 //

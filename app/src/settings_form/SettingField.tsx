@@ -1,4 +1,4 @@
-// One setting in the form (UX 7, 11): its plain label with the "i" of its tooltip, the control with the unit beside the value,
+// One setting in the form: its plain label with the "i" of its tooltip, the control with the unit beside the value,
 // and, after a rejected save, the message under it with a warning icon and the field outlined in the error colour.
 import { useId, useState, type ReactNode } from "react";
 import { messages } from "../messages";
@@ -138,10 +138,6 @@ export function roughDuration(seconds: number): string {
   return withUnit(formattedNumber(Math.round(seconds / 360) / 10), messages.units.hours);
 }
 
-// The engine's automatic slope limit of the weighted modes other than view, as the description of max_slope_deg in GET schema states
-// it (resolve_max_slope_deg; tests/test_schemas.py::TestSlopeLimit checks the two agree, with this same pattern).
-const AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION = /None \(default\): (\d+(?:\.\d+)?) for the weighted modes/;
-
 /** A view criterion's corridors have vertical sides, so the engine leaves its slope limit off unless one is set. */
 function isViewCriterion(form: FormState): boolean {
   return form.mode === "view";
@@ -155,14 +151,9 @@ function isViewCriterion(form: FormState): boolean {
 export function emptyMeaningOf(view: SettingView, form: FormState): string | null {
   if (view.name !== "max_slope_deg") return null;
   if (isViewCriterion(form) || form.scoreKindByMode[form.mode] !== "weighted_sum") return messages.emptyMeansInMode(messages.switchedOff, plainModeName(form.mode));
-  const degrees = AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION.exec(form.schemaProperties.max_slope_deg?.description ?? "")?.[1];
-  return degrees === undefined ? null : messages.emptyMeansInMode(withUnit(formattedNumber(Number(degrees)), unitBesideValue(view)), plainModeName(form.mode));
+  const degrees = form.schemaProperties.max_slope_deg?.automatic_value;
+  return degrees === undefined ? null : messages.emptyMeansInMode(withUnit(formattedNumber(degrees), unitBesideValue(view)), plainModeName(form.mode));
 }
-
-// The value that switches the slope limit off, and the engine's automatic score smoothing as a multiple of the voxel size, as the
-// descriptions of max_slope_deg and score_smoothing in GET schema state them (test_local_web_packaging.py checks they still do).
-const SLOPE_LIMIT_OFF_IN_DESCRIPTION = /(\d+(?:\.\d+)?): off\b/;
-const AUTOMATIC_SMOOTHING_IN_DESCRIPTION = /auto: (\d+(?:\.\d+)?) × voxel_size/;
 
 /**
  * What the engine does with an empty setting in the form's mode, where the schema says it, else null: the number (where an empty
@@ -171,19 +162,15 @@ const AUTOMATIC_SMOOTHING_IN_DESCRIPTION = /auto: (\d+(?:\.\d+)?) × voxel_size/
  * the score smoothing, a multiple of the voxel size.
  */
 export function automaticValueOf(view: SettingView, form: FormState): AutomaticValue | null {
-  const description = form.schemaProperties[view.name]?.description ?? "";
-  const numberIn = (pattern: RegExp) => {
-    const found = pattern.exec(description)?.[1];
-    return found === undefined ? null : Number(found);
-  };
-  const said = (value: number | null, text?: string) => (value === null ? null : { value, text: text ?? spokenValue(value, unitBesideValue(view)) });
+  const property = form.schemaProperties[view.name];
+  const said = (value: number | undefined, text?: string) => (value === undefined ? null : { value, text: text ?? spokenValue(value, unitBesideValue(view)) });
   if (view.name === "max_slope_deg") {
-    return form.scoreKindByMode[form.mode] === "weighted_sum" && !isViewCriterion(form) ? said(numberIn(AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION))
-      : said(numberIn(SLOPE_LIMIT_OFF_IN_DESCRIPTION), messages.switchedOff);
+    return form.scoreKindByMode[form.mode] === "weighted_sum" && !isViewCriterion(form) ? said(property?.automatic_value)
+      : said(property?.off_value, messages.switchedOff);
   }
   if (view.name === "score_smoothing") {
-    const factor = numberIn(AUTOMATIC_SMOOTHING_IN_DESCRIPTION), voxelSize = shownValue(form, "voxel_size");
-    return said(factor === null || typeof voxelSize !== "number" ? null : Number((factor * voxelSize).toPrecision(12)));
+    const factor = property?.automatic_voxels, voxelSize = shownValue(form, "voxel_size");
+    return said(factor === undefined || typeof voxelSize !== "number" ? undefined : Number((factor * voxelSize).toPrecision(12)));
   }
   return null;
 }
@@ -270,10 +257,10 @@ export function SettingField({ view, form, onChange, disabled: groupDisabled = f
       );
       break;
     case "sun_steps_per_hour":
-      controlElement = <SunStepsPerHour {...control} value={shown as number | null} onSteps={changeTo} />;
+      controlElement = <SunStepsPerHour {...control} value={shown as number | null} choices={(property?.enum ?? []).map(Number)} onSteps={changeTo} />;
       break;
     case "mesh_format":
-      controlElement = <MeshFormat {...control} value={shown as string | null} onFormat={changeTo} />;
+      controlElement = <MeshFormat {...control} value={shown as string | null} formats={(property?.enum ?? []).map(String)} onFormat={changeTo} />;
       break;
     case "plot_area": {
       // Develop's plot area: the maximum volume's footprint (no value) or another value, typed; switching to typing starts from

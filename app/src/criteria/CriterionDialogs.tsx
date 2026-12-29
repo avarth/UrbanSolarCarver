@@ -1,4 +1,4 @@
-// The dialogs of a criterion card's menu (spec 7.2): Rename, which refuses an empty name with the service's words before sending it,
+// The dialogs of a criterion card's menu: Rename, which refuses an empty name with the service's words before sending it,
 // and Delete, which says what goes and waits for a confirmation. They are the project dialogs' frame (ProjectDialogs.tsx): modal,
 // Escape or Cancel closes them, and a refusal of the service is shown in its words with the dialog left open.
 import { useId, useState, type FormEvent } from "react";

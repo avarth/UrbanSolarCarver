@@ -53,6 +53,7 @@ from .check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, EXACT_SURFACE_TOLER
                           file_fingerprint, ground_cover_rule, run_geometry_files, slopes_of)
 from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
 from .compute_device import resolve_compute_device, warp_device_name
+from .package_version import __version__
 from .run_context import active_context, report_issue, report_progress
 from .site_location import site_of
 from .sky_obstacles import obstacle_table
@@ -242,7 +243,8 @@ def _view_directions(settings: CheckSettings) -> CheckDirections:
 
 
 def standing_directions(directions: CheckDirections, settings: CheckSettings) -> CheckDirections:
-    """*directions* from the eyes of a person standing at each point, ``settings.person_height_m`` above it, in every direction."""
+    """*directions* from the eyes of a person standing at each point, ``settings.person_height_m`` above it, in every direction.
+    From a level surface itself the level directions would lie in its plane and count as nothing."""
     return directions._replace(eye_height=float(settings.person_height_m))
 
 
@@ -900,7 +902,8 @@ def solar_check(
         report_issue(
             "study_surfaces_without_points",
             f"The study surfaces gave no test point at a spacing of {settings.sample_spacing:g} m (each must be a single "
-            f"flat face); the study ran on the {len(check_points.points):,} test points on the geometry's faces alone.")
+            f"flat face); the study ran on the {len(check_points.points):,} test points on the geometry's faces alone.",
+            spacing_m=f"{settings.sample_spacing:g}", points=len(check_points.points))
     covered = None
     if standing is not None:
         covered = covered_points(check_points, standing, origin_offset=settings.origin_offset, device=device)
@@ -997,6 +1000,7 @@ def solar_check(
                            else statistics_of("surface", name)),
         }
     summary = {
+        "usc_version": __version__,
         "metric": settings.metric,
         "label": settings.spec.label,
         "unit": directions.unit,
@@ -1277,7 +1281,7 @@ def simulate_study(
     sources under ``surfaces_from``; *ground_disc* (centre x, centre y, radius) is the ground's circle.  With a terrain file the ground is
     the terrain within that circle (:func:`terrain_points`), which the summary says under ``ground_on_terrain``, and a flat disc without one.  The columns are "open"
     and the geometry of ``settings.geometry``: ``max_volume``, ``base_volume`` (*base_volume_path*, the part of the maximum volume
-    a base height keeps, design/base-height.md), or the carved ``envelope`` or ``massing`` of *run_folder*
+    a base height keeps), or the carved ``envelope`` or ``massing`` of *run_folder*
     (:func:`run_geometries`; *voxel_size* is their surface tolerance when the manifests do not record it); "open" alone for
     ``none``.  The context and terrain files block in both columns.  A view study of test surfaces has the column
     "without_context" before them, with the terrain alone, when it has a context file and does not measure the context itself; a

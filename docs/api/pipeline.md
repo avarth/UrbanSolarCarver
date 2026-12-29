@@ -64,9 +64,9 @@ The `PipelineResult` has one attribute per stage (`preprocessing`, `thresholding
 
 ## Issues and run context
 
-Conditions that are not errors (settings the mode ignores, nothing carved, a footprint that could not be read, ...) are reported as issues: an `Issue` has the `stage` it was noticed in, a short `code` and a `message`. Each stage Result has `issues`, and `PipelineResult.issues` holds those of the whole call. Without a run context the engine also emits each issue as a warning.
+Conditions that are not errors (settings the mode ignores, nothing carved, a footprint that could not be read, ...) are reported as issues: an `Issue` has the `stage` it was noticed in, a short `code`, a `message` for people and `values`, the numbers and names in the message by name (`{"most_percent": "62.3"}`), for a program that says it in its own words, as the browser app does. In a chain, `criterion` is the id of the criterion it is about. Each stage Result has `issues`, and `PipelineResult.issues` holds those of the whole call. Without a run context the engine also emits each issue as a warning.
 
-A `RunContext` passed to `run_pipeline` collects the issues, calls `on_progress(stage, done, total)` as a stage advances, and stops the run when `cancel()` is called (`RunCancelled`; stages that finished keep their output). `report_issue(code, message)` records an issue on the active context.
+A `RunContext` passed to `run_pipeline` collects the issues, calls `on_progress(stage, done, total)` as a stage advances (a chain also counts its criteria, under the stage `criteria`; `current_criterion` of the context is the id of the one running), and stops the run when `cancel()` is called (`RunCancelled`; stages that finished keep their output). `report_issue(code, message, **values)` records an issue on the active context.
 
 ```python
 from urbansolarcarver.run_context import RunContext
@@ -83,12 +83,14 @@ for issue in result.issues:
 
 ## Errors
 
-Errors raised on purpose derive from `UrbanSolarCarverError`. `ConfigError`, `InputError` and `StageChainError` are also `ValueError`.
+Errors raised on purpose derive from `UrbanSolarCarverError`. `ConfigError`, `InputError`, `StageChainError` and `ViewRegionTooSmallError` are also `ValueError`.
 
 | Error | Raised when |
 |-------|-------------|
-| `ConfigError` | A config is invalid. `errors` lists a `ConfigFieldError(field, message)` per problem (`field` is None for checks that involve several fields). |
+| `ConfigError` | A config is invalid. `errors` lists a `ConfigFieldError` per problem: `field` (None for a check that involves several fields, which `settings` then names), the `message` for people and, for the checks the app says in its own words, a `code` and `values`. |
 | `InputError` | An input file or input data is missing or unusable: a mesh or EPW file, an empty voxel grid, no sample points. |
+| `OutlinesNotFacesError` | An `InputError`: a DXF file given as a mesh has polylines but no faces. |
+| `ViewRegionTooSmallError` | A view region is smaller than one direction cell, so the run cannot look at it. `values["region"]` is its name. |
 | `StageChainError` | A stage's upstream output is missing, unreadable or from another run: the message names the stage to re-run. |
 | `RunCancelled` | The run context was cancelled. |
 

@@ -131,6 +131,7 @@ def _warn_regions_below_the_horizon_without_ground(regions, terrain_blocks_nothi
                 "view_below_horizon_without_ground",
                 f"preprocessing: view region '{region.name}' goes below the horizon, but {no_ground} and "
                 f"the region has no \"starts at\" distance. A region below the horizon needs one of the two.",
+                region=region.name, terrain_blocks_nothing=terrain_blocks_nothing,
             )
 
 
@@ -271,7 +272,8 @@ def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
     sight line, and is reported.  With every surface steeper the criterion protects nothing, which is a warning too.
     """
     steep = slopes_of(normals) > settings.standing_max_slope_deg
-    limit = f"{settings.standing_max_slope_deg:g} degrees"
+    limit_deg = f"{settings.standing_max_slope_deg:g}"
+    limit = f"{limit_deg} degrees"
     if settings.viewpoint != "standing":
         flat = int((~steep).sum())
         if flat:
@@ -279,7 +281,8 @@ def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
                 "view_surfaces_suit_standing",
                 f"preprocessing: {flat} of {len(steep)} test points lie on surfaces at most {limit} from level, such as ground "
                 f"or a flat roof, and this criterion looks from a facade or window: only what is in front of the surface counts, so "
-                f"a level one sees nothing below the horizon. For the view of people there, choose a standing person.")
+                f"a level one sees nothing below the horizon. For the view of people there, choose a standing person.",
+                points=flat, all_points=len(steep), max_slope_deg=limit_deg)
         return points, normals, point_weights, 0
     left_out = int(steep.sum())
     if left_out == len(steep):
@@ -287,12 +290,14 @@ def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
             "view_no_surface_to_stand_on",
             f"preprocessing: every test surface is steeper than {limit}, so there is no surface for a standing person. All of them "
             f"are left out: this criterion protects no view and carves nothing. Choose a facade or window as its viewpoint, or "
-            f"raise the slope limit.")
+            f"raise the slope limit.",
+            max_slope_deg=limit_deg)
     elif left_out:
         report_issue(
             "view_surfaces_too_steep",
             f"preprocessing: {left_out} of {len(steep)} test points lie on surfaces steeper than {limit}, where nobody stands. "
-            f"They are left out of this criterion: their view is not protected.")
+            f"They are left out of this criterion: their view is not protected.",
+            points=left_out, all_points=len(steep), max_slope_deg=limit_deg)
     if left_out:
         point_weights = np.where(steep, 0.0, 1.0 if point_weights is None else np.asarray(point_weights)).astype(np.float32)
     eyes = points + np.array([0.0, 0.0, settings.person_height_m], dtype=points.dtype)
@@ -709,7 +714,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         obstacles=obstacles, view_targets=view_targets, target_blocking_mesh=target_blocking_mesh,
     )
     if ray_drop is not None and ray_drop.test_points_fully_blocked:
-        blocked = f"preprocessing: {ray_drop.test_points_fully_blocked} of {int(pts.shape[0])} test points have every ray "
+        blocked_points, all_points = int(ray_drop.test_points_fully_blocked), int(pts.shape[0])
+        blocked = f"preprocessing: {blocked_points} of {all_points} test points have every ray "
         if view_targets is not None:
             blockers = ("the terrain or the targets themselves (existing buildings do not hide sight lines in this "
                         "criterion)" if _protects_hidden_views(settings)
@@ -734,7 +740,10 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
                 message = (blocked + "blocked by the context, the terrain or band obstacles: they lie inside a context "
                            "mass or below the terrain, face into it, or every direction they face is behind a band "
                            "obstacle, so they protect nothing. Check the test surfaces and the band obstacles there.")
-        report_issue("test_points_blocked", message)
+        report_issue(
+            "test_points_blocked", message, points=blocked_points, all_points=all_points,
+            looking_at="targets" if view_targets is not None else "regions" if mode == "view" else "sky",
+            context_hides=not _protects_hidden_views(settings))
     warn_score_anomalies(raw_scores, context="preprocessing")
     _mark("ray_tracing")
 

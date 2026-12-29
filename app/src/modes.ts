@@ -8,7 +8,7 @@ export interface ModeTile {
   one_line: string;
   tooltip: string;
   needs: string;
-  /** What a criterion of the mode may protect, under the drop box of its test surfaces while it has none (7.2: hints only). */
+  /** What a criterion of the mode may protect, under the drop box of its test surfaces while it has none (hints only). */
   protects_hint: string;
   symbol: string;
 }

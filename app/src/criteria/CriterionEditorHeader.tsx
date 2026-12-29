@@ -1,4 +1,4 @@
-// The header of the editor of one criterion (spec 7.2), in three rows that stay at the top of the step while the sections scroll under
+// The header of the editor of one criterion, in three rows that stay at the top of the step while the sections scroll under
 // them. Row 1: All criteria (back to the list) and, with several criteria, where this one stands in carving order with the buttons to
 // the criterion before and after; at the first and the last criterion the button that leads nowhere waits (aria-disabled, so it keeps
 // the focus a press gave it), and after a move a polite live region says the criterion's name and position. Row 2: the criterion's

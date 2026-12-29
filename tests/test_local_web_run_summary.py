@@ -358,7 +358,7 @@ def test_after_deleting_the_last_criterion_results_fall_back_without_error(proje
 
 
 def test_summary_envelope_volume_is_the_voxels_the_envelope_was_meshed_from(project_with_inputs):
-    """R2 5: the envelope part shows its own volume, so it needs only exporting: 50 voxels left after the cleanup, 2 m each side."""
+    """The envelope part shows its own volume, so it needs only exporting: 50 voxels left after the cleanup, 2 m each side."""
     store, name = project_with_inputs
     run = write_fake_finished_run_with_envelope(store.open(name))
     assert build_run_summary(store, name).envelope.envelope_volume_m3 == 400.0

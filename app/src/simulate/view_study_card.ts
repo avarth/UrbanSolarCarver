@@ -49,8 +49,8 @@ export interface ViewStudyCard {
   belowHorizonOpen: boolean;
   /** Surfaces that face up stand on a neighbor's roof, so there is no case without neighbors: it would remove what they stand on. */
   onNeighbors: boolean;
-  /** The rules and tolerances of the calculation; null for a result that does not record them. */
-  method: ViewMethod | null;
+  /** The rules and tolerances of the calculation. */
+  method: ViewMethod;
 }
 
 interface Column {
@@ -112,7 +112,7 @@ export function viewStudyCardPartsOf(values: SeenValues, stand: StudyStand, nort
       from, viewpoint, unit: header.unit, features: features.length > 1 ? features.map((feature) => ({ name: feature.name, means: feature[viewpoint][included ? "all" : "suitable"] })) : [],
       unsuitableShare: shareOf(unsuitable, seen), included, facesAwayShare: shareOf(away, included ? seen : seen - unsuitable),
       unsupportedShare: viewpoint === "standing" ? shareOf(header.unsupported_slope_count?.[included ? "all" : "suitable"] ?? 0, included ? seen : seen - unsuitable) : 0,
-      belowHorizonOpen: header.below_horizon_open === true, onNeighbors, method: header.method ?? null,
+      belowHorizonOpen: header.below_horizon_open === true, onNeighbors, method: values.method,
     },
     counted, cases, byFacing: byFacing.length > 1 ? byFacing : [],
   };

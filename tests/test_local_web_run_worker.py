@@ -9,13 +9,13 @@ from local_web_test_support import (
     ALL_CURRENT, ALL_MISSING, FakeEngine, WaitsForCancel, box_bytes, change_settings, make_worker, run_and_wait,
     run_id_in, wait_until_finished,
 )
-from urbansolarcarver.errors import ConfigError, ConfigFieldError, InputError, StageChainError
+from urbansolarcarver.errors import ConfigError, ConfigFieldError, InputError, StageChainError, ViewRegionTooSmallError
 from urbansolarcarver.local_web_service import run_worker as run_worker_module
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import MissingInputs, RunConflict, RunWorker
 from urbansolarcarver.local_web_service.stage_records import choose_stages, criterion_status, stage_status
 from urbansolarcarver.stage_settings import PIPELINE_STAGES
-from urbansolarcarver.run_context import report_issue, run_context, stage_context
+from urbansolarcarver.run_context import criterion_context, report_issue, report_progress, run_context, stage_context
 
 
 def start_blocked_run(worker, name, produce):
@@ -100,7 +100,8 @@ def test_events_reach_a_late_reader_in_order(project_with_inputs):
     events = state.wait_for_events(0, 0)
     assert events == [
         {"type": "stage_progress", "stage": "preprocessing", "criterion": "1", "done": 0, "total": 1},
-        {"type": "issue", "stage": "preprocessing", "criterion": "1", "code": "fake_issue", "message": "preprocessing noticed something"},
+        {"type": "issue", "stage": "preprocessing", "criterion": "1", "code": "fake_issue", "message": "preprocessing noticed something",
+         "values": {"count": 2}},
         {"type": "stage_progress", "stage": "preprocessing", "criterion": "1", "done": 1, "total": 1},
         {"type": "stage_progress", "stage": "thresholding", "criterion": "1", "done": 0, "total": 1},
         {"type": "stage_progress", "stage": "thresholding", "criterion": "1", "done": 1, "total": 1},
@@ -241,7 +242,7 @@ def test_progress_events_name_the_criterion(chain_of_two):
     worker = make_worker(store)
     reply = run_and_wait(worker, name, ["exporting"])
     events = worker.run_state(reply.run_id).events
-    assert not [event for event in events if str(event.get("stage")).startswith("criterion")]       # the engine's own labels are not forwarded
+    assert not [event for event in events if event.get("stage") == "criteria"]       # the engine's count of the criteria is not forwarded
     progress = [(event["stage"], event["criterion"]) for event in events if event["type"] == "stage_progress" and event["done"] == 0]
     assert progress == [("preprocessing", "1"), ("thresholding", "1"), ("preprocessing", "2"), ("thresholding", "2"), ("exporting", None)]
     issues = [event for event in events if event["type"] == "issue"]
@@ -249,31 +250,26 @@ def test_progress_events_name_the_criterion(chain_of_two):
     assert events[-1]["type"] == "run_finished"
 
 
-def test_an_engine_label_that_names_no_criterion_is_forwarded_unchanged(project_with_inputs):
+def test_an_event_outside_the_criteria_names_none_and_any_stage_is_forwarded(project_with_inputs):
     store, name = project_with_inputs
 
-    def engine_with_odd_labels(request, session, context):
+    def engine_with_an_unknown_stage(request, session, context):
         with run_context(context):
             with stage_context("thresholding"):
                 report_issue("early", "Before any criterion.")
-            context.on_progress("criterion 2", 0, 3)
-            with stage_context("criterion 1 thresholding"):
-                report_issue("odd", "Odd label.")
-            context.on_progress("something else", 1, 2)
-            with stage_context("preprocessing"):
-                report_issue("plain", "Not named yet by the engine.")
-            with stage_context("criterion 1 (thresholding)"):
-                report_issue("named", "Named by the engine.")
+            with criterion_context("2"), stage_context("something else"):
+                report_progress(1, 2)
+                report_issue("odd", "Of a stage the service does not know.")
             with stage_context("exporting"):
                 report_issue("leaf", "Of the whole chain.")
         raise RuntimeError("stop here")
 
-    worker = make_worker(store, handle_request=engine_with_odd_labels)
+    worker = make_worker(store, handle_request=engine_with_an_unknown_stage)
     reply = run_and_wait(worker, name, ["thresholding"])
     events = worker.run_state(reply.run_id).events
     assert [(event["type"], event["stage"], event["criterion"]) for event in events[:-1]] == [
-        ("issue", "thresholding", None), ("issue", "criterion 1 thresholding", None), ("stage_progress", "something else", None),
-        ("issue", "preprocessing", "2"), ("issue", "thresholding", "1"), ("issue", "exporting", None)]
+        ("issue", "thresholding", None), ("stage_progress", "something else", "2"), ("issue", "something else", "2"),
+        ("issue", "exporting", None)]
     assert events[-1]["type"] == "run_failed"
 
 
@@ -393,7 +389,7 @@ def test_cancel_gives_run_cancelled_and_leaves_the_stages_missing(project_with_i
 
 
 class StopsAfter(FakeEngine):
-    """FakeEngine that runs *stop* (given the context) when the progress label *label* reports that it is done."""
+    """FakeEngine that runs *stop* (given the context) the first time the progress of *label* counts something done."""
 
     def __init__(self, label, stop=lambda context: context.cancel()):
         super().__init__()
@@ -422,7 +418,7 @@ MISSING = {"preprocessing": "missing", "thresholding": "missing"}
 @pytest.mark.parametrize("stop, final_event", [(lambda context: context.cancel(), "run_cancelled"), (fail_the_run, "run_failed")])
 def test_a_run_that_stops_keeps_the_records_of_the_criteria_it_finished(chain_of_two, stop, final_event):
     store, name = chain_of_two
-    engine = StopsAfter("criterion 1", stop)
+    engine = StopsAfter("criteria", stop)       # the first criterion is done
     worker = make_worker(store, handle_request=engine)
     reply = run_and_wait(worker, name, ["exporting", "massing"])
     assert worker.run_state(reply.run_id).events[-1]["type"] == final_event
@@ -441,7 +437,7 @@ def test_a_stopped_run_does_not_record_the_output_of_an_earlier_run(chain_of_two
     run_and_wait(make_worker(store), name, ["exporting", "massing"])
     store.update_criterion(name, "1", values={"edge_taper": 1.0})
     store.update_criterion(name, "2", values={"edge_taper": 1.0})
-    run_and_wait(make_worker(store, handle_request=StopsAfter("criterion 1")), name, ["exporting", "massing"])
+    run_and_wait(make_worker(store, handle_request=StopsAfter("criteria")), name, ["exporting", "massing"])
     assert criterion_status(store, name) == {"1": CURRENT, "2": MISSING}
 
 
@@ -480,9 +476,10 @@ def test_the_session_is_created_once_and_released_after_every_run(project_with_i
 
 
 @pytest.mark.parametrize("error, error_type", [
-    (ConfigError("m", [ConfigFieldError("voxel_size", "too small")]), "ConfigError"),
+    (ConfigError("m", [ConfigFieldError("voxel_size", "too small", "too_small", ("voxel_size",), {"least": 1})]), "ConfigError"),
     (InputError("broken mesh"), "InputError"),
     (StageChainError("rerun preprocessing"), "StageChainError"),
+    (ViewRegionTooSmallError("view region 'Sea' holds no cell", region="Sea"), "ViewRegionTooSmallError"),
     (RuntimeError("boom"), "RuntimeError"),
 ])
 def test_failures_become_run_failed_events(project_with_inputs, error, error_type):
@@ -498,10 +495,12 @@ def test_failures_become_run_failed_events(project_with_inputs, error, error_typ
     last_event = worker.run_state(reply.run_id).events[-1]
     assert last_event["type"] == "run_failed" and last_event["error_type"] == error_type
     if isinstance(error, ConfigError):
-        assert last_event["field_errors"] == [{"field": "voxel_size", "message": "too small"}]
+        assert last_event["field_errors"] == [{"field": "voxel_size", "message": "too small", "code": "too_small",
+                                               "settings": ["voxel_size"], "values": {"least": 1}}]
         assert last_event["message"] == "m"
     else:
         assert last_event["field_errors"] == []
+    assert last_event["values"] == ({"region": "Sea"} if error_type == "ViewRegionTooSmallError" else {})
     if isinstance(error, StageChainError):
         assert last_event["message"] == "Results are out of date; run again from the start."
         assert stage_status(store, name) == ALL_MISSING

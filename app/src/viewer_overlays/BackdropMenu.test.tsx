@@ -1,4 +1,4 @@
-// The Backdrop button of the view's toolbar and its panel (design/backdrop-menu.md).
+// The Backdrop button of the view's toolbar and its panel.
 import { afterEach, expect, test, vi } from "vitest";
 import { BackdropMenu, type BackdropRow } from "./BackdropMenu";
 import { byRole, click, press, renderForTest, type, type RenderedOverlay } from "./render_for_test";

@@ -1,5 +1,5 @@
 // The Report card of Outputs: the view its 3D pictures are taken from, and the button that writes it. The report is written only when it is
-// asked for (user, 2026-12-27) and kept while the project is open, so it can be opened again as it was.
+// asked for (decided 2026-12-27) and kept while the project is open, so it can be opened again as it was.
 import { useId } from "react";
 import { messages } from "../messages";
 import { SettingTooltip } from "../settings_form/SettingTooltip";

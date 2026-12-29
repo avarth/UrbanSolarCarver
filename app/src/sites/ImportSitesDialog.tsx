@@ -1,5 +1,5 @@
-// The window of an outline import (design/site-import.md, section 7): what the file holds before anything is added. The closed
-// polylines found, each with its area, rise and holes (an outline inside another is its hole, design/site-holes.md); what was left
+// The window of an outline import: what the file holds before anything is added. The closed
+// polylines found, each with its area, rise and holes (an outline inside another is its hole); what was left
 // out; a warning when the outlines lie far from the other inputs in plan; Place on terrain, on by default while the project has
 // terrain; and Import n sites, which adds them as one undoable change.
 import { useId, useState, type FormEvent } from "react";

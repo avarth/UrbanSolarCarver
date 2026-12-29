@@ -1,4 +1,4 @@
-// The panel of the sun tool, under the view's toolbar in every workspace (user, 2026-11-07), opened and closed by the toolbar's sun
+// The panel of the sun tool, under the view's toolbar in every workspace (decided 2026-11-07), opened and closed by the toolbar's sun
 // button. Open, the view shows the year's sun path; a switch chooses Sun path only or Shadows at a time: a moment, one day on a year
 // strip (with the equinoxes and the solstices as presets) and one time on a day strip, each strip with a single handle, and where the
 // sun stands then; and at the end the clock the times are read in. The strips are the criteria panel's (ScaleStrip). Without a

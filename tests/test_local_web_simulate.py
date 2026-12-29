@@ -341,6 +341,7 @@ def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_th
     assert events[-1]["type"] == "run_finished"
     issues = [event for event in events if event["type"] == "issue"]
     assert [(issue["stage"], issue["study"], issue["code"]) for issue in issues] == [("simulate", large, "InputError")]
+    assert issues[0]["values"] == {}
     state, reason = state_of(store, "p", large)
     assert state == "refused" and reason == issues[0]["message"] and "A spacing of" in reason
     assert state_of(store, "p", small) == ("current", None)

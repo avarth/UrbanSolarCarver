@@ -1,4 +1,4 @@
-// Drawing a site outline (design/site-input.md), without the view: where the next point goes for a pointer position. The pointer
+// Drawing a site outline, without the view: where the next point goes for a pointer position. The pointer
 // snaps to the first point (to close the outline) and to the vertices and edges of the other sites, within SNAP_PIXELS on the
 // screen; Shift holds the new segment at a multiple of ANGLE_STEP_DEGREES from the previous one (from the x axis for the second
 // point). Points are in plan, in the input files' coordinates; *toScreen* gives a point's place on the screen in pixels.

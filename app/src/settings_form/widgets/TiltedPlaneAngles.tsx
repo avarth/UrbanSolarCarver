@@ -1,4 +1,4 @@
-// The plane angle of the angle rule (UX 7): one angle for every test surface, or one per compass direction the test surfaces
+// The plane angle of the angle rule: one angle for every test surface, or one per compass direction the test surfaces
 // face, in the engine's order [N, NE, E, SE, S, SW, W, NW]. Each can be typed as an angle or as a height-to-width ratio (rules
 // such as "1.5 times the street's width"): the ratio is turned into the angle at once, and the angle is all that is stored, so a
 // project opened again shows angles until the ratio is chosen again.

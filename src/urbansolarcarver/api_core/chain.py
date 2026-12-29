@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Collection, Iterable, Optional, Union
 
 from ..chain_config import ChainConfig, load_chain
-from ..run_context import Issue, RunContext, report_progress, run_context, stage_context
+from ..run_context import (
+    CRITERIA_PROGRESS, Issue, RunContext, criterion_context, report_progress, run_context, stage_context,
+)
 from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
 from ._stage_io import load_upstream
 from .exporting import ExportingResult, exporting
@@ -93,15 +95,6 @@ def _check_the_folders_it_reads(run_folder: Path, criteria, steps: list[_Criteri
         # A run that starts at exporting or massing builds from the last criterion's existing thresholding. (With
         # thresholding in the run, the last criterion is always thresholded again and builds from the new folder.)
         load_upstream(criterion_folder(run_folder, criteria[-1].id, "thresholding"), "thresholding")
-
-
-def _name_the_criterion(context: RunContext, first_new_issue: int, criterion_id: str) -> None:
-    """Re-label the issues the stages of one criterion reported, which carry only the stage's name, so that
-    ``criterion 2 (thresholding)`` tells which of the criteria the issue is about."""
-    for index in range(first_new_issue, len(context.issues)):
-        issue = context.issues[index]
-        if issue.stage in _CRITERION_STAGES:
-            context.issues[index] = replace(issue, stage=f"criterion {criterion_id} ({issue.stage})")
 
 
 def run_chain(
@@ -206,7 +199,7 @@ def run_chain(
         previous = None
         thresholding_run_ids = []
         for position, (criterion, step) in enumerate(zip(criteria, steps), start=1):
-            with stage_context(f"criterion {criterion.id}"):
+            with criterion_context(criterion.id), stage_context(CRITERIA_PROGRESS):
                 context.raise_if_cancelled()
                 report_progress(position - 1, len(criteria))
                 first_new_issue = len(context.issues)
@@ -223,7 +216,6 @@ def run_chain(
                 if "thresholding" in ran:
                     thresholding_run_ids.append(
                         thr.run_id if thr is not None else load_upstream(thr_folder, "thresholding").manifest.run_id)
-                _name_the_criterion(context, first_new_issue, criterion.id)
                 report_progress(position, len(criteria))
             criteria_results.append(PipelineResult(
                 preprocessing=pre, thresholding=thr, exporting=None, massing=None,

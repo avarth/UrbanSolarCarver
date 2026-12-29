@@ -1,4 +1,4 @@
-// The layers of the 3D view and how each is drawn (UX 8.2). A builder returns a three.js object whose hooks (layer_hooks.ts) tell the
+// The layers of the 3D view and how each is drawn. A builder returns a three.js object whose hooks (layer_hooks.ts) tell the
 // scene what it needs: a summary for the accessible name, applyTheme(theme) for colours that follow the viewport theme, and for some
 // layers setSeeThrough(on) or hoverLabel(intersection). Every material is made dimmable (out of date: faded and desaturated).
 import * as THREE from "three";
@@ -25,7 +25,7 @@ import { GRID, squareRanges, type Square } from "./view_squares";
 export type LayerName = "max_volume" | "base_volume" | "test_surfaces" | "skipped_surfaces" | "context" | "terrain" | "base_image" | "kept_voxels" | "carved_voxels" | "carved_by_criterion" | "sun_path" |
   "sky_dome" | "view_features" | "view_targets" | "view_stroke" | "view_pointer" | "set_highlight" | "envelope" | "building_massing" | "massing_room" | "massing_received" | "massing_outside" | "study_values" | "inspect_surfaces" | "sun_study";
 
-/** The layers in the order of UX 8.2, which the layers menu and the accessible name follow; then the study of Simulate, the surface
+/** The layers in the order that the layers menu and the accessible name follow; then the study of Simulate, the surface
  * orientation of Inspect and the sun path of Simulate's sun tool. */
 export const LAYER_NAMES: readonly LayerName[] = ["max_volume", "base_volume", "test_surfaces", "skipped_surfaces", "context", "terrain", "base_image", "kept_voxels", "carved_voxels", "carved_by_criterion",
   "sun_path", "sky_dome", "view_features", "view_targets", "view_stroke", "view_pointer", "set_highlight", "envelope", "building_massing", "massing_room", "massing_received", "massing_outside", "study_values", "inspect_surfaces", "sun_study"];
@@ -39,7 +39,7 @@ const GHOST_OPACITY = 0.15;
 const SOFT_EDGE_OPACITY = 0.15;
 const DOTTED_EDGE_OPACITY = 0.45;       // the maximum volume above a base height
 const GHOST_EDGE_OPACITY = 0.3;
-const MAX_VOLUME_FILL_OPACITY = 0.2;    // the see-through solid of the maximum volume in Inputs (newcomer audit 2026-12-17)
+const MAX_VOLUME_FILL_OPACITY = 0.2;    // the see-through solid of the maximum volume in Inputs (2026-12-17)
 const MAX_VOLUME_GHOST_FILL_OPACITY = 0.07;
 const SEE_THROUGH_ENVELOPE_OPACITY = 0.3;
 const SEE_THROUGH_EDGE_OPACITY = 0.2;
@@ -61,7 +61,7 @@ const BAND_ACTIVE_OPACITY = 0.7;           // the feature active in the Distant 
 const BAND_SHADED_OPACITY = 0.7;           // the squares shaded by what is still seen: strong enough for the ramp to read on either viewport
 const BAND_UNSEEN_OPACITY = 0.15;          // a square no test point sees on an empty site: faint, so it reads as no value, not as one of the ramp
 const BAND_FAINTER_OPACITY = BAND_OPACITY / 3;      // a feature of the project the shown criterion does not keep in view
-// The spotlight is a light drawing aid, not a shadow (the author, 2026-11-29): at most these strengths at the pointer
+// The spotlight is a light drawing aid, not a shadow (decided 2026-11-29): at most these strengths at the pointer
 const BAND_GRID_OPACITY = 0.3;             // the grid lines: one pixel, the theme's muted line colour
 const BAND_HORIZON_OPACITY = 0.5;
 const SPOTLIGHT_FULL_DEG = 12;             // the grid, the horizon line and the grey picture: full within this angle of the pointed direction
@@ -124,8 +124,8 @@ export function applyLayerAppearance(object: THREE.Object3D, opacityFactor: numb
 
 /**
  * How a dimmed (out of date) layer is drawn: [opacity factor, desaturation]. Most layers fade to a grey at 35 %. A study's values
- * turn full grey and stay opaque, so the test surfaces under them do not show through (user, 2026-10-28: grey at 35 % read as colours
- * that had not followed the range; user, 2026-11-07: colours muted part of the way read as nuance, not as out of date).
+ * turn full grey and stay opaque, so the test surfaces under them do not show through (decided 2026-11-07: grey at 35 % read as colours
+ * that had not followed the range, and colours muted part of the way read as nuance, not as out of date).
  */
 export function dimmedAppearance(name: LayerName): [number, number] {
   return name === "study_values" ? [1, 1] : [0.35, 1];
@@ -180,10 +180,10 @@ function dottedEdges(geometry: THREE.BufferGeometry, colour: string, baseOpacity
 }
 
 /**
- * The maximum volume: a light see-through solid under dotted edges, both fainter in the later steps (user, 2026-11-08; the solid
- * from the newcomer audit of 2026-12-17, so the volume to carve reads as a mass and not only as lines). The solid is in the ink of the theme, as the edges, so it reads on both backgrounds; it writes no depth,
+ * The maximum volume: a light see-through solid under dotted edges, both fainter in the later steps (decided 2026-11-08; the solid
+ * since 2026-12-17, so the volume to carve reads as a mass and not only as lines). The solid is in the ink of the theme, as the edges, so it reads on both backgrounds; it writes no depth,
  * so the voxels inside it still draw, and casts no shadow in the sun tool. The opaque solid is the base volume's layer
- * (baseVolumeLayer, design/base-height.md).
+ * (baseVolumeLayer).
  */
 export function maxVolumeLayer(geometry: THREE.BufferGeometry, appearance: MaxVolumeAppearance): THREE.Object3D {
   const ghost = appearance === "ghost";
@@ -568,7 +568,7 @@ export function volumeOutline(geometry: THREE.BufferGeometry): VolumeOutline {
 }
 
 /**
- * The parts of the maximum volume's edges drawn over the carved voxels (UX 8.2): its top edges, at its highest z, and the
+ * The parts of the maximum volume's edges drawn over the carved voxels: its top edges, at its highest z, and the
  * vertical edges that face the camera (outward normal toward it), from the kept top up. Bottom edges and the vertical edges at
  * the back are left out: above the kept voxels nothing hides them.
  */
@@ -855,7 +855,7 @@ function addArrow(segments: number[], centre: Point3, normal: Point3, area: numb
 }
 
 /**
- * The orientation of test surfaces files in Inspect (UX 8.2): each file is two meshes on one geometry, the front faces in the test
+ * The orientation of test surfaces files in Inspect: each file is two meshes on one geometry, the front faces in the test
  * surface colour and the back faces in the orange of --colour-surface-back, so which way each surface faces shows at a glance. A
  * surface in *turned* is drawn turned, its triangles wound the other way in the index. A file that is not selected is drawn at 35 %
  * strength. With *arrows*, one arrow per surface runs from its centre along its normal (against it when turned), 0.3 sqrt(area) m
@@ -1194,7 +1194,7 @@ export interface ViewTargetsOptions {
   shades?: readonly ViewTargetShade[];
 }
 
-// The hatch of a view target: diagonal lines on the screen, so they keep their spacing at any distance (user, 2026-12-12: outlines alone
+// The hatch of a view target: diagonal lines on the screen, so they keep their spacing at any distance (decided 2026-12-12: outlines alone
 // were too weak)
 export const HATCH_PERIOD_PIXELS = 7;        // from one line to the next, measured along the screen's x
 export const HATCH_LINE_PIXELS = 2;          // the width of a line, the same way

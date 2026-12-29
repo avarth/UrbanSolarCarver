@@ -3,7 +3,7 @@
 import { formatNumber, formattedNumber, groupedDigits, withUnit } from "../format_numbers";
 import { messages } from "../messages";
 import { columnOf } from "../viewer/study_values";
-import { DEFAULT_PERSON_HEIGHT, DEFAULT_STANDING_SLOPE, type Viewpoint } from "../viewer/viewpoint";
+import type { Viewpoint } from "../viewer/viewpoint";
 import { WITHOUT_CONTEXT, type ViewCase, type ViewStudyCard } from "./view_study_card";
 
 /** A percentage, whole; one between 0 and 1 % with a decimal, so a small view does not read as none. */
@@ -33,7 +33,7 @@ export function unsuitableText(viewpoint: Viewpoint, share: number, maxSlope: nu
 /** What makes the figures of *card* questionable: surfaces that do not suit the viewpoint, and slopes with nothing under them.
  *  *exclusionsListed*: the page already lists the surfaces left out, so only those that are counted are warned of. */
 export function viewWarningsOf(card: ViewStudyCard, exclusionsListed = false): string[] {
-  const unsuitable = exclusionsListed && !card.included ? null : unsuitableText(card.viewpoint, card.unsuitableShare, card.method?.standing_max_slope_deg ?? DEFAULT_STANDING_SLOPE, card.included);
+  const unsuitable = exclusionsListed && !card.included ? null : unsuitableText(card.viewpoint, card.unsuitableShare, card.method.standing_max_slope_deg, card.included);
   return [...(unsuitable === null ? [] : [unsuitable]),
           ...(card.unsupportedShare >= 0.01 ? [messages.viewUnsupportedSlope(viewPercent(card.unsupportedShare * 100))] : [])];
 }
@@ -47,13 +47,12 @@ export function viewResultWarningsOf(card: ViewStudyCard): string[] {
 
 /** The viewpoint of *card* as a line: "Standing person, 1.5 m above the surface". */
 export function viewpointLineOf(card: ViewStudyCard): string {
-  return messages.viewpointLine[card.viewpoint](withUnit(formattedNumber(card.method?.person_height_m ?? DEFAULT_PERSON_HEIGHT), messages.units.metres));
+  return messages.viewpointLine[card.viewpoint](withUnit(formattedNumber(card.method.person_height_m), messages.units.metres));
 }
 
-/** The rules and tolerances *card* was calculated with, as names and values; none for a result that does not record them. */
+/** The rules and tolerances *card* was calculated with, as names and values. */
 export function viewMethodOf(card: ViewStudyCard): [string, string][] {
   const { method } = card, words = messages.viewMethod;
-  if (method === null) return [];
   const metres = (value: number) => withUnit(formattedNumber(value), messages.units.metres);
   const ofSurface = card.viewpoint === "surface", ofOpenView = method.feature_cell_deg === null;
   return [

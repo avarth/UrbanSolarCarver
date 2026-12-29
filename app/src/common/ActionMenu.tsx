@@ -1,4 +1,4 @@
-// A menu of actions behind a button (R2 7.2): a project's (ProjectMenu) and a criterion card's. It opens on a click, Enter, Space or
+// A menu of actions behind a button: a project's (ProjectMenu) and a criterion card's. It opens on a click, Enter, Space or
 // the down arrow with the focus on its first item; the arrow keys, Home and End move through it; Escape closes it and gives the
 // focus back to its button; Tab or a press elsewhere closes it. It is placed in the window under its button (above it when the room
 // below is too short), so a scrolling list never clips it, and it closes when the page scrolls or the window is resized. An item

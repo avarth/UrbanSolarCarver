@@ -1,5 +1,5 @@
 // What the 3D view draws of the project's surface sets: each set as the criterion in question uses it (surface_set_drawing.ts), the
-// layer menu's tick of each, and the set whose row is pointed at in a list (design/surface-set-hover.md).
+// layer menu's tick of each, and the set whose row is pointed at in a list.
 import { useState } from "react";
 import type { BufferGeometry } from "three";
 import type { CriterionEntry, InputFileInfo } from "../api_client/client";

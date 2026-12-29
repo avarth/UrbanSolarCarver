@@ -1,6 +1,6 @@
-// The parts that show and start runs (UX 5.5 to 5.7, 6): the criterion's carving rule, the Envelope and massing and Export steps,
+// The parts that show and start runs: the criterion's carving rule, the Envelope and massing and Export steps,
 // their buttons (Run analysis and Build envelope pinned under the steps in Criteria, with the progress of a carving
-// update; Build envelope and Build massing in the two parts of their step, R2 5), the progress under the button that started a run, and what
+// update; Build envelope and Build massing in the two parts of their step), the progress under the button that started a run, and what
 // the 3D view draws of the results (dimmed while out of date or replaced, listed as missing after a run that stopped before their
 // stage). ProjectWorkspace gives them the project's form, stage status and run loop; the results are fetched here and again as
 // each stage of a run is done.
@@ -142,7 +142,7 @@ const NO_EARLIER_CRITERIA = { ids: [], everyCarvingCurrent: true };
 
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
-  /** The Outputs workspace's panel: the mesh format, every file to take away, the envelope's and the massing's (design/workspace-modes.md), and the project report. */
+  /** The Outputs workspace's panel: the mesh format, every file to take away, the envelope's and the massing's, and the project report. */
   outputs: (options: OutputsOptions) => ReactNode;
   /** The project report, over the view of Outputs; null while it is not open. */
   outputsOverlay: ReactNode;
@@ -251,7 +251,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   const changeSettings = (values: Record<string, unknown>) => dispatch({ type: "values_changed", values });
 
   // A build reads the carving of every criterion, so it waits while the analysis of any is out of date: it would run that analysis
-  // first, which only Run analysis starts (M10). The first reason that blocks a run comes first, as for Run analysis.
+  // first, which only Run analysis starts. The first reason that blocks a run comes first, as for Run analysis.
   // Before any analysis has run nothing changed: the reason says to run it (Develop's Build massing shows it on a new project).
   const neverAnalysed = stages.preprocessing === "missing";
   const buildWait = chainAnalysisOutOfDate ? context.buildWaitReason ?? (neverAnalysed ? messages.buildWaitsForFirstAnalysis : messages.buildWaitsForAnalysis) : null;
@@ -279,7 +279,7 @@ export function useResultSteps(context: ResultStepsContext): ResultSteps {
   };
   // A format change rebuilds the parts that exist (the envelope, the massing or both), so every file is in the new format at once.
   // They read the carving: while Carving is locked the format is stored and the parts keep their out-of-date marks, as the build
-  // buttons wait (M10).
+  // buttons wait.
   const formatRunReason = buildWait;
   const changeMeshFormat = async (format: string) => {
     const outcome = await changeAndSave({ final_mesh_format: format });

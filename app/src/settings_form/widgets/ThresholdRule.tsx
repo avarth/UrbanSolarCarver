@@ -1,4 +1,4 @@
-// The threshold setting (UX 5.5, 7). In time-based mode it is Shade allowed per voxel, a cutoff in m²·h. In the weighted modes it is the
+// The threshold setting. In time-based mode it is Shade allowed per voxel, a cutoff in m²·h. In the weighted modes it is the
 // Carving rule, which is not chosen here: the field names it, or gives the cutoff a config holds.
 import { messages } from "../../messages";
 import { formattedNumber, withUnit } from "../../format_numbers";

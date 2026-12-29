@@ -1,4 +1,4 @@
-// The drawn context blocks in the Context box (design/context-blocks.md), laid out as the Sites table: a row each with its name
+// The drawn context blocks in the Context box, laid out as the Sites table: a row each with its name
 // (renamed by a double click), its height typed in a column (Enter or leaving the field stores it), and a menu of Edit (its outline
 // in the 3D view, with the site editor), Draw hole, Place on terrain where there is a terrain, and Remove. The block being edited is
 // marked and scrolled into view; past five rows the rows scroll. A change the service refuses puts the row back as it was; the
@@ -31,7 +31,7 @@ export interface ContextBlocksListProps {
   /** The last change of the blocks can be taken back (a removal by mistake); Undo shows under the rows while it can. */
   canUndo: boolean;
   onUndo: () => void;
-  /** The block whose row the pointer or the keyboard focus is in, which the view draws (design/site-block-hover.md); null: none. */
+  /** The block whose row the pointer or the keyboard focus is in, which the view draws; null: none. */
   onPointed: (index: number | null) => void;
 }
 

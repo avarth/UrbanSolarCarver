@@ -84,9 +84,9 @@ test("an empty automatic setting starts its hollow handle at the value the engin
   rendered.rerender(<SettingField view={viewOf("carving", "max_slope_deg")} form={timeBased} onChange={onChange} />);
   expect(slider().value).toBe("90");
   expect(slider().getAttribute("aria-valuetext")).toBe("automatic, off");
-  // Without the engine's number (a description of this test's own that gives none) the handle waits in the middle, and the value stays empty.
+  // Without the engine's number (a schema of this test's own that gives none) the handle waits in the middle, and the value stays empty.
   const withoutNumber = initialFormState({
-    schema: { ...SCHEMA, properties: { ...SCHEMA.properties, score_smoothing: { ...SCHEMA.properties.score_smoothing, description: "Radius of the blur." } } },
+    schema: { ...SCHEMA, properties: { ...SCHEMA.properties, score_smoothing: { ...SCHEMA.properties.score_smoothing, automatic_voxels: undefined } } },
     modes: MODES, settings: { mode: "daylight" }, gridPlan: null });
   rendered.rerender(<SettingField view={viewOf("carving", "score_smoothing")} form={withoutNumber} onChange={onChange} />);
   expect(slider().value).toBe("2.5");

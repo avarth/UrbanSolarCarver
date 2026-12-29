@@ -1,6 +1,6 @@
-// Orientation aids of UX 8.1: the compass needle and the axis gizmo, drawn by the overlays from these angles. North is the USC
+// Orientation aids of the 3D view: the compass needle and the axis gizmo, drawn by the overlays from these angles. North is the USC
 // north_deg: degrees clockwise from +Y. Camera yaw is the clockwise turn of the view about Z from the top view with +Y up the
-// screen; camera elevation is how far the view looks down, 90 in the top view. There is no north arrow on the ground (R2 2): the
+// screen; camera elevation is how far the view looks down, 90 in the top view. There is no north arrow on the ground: the
 // compass overlay and, when chosen, the compass ring (compass_ring.ts) show north.
 
 const DEGREES = Math.PI / 180;

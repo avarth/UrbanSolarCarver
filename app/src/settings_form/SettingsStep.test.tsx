@@ -1,9 +1,10 @@
 import { useReducer } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { ApiError } from "../api_client/client";
+import { ApiError, type FieldErrorReply } from "../api_client/client";
 import { SERVICE_CRITERION_KEYS as CRITERION_KEYS, SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { formReducer, initialFormState, type FormState } from "./form_state";
-import { gridLineOf, roughDuration } from "./SettingField";
+import { gridLineOf, roughDuration, SettingField } from "./SettingField";
+import { settingView } from "./presentation";
 import { click, renderForTest, type, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import type { SaveOutcome } from "./form_state";
 import {
@@ -27,7 +28,7 @@ function form(gridPlan = PLAN_WITHIN_BUDGET): FormState {
   return initialFormState({ schema: SCHEMA, modes: MODES, settings: { mode: "time-based" }, gridPlan });
 }
 
-function rejected(fieldErrors: { field: string | null; message: string }[], gridPlan: typeof PLAN_OVER_BUDGET | null = null): FormState {
+function rejected(fieldErrors: FieldErrorReply[], gridPlan: typeof PLAN_OVER_BUDGET | null = null): FormState {
   return formReducer(form(), { type: "save_rejected", reply: { field_errors: fieldErrors, grid_plan: gridPlan } });
 }
 
@@ -57,9 +58,9 @@ test("Run analysis says what blocks it, in order: a run, the inputs, the weather
     .toBe("Fix the voxel size in Project settings to run the analysis");
   expect(runAnalysisBlocker(conditions({ form: rejected([{ field: "end_day", message: "no such day" }]) })))
     .toBe("Fix the analysis period to run the analysis");
-  expect(runAnalysisBlocker(conditions({ form: rejected([{ field: null, message: "Value error, ray_batch_size must be larger than voxel_size" }]) })))
+  expect(runAnalysisBlocker(conditions({ form: rejected([{ field: null, message: "ray_batch_size must be larger than voxel_size", settings: ["ray_batch_size", "voxel_size"] }]) })))
     .toBe("Fix the rays per batch in Project settings to run the analysis");
-  expect(runAnalysisBlocker(conditions({ form: rejected([{ field: null, message: "Value error, the settings do not fit together" }]) })))
+  expect(runAnalysisBlocker(conditions({ form: rejected([{ field: null, message: "the settings do not fit together" }]) })))
     .toBe("Fix the settings in Project settings to run the analysis");
   expect(runAnalysisBlocker(conditions({ warmUpState: "running" }))).toBe("Waiting for the GPU to be ready");
   expect(runAnalysisBlocker(conditions({ warmUpState: null }))).toBe("Waiting for the GPU to be ready");
@@ -79,7 +80,7 @@ test("a grid over the budget: the voxel count, the budget and the size to use, i
 });
 
 test("a message that names no setting is shown for the step; during a run the fields are disabled with the reason", () => {
-  rendered = renderForTest(<SettingsStep form={rejected([{ field: null, message: "Value error, the settings do not fit together" }])} onChange={() => {}}
+  rendered = renderForTest(<SettingsStep form={rejected([{ field: null, message: "the settings do not fit together" }])} onChange={() => {}}
                                          disabledReason="A run is in progress" />);
   expect(rendered.container.querySelector(".step-error")!.textContent).toBe("The settings do not fit together");
   expect(rendered.container.textContent).toContain("A run is in progress");
@@ -125,7 +126,7 @@ test("Run analysis starts the run only after the waiting change was saved, or wh
 
 test("an error of the whole config outlines the settings it names, opens their fold, and leaves the grid line under Voxel size", () => {
   const fieldOf = (label: string) => [...rendered!.container.querySelectorAll(".setting-field")].find((field) => field.textContent!.startsWith(label))!;
-  const crossFieldError = { field: null, message: "Value error, ray_batch_size (1) must be larger than voxel_size (1 m)" };
+  const crossFieldError = { field: null, message: "ray_batch_size (1) must be larger than voxel_size (1 m)", settings: ["ray_batch_size", "voxel_size"] };
   // A refusal of the stored voxel size (another setting changed): the grid line is the one of that voxel size.
   rendered = renderForTest(<SettingsStep form={rejected([crossFieldError])} onChange={() => {}} disabledReason={null} />);
   expect(rendered.container.querySelector(".step-error")).toBeNull();
@@ -144,7 +145,7 @@ test("an error of the whole config outlines the settings it names, opens their f
 test("the settings to fix are counted by the step whose field holds them; messages for no field count where their form's settings are", () => {
   const criterion = rejected([{ field: "max_slope_deg", message: "Input should be greater than 0" },
                               { field: "start_day", message: "a" }, { field: "end_day", message: "b" },
-                              { field: null, message: "Value error, the settings do not fit together" }]);
+                              { field: null, message: "the settings do not fit together" }]);
   const shared = rejected([{ field: "voxel_size", message: "too many voxels" }, { field: "min_plate_dimension", message: "Input should be greater than 0" }]);
   // The period and the slope limit (one each) and the message for no field are the criterion's; the voxel size is the project settings'.
   expect(settingsToFixByPlace(shared, criterion, CRITERION_KEYS)).toEqual({ criteria: 3, project_settings: 1, develop: 1 });
@@ -165,14 +166,13 @@ test("a step that cannot be used yet still shows its settings to fix, so they ca
   expect(rendered.container.querySelector(".setting-field")).toBeNull();
 });
 
-const REMOVED_RULE = "Value error, threshold method 'headtail' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
-  + "or in the view mode 'view_kept' or 'view_from_height'.";
+const REMOVED_RULE = { field: "threshold", message: "any words", code: "threshold_method_removed", settings: ["threshold"], values: { method: "headtail" } };
 const REMOVED_RULE_TEXT = "The carving rule stored for this criterion no longer exists. Set a performance to keep to replace it.";
 
 /** A Daylight criterion whose stored rule the engine refused. */
 function withRemovedRule(): FormState {
   const opened = initialFormState({ schema: SCHEMA, modes: serviceModes("daylight"), settings: { mode: "daylight", threshold: { method: "headtail" } }, gridPlan: null });
-  return formReducer(opened, { type: "save_rejected", reply: { field_errors: [{ field: "threshold", message: REMOVED_RULE }], grid_plan: null } });
+  return formReducer(opened, { type: "save_rejected", reply: { field_errors: [REMOVED_RULE], grid_plan: null } });
 }
 
 test("a refused carving rule of a weighted criterion never carved is fixed in its performance to keep, which is empty and replaces the rule", () => {
@@ -236,7 +236,7 @@ test("with several criteria the reasons Criteria gives about the shown criterion
   expect(runAnalysisBlocker(conditions({ ...named, hasWeatherFile: false }))).toBe("Add a weather file in Inputs to run Daylight on roofs");
   const slopeRefused = rejected([{ field: "max_slope_deg", message: "Input should be greater than 0" }]);
   expect(runAnalysisBlocker(conditions({ ...named, form: slopeRefused }))).toBe("Fix the steepest slope of the envelope of Daylight on roofs to run the analysis");
-  const criterionMessage = { stepErrorsByPlace: { project_settings: [], criteria: ["Value error, the settings do not fit together"] } };
+  const criterionMessage = { stepErrorsByPlace: { project_settings: [], criteria: ["the settings do not fit together"] } };
   expect(runAnalysisBlocker(conditions({ ...named, ...criterionMessage }))).toBe("Fix the settings of Daylight on roofs to run the analysis");
   // A shared setting is named with its place, as with one criterion: it belongs to no criterion.
   const voxelSizeRefused = rejected([{ field: "voxel_size", message: "too many voxels" }], PLAN_OVER_BUDGET);
@@ -244,9 +244,9 @@ test("with several criteria the reasons Criteria gives about the shown criterion
 });
 
 test("a message for no field is told as above in its own step, and with the place's name in the other", () => {
-  const criterionMessage = { stepErrorsByPlace: { project_settings: [], criteria: ["Value error, the settings do not fit together"] } };
+  const criterionMessage = { stepErrorsByPlace: { project_settings: [], criteria: ["the settings do not fit together"] } };
   expect(runAnalysisBlocker(conditions(criterionMessage))).toBe("Fix the settings above to run the analysis");
-  const sharedMessage = { stepErrorsByPlace: { project_settings: ["Value error, the grid does not fit"], criteria: [] } };
+  const sharedMessage = { stepErrorsByPlace: { project_settings: ["the grid does not fit"], criteria: [] } };
   expect(runAnalysisBlockOf(conditions(sharedMessage)))
     .toEqual({ reason: "Fix the settings in Project settings to run the analysis", settingsElsewhere: "project_settings" });
 });
@@ -289,6 +289,20 @@ test("under Voxel size a quiet line gives the sample spacing the engine uses, ha
   expect(notesUnder("voxel_size")[1]).toBe("Test surfaces sampled every 0.125\u00a0m");
   expect(rendered.container.querySelector('[data-setting="grid_step"]')).toBeNull();
   expect(fieldNamed("voxel_size").querySelector("[role='status']")).toBeNull();      // nothing is lowered any more, so nothing to announce
+});
+
+test("the mesh formats offered are those of the schema; one without a name of its own is shown in capitals", () => {
+  const start = form(), { final_mesh_format } = start.schemaProperties;
+  const schemaProperties = { ...start.schemaProperties, final_mesh_format: { ...final_mesh_format, enum: ["ply", "obj", "fbx"] } };
+  rendered = renderForTest(<SettingField view={settingView("final_mesh_format", start.mode)} form={{ ...start, schemaProperties }} onChange={() => {}} />);
+  expect([...rendered.container.querySelectorAll("input")].map((input) => input.value)).toEqual(["ply", "obj", "fbx"]);
+  expect(rendered.container.textContent).toContain("FBX");
+});
+
+test("the sample spacing is the share of the voxel size that the schema gives", () => {
+  const start = form(), { grid_step } = start.schemaProperties;
+  rendered = renderForTest(<SettingsStepWithItsForm start={{ ...start, schemaProperties: { ...start.schemaProperties, grid_step: { ...grid_step, automatic_voxels: 0.25 } } }} />);
+  expect(notesUnder("voxel_size")[1]).toBe("Test surfaces sampled every 0.25\u00a0m");
 });
 
 test("the line keeps its place under an over-budget voxel size, and before the grid is planned", () => {

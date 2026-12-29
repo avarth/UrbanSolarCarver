@@ -1,4 +1,4 @@
-// The voxel budget of the analysis (UX 5.4, 11): a grid with more voxels than preprocessing can score is refused, and the
+// The voxel budget of the analysis: a grid with more voxels than preprocessing can score is refused, and the
 // message names the smallest voxel size that fits. The grid is cubic, so the count goes with the cube of the voxel size.
 import type { GridPlanReply } from "../api_client/client";
 

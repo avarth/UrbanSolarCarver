@@ -1,5 +1,5 @@
 """A kept volume (``kept_volume_path``): the occupied voxels whose centres lie inside it are never carved, and the
-threshold is taken over the other voxels only (design/base-height.md). Daylight mode on the chain test box, CPU."""
+threshold is taken over the other voxels only. Daylight mode on the chain test box, CPU."""
 import json
 
 import numpy as np

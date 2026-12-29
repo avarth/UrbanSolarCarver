@@ -1,4 +1,4 @@
-// The sun tool (user, 2026-10-28: the traditional study of a project's massing with the sun; in every workspace since 2026-11-07):
+// The sun tool, the traditional study of a project's massing with the sun, in every workspace:
 // while it is open, the year's sun path with a day, and, chosen on a switch, the shadows at a moment (a day and a time), the times read
 // in the clock chosen. The Sun panel sets them and the 3D view draws them; a closed tool draws nothing. It reads GET sun-chart and
 // sun-positions while the tool is open and the project has a location, typed or from its weather file. The hours of sun over a period
@@ -29,7 +29,7 @@ export const SUN_VIEWS: readonly SunView[] = ["none", "shadows"];
 
 export interface SunStudySettings {
   timeBasis: TimeBasis;
-  /** The sun tool is open: the sun path and the view are drawn (user, 2026-10-28: opening the tool shows them). */
+  /** The sun tool is open: the sun path and the view are drawn. */
   open: boolean;
   view: SunView;
   /** The moment: the day of the sun path and of the shadows, and the time (minute of the day). */

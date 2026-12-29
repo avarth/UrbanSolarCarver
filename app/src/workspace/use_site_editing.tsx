@@ -1,7 +1,7 @@
-// The sites and the context blocks as the Site section edits them. A site as the input (design/site-input.md): the tile that chooses
-// between a maximum volume file and drawn sites, the site box, the site editor and picker in the 3D view, holes (design/site-holes.md),
-// outlines imported from DXF and OBJ files and placed on the terrain (design/site-import.md). Drawn context blocks
-// (design/context-blocks.md): Draw block, the list under the context files and the block editor. One of the two tools at a time: a site
+// The sites and the context blocks as the Site section edits them. A site as the input: the tile that chooses
+// between a maximum volume file and drawn sites, the site box, the site editor and picker in the 3D view, holes,
+// outlines imported from DXF and OBJ files and placed on the terrain. Drawn context blocks:
+// Draw block, the list under the context files and the block editor. One of the two tools at a time: a site
 // tool started ends the block tool, and the reverse. The test surfaces drawn on the ground share the editor (use_ground_surfaces.ts);
 // the workspace chooses which tool the view shows.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -25,7 +25,7 @@ import type { ContextBlocksInput, InputFiles, SitesInput } from "./use_input_fil
 
 /** The height of a project's first site, in m. */
 export const DEFAULT_SITE_HEIGHT = 30;
-// A drawn context block starts this high, in m (design/context-blocks.md).
+// A drawn context block starts this high, in m.
 const NEW_BLOCK_HEIGHT = 10;
 
 /** The first "Block N" not taken by a block. */
@@ -82,7 +82,7 @@ export interface SiteEditing {
   blockEditor: ((scene: ViewerScene) => ReactNode) | null;
   siteEditor: ((scene: ViewerScene) => ReactNode) | null;
   sitePicker: ((scene: ViewerScene) => ReactNode) | null;
-  /** The site or block whose row is pointed at, as the view draws it (design/site-block-hover.md), in local coordinates; null when no
+  /** The site or block whose row is pointed at, as the view draws it, in local coordinates; null when no
    *  row is, or when it is the one being edited (the editor shows it). */
   pointedShape: BufferGeometry | null;
 }
@@ -105,7 +105,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
     setSiteToolSeen(siteTool);
     if (siteTool !== null && blockTool !== null) setBlockTool(null);
   }
-  // An outline file read and shown in the import window (design/site-import.md), and what the last import or placing said
+  // An outline file read and shown in the import window, and what the last import or placing said
   const [importing, setImporting] = useState<{ found: OutlinesReply; busy: boolean } | null>(null);
   const [siteNote, setSiteNote] = useState<{ text: string; warning: boolean } | null>(null);
   const [maxVolumeChosen, setMaxVolumeChosen] = useState(false);
@@ -129,7 +129,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
   // The height a new site gets: the last site's, or more when the site rises more
   const newSiteHeight = (points: SitePoint[]) => Math.max(lastHeight, Math.ceil(siteRise(points) + 1));
   // Draw makes a new site; Draw hole in a site's editor draws a hole of that site, its vertices at the site's lowest elevation
-  // (user, 2026-11-12: holes are drawn on purpose, and sites may not overlap or nest, which the service refuses). One save, one undo;
+  // (decided 2026-11-12: holes are drawn on purpose, and sites may not overlap or nest, which the service refuses). One save, one undo;
   // a refused hole leaves the drawing open with the reason.
   const finishDrawing = (points: SitePoint[]) => {
     if (siteTool?.kind === "draw_hole") {
@@ -144,7 +144,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
     const added = [...siteInput.sites, { name: nextSiteName(siteInput.sites), points, height: newSiteHeight(points) }];
     return siteInput.save(added).then((refused) => { if (refused === null) setSiteTool({ kind: "edit", index: added.length - 1 }); return refused; });
   };
-  // A site lying wholly inside another made that one's hole, and a hole made a site again or deleted (design/site-holes.md): one save each
+  // A site lying wholly inside another made that one's hole, and a hole made a site again or deleted: one save each
   const makeHoleOf = (index: number, outerIndex: number) => {
     const inner = siteInput.sites[index], outer = siteInput.sites[outerIndex];
     if (!inner || !outer) return;
@@ -157,7 +157,7 @@ export function useSiteEditing({ siteInput, contextBlocks, files, origin, contex
     void changeSite(index, withRings(site, ringsOf(site).filter((_, ring) => ring !== hole + 1)));
   };
 
-  // Sites from DXF and OBJ files and Place on terrain (design/site-import.md): the service reads and places the outlines; they are
+  // Sites from DXF and OBJ files and Place on terrain: the service reads and places the outlines; they are
   // added here as one undoable change, as a drawing adds a site
   const hasTerrain = files.terrain.length > 0;
   // Each vertex of the rings (an outline and its holes) takes the terrain's height below it, in one request

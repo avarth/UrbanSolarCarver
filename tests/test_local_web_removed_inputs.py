@@ -1,4 +1,4 @@
-"""Removed inputs are kept under inputs/removed/<role>/ and can be added back (user, 2026-11-09)."""
+"""Removed inputs are kept under inputs/removed/<role>/ and can be added back (decided 2026-11-09)."""
 import pytest
 import trimesh
 

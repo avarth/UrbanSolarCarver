@@ -44,7 +44,7 @@
       },
       "SiteRules": {
         "additionalProperties": false,
-        "description": "Develop's rules of one drawn site while they are set per site (design/develop-workspace.md); each empty: no limit.",
+        "description": "Develop's rules of one drawn site while they are set per site; each empty: no limit.",
         "properties": {
           "floor_area_ratio": {
             "anyOf": [
@@ -371,7 +371,12 @@
       "final_mesh_format": {
         "default": "ply",
         "description": "Extension for the envelope mesh and the massing plates (massing writes plates.obj as well). One of {'ply','obj','stl','glb'}",
-        "pattern": "^(ply|obj|stl|glb)$",
+        "enum": [
+          "ply",
+          "obj",
+          "stl",
+          "glb"
+        ],
         "title": "Final Mesh Format",
         "type": "string"
       },
@@ -563,6 +568,7 @@
             "type": "null"
           }
         ],
+        "automatic_voxels": 0.5,
         "default": null,
         "description": "Surface sampling spacing (m), at most voxel_size. None (default): half the voxel size.",
         "title": "Grid Step"
@@ -577,6 +583,20 @@
       "sun_steps_per_hour": {
         "default": 12,
         "description": "time-based only: sun positions sampled per hour of the analysis period (Ladybug timestep: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60). The sun moves ~15° of azimuth per hour, so sparse sampling leaves gaps between ray sheets where mass survives while still shading the protected surface between samples. 12 (5 min) closes the gaps for 1 m voxels at ~40 m; ray count grows linearly with this value. Scores are divided by this value, so the m²·h scale (and a numeric threshold) does not depend on it.",
+        "enum": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          10,
+          12,
+          15,
+          20,
+          30,
+          60
+        ],
         "title": "Sun Steps Per Hour",
         "type": "integer"
       },
@@ -652,6 +672,7 @@
             "type": "null"
           }
         ],
+        "automatic_voxels": 1.1,
         "default": null,
         "description": "Radius (meters) of the Gaussian blur applied to the score volume before thresholding; it is used as the Gaussian sigma and averages over occupied voxels only. Smooths resolution-dependent noise so the carved mesh is cleaner at fine voxel sizes. None (default) = auto: 1.1 × voxel_size, recommended for most runs. 0 = disabled (no smoothing). Positive value = explicit radius in meters (rule of thumb: 1.0–1.2× voxel_size; above 2× voxel_size features get noticeably rounded). The radius is clipped to 0.5-8 voxels. Only affects weighted-score modes (irradiance, benefit, daylight, view, radiative_cooling). Violation-count modes (time-based, tilted_plane) are unaffected, and so is the view mode's view_from_height threshold, which cuts heights, not scores.",
         "title": "Score Smoothing"
@@ -708,8 +729,10 @@
             "type": "null"
           }
         ],
+        "automatic_value": 75.0,
         "default": null,
         "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, radiative_cooling), off for view, time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
+        "off_value": 90.0,
         "title": "Max Slope Deg"
       },
       "ground_floor_height": {
@@ -1087,7 +1110,22 @@
         "end_month": 12,
         "end_day": 21,
         "end_hour": 14
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "include_harm",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "rays_per_patch",
+        "simulated_weights_path",
+        "tilted_plane_angle_deg",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "irradiance",
@@ -1106,7 +1144,24 @@
         "end_month": 12,
         "end_day": 31,
         "end_hour": 23
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "simulated_weights_path",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "benefit",
@@ -1125,7 +1180,20 @@
         "end_month": 4,
         "end_day": 15,
         "end_hour": 19
-      }
+      },
+      "ignored_settings": [
+        "bliss_k",
+        "dew_point_celsius",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "daylight",
@@ -1137,7 +1205,31 @@
       "score_kind": "weighted_sum",
       "weight_unit": "share of the CIE overcast sky (sums to 1)",
       "score_unit": "m²",
-      "starting_values": {}
+      "starting_values": {},
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "radiative_cooling",
@@ -1149,7 +1241,28 @@
       "score_kind": "weighted_sum",
       "weight_unit": "share of the sky's cooling potential (sums to 1)",
       "score_unit": "m²",
-      "starting_values": {}
+      "starting_values": {},
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "protect_hidden_views",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "tilted_plane",
@@ -1163,7 +1276,31 @@
       "score_unit": "rays",
       "starting_values": {
         "tilted_plane_angle_deg": 45.0
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "protect_hidden_views",
+        "rays_per_patch",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "time_basis",
+        "view_regions",
+        "view_targets",
+        "viewpoint"
+      ]
     },
     {
       "name": "view",
@@ -1199,7 +1336,27 @@
             ]
           }
         ]
-      }
+      },
+      "ignored_settings": [
+        "balance_offset",
+        "balance_temperature",
+        "bliss_k",
+        "dew_point_celsius",
+        "end_day",
+        "end_hour",
+        "end_month",
+        "epw_path",
+        "include_harm",
+        "min_altitude",
+        "min_sky_elevation_deg",
+        "simulated_weights_path",
+        "start_day",
+        "start_hour",
+        "start_month",
+        "sun_steps_per_hour",
+        "tilted_plane_angle_deg",
+        "time_basis"
+      ]
     }
   ],
   "criterion_keys": [
@@ -1238,5 +1395,344 @@
     "view_regions",
     "view_targets",
     "viewpoint"
+  ],
+  "issues": [
+    {
+      "code": "<name>_empty",
+      "values": {}
+    },
+    {
+      "code": "balance_point_unused",
+      "values": {}
+    },
+    {
+      "code": "context_not_closed",
+      "values": {}
+    },
+    {
+      "code": "dew_point_outside_fit",
+      "values": {
+        "dew_point_celsius": null
+      }
+    },
+    {
+      "code": "edge_taper_excluded_component",
+      "values": {}
+    },
+    {
+      "code": "edge_taper_ignored",
+      "values": {}
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "view_from_height",
+        "from_height_m": null
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "view_kept",
+        "others_remain": false
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "view_kept",
+        "others_remain": true
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "cutoff"
+      }
+    },
+    {
+      "code": "everything_carved",
+      "values": {
+        "rule": "performance_kept"
+      }
+    },
+    {
+      "code": "experimental_mode",
+      "values": {}
+    },
+    {
+      "code": "float32_coordinates",
+      "values": {}
+    },
+    {
+      "code": "footprint_mismatch",
+      "values": {
+        "percent_outside": null
+      }
+    },
+    {
+      "code": "footprint_unreadable",
+      "values": {}
+    },
+    {
+      "code": "geometry_manifest_unusable",
+      "values": {}
+    },
+    {
+      "code": "horizontal_test_surfaces",
+      "values": {
+        "points": null,
+        "all_points": null
+      }
+    },
+    {
+      "code": "kept_volume_not_closed",
+      "values": {}
+    },
+    {
+      "code": "mesh_cleanup_kept_largest_part",
+      "values": {}
+    },
+    {
+      "code": "no_plates_fit",
+      "values": {}
+    },
+    {
+      "code": "no_sun_positions",
+      "values": {}
+    },
+    {
+      "code": "no_sun_vectors",
+      "values": {}
+    },
+    {
+      "code": "nonfinite_scores",
+      "values": {
+        "percent": null
+      }
+    },
+    {
+      "code": "nothing_carved",
+      "values": {
+        "rule": "view_from_height",
+        "from_height_m": null,
+        "beside_kept_volume": null
+      }
+    },
+    {
+      "code": "nothing_carved",
+      "values": {
+        "rule": "cutoff"
+      }
+    },
+    {
+      "code": "nothing_carved",
+      "values": {
+        "rule": "view_kept"
+      }
+    },
+    {
+      "code": "nothing_left_to_carve",
+      "values": {}
+    },
+    {
+      "code": "nothing_left_to_decide",
+      "values": {}
+    },
+    {
+      "code": "performance_kept_not_reached",
+      "values": {
+        "most_percent": null,
+        "kept_volume_in_the_way": null
+      }
+    },
+    {
+      "code": "performance_kept_unused",
+      "values": {}
+    },
+    {
+      "code": "performance_no_open_rays",
+      "values": {}
+    },
+    {
+      "code": "raised_part",
+      "values": {
+        "height_m": null
+      }
+    },
+    {
+      "code": "ray_batch_size_clamped",
+      "values": {
+        "lowered_to": null
+      }
+    },
+    {
+      "code": "score_smoothing_unused",
+      "values": {}
+    },
+    {
+      "code": "settings_unused_by_mode",
+      "values": {
+        "settings": null
+      }
+    },
+    {
+      "code": "smoothing_radius_clipped",
+      "values": {
+        "radius_m": null
+      }
+    },
+    {
+      "code": "study_surfaces_without_points",
+      "values": {
+        "spacing_m": null,
+        "points": null
+      }
+    },
+    {
+      "code": "test_points_blocked",
+      "values": {
+        "points": null,
+        "all_points": null,
+        "looking_at": null,
+        "context_hides": null
+      }
+    },
+    {
+      "code": "test_surface_components_skipped",
+      "values": {
+        "counts": null
+      }
+    },
+    {
+      "code": "threshold_value_disagrees",
+      "values": {
+        "setting": "performance_kept"
+      }
+    },
+    {
+      "code": "threshold_value_disagrees",
+      "values": {
+        "setting": "view_from_height_m"
+      }
+    },
+    {
+      "code": "threshold_value_disagrees",
+      "values": {
+        "setting": "view_kept"
+      }
+    },
+    {
+      "code": "view_below_horizon_without_ground",
+      "values": {
+        "region": null,
+        "terrain_blocks_nothing": null
+      }
+    },
+    {
+      "code": "view_cells_coarsened",
+      "values": {}
+    },
+    {
+      "code": "view_counted_points_lose_view",
+      "values": {
+        "from_height_m": null,
+        "kept_percent": null
+      }
+    },
+    {
+      "code": "view_from_height_unused",
+      "values": {}
+    },
+    {
+      "code": "view_height_above_points",
+      "values": {
+        "from_height_m": null,
+        "highest_point_m": null
+      }
+    },
+    {
+      "code": "view_kept_not_reached",
+      "values": {
+        "most_percent": null
+      }
+    },
+    {
+      "code": "view_kept_unused",
+      "values": {}
+    },
+    {
+      "code": "view_no_open_rays",
+      "values": {
+        "looking_at": "regions"
+      }
+    },
+    {
+      "code": "view_no_open_rays",
+      "values": {
+        "looking_at": "targets"
+      }
+    },
+    {
+      "code": "view_no_surface_to_stand_on",
+      "values": {
+        "max_slope_deg": null
+      }
+    },
+    {
+      "code": "view_surfaces_suit_standing",
+      "values": {
+        "points": null,
+        "all_points": null,
+        "max_slope_deg": null
+      }
+    },
+    {
+      "code": "view_surfaces_too_steep",
+      "values": {
+        "points": null,
+        "all_points": null,
+        "max_slope_deg": null
+      }
+    },
+    {
+      "code": "view_target_in_max_volume",
+      "values": {}
+    },
+    {
+      "code": "view_target_unseen",
+      "values": {}
+    },
+    {
+      "code": "view_targets_coarsened",
+      "values": {}
+    },
+    {
+      "code": "zero_patch_weights",
+      "values": {
+        "cause": "harm_exceeds_benefit"
+      }
+    },
+    {
+      "code": "zero_patch_weights",
+      "values": {
+        "cause": "no_benefit"
+      }
+    },
+    {
+      "code": "zero_patch_weights",
+      "values": {
+        "cause": "no_cold_hours"
+      }
+    }
+  ],
+  "setting_error_codes": [
+    "analysis_period_incomplete",
+    "day_not_in_month",
+    "location_missing",
+    "location_partly_given",
+    "setting_removed",
+    "threshold_method_removed",
+    "weather_file_missing"
   ]
 }

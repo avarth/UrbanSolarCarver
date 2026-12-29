@@ -56,7 +56,7 @@ test("a step that cannot be used yet opens and says why", () => {
   expect(rendered.container.querySelector(".step-pinned-action")!.textContent).toBe("Run analysis");
 });
 
-test("the pinned action area takes at most half the panel and scrolls, so the step list keeps the other half (UX 12, 200 % zoom)", () => {
+test("the pinned action area takes at most half the panel and scrolls, so the step list keeps the other half (200 % zoom)", () => {
   const removeStyleSheet = addStyleSheetForTest("src/theme/panels.css");
   try {
     rendered = renderForTest(<StepAccordion steps={STEPS} openStep="inputs" onOpenStep={() => {}} pinnedAction={<p>A long list of warnings</p>} />);

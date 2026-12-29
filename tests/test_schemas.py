@@ -1,5 +1,6 @@
 """Validation tests for the Pydantic config schema and load_config overrides and relative paths. The voxel grid
 resolution cap is tested in test_voxelization.py."""
+
 import re
 
 import pytest
@@ -77,9 +78,7 @@ class TestGridStepValidation:
             _make_config(voxel_size=1.0, grid_step=2.0)
 
     def test_grid_step_unset_by_default_is_half_the_voxel_size(self):
-        """The app does not read this rule from the engine: SAMPLE_SPACING_PER_VOXEL_SIZE = 0.5 is written into
-        app/src/settings_form/SettingsStep.tsx, whose line says at what spacing the test surfaces are sampled. A change of the
-        factor here must change it there too; this test and the description are what tell."""
+        """The schema gives the share the engine uses, which the app's line under Voxel size says."""
         from urbansolarcarver.pydantic_schemas import resolve_grid_step
         cfg = _make_config(voxel_size=0.5, grid_step=None)
         assert cfg.grid_step is None
@@ -89,42 +88,56 @@ class TestGridStepValidation:
         assert resolve_grid_step(0.3, 1.0) == 0.3
         from urbansolarcarver.pydantic_schemas import UserConfig
         assert UserConfig.model_fields["grid_step"].default is None
-        assert "None (default): half the voxel size." in UserConfig.model_fields["grid_step"].description
+        assert UserConfig.model_json_schema()["properties"]["grid_step"]["automatic_voxels"] == resolve_grid_step(None, 1.0)
+
+    def test_the_schema_lists_the_mesh_formats(self):
+        from urbansolarcarver.pydantic_schemas import UserConfig
+        assert UserConfig.model_json_schema()["properties"]["final_mesh_format"]["enum"] == ["ply", "obj", "stl", "glb"]
+
+    def test_the_schema_lists_the_sun_positions_per_hour_the_config_accepts(self):
+        from urbansolarcarver.pydantic_schemas import UserConfig
+        listed = UserConfig.model_json_schema()["properties"]["sun_steps_per_hour"]["enum"]
+        accepted = []
+        for steps in range(-1, 121):
+            try:
+                accepted.append(_make_config(sun_steps_per_hour=steps).sun_steps_per_hour)
+            except ValidationError:
+                pass
+        assert listed == accepted == [1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60]
+        with pytest.raises(ValidationError, match="final_mesh_format"):
+            _make_config(final_mesh_format="fbx")
 
 
 class TestSlopeLimit:
-    """The settings form shows the automatic slope limit by reading the number from the max_slope_deg description that GET schema
-    sends (AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION in app/src/settings_form/SettingField.tsx, the same pattern as below), and
-    decides by the mode's score kind (GET modes) whether that number or "off" applies. These tests check that the description
-    says what resolve_max_slope_deg does, for every mode the service lists."""
-
-    # SettingField.tsx: AUTOMATIC_SLOPE_LIMIT_IN_DESCRIPTION. The parenthesised list after it names the weighted modes.
-    AUTOMATIC_LIMIT = r"None \(default\): (\d+(?:\.\d+)?) for the weighted modes"
+    """The settings form shows the automatic slope limit from the numbers that the schema (GET schema) gives beside the description,
+    and decides by the mode's score kind (GET modes) whether that number or "off" applies. These tests check that the schema gives
+    what resolve_max_slope_deg does, for every mode the service lists."""
 
     @staticmethod
-    def _description():
+    def _property():
         from urbansolarcarver.pydantic_schemas import UserConfig
-        return UserConfig.model_json_schema()["properties"]["max_slope_deg"]["description"]
+        return UserConfig.model_json_schema()["properties"]["max_slope_deg"]
 
     @pytest.mark.parametrize("mode", sorted(MODES))
-    def test_an_unset_slope_limit_is_the_number_the_description_gives_in_the_weighted_modes_and_off_in_the_others(self, mode):
+    def test_an_unset_slope_limit_is_the_number_the_schema_gives_in_the_weighted_modes_and_off_in_the_others(self, mode):
         from urbansolarcarver.pydantic_schemas import resolve_max_slope_deg
-        found = re.search(self.AUTOMATIC_LIMIT, self._description())
-        assert found, "the app's pattern no longer finds the automatic slope limit in the description"
-        expected = float(found[1]) if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
+        expected = self._property()["automatic_value"] if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
         assert resolve_max_slope_deg(mode, None) == expected
 
-    def test_the_description_names_exactly_the_weighted_modes_but_view(self):
-        named = re.search(self.AUTOMATIC_LIMIT + r" \(([^)]*)\)", self._description())
-        assert named
-        assert {name.strip() for name in named[2].split(",")} == {
-            name for name, spec in MODES.items() if spec.score_kind == "weighted_sum" and name != "view"}
-
-    def test_an_explicit_slope_limit_applies_as_given_and_90_switches_it_off(self):
+    def test_an_explicit_slope_limit_applies_as_given_and_the_schemas_off_value_switches_it_off(self):
         from urbansolarcarver.pydantic_schemas import resolve_max_slope_deg
+        off = self._property()["off_value"]
+        assert off == self._property()["anyOf"][0]["maximum"]
         for mode in MODES:
             assert resolve_max_slope_deg(mode, 30.0) == 30.0, mode
-            assert resolve_max_slope_deg(mode, 90.0) is None, mode
+            assert resolve_max_slope_deg(mode, off) is None, mode
+
+
+def test_an_unset_score_smoothing_is_the_multiple_of_the_voxel_size_the_schema_gives():
+    from urbansolarcarver.pydantic_schemas import UserConfig
+    from urbansolarcarver.stage_settings import requested_smoothing_radius_m
+    voxels = UserConfig.model_json_schema()["properties"]["score_smoothing"]["automatic_voxels"]
+    assert requested_smoothing_radius_m("weighted_sum", 2.0, None) == voxels * 2.0 > 0
 
 
 class TestDateValidation:
@@ -655,7 +668,28 @@ class TestBuildConfig:
         with pytest.raises(ConfigError) as caught:
             build_config({"max_volume_path": "v", "test_surface_path": "s", "out_dir": "o",
                           "mode": "daylight", "voxel_size": 1.0, "grid_step": 2.0})
-        assert caught.value.errors[0].field is None and "grid_step" in caught.value.errors[0].message
+        error, = caught.value.errors
+        assert error.field is None and error.settings == ("grid_step", "voxel_size")
+
+    @pytest.mark.parametrize("values, code, settings, error_values", [
+        ({"mode": "time-based", "start_month": 2, "start_day": 31, "start_hour": 8, "end_month": 3, "end_day": 1, "end_hour": 16,
+          "epw_path": "a.epw"}, "day_not_in_month", ("start_day",), {"day": 31, "month": 2, "days_in_month": 28}),
+        ({"mode": "benefit", "epw_path": "a.epw", "start_month": 1}, "analysis_period_incomplete",
+         ("start_day", "start_hour", "end_month", "end_day", "end_hour"), {"mode": "benefit"}),
+        ({"mode": "irradiance"}, "weather_file_missing", (), {"mode": "irradiance"}),
+        ({"mode": "time-based"}, "location_missing", (), {"mode": "time-based"}),
+        ({"mode": "daylight", "latitude": 40.5}, "location_partly_given", ("latitude", "longitude", "time_zone"), {}),
+        ({"mode": "daylight", "carve_fraction": 0.7}, "setting_removed", ("carve_fraction",), {}),
+        ({"mode": "daylight", "threshold": "headtail"}, "threshold_method_removed", ("threshold",), {"method": "headtail"}),
+    ])
+    def test_a_check_of_the_config_gives_its_code_its_settings_and_its_values(self, values, code, settings, error_values):
+        from urbansolarcarver.load_config import build_config
+        from urbansolarcarver.errors import ConfigError
+        with pytest.raises(ConfigError) as caught:
+            build_config({"max_volume_path": "v", "test_surface_path": "s", "out_dir": "o", **values})
+        error, = caught.value.errors
+        assert (error.code, error.settings, dict(error.values)) == (code, settings, error_values)
+        assert "Value error" not in str(caught.value) and error.message in str(caught.value)
 
     def test_parse_overrides_reads_key_value_items_and_mappings(self):
         from urbansolarcarver.load_config import parse_overrides

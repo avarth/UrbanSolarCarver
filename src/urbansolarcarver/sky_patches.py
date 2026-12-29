@@ -507,6 +507,7 @@ def compute_radiative_cooling_weights(
             "dew_point_outside_fit",
             f"Dew point {dewpoint_celsius:.1f} °C is outside the Martin-Berdahl fit "
             f"range [−15, 25] °C; radiative cooling weights may be inaccurate.",
+            dew_point_celsius=f"{dewpoint_celsius:.1f}",
         )
     # Eq. 1: clear-sky hemispherical emissivity, x = T_dp / 100 with T_dp in °C.
     # The upper clamp keeps (1 - eps_global) positive for the power in Eq. 2.
@@ -867,6 +868,7 @@ def compute_EPW_based_weights(
                     "weights are zero everywhere in the analysis period, so "
                     "all patch weights are zero and the carve will be "
                     "degenerate. Widen the period or check the artifact.",
+                    cause="no_benefit",
                 )
                 return torch.zeros(P, device=device)
             weights_np = _simulated_patch_weights(epw_path, benefit_series, harm_series, hoys_list,
@@ -878,6 +880,7 @@ def compute_EPW_based_weights(
                     "harm exceeds benefit for every sky patch, so all "
                     "weights are zero and the carve will be "
                     "degenerate.",
+                    cause="harm_exceeds_benefit",
                 )
             return torch.from_numpy(
                 weights_np.astype(np.float32)).to(device)
@@ -906,6 +909,7 @@ def compute_EPW_based_weights(
                 f"so all patch weights are zero and the carve will be "
                 f"degenerate. Widen the analysis period or check "
                 f"balance_temperature.",
+                cause="no_cold_hours",
             )
             return torch.zeros(P, device=device)
 
@@ -952,6 +956,7 @@ def compute_EPW_based_weights(
                         "weights are zero and the carve will be degenerate. "
                         "Narrow the analysis period or use "
                         "include_harm=false.",
+                        cause="harm_exceeds_benefit",
                     )
 
         return torch.from_numpy(weights_np).to(device)

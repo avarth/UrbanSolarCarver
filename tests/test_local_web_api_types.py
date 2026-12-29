@@ -120,8 +120,10 @@ def test_the_service_data_of_the_app_tests_is_what_the_service_gives_now():
     script = _service_data_script()
     committed = json.loads(script.SERVICE_DATA_FILE.read_text(encoding="utf-8"))
     now = json.loads(script.service_data_text())
-    assert set(now) == {"schema", "modes", "criterion_keys"}
+    assert set(now) == {"schema", "modes", "criterion_keys", "issues", "setting_error_codes"}
     assert now["criterion_keys"], "GET criterion-keys gave no setting: the script no longer reads the route"
+    assert len(now["issues"]) > 50, "the script no longer finds the calls of report_issue"
+    assert "day_not_in_month" in now["setting_error_codes"], "the script no longer finds the codes of SettingsCheckError"
     differences = sorted(key for key in now if committed.get(key) != now[key])
     assert not differences, (f"the service's {', '.join(differences)} changed: run `python tools/write_app_test_service_data.py` and commit "
                              f"app/src/api_client/service_data_for_test.json")

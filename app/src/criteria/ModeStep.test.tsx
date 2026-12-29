@@ -24,7 +24,7 @@ function infoButtonOf(name: string): HTMLButtonElement {
   return tile(name).parentElement!.querySelector<HTMLButtonElement>(".mode-tile-info")!;
 }
 
-test("the seven tiles form one radio group, in the order of R2 3, with the chosen mode checked and alone in the tab order", () => {
+test("the seven tiles form one radio group, in the order of mode_tiles.json, with the chosen mode checked and alone in the tab order", () => {
   rendered = renderForTest(<ModeStep mode="time-based" onChoose={() => {}} disabledReason={null} />);
   expect(rendered.container.querySelector('[role="radiogroup"]')).not.toBeNull();
   expect(tiles().map((each) => each.querySelector(".mode-tile-name")!.textContent)).toEqual(MODE_NAMES);

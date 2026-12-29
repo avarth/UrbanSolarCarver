@@ -1,4 +1,5 @@
 """Project folders, names and project.json of the local web service."""
+import json
 import os
 import shutil
 import threading
@@ -25,6 +26,7 @@ from urbansolarcarver.run_context import RunContext, run_context
 from urbansolarcarver.surface_sampling import discretize_surface_with_normals
 
 from urbansolarcarver.local_web_service import project_removal, projects
+from urbansolarcarver.local_web_service.api_models import PROJECT_FORMAT
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from urbansolarcarver.local_web_service.project_removal import ProjectRemovalRefused
 from urbansolarcarver.local_web_service.projects import (
@@ -101,6 +103,51 @@ def test_list_skips_folders_that_are_not_readable_projects_and_keeps_the_good_on
     (tmp_path / "no project file").mkdir()
     # A YAML syntax error is a hand edit the next save repairs, so that project stays listed, without a mode.
     assert [(p.name, p.mode) for p in store.list()] == [("broken config", ""), ("good", "daylight")]
+
+
+def _written_by_a_newer_version(store, name):
+    """Make project *name* and store it as a later version would: a higher format number and a field this version does not have."""
+    path = store.create(name, "daylight") / "project.json"
+    stored = {**json.loads(path.read_text(encoding="utf-8")), "format_version": PROJECT_FORMAT + 1, "field_of_a_later_version": 7}
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    return path
+
+
+def test_project_json_carries_the_format_number_and_a_file_without_one_is_format_1(tmp_path):
+    store = ProjectStore(tmp_path)
+    path = store.create("a", "daylight") / "project.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert stored.pop("format_version") == PROJECT_FORMAT
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    assert store.read_project_json("a").format_version == 1
+
+
+def test_a_write_stores_the_format_of_this_version(tmp_path):
+    store = ProjectStore(tmp_path)
+    path = store.create("a", "daylight") / "project.json"
+    data = store.read_project_json("a")
+    data.format_version = 0         # as read from an older file
+    store.write_project_json("a", data)
+    assert json.loads(path.read_text(encoding="utf-8"))["format_version"] == PROJECT_FORMAT
+
+
+def test_a_project_of_a_newer_version_is_refused_and_its_file_stays_as_it_is(tmp_path):
+    store = ProjectStore(tmp_path)
+    path = _written_by_a_newer_version(store, "later")
+    before = path.read_bytes()
+    for request in (lambda: store.read_project_json("later"), lambda: store.write_config_from_values("later", {"voxel_size": 2.0}),
+                    lambda: store.rename_project("later", "other"), lambda: store.delete_project("later")):
+        with pytest.raises(ProjectError, match="newer version of Urban Solar Carver") as refused:
+            request()
+        assert refused.value.status_code == 422
+    assert path.read_bytes() == before
+
+
+def test_the_list_keeps_a_project_of_a_newer_version_so_it_does_not_seem_lost(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("a", "daylight")
+    _written_by_a_newer_version(store, "later")
+    assert [(row.name, row.mode) for row in store.list()] == [("a", "daylight"), ("later", "")]
 
 
 def test_write_project_json_replaces_the_file_and_leaves_no_temporary_file(tmp_path):

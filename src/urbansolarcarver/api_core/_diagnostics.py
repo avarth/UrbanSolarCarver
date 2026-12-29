@@ -97,6 +97,7 @@ def warn_score_anomalies(scores: np.ndarray, context: str = "preprocessing") -> 
             f"values ({100.0 * (nan_count + inf_count) / max(total, 1):.2f}% "
             f"of {total} voxels). Check input geometry and weights; "
             f"NaN and +Inf voxels will always be carved.",
+            percent=f"{100.0 * (nan_count + inf_count) / max(total, 1):.2f}",
         )
     return {"nan_count": nan_count, "inf_count": inf_count}
 

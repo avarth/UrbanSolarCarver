@@ -1,5 +1,5 @@
-// The legend along the bottom of Simulate's view (simulate design, section 3): the colour scale of the selected study, with the two
-// ends of its colour range as draggable marks (user, 2026-10-28: a low and a high threshold; values beyond an end take that end's
+// The legend along the bottom of Simulate's view: the colour scale of the selected study, with the two
+// ends of its colour range as draggable marks (decided 2026-10-28: a low and a high threshold; values beyond an end take that end's
 // colour, so the palette spreads over the range that matters), a switch between the value in the study's unit (first) and the share
 // of the no-build value (0 to 100 %), each with its palette. By value the low end is the study's target and the high end its target_max, both saved
 // with the study; by share they are percentages. A press or drag on the bar moves the nearer end, which is given once, at the

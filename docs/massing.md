@@ -166,7 +166,7 @@ with a target or a cap only when every site has one. The height or spread and th
 
 With `transfer_shortfall` (and `rules_per_site`), the floor area the sites short of FAR miss is moved onto the room of the
 sites that receive (`receives` in `site_rules`, true by default), the site with the most room first. A site counts as short
-when it misses more than one module's floor area; a short site does not receive. Each receiver grows from its form with the
+when its `counted_short_m2` is above 0 (below); a short site does not receive. Each receiver grows from its form with the
 envelope's modules, in the same order as its room, until it holds what it is given or its room runs out; there is no cap
 besides its envelope, its coverage and its height limit. The modules received are written to `received.obj` and taken out of
 the room; the form itself (`plates.json`, `plates.obj`) is unchanged. `development.transfer` gives what the short sites miss
@@ -189,7 +189,7 @@ Two questions follow the trimmed form, both under the same coverage cap and heig
   floors it would need beyond the envelope to reach it. The form grows the same way with the modules of the maximum volume
   (the site without the carving) until it reaches the target; the modules outside the envelope are the cut. Its floor area is
   therefore the shortfall, and nothing when FAR is met. `still_short_m2` is what does not fit even then (the maximum volume,
-  the coverage cap or the height limit stops the growth). When the envelope cuts nothing but something other than FAR stops the form more than a module short (a FAR above what the uncarved maximum volume holds), `envelope_cut` has a floor area of 0 and the shortfall in
+  the coverage cap or the height limit stops the growth), 0 when that is too little to count as short. When the envelope cuts nothing but something other than FAR leaves the form short (a FAR above what the uncarved maximum volume holds), `envelope_cut` has a floor area of 0 and the shortfall in
   `still_short_m2`, and no `outside.obj` is written: the app shows it as short, not as cut. Without a shortfall
   `envelope_cut` is null and no `outside.obj` is written.
 
@@ -201,11 +201,15 @@ the form; without a FAR and without a coverage cap that trims, `height_limit` wh
 limit; null otherwise (nothing set, or a limit that cuts nothing). A floor whose modules are too narrow to draw a plate has no floor
 area and is not counted as a storey, nor in the footprint or the height. `room_floor_area_m2` and `envelope_cut` are described above. Also:
 
+- `counted_short_m2`: what counts as short of FAR. It is 0, FAR is reached, when at most one module's floor area is missing
+  (trimming lands on whole modules) or less than 0.5 % of the floor area FAR permits; else the floor area missing; null
+  without a FAR. Each site has its own, before a transfer. The block's adds up the sites that count as short, less what a
+  transfer moved, and is read with the same tolerance against the whole target. The app shows FAR as reached or short by it.
 - `within_rules`: what the envelope holds within the rules, the form and its room together (floor area, footprint, storeys,
   height). The full fill's capacity leaves coverage out; this does not.
 - `by_allocation`: with a floor area ratio or a site coverage, the same rules built with each of the five steps of height or
   spread (0, 0.25, 0.5, 0.75, 1): each step's floor area, footprint, storeys, height, shortfall (`short_m2`, null without
-  FAR; with rules per site, the sites short by more than a module), cut and `empty_sites`. The step built is one of them; the
+  FAR; with rules per site, what the sites that count as short miss), `counted_short_m2`, cut and `empty_sites`. The step built is one of them; the
   others are trimmed without their room. `compared_key` records what the rows depend on (the thresholding run and every
   massing setting but `allocation` and `final_mesh_format`): a run in the same folder with the same key builds only its own
   step and takes the other four rows from the run before, so changing only the step takes about 1.7 s instead of 4.2 s on

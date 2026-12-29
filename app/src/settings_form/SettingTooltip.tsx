@@ -1,4 +1,4 @@
-// The "i" beside a setting and its tooltip (UX 7, 12): the help text, then the config name and default in 12 px muted with the
+// The "i" beside a setting and its tooltip: the help text, then the config name and default in 12 px muted with the
 // name in monospace, then an extra line (the grid of the voxel size). Beside a result (a number tile) it holds the help alone. It
 // opens on hover, focus and click and closes with Escape; a click opens it until the next click or a press elsewhere. The pointer
 // may move from the "i" onto the tooltip without closing it. It is placed in the window, under its "i", so the panel's scrolling

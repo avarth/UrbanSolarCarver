@@ -1,4 +1,4 @@
-// What a criterion protects (spec 7.2, design/test-surfaces-on-context.md): one switch per surface set of the project, on for the
+// What a criterion protects: one switch per surface set of the project, on for the
 // sets the criterion uses, under the hint of what its mode may protect. The sets are added, picked and named in the Site section
 // (SurfaceSetsBox); without any the section says so, with a link there. A Views criterion's list of targets is the same list under its
 // own hint and switch label (ViewTargetPicks). A set can be blocked: its switch cannot be turned on and the reason is under its name.

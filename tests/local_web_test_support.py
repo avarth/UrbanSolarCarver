@@ -7,7 +7,6 @@ The run folders of finished runs are written without computing anything. The fix
 HTTP service (``projects_folder``, ``client``, ``client_with_inputs``, ``client_with_blocking_run``), built with
 ``build_client`` below.
 """
-import dataclasses
 import json
 import os
 import shutil
@@ -41,7 +40,7 @@ from urbansolarcarver.local_web_service.stage_records import view_targets_finger
 from urbansolarcarver.local_web_service.view_features import written_view_feature_ids
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdSpec, ThresholdingManifest, schema_to_json
-from urbansolarcarver.run_context import report_issue, report_progress, run_context, stage_context
+from urbansolarcarver.run_context import CRITERIA_PROGRESS, criterion_context, report_issue, report_progress, run_context, stage_context
 from urbansolarcarver.stage_settings import PIPELINE_STAGES, has_performance_measure, stages_needed_for
 
 ALL_CURRENT = {stage: "current" for stage in PIPELINE_STAGES}
@@ -314,16 +313,12 @@ class FakeEngine:
             if "thresholding" in analysis_stages:
                 (run_folder / "criteria" / "chain.json").unlink(missing_ok=True)
             for position, criterion_id in enumerate(criterion_ids, start=1):
-                with stage_context(f"criterion {criterion_id}"):
+                with criterion_context(criterion_id), stage_context(CRITERIA_PROGRESS):
                     context.raise_if_cancelled()
                     report_progress(position - 1, len(criteria))
-                    first_new_issue = len(context.issues)
                     for stage in analysis_stages:
                         if criterion_id in criteria_the_engine_runs(request, stage, criterion_ids):
                             self._run_criterion_stage(run_folder, stage, criteria, criterion_id, context)
-                    for index in range(first_new_issue, len(context.issues)):
-                        issue = context.issues[index]
-                        context.issues[index] = dataclasses.replace(issue, stage=f"criterion {criterion_id} ({issue.stage})")
                     report_progress(position, len(criteria))
             if "thresholding" in analysis_stages:
                 write_fake_chain_file(run_folder, criteria)
@@ -341,7 +336,7 @@ class FakeEngine:
             report_progress(0, 1)
             context.raise_if_cancelled()
             if stage == "preprocessing":
-                report_issue("fake_issue", "preprocessing noticed something")
+                report_issue("fake_issue", "preprocessing noticed something", count=2)
             write_fake_stage_output(run_folder, stage, criteria, [criterion_id])
             report_progress(1, 1)
 

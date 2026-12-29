@@ -210,7 +210,7 @@ def test_removing_the_weather_file_keeps_a_typed_location_as_it_is(store_with_go
     assert project_reply(store_with_golden).site_location.latitude == 40.6
 
 
-def test_a_new_weather_file_does_not_replace_a_typed_location(store_with_golden):     # Review Focus 3
+def test_a_new_weather_file_does_not_replace_a_typed_location(store_with_golden):
     store_with_golden.write_shared_settings(NAME, THESSALONIKI)
     store_with_golden.remove_input(NAME, "weather", "weather.epw")
     store_with_golden.add_input(NAME, "weather", "other.epw", BRISBANE_EPW_BYTES)

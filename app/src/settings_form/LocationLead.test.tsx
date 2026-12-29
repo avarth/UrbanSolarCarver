@@ -1,5 +1,6 @@
 import { act, useReducer, useState } from "react";
 import { afterEach, expect, test } from "vitest";
+import type { ConfigErrorReply } from "../api_client/client";
 import { SERVICE_SCHEMA, serviceModes } from "../api_client/service_data_for_test";
 import { byRole, click, renderForTest, type, typeAndLeave, type RenderedOverlay } from "../viewer_overlays/render_for_test";
 import { formReducer, initialFormState } from "./form_state";
@@ -33,7 +34,7 @@ interface HarnessProps {
   hasWeatherFile?: boolean;
   saved: Record<string, unknown>[];
   /** The engine's messages of a refused save the form starts with (no field: a model validator's). */
-  refusedWith?: string[];
+  refusedWith?: ConfigErrorReply["field_errors"];
 }
 
 /** The Location group as the workspace draws it: the form's state follows the changes, as the saver's saves would. */
@@ -44,8 +45,7 @@ function Harness({ site, settings = { mode: "time-based" }, hasWeatherFile = tru
       gridPlan: { resolution: 62, voxel_size: 1, total_voxels: 238328, extent: 62, budget_voxels: 500000000 },
     });
     if (refusedWith.length === 0) return opened;
-    const fieldErrors = refusedWith.map((message) => ({ field: null, message: `Value error, ${message}` }));
-    return formReducer(opened, { type: "save_rejected", reply: { field_errors: fieldErrors, grid_plan: null } });
+    return formReducer(opened, { type: "save_rejected", reply: { field_errors: refusedWith, grid_plan: null } });
   });
   const location = useLocationGroup({
     form, site, weatherPlace: "Thessaloniki, GRC", hasWeatherFile, weatherBox: <p>the weather box</p>, disabled: false,
@@ -291,13 +291,13 @@ test("a location partly typed says once, in a muted note, that all three are nee
 });
 
 test("the engine's refusal of a partly typed location draws no error under the three fields; other errors still show", () => {
-  const partly = "latitude, longitude and time_zone go together: give all three or none";
+  const partly = { field: null, message: "any words", code: "location_partly_given", settings: ["latitude", "longitude", "time_zone"] };
   let container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", latitude: 40.52 }, saved: [], refusedWith: [partly] });
   expect(container.querySelectorAll(".setting-error")).toHaveLength(0);
   for (const name of LOCATION_SETTINGS) expect(fieldInput(container, name).getAttribute("aria-invalid")).not.toBe("true");
   expect(container.textContent).toContain("Enter the latitude, the longitude and the time zone.");
   rendered?.unmount();
-  const quarterHours = "time_zone must be a whole number of quarter hours (0.25)";
+  const quarterHours = { field: null, message: "time_zone must be a whole number of quarter hours (0.25)", settings: ["time_zone"] };
   container = render({ site: NO_SITE, hasWeatherFile: false, settings: { mode: "time-based", ...TYPED_ATHENS }, saved: [], refusedWith: [quarterHours] });
   expect(container.querySelector('[data-setting="time_zone"] .setting-error')).not.toBeNull();
 });

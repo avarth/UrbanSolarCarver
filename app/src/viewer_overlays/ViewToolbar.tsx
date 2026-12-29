@@ -1,6 +1,6 @@
-// The toolbar of UX 8.1, top right of the 3D view and left of the layers menu: frame all, top view, the ground aid (R2 2:
-// off, ground grid, compass ring in turn, the button showing the one it switches to, kept in this browser's storage), the sun tool
-// and Backdrop (design/backdrop-menu.md). The viewport is light or dark with the app's theme (theme/app_theme.tsx).
+// The toolbar, top right of the 3D view and left of the layers menu: frame all, top view, the ground aid
+// (off, ground grid, compass ring in turn, the button showing the one it switches to, kept in this browser's storage), the sun tool
+// and Backdrop. The viewport is light or dark with the app's theme (theme/app_theme.tsx).
 import type { ReactElement, ReactNode } from "react";
 import { messages } from "../messages";
 import { GROUND_AIDS, nextGroundAid, type GroundAid, type ViewportTheme } from "../viewer/scene";

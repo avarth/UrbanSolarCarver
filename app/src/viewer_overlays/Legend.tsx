@@ -1,4 +1,4 @@
-// The legend of UX 8.1 and 8.2, bottom right of the 3D view: the colourings on screen and their units.
+// The legend, bottom right of the 3D view: the colourings on screen and their units.
 import { messages } from "../messages";
 import { formattedNumber, formatPercent, withUnit } from "../format_numbers";
 import { cividis, keptScoreRange, sunRamp } from "../viewer/colour_scales";

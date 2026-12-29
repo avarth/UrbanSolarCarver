@@ -1,5 +1,5 @@
-/* The start screen, the steps of the left panel and the parts they share: dialogs, menus, input boxes, number tiles (UX 4.1,
-   5.1 to 5.4, 10, 11). Every colour, size and radius comes from tokens.css. */
+/* The start screen, the steps of the left panel and the parts they share: dialogs, menus, input boxes, number tiles.
+   Every colour, size and radius comes from tokens.css. */
 
 /* Start screen ---------------------------------------------------------------------------------------------------------- */
 
@@ -136,7 +136,7 @@ body[data-theme="dark"] .start-tile-picture img { filter: brightness(0.85); }
   font-size: var(--text-secondary);
 }
 
-/* The menu of actions of a project or a criterion card (ActionMenu), and the project's dialogs (R2 7.2) ---------------- */
+/* The menu of actions of a project or a criterion card (ActionMenu), and the project's dialogs ---------------- */
 
 .project-menu { flex: none; }
 
@@ -366,7 +366,7 @@ body[data-theme="dark"] .start-tile-picture img { filter: brightness(0.85); }
 .settings-to-fix { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); margin-top: calc(var(--space-unit) * 3); }
 
 /* The open step's run button with its progress, failure details and warnings: at most half the panel, scrolling beyond that,
-   so a long list at 200 % zoom (UX 12) never pushes the step list out of the panel. */
+   so a long list at 200 % zoom never pushes the step list out of the panel. */
 .step-pinned-action:empty { display: none; }     /* nothing to run or say: no strip under the steps */
 .step-pinned-action {
   flex: none;
@@ -423,7 +423,7 @@ body[data-theme="dark"] .start-tile-picture img { filter: brightness(0.85); }
 .input-box-title { margin: 0; font-size: var(--text-body); font-weight: 600; }
 /* The title and its (i), which keeps the box's description once the box has files */
 .input-box-heading { display: inline-flex; align-items: center; gap: var(--space-unit); }
-/* The box's one action, at the right of its title whether the box has files or not, on one line (design/new-project-setup.md) */
+/* The box's one action, at the right of its title whether the box has files or not, on one line */
 .input-box-title-row > .input-add { flex: none; margin-left: auto; white-space: nowrap; }
 .input-box-subtitle { margin: calc(var(--space-unit) * -1.5) 0 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 .input-box-hint { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
@@ -562,7 +562,7 @@ body[data-theme="dark"] .start-tile-picture img { filter: brightness(0.85); }
 .mode-tooltip-line { color: var(--colour-muted); }
 .mode-step-note { margin: 0; color: var(--colour-muted); font-size: var(--text-secondary); }
 
-/* Runs: the progress and outcome under the button that started one (UX 6.3, 11) ------------------------------------------ */
+/* Runs: the progress and outcome under the button that started one ------------------------------------------ */
 
 .secondary-button {
   align-self: flex-start;
@@ -612,7 +612,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .run-issues ul { margin: var(--space-unit) 0 0; padding-left: calc(var(--space-unit) * 4); }
 .run-issues-title { margin: 0; font-weight: 600; }
 
-/* Criteria (spec 7.1, 7.2): the cards, or the editor of one criterion, its header over its panel in folded sections, each set off
+/* Criteria: the cards, or the editor of one criterion, its header over its panel in folded sections, each set off
    by a line. -------------------------------------------------------------------------------------------------------------------- */
 
 .criteria-step { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 4); }
@@ -822,7 +822,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .criterion-card-reorderable { grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto; }
 .criterion-card-selected { border-color: var(--colour-accent); background: var(--colour-accent-soft); box-shadow: inset 3px 0 0 var(--colour-accent); }
 .criterion-card-drop-target { border-style: dashed; border-color: var(--colour-accent); }
-/* A bypassed card: muted text (AA on white, UX 12), its swatch and symbol faded. */
+/* A bypassed card: muted text (AA on white), its swatch and symbol faded. */
 .criterion-card-bypassed { color: var(--colour-muted); }
 .criterion-card-bypassed .criterion-card-swatch,
 .criterion-card-bypassed .mode-tile-symbol { opacity: 0.45; }
@@ -977,18 +977,18 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .mode-menu-line { color: var(--colour-muted); font-size: var(--text-secondary); line-height: 1.25; }
 .mode-menu [role="menuitem"][aria-disabled="true"] .mode-tile-symbol { opacity: 0.45; }
 
-/* Carving (UX 5.5) -------------------------------------------------------------------------------------------------------- */
+/* Carving -------------------------------------------------------------------------------------------------------- */
 
 .carving-step,
 .carving-content,
 .envelope-step,
 .export-step { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
-/* Outputs: a panel of its own with its title, the mesh format and the files (design/workspace-modes.md) */
+/* Outputs: a panel of its own with its title, the mesh format and the files */
 /* The padding taken from the 340 px of every panel, so the view does not move when Outputs opens */
 .workspace-panel.outputs-panel { width: calc(340px - 2 * var(--space-unit) * 3); gap: calc(var(--space-unit) * 3); padding: calc(var(--space-unit) * 3); overflow-y: auto; }
 .outputs-title { margin: 0; font-size: var(--text-step-title); font-weight: 600; }
 
-/* Dimmed results (UX 5.5, 6.3): the text turns muted, which keeps AA contrast on white and on chrome (UX 12); only the graphics
+/* Dimmed results: the text turns muted, which keeps AA contrast on white and on chrome; only the graphics
    without text fade. Opacity on text would bring muted text to about 2.3:1. */
 .carving-content-dimmed { color: var(--colour-muted); }
 .carving-content-dimmed .histogram-bar,
@@ -1117,7 +1117,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 
 .switch-row { display: flex; align-items: center; gap: calc(var(--space-unit) * 2); }
 
-/* Number tiles on chrome: the label 12 px muted, the value 20 px bold (UX 5.6, screens). */
+/* Number tiles on chrome: the label 12 px muted, the value 20 px bold. */
 .number-tiles { display: grid; gap: calc(var(--space-unit) * 2); }
 .number-tiles-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
@@ -1135,7 +1135,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .number-tile-value { font-size: var(--text-key-number); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .number-tile-unit { white-space: nowrap; }
 
-/* The histogram (UX 5.5, screens): kept bars in accent, carved bars in the carved colour, the cutoff a dashed ink line. */
+/* The histogram: kept bars in accent, carved bars in the carved colour, the cutoff a dashed ink line. */
 .score-histogram { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 2); margin: 0; }
 .score-histogram-title-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-unit) * 2); }
 .score-histogram-title { margin: 0; font-size: var(--text-body); font-weight: 600; }
@@ -1236,14 +1236,14 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .carving-rule-options label:has(input:focus-visible) { outline: 2px solid var(--colour-accent); outline-offset: -2px; }
 .carving-rule-options label:has(input:disabled) { color: var(--colour-muted); cursor: default; }
 
-/* Envelope and massing (UX 5.6) -------------------------------------------------------------------------------------------- */
+/* Envelope and massing -------------------------------------------------------------------------------------------- */
 
-/* Two parts (R2 5), each with its settings, its build button and its results, a line between them. */
+/* Two parts, each with its settings, its build button and its results, a line between them. */
 .build-part { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
 .build-part + .build-part { padding-top: calc(var(--space-unit) * 3); border-top: 1px solid var(--colour-line); }
 
 .envelope-results { display: flex; flex-direction: column; gap: calc(var(--space-unit) * 3); }
-/* Greyed when out of date (UX 5.6), as the dimmed carving: muted text, faded swatches. */
+/* Greyed when out of date, as the dimmed carving: muted text, faded swatches. */
 .envelope-results-out-of-date .number-tiles,
 .envelope-results-out-of-date .storey-table,
 .envelope-results-out-of-date .develop-results-table,
@@ -1332,7 +1332,7 @@ p.run-outcome-error { color: var(--colour-error); font-weight: 600; }
 .run-report-body thead th { border-bottom: 1px solid var(--colour-line); color: var(--colour-muted); font-weight: 600; }
 .run-report-body tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--colour-line) 50%, transparent); }
 
-/* Export (UX 5.7) ---------------------------------------------------------------------------------------------------------- */
+/* Export ---------------------------------------------------------------------------------------------------------- */
 
 /* Outputs' cards, as the steps' cards: the 3D models with their format, and the other files; the report's button under them */
 .output-card {

@@ -34,6 +34,8 @@ from typing import Any, Mapping, NamedTuple, Sequence
 
 import numpy as np
 
+from .errors import ViewRegionTooSmallError
+
 # The most sub-rays per test point a run traces: cells times the rays per cell (20,000 cells at 16 rays).
 MAX_VIEW_SUB_RAYS = 320_000
 # The guard of view_cells: the most cells a run can have, MAX_VIEW_SUB_RAYS at the fewest rays per cell (4).
@@ -165,8 +167,8 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     taken within 180 degrees of the one before, so a region wider than 180
     degrees needs corners in between. The closing edge is not unwrapped: the
     last corner connects back to the first as their unwrapped bearings stand.
-    Raises ``ValueError`` when none of a region's outlines holds a cell, and, as a
-    guard for a *cell_deg* given directly, when the cells outnumber
+    Raises ``ViewRegionTooSmallError`` when none of a region's outlines holds a
+    cell, and ``ValueError`` as a guard for a *cell_deg* given directly, when the cells outnumber
     ``MAX_VIEW_CELLS`` (:func:`cells_of_run` sizes the cells of a run so it
     stays within the limit).
     """
@@ -194,9 +196,9 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
         for outline in outlines_of(region):
             own |= _region_mask(_unwrapped_outline(outline), col_centres, row_centres)
         if not own.any():
-            raise ValueError(
+            raise ViewRegionTooSmallError(
                 f"view region {_field(region, 'name')!r} holds no cell at a cell size of "
-                f"{col_width:g} by {row_height:g} degrees")
+                f"{col_width:g} by {row_height:g} degrees", region=str(_field(region, "name")))
         mine = own & ~claimed
         if not mine.any():
             # Every cell of it belongs to earlier regions: it would report no view and say nothing

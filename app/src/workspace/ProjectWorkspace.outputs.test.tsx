@@ -1,4 +1,4 @@
-// Outputs (design/workspace-modes.md, stage 1): the workspace that holds every file to take away and the mesh format. Envelope has no
+// Outputs: the workspace that holds every file to take away and the mesh format. Envelope has no
 // Export step and Develop no download list; Files in Outputs, a format setting to fix and a format run's warnings lead there.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -30,7 +30,7 @@ const PLATES = {
   plates: [{ floor: 0, z_bottom: 0, z_top: 5, area_m2: 500 }, { floor: 1, z_bottom: 5, z_top: 8, area_m2: 380 }],
   floor_area_m2_per_floor: [500, 380], total_floor_area_m2: 880,
   development: { plot_area: 400, max_volume_footprint_m2: 600, floor_area_target: 880, footprint_cap: 300, capacity_m2: 1200,
-                 capacity_footprint_m2: 600, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: "far",
+                 capacity_footprint_m2: 600, capacity_storeys: 3, footprint_m2: 500, storeys: 2, height_m: 8, module_m: 10, binding: "far", counted_short_m2: 0,
                  room_floor_area_m2: 0, within_rules: { floor_area_m2: 880, footprint_m2: 500, storeys: 2, height_m: 8 },
                  per_storey: [{ storey: 0, bottom_m: 0, top_m: 5, floor_m2: 500, extra_m2: 0, cut_m2: 0, received_m2: 0 },
                               { storey: 1, bottom_m: 5, top_m: 8, floor_m2: 380, extra_m2: 0, cut_m2: 0, received_m2: 0 }] },
@@ -153,7 +153,7 @@ test("a format change with only the massing built rebuilds the massing", async (
   expect(service.runsStarted).toEqual([["massing"]]);
 });
 
-test("while the carving is locked, a mesh format change is stored but builds nothing, and Outputs says why (M10)", async () => {
+test("while the carving is locked, a mesh format change is stored but builds nothing, and Outputs says why", async () => {
   const built: Record<PipelineStage, StageState> = { preprocessing: "current", thresholding: "current", exporting: "current", massing: "current" };
   service = new FakeService(built, CARVING);
   await openWorkspace(service, project(built, { final_mesh_format: "ply" }));

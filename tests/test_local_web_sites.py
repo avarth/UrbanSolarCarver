@@ -120,7 +120,7 @@ def test_a_changed_maximum_volume_file_in_the_folder_is_not_joined_while_the_sit
     assert joined_max_volume(projects_folder).bounds.tolist() == [[0, 0, 100], [40, 30, 120]]
 
 
-# Heights (design/base-height.md)
+# Heights
 
 def kept_files(projects_folder, name="p"):
     return sorted((projects_folder / name / "inputs" / "joined").glob("kept_volume_*.ply"))
@@ -236,7 +236,7 @@ def test_a_base_height_of_0_is_no_lower_limit(client_with_inputs, projects_folde
     assert client.put("/api/projects/p/heights", json={"max": {"for_all_sites": True, "value": 0}, "base": {"for_all_sites": True}}).status_code == 422
 
 
-# ---- Holes and overlaps (design/site-holes.md) ----
+# ---- Holes and overlaps ----
 
 def _flat(x0, y0, x1, y1, z=100):
     return [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]

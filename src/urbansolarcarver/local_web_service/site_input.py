@@ -1,4 +1,4 @@
-"""A site as the input (design/site-input.md): a project's maximum volume made from its sites in place of mesh files.
+"""A site as the input: a project's maximum volume made from its sites in place of mesh files.
 
 A project stores its sites in project.json (closed outlines with the ground's elevation at each vertex, in the input files'
 coordinates, and a height each) and whether its maximum volume comes from them or from the mesh files of the max_volume role
@@ -8,10 +8,10 @@ builds the joined file from the other input and keeps the data of the one left.
 
 Every change that touches the joined file raises inputs_revision, so the criteria go out of date as they do after an upload.
 
-The heights (design/base-height.md): a max height and a base height, each one for all sites or each site's own (project.json
+The heights: a max height and a base height, each one for all sites or each site's own (project.json
 ``heights``). A base height keeps everything below it: the service writes the kept volume (inputs/joined/kept_volume_<digest>.ply,
 the engine's kept_volume_path), named by its content, so a change of the base gives config.yaml a new path and puts thresholding out of
-date, not the analysis. With a mesh maximum volume the base height's value is one level above the mesh's lowest point.
+date, not the analysis: a voxel's score counts the rays through it, whatever else is kept. With a mesh maximum volume the base height's value is one level above the mesh's lowest point.
 """
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def _outline_key(entry: SiteJson) -> tuple:
 
 
 def refused_overlaps(before: list[SiteJson], entries: list[SiteJson]) -> list[str]:
-    """One sentence for each overlap that a change would make (user, 2026-11-12): a pair of overlapping sites is refused when either
+    """One sentence for each overlap that a change would make (decided 2026-11-12): a pair of overlapping sites is refused when either
     site's outline or holes are new or changed, so overlaps a project already has stay (and are warned about) until one of the two is
     edited. A site wholly inside another is told to be drawn as a hole."""
     unchanged = {_outline_key(entry) for entry in before}

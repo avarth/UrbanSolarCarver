@@ -7,13 +7,15 @@ it in place of the location written in the weather file; the weather
 file then gives only the weather. With no site, the location is the
 weather file's, as it always was.
 
-This module uses only the standard library, so the service can import it
+This module and the errors it raises use only the standard library, so the service can import it
 without torch. Ladybug is imported inside ``ladybug_location``.
 """
 
 import math
 import os
 from dataclasses import dataclass
+
+from .errors import SettingsCheckError
 
 EARTH_RADIUS_KM = 6371.0
 
@@ -45,9 +47,10 @@ def check_location_settings(latitude, longitude, time_zone) -> None:
     """
     given = [value is not None for value in (latitude, longitude, time_zone)]
     if any(given) and not all(given):
-        raise ValueError("latitude, longitude and time_zone go together: give all three or none")
+        raise SettingsCheckError("latitude, longitude and time_zone go together: give all three or none",
+                                 ("latitude", "longitude", "time_zone"), "location_partly_given")
     if time_zone is not None and abs(time_zone * 4 - round(time_zone * 4)) > 1e-9:
-        raise ValueError("time_zone must be a whole number of quarter hours (0.25)")
+        raise SettingsCheckError("time_zone must be a whole number of quarter hours (0.25)", ("time_zone",))
 
 
 def check_sky_matrix_time_zone(time_zone, what: str) -> None:
@@ -60,9 +63,9 @@ def check_sky_matrix_time_zone(time_zone, what: str) -> None:
       ValueError: With the message a settings validator shows.
     """
     if time_zone is not None and time_zone > 12:
-        raise ValueError(
+        raise SettingsCheckError(
             f"time_zone {time_zone:g} is above 12: {what} builds its sky with Radiance, which takes time zones "
-            f"from -12 to 12. Sun hours takes time zones up to 14.")
+            f"from -12 to 12. Sun hours takes time zones up to 14.", ("time_zone",))
 
 
 def ladybug_location(site: SiteLocation | None, epw_path: str | None):

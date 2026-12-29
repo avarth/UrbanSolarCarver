@@ -30,7 +30,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .. import __version__
 from ..errors import ConfigError
-from ..mode_registry import MODES
+from ..mode_registry import MODES, ModeSpec
 from ..pydantic_schemas import UserConfig
 from ..stage_settings import PIPELINE_STAGES
 from . import base_image, context_blocks, facing_into_mass, folder_picker, inspection, location_data, project_move, project_pictures, simulation, site_import, site_input, sun_study, typical_building, user_preferences, view_features
@@ -62,7 +62,7 @@ from .run_summary import build_run_summary, build_skipped_surfaces, build_sky_do
 from .run_worker import MissingInputs, RunConflict, RunWorker
 from .score_points import build_carved_by_criterion, build_score_points
 from .stage_records import stage_status_reply
-from .studies import NOT_SENT, find_study, metric_infos, painted_features, study_folder
+from .studies import NOT_SENT, PERSON_SETTING_KEYS, find_study, metric_infos, painted_features, study_folder
 
 _log = logging.getLogger(__name__)
 API_PREFIX = "/api"
@@ -230,6 +230,12 @@ class _ProjectsFolderInUse:
             return project_move.move_projects(self._store_before, self.store)
 
 
+def _settings_ignored_in(mode: ModeSpec) -> list[str]:
+    """The settings that only other modes read. The standing person is not among them: view studies read it whatever the mode."""
+    read_by_some_modes = {setting for spec in MODES.values() for setting in spec.extra_params}
+    return sorted(read_by_some_modes - mode.extra_params - set(PERSON_SETTING_KEYS))
+
+
 def _leaves_the_folder(path: str) -> bool:
     """Whether *path*, sent by a client for a file under a folder, names a place outside it: a network path, a drive or a '..'.
 
@@ -303,7 +309,7 @@ def _add_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ConfigError)
     async def config_error_handler(request: Request, error: ConfigError) -> JSONResponse:
-        field_errors = [FieldErrorReply(field=field_error.field, message=field_error.message) for field_error in error.errors]
+        field_errors = [FieldErrorReply.model_validate(field_error) for field_error in error.errors]
         reply = ConfigErrorReply(
             field_errors=field_errors or [FieldErrorReply(field=None, message=str(error))],
             grid_plan=error.grid_plan if isinstance(error, GridOverBudget) else None,
@@ -405,7 +411,8 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
     def modes() -> list[ModeInfo]:
         return [ModeInfo(name=mode.name, description=mode.description, needs_epw=mode.needs_epw, needs_period=mode.needs_period,
                          sun_position_only=mode.sun_position_only, experimental=mode.experimental, score_kind=mode.score_kind,
-                         weight_unit=mode.weight_unit, score_unit=mode.score_unit, starting_values=dict(mode.starting_values))
+                         weight_unit=mode.weight_unit, score_unit=mode.score_unit, starting_values=dict(mode.starting_values),
+                         ignored_settings=_settings_ignored_in(mode))
                 for mode in MODES.values()]
 
     @router.get("/projects-folder")
@@ -722,7 +729,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.get("/projects/{name}/context-blocks", responses=_ERROR_RESPONSES)
     def context_blocks_list(name: str) -> ContextBlocksReply:
-        """The drawn context blocks (design/context-blocks.md), and whether their mesh can be read."""
+        """The drawn context blocks, and whether their mesh can be read."""
         return context_blocks.blocks_reply(folder_in_use.store, name)
 
     @router.put("/projects/{name}/context-blocks", responses=_ERROR_RESPONSES)
@@ -752,7 +759,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.post("/projects/{name}/outlines", responses=_ERROR_RESPONSES)
     def read_outlines(name: str, file: UploadFile = File(...)) -> OutlinesReply:
-        """Read the closed polylines of a DXF or OBJ file as outlines placed in the model (design/site-import.md) and keep the file in
+        """Read the closed polylines of a DXF or OBJ file as outlines placed in the model and keep the file in
         inputs/sites/; no site is added (the page adds them with PUT sites). 422 for a file with none, or that cannot be read."""
         data = file.file.read()
         with writable_project(name) as store:
@@ -766,7 +773,7 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.put("/projects/{name}/heights", responses=_ERROR_RESPONSES)
     def set_heights(name: str, request: HeightsJson) -> SitesReply:
-        """Store the max height and the base height of the sites, each one for all sites or each site's own (design/base-height.md).
+        """Store the max height and the base height of the sites, each one for all sites or each site's own.
         422 names every site the heights refuse, and nothing is stored. A base height change puts thresholding out of date only."""
         with writable_project(name) as store:
             return site_input.set_heights(store, name, request)
@@ -805,14 +812,14 @@ def _build_router(folder_in_use: _ProjectsFolderInUse, warm_up: GpuWarmUp, choos
 
     @router.post("/projects/{name}/surface-sets/picked", responses=_ERROR_RESPONSES)
     def pick_surface_set(name: str, request: PickedSurfacesRequest) -> InputFileInfo:
-        """Make a surface set from picks on the surroundings (design/test-surfaces-on-context.md): a new stored test surface file, or
+        """Make a surface set from picks on the surroundings: a new stored test surface file, or
         the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT."""
         with writable_project(name) as store:
             return store.pick_surface_set(name, request.picks, request.name, request.replace)
 
     @router.post("/projects/{name}/surface-sets/drawn", responses=_ERROR_RESPONSES)
     def draw_surface_set(name: str, request: DrawnSurfaceRequest) -> InputFileInfo:
-        """Make a surface set from an outline drawn on the ground (design/test-surfaces-on-ground.md): a new stored test surface file,
+        """Make a surface set from an outline drawn on the ground: a new stored test surface file,
         or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT."""
         with writable_project(name) as store:
             return store.draw_surface_set(name, request.outline, request.name, request.replace)

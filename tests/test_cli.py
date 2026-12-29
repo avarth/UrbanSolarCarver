@@ -236,6 +236,8 @@ def test_massing_from_a_thresholding_manifest_writes_the_plates(tmp_path):
     manifest = json.loads((tmp_path / "run" / "massing" / "manifest.json").read_text(encoding="utf-8"))
     upstream = json.loads((elsewhere / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["upstream_run_id"] == upstream["run_id"]
+    from urbansolarcarver import __version__
+    assert manifest["usc_version"] == upstream["usc_version"] == __version__       # each result says which version made it
     assert plates["plates"] and f"Floor plates: {len(plates['plates'])}" in result.output
     assert plates["total_floor_area_m2"] == pytest.approx(sum(p["area_m2"] for p in plates["plates"]))
 
@@ -301,6 +303,15 @@ def test_error_without_manifest_to_start_from_is_clean(tmp_path):
                       "--start-from", "thresholding"])
     assert result.exit_code == 1
     assert "Error:" in result.output and "Traceback" not in result.output
+
+
+def test_an_issue_is_printed_with_its_stage_and_the_criterion_of_a_chain(capsys):
+    from urbansolarcarver.carver_cli import _echo_issues
+    from urbansolarcarver.run_context import Issue
+    _echo_issues([Issue("thresholding", "nothing_carved", "All kept.", criterion="2"), Issue("exporting", "no_mesh", "Empty."),
+                  Issue(None, "unused", "Ignored.")])
+    assert [line.strip() for line in capsys.readouterr().out.strip().splitlines()[1:]] == [
+        "criterion 2 (thresholding): nothing_carved: All kept.", "exporting: no_mesh: Empty.", "unused: Ignored."]
 
 
 def test_thresholding_prints_the_issues_of_the_stage(tmp_path):

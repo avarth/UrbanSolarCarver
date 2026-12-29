@@ -477,8 +477,8 @@ def test_without_a_slope_limit_the_curve_carves_no_more_than_the_search(asked, v
 
 @pytest.mark.slow
 def test_with_a_slope_limit_the_view_reached_can_be_above_the_share_asked(thresholding_summary):
-    """design/preserve-views.md, rule 2: "The slope limit, when on, only removes more, so the view kept is then at or
-    above the value; the figure reported is the one measured on the final mask." The curve does not include the slope
+    """The slope limit, when on, only removes more, so the view kept is then at or
+    above the value; the figure reported is the one measured on the final mask. The curve does not include the slope
     limit, so on the plot scene at 0.5 the slope limit carves more (938 voxels kept, where the bisection, which
     measured after the slope limit, kept 1048) and the view reached is well above 0.5."""
     view = thresholding_summary(threshold={"method": "view_kept", "value": 0.5}, max_slope_deg=75.0)["view"]

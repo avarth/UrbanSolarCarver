@@ -1,4 +1,4 @@
-"""Test surfaces drawn on flat ground (ground_surfaces.py, design/test-surfaces-on-ground.md): the mesh from an outline, and the
+"""Test surfaces drawn on flat ground (ground_surfaces.py): the mesh from an outline, and the
 drawn sets of a project."""
 import numpy as np
 import pytest

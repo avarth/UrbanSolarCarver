@@ -41,6 +41,7 @@ nav:
   - Floor-plate massing: massing.md
   - Simulated Weights: simulated-weights.md
   - Project Map: project-map.md
+  - Adding a Setting or a Mode: adding-settings-and-modes.md
   - Running the Tests: testing.md
   - API Reference:
     - api/index.md

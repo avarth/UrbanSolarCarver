@@ -17,7 +17,7 @@ export const OPEN_COLUMN = "open";
 export const columnOf = (stand: StudyStand): string => (stand === "none" ? OPEN_COLUMN : stand);
 
 /**
- * How the values are coloured: by the value in the study's unit (the default, user 2026-10-28), or by each point's share of its
+ * How the values are coloured: by the value in the study's unit (the default, decided 2026-10-28), or by each point's share of its
  * no-build value (its value with nothing built on the plot, the open column; the surroundings and terrain still block), one 0 to 100 %
  * scale for every geometry, which shows what the building takes away rather than the spread the surfaces' orientation gives the
  * values (roofs far above facades).
@@ -109,7 +109,7 @@ export function keptShareOf(values: Float32Array, open: Float32Array): number | 
 }
 
 /** A point's value as a share (0 to 1) of its no-build value. Where the no-build case gives it nothing (within *tolerance*) it loses
- * nothing, so its share is 1: it is drawn as fully kept rather than in a colour of its own (user, 2026-10-28). */
+ * nothing, so its share is 1: it is drawn as fully kept rather than in a colour of its own (decided 2026-10-28). */
 export function shareOfOpen(value: number, open: number, tolerance: number): number {
   return open > tolerance ? Math.min(1, Math.max(0, value / open)) : 1;
 }

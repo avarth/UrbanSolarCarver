@@ -1,4 +1,4 @@
-// The prompt to check face directions in Inspect (user 2026-11-15, vault features/inspect-prompt-first-geometry): under the test
+// The prompt to check face directions in Inspect (decided 2026-11-15): under the test
 // surfaces box once the project's first test surface file is imported. A test surface is read from one side, so one that faces
 // the wrong way is barely protected. Open Inspect opens Inspect with the file selected; Not now closes it. Either answer is kept in
 // the project (project.json inspect_prompt_answered), so it is shown once per project. Drawn and picked sets do not bring it.

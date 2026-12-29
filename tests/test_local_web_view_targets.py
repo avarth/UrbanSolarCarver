@@ -1,6 +1,5 @@
 """A Views criterion that looks at targets: surface sets ticked as targets, the config the service writes from them, the stage
-status, the refusals, the removal of a set in use as a target and the results per target (design/view-targets.md, "Service and
-project")."""
+status, the refusals, the removal of a set in use as a target and the results per target."""
 import json
 
 import numpy as np

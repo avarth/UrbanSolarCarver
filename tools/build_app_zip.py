@@ -26,10 +26,16 @@ APP_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.bat", "start-urbansolarcarve
 LINUX_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.sh", "start-urbansolarcarver.sh")
 
 
-def release_tag() -> str:
-    """The tag of the version in pyproject.toml: "v0.12.0"."""
+def tag_of(version: str) -> str:
+    """The tag of a released *version*: "v0.12.0"; SystemExit for a development version, which has no tag."""
+    if ".dev" in version:
+        raise SystemExit(f"pyproject.toml is at {version}, and {version} is not a release: name the tag to build from, --ref v0.12.0")
+    return f"v{version}"
+
+
+def pyproject_version() -> str:
     with open(REPOSITORY / "pyproject.toml", "rb") as file:
-        return "v" + tomllib.load(file)["project"]["version"]
+        return tomllib.load(file)["project"]["version"]
 
 
 def _archive(ref: str, output: Path, archive_format: str, paths: tuple[str, ...]) -> Path:
@@ -54,7 +60,7 @@ def main() -> None:
     parser.add_argument("--ref", help="the tag, branch or commit to build from (default: the tag of the pyproject.toml version)")
     parser.add_argument("--output-folder", type=Path, default=REPOSITORY / "build")
     arguments = parser.parse_args()
-    ref = arguments.ref or release_tag()
+    ref = arguments.ref or tag_of(pyproject_version())
     for written in (build_app_zip(ref, arguments.output_folder / ZIP_NAME),
                     build_linux_archive(ref, arguments.output_folder / LINUX_ARCHIVE_NAME)):
         print(f"{written} ({written.stat().st_size / 1e6:.1f} MB)")

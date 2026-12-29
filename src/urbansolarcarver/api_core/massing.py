@@ -141,6 +141,7 @@ def _footprint(world_polygons, origin, columns, voxel_size):
             f"massing: the maximum volume's footprint does not match the voxel grid "
             f"({100 * outside:.0f}% of the occupied columns lie outside it); "
             f"using the voxel footprint",
+            percent_outside=f"{100 * outside:.0f}",
         )
         return mg.footprint_from_columns(columns, voxel_size), "voxels"
     return polygons, "mesh"
@@ -168,6 +169,7 @@ def _warn_raised_parts(polygons, cells_ij, xy, occ, z0, origin_z, voxel_size):
                 "raised_part",
                 f"massing: part {k} starts {base - z0:.2f} m above the lowest point; "
                 f"floors count from the lowest point",
+                height_m=f"{base - z0:.2f}",
             )
 
 
@@ -272,8 +274,8 @@ def _earlier_comparison(out_dir: Path):
 
 # Raised when the figures of the development block change meaning, so a run does not reuse the steps an older version compared.
 # Written as development.figures_version since 2: a floor that draws no plate is no storey. 3: nor does it keep a site from
-# being named as empty.
-FIGURES_VERSION = 3
+# being named as empty. 4: what counts as short of FAR (counted_short_m2) is the engine's, with the 0.5 % the app allowed.
+FIGURES_VERSION = 4
 
 
 def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:
@@ -283,21 +285,21 @@ def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:
     return json.dumps({"figures": FIGURES_VERSION, "thresholding": thresholding_run_id, "settings": values}, sort_keys=True)
 
 
-# The five steps of height or spread (app/src/settings_form/widgets/ShapeSteps.tsx), from the tallest to the lowest
+# The five steps of height or spread, from the tallest to the lowest
 ALLOCATION_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0)
 
 
-def _step_figures(step, development, module_area):
-    """One row of development.by_allocation: what the rules build at *step* of height or spread and what it misses. With rules per
-    site, a site within *module_area* of its FAR misses nothing (trimming lands on whole modules, as the app reads it)."""
-    groups = development["sites"] or [development]
-    shorts = [short for short in (short_of(group) for group in groups) if short is not None]
-    if development["sites"]:
-        shorts = [0.0 if short <= module_area else short for short in shorts]
+def _step_figures(step, development):
+    """One row of development.by_allocation: what the rules build at *step* of height or spread, what it misses of FAR (``short_m2``;
+    with rules per site, what the sites that count as short miss) and what of that counts as short (``counted_short_m2``)."""
+    sites = development["sites"]
+    shorts = [short_of(development)] if not sites else [site["counted_short_m2"] for site in sites]
+    shorts = [short for short in shorts if short is not None]
     cut = development["envelope_cut"]
     return {"allocation": step, "floor_area_m2": development["floor_area_m2"], "footprint_m2": development["footprint_m2"],
             "storeys": development["storeys"], "height_m": development["height_m"],
-            "short_m2": float(sum(shorts)) if shorts else None, "cut_m2": 0.0 if cut is None else cut["floor_area_m2"],
+            "short_m2": float(sum(shorts)) if shorts else None, "counted_short_m2": development["counted_short_m2"],
+            "cut_m2": 0.0 if cut is None else cut["floor_area_m2"],
             "empty_sites": development.get("empty_sites")}
 
 
@@ -389,13 +391,13 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         by_allocation = []
         for index, step in enumerate(ALLOCATION_STEPS):
             if abs(step - settings.allocation) < 1e-9:
-                by_allocation.append(_step_figures(step, development, settings.min_plate_dimension ** 2))
+                by_allocation.append(_step_figures(step, development))
             elif reused is not None:
                 by_allocation.append(reused[index])
             else:
                 step_development = plan.planned(settings.model_copy(update={"allocation": step}), with_room=False)[1]
                 part_done()
-                by_allocation.append(_step_figures(step, step_development, settings.min_plate_dimension ** 2))
+                by_allocation.append(_step_figures(step, step_development))
         development["by_allocation"] = by_allocation
         development["compared_key"] = compared_key
 

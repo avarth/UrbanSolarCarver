@@ -1,10 +1,10 @@
 """The guardrails for removing a project folder, and the move to the recycle bin.
 
-Deleting or resetting a project must never remove anything but that one project folder (spec R2 7.3). A folder is
+Deleting or resetting a project must never remove anything but that one project folder. A folder is
 removed only when the checks below pass, and then it is moved to the recycle bin (Windows) or trash (macOS, Linux)
 with the ``send2trash`` package, not deleted for good, so a mistake can be undone. The check that no run of the
-project is active belongs to the caller, which holds the project lock. A file a project no longer needs (a test surface
-file no criterion uses) goes the same way (discard_file).
+project is active belongs to the caller, which holds the project lock. The folder
+of a removed study goes the same way (discard_folder).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pathlib import Path
 import send2trash
 from pydantic import ValidationError
 
-from .api_models import ProjectJson
+from .project_file import parse_project_json
 from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, validate_project_name
 
 
@@ -112,7 +112,7 @@ def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Pat
     if not project_folder.is_dir():
         raise ProjectError(f"There is no project named '{project_name}'.", status_code=404)
     try:
-        project_json = ProjectJson.model_validate_json((project_folder / PROJECT_JSON_FILE_NAME).read_text(encoding="utf-8"))
+        project_json = parse_project_json((project_folder / PROJECT_JSON_FILE_NAME).read_text(encoding="utf-8"), project_name)
     except FileNotFoundError:
         raise ProjectRemovalRefused(f"'{project_name}' has no {PROJECT_JSON_FILE_NAME}, so it is not a project of this app and is left as it is.") from None
     except (ValidationError, OSError, UnicodeDecodeError) as error:
@@ -125,23 +125,10 @@ def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Pat
     return project_folder
 
 
-def discard_file(path: Path) -> None:
-    """Move a file to the recycle bin or trash, or delete it on a drive that has none (where a project folder would be left in
-    place, see _check_folder_has_a_recycle_bin); nothing for a file that is not there. OSError when neither works (the file
-    then stays)."""
-    if not path.is_file():
-        return
-    try:
-        _check_folder_has_a_recycle_bin(path.parent)
-    except ProjectRemovalRefused:
-        path.unlink()
-        return
-    send2trash.send2trash(str(path))
-
-
 def discard_folder(path: Path) -> None:
-    """Move a folder to the recycle bin or trash, or delete it on a drive that has none, as discard_file does for a file; nothing
-    for a folder that is not there. OSError when neither works (the folder then stays)."""
+    """Move a folder to the recycle bin or trash, or delete it on a drive that has none (where a project folder would be left in
+    place, see _check_folder_has_a_recycle_bin); nothing for a folder that is not there. OSError when neither works (the folder
+    then stays)."""
     if not path.is_dir():
         return
     try:

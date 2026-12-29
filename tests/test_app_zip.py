@@ -10,6 +10,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+import pytest
+
 REPOSITORY = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("build_app_zip", REPOSITORY / "tools" / "build_app_zip.py")
 build_app_zip = importlib.util.module_from_spec(_spec)
@@ -83,5 +85,10 @@ def test_the_linux_scripts_are_executable_and_keep_unix_line_endings_in_the_arch
         assert b"\r" not in archive.extractfile(member).read(), script
 
 
-def test_the_release_tag_follows_the_pyproject_version():
-    assert build_app_zip.release_tag().startswith("v0.") and build_app_zip.release_tag()[1:].count(".") == 2
+def test_the_downloads_are_built_from_the_tag_of_the_released_version():
+    assert build_app_zip.tag_of("0.13.0") == "v0.13.0"
+
+
+def test_between_releases_there_is_no_tag_to_build_from_and_the_message_says_what_to_do():
+    with pytest.raises(SystemExit, match=r"0\.14\.0\.dev0 is not a release.*--ref"):
+        build_app_zip.tag_of("0.14.0.dev0")

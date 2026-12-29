@@ -1,4 +1,4 @@
-// The dialogs of the start screen and the project menu (R2 7.2): New project, which asks for a name; Rename, checked by the project-name rule before it is sent; Delete, which names the
+// The dialogs of the start screen and the project menu: New project, which asks for a name; Rename, checked by the project-name rule before it is sent; Delete, which names the
 // project and its folder and waits for the project name to be typed; Reset to the example, after a confirmation; Move projects, after the projects folder changed; and the reason
 // Open folder failed. Each is modal: the focus moves into it and stays there with Tab, and Escape or Cancel closes it (not while
 // its request is out). A refusal of the service is shown in the dialog in the service's words, and the dialog stays open. The frame,

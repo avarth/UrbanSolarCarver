@@ -1,11 +1,11 @@
-// Drawing and editing sites in the 3D view (design/site-input.md). An overlay over the view: the outlines, the line to the pointer,
+// Drawing and editing sites in the 3D view. An overlay over the view: the outlines, the line to the pointer,
 // the vertex handles and labels are SVG, projected from the scene on every camera change; the bar with the steps and the elevation
 // field are HTML. The overlay takes the pointer only on the bar, the handles and the edges, so the view still orbits.
 // Drawing: each click on the view adds a point on the drawing level (snapped to the first point, to the vertices and edges of the
 // other sites, or with Shift to 15 degree steps); the first point or Enter closes the outline, Backspace removes the last point,
 // Escape cancels. The bar's shapes draw a rectangle instead: two opposite corners (Rectangle), or a first side and its width (Tilted
 // rectangle); the last click finishes it. Editing: the square handle in the middle dragged moves the whole outline with its holes in plan, a handle dragged moves its vertex in plan, a handle clicked selects it and shows its elevation field,
-// a double click on an edge adds a vertex, Delete removes the selected one. A site's holes (design/site-holes.md) are drawn and edited
+// a double click on an edge adds a vertex, Delete removes the selected one. A site's holes are drawn and edited
 // as its outline is, in the same history. Every change goes to *onChangeSite*; a change that would make the site refused is not sent
 // and its reason is shown. Points are in the input files' coordinates; the scene works in local ones (*origin* subtracted).
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -22,7 +22,7 @@ import {
 } from "./site_geometry";
 import "./sites.css";
 
-/** Drawing a new site, drawing a hole in a site (Draw hole in its editor, design/site-holes.md), or editing a site. */
+/** Drawing a new site, drawing a hole in a site (Draw hole in its editor), or editing a site. */
 export type SiteTool = { kind: "draw" } | { kind: "draw_hole"; index: number } | { kind: "edit"; index: number };
 
 /** A vertex of the edited site: its ring (0 the outline, then the holes from 1) and its place in the ring. */
@@ -525,7 +525,7 @@ interface SitePickerProps {
   origin: Point3;
   sites: Site[];
   onPick: (index: number) => void;
-  /** The drawn context blocks, picked the same way (design/context-blocks.md). */
+  /** The drawn context blocks, picked the same way. */
   blocks?: Site[];
   onPickBlock?: (index: number) => void;
 }

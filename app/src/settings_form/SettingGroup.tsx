@@ -1,4 +1,4 @@
-// One group of settings in a step (UX 5.4 to 5.6): a small header, the essential settings, and the others folded under a
+// One group of settings in a step: a small header, the essential settings, and the others folded under a
 // link-styled button ("More carving settings"). A group without essential settings (the carving of the angle rule, which has no
 // threshold) is one fold titled with the group name. A fold holding a setting with an error stays open, so the message is never
 // hidden, and so does a fold holding the setting a link asks to focus (SettingToFocusContext), so the focus lands on its field. A step
@@ -24,7 +24,7 @@ interface SettingGroupProps {
   fieldExtras?: Record<string, SettingFieldExtras>;
   /** While *disabled*, a field holding an error stays editable, so it can be fixed (Carving while the analysis is out of date). */
   fieldsWithErrorEditable?: boolean;
-  /** Drawn first under the group's title: the weather file in Location (design/new-project-setup.md). */
+  /** Drawn first under the group's title: the weather file in Location. */
   lead?: ReactNode;
   /** The group's title is left out (Develop, where the panel's few settings need no headings). */
   untitled?: boolean;

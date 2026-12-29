@@ -1,4 +1,4 @@
-// The scale bar of UX 8.1, bottom centre of the 3D view: a round length, 100 to 250 px long at the current zoom.
+// The scale bar, bottom centre of the 3D view: a round length, 100 to 250 px long at the current zoom.
 import { scaleBarLabel, scaleBarLength } from "../viewer/scale_bar";
 import type { ViewportTheme } from "../viewer/scene";
 import "./overlays.css";

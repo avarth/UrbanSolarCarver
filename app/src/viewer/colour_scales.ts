@@ -1,4 +1,4 @@
-// The data colours of the 3D view (UX 10.1): cividis for scores, the sun ramp for sky patch weights, the storey ramp for the building
+// The data colours of the 3D view: cividis for scores, the sun ramp for sky patch weights, the storey ramp for the building
 // massing; a study's values take study_palettes.ts. The theme colours and the ends of the storey ramp live in theme/tokens.css and are read from there.
 
 export type ViewportTheme = "light" | "dark";
@@ -32,7 +32,7 @@ export function cividis(t: number): string {
   return CIVIDIS_HEX[Math.min(CIVIDIS_HEX.length - 1, Math.floor(clampedShare(t) * CIVIDIS_HEX.length))];
 }
 
-/** The score range the kept voxels are coloured over: 0 to the cutoff, the range of the kept voxels (UX 8.2). */
+/** The score range the kept voxels are coloured over: 0 to the cutoff, the range of the kept voxels. */
 export function keptScoreRange(thresholdValue: number): [number, number] {
   return [0, thresholdValue];
 }
@@ -67,7 +67,7 @@ export function sunRamp(t: number, viewportTheme: ViewportTheme): string {
   return mixedColour(viewportBackground(viewportTheme), colourToken("sun"), t);
 }
 
-/** The colour of a storey (0 for the ground storey) of the building massing: the storey ramp, from light grey to slate (UX 10.1). */
+/** The colour of a storey (0 for the ground storey) of the building massing: the storey ramp, from light grey to slate. */
 export function storeyColour(storeyIndex: number, storeyCount: number): string {
   return mixedColour(colourToken("storey-low"), colourToken("storey-high"), storeyCount > 1 ? storeyIndex / (storeyCount - 1) : 0);
 }

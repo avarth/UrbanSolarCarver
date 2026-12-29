@@ -123,7 +123,7 @@ interface ViewBandOptions {
  * A Views criterion that looks at targets picks no feature: its band holds the project's painted features, all at full strength, shown
  * from the start (*showsAllFeatures*), as a Views criterion's features show by themselves.
  * Anywhere else (a criterion of another mode with no ticked feature, the angle rule) the band holds the project's painted features, all at
- * full strength (*onRequest*, design/backdrop-menu.md). That band, and the search for its default
+ * full strength (*onRequest*). That band, and the search for its default
  * eye height, wait until the user first ticks Distant features in the toolbar's Backdrop (*bandRequested*); until then *bandOffered* says
  * there is one to ask for. Without a maximum volume, or without painted squares, there is no band. The eye of the band, the same in the band of results and in the painting: the stored height, else the
  * default (skyline.ts), found once per geometry and only while a band is drawn; 0 without a maximum volume, when no band is drawn.

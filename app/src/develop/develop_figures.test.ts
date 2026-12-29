@@ -4,7 +4,7 @@ import { developReport, developReportOfSettings, emptySitesNote, floorAreaUnit, 
 
 const DEVELOPMENT: Development = {
   plot_area: 3000, max_volume_footprint_m2: 2800, floor_area_target: 7500, footprint_cap: 1800, capacity_m2: 10900,
-  capacity_footprint_m2: 2800, capacity_storeys: 9, footprint_m2: 1500, storeys: 6, height_m: 20, module_m: 10, binding: "far", envelope_cut: null,
+  capacity_footprint_m2: 2800, capacity_storeys: 9, footprint_m2: 1500, storeys: 6, height_m: 20, module_m: 10, binding: "far", counted_short_m2: 0, envelope_cut: null,
   room_floor_area_m2: 1100, within_rules: { floor_area_m2: 8500, footprint_m2: 1800, storeys: 7, height_m: 23 },
 };
 const OPTIONS = { reached: 7400, heightLimit: null, terrain: false };
@@ -34,12 +34,12 @@ test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; 
   expect([inUnit("share").unit, inUnit("share").units]).toEqual(["share", ["share", "far", "m2"]]);
   const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
   expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
-  const short = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
-  expect(short).toEqual({ built: "72 %", of: "of permitted", status: "Limited by FAR" });
+  const short = developReport({ ...DEVELOPMENT, counted_short_m2: 2100 }, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
+  expect(short).toEqual({ label: "Massing", built: "72 %", of: "of permitted", status: "Limited by FAR" });
   const inM2 = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures;
   expect([inM2.built, inM2.of].map(plain)).toEqual(["5 400", "of 7 500 m² permitted"]);
-  expect(developReport({ ...DEVELOPMENT, binding: "coverage" }, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures)
-    .toEqual({ built: "FAR 1.8", of: "of 2.5 permitted", status: "Limited by coverage" });
+  expect(developReport({ ...DEVELOPMENT, binding: "coverage", counted_short_m2: 2100 }, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures)
+    .toEqual({ label: "Massing", built: "FAR 1.8", of: "of 2.5 permitted", status: "Limited by coverage" });
   // Short by more than a module but less than half a hundredth of the plot: "<0.01", not "0"
   expect(floorAreaUnit("far", 7500, 3000).text(12)).toBe("<0.01");
 });
@@ -64,15 +64,15 @@ function plainSpaces(text: string): string {
   return text.replace(/[\u00a0\u202f]/g, " ");
 }
 
-test("the FAR meter: the form, its extra, the cut and what not even the maximum volume holds against FAR; short beyond one module", () => {
-  const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² short: a module
+test("the FAR meter: the form, its extra, the cut and what not even the maximum volume holds against FAR; short when the engine counts it so", () => {
+  const met = developReport(DEVELOPMENT, OPTIONS);                                       // 100 m² missing, which the engine does not count
   expect(met.meter).toMatchObject({ permitted: 7500, buildable: 7400, received: 0, extra: 1100, cut: 0, beyond: 0, short: 0 });
   expect(met.meter!.figures.status).toBe("FAR reached");
-  // More than a module short but under half a percent of FAR: it reads 100 %, so FAR is met
-  const nearly = developReport({ ...DEVELOPMENT, floor_area_target: 100000 }, { ...OPTIONS, reached: 99800 }).meter!;
-  expect([nearly.short, nearly.figures.status]).toEqual([0, "FAR reached"]);
+  // A massing built before the engine counted the shortfall: neither reached nor short
+  const older = developReport({ ...DEVELOPMENT, counted_short_m2: undefined }, { ...OPTIONS, reached: 5400 }).meter!;
+  expect([older.short, older.figures.status]).toEqual([0, null]);
   expect(met.limit).toBe("FAR");
-  const short = developReport({ ...DEVELOPMENT, binding: "coverage", room_floor_area_m2: 0, envelope_cut: { floor_area_m2: 1600, still_short_m2: 500 } },
+  const short = developReport({ ...DEVELOPMENT, binding: "coverage", counted_short_m2: 2100, room_floor_area_m2: 0, envelope_cut: { floor_area_m2: 1600, still_short_m2: 500 } },
                               { ...OPTIONS, reached: 5400 });
   expect(short.meter).toMatchObject({ permitted: 7500, buildable: 5400, received: 0, extra: 0, cut: 1600, beyond: 500, short: 2100 });
   expect(short.limit).toBe("coverage");
@@ -85,7 +85,7 @@ test("the FAR meter: the form, its extra, the cut and what not even the maximum 
 });
 
 test("with a FAR the extra, the floors received, the cut and what not even the maximum volume holds are the meter's, not rows", () => {
-  const report = developReport({ ...DEVELOPMENT, capacity_m2: 6000, binding: "envelope", room_floor_area_m2: 400,
+  const report = developReport({ ...DEVELOPMENT, capacity_m2: 6000, binding: "envelope", counted_short_m2: 900, room_floor_area_m2: 400,
                                  envelope_cut: { floor_area_m2: 1000, still_short_m2: 500 },
                                  transfer: { short_m2: 1500, received_m2: 600, still_short_m2: 900 } }, { ...OPTIONS, reached: 6000 });
   expect(report.rows.map((row) => row.kind)).toEqual(["rules", "envelope", "within", "form"]);
@@ -94,7 +94,7 @@ test("with a FAR the extra, the floors received, the cut and what not even the m
 
 test("a shortfall the envelope cut nothing of is short beyond the maximum volume, not cut", () => {
   // FAR above what the uncarved maximum volume holds: the engine writes a cut of 0 and the whole shortfall as still short
-  const report = developReport({ ...DEVELOPMENT, floor_area_target: 3000, binding: "envelope", room_floor_area_m2: 0,
+  const report = developReport({ ...DEVELOPMENT, floor_area_target: 3000, binding: "envelope", counted_short_m2: 840, room_floor_area_m2: 0,
                                  envelope_cut: { floor_area_m2: 0, still_short_m2: 840 } }, { ...OPTIONS, reached: 2160 });
   expect(report.meter).toMatchObject({ cut: 0, beyond: 840, short: 840 });
   const site = { name: "A", plot_area: 600, floor_area_target: 3000, footprint_cap: null, floor_area_m2: 2160, binding: "envelope" as const,
@@ -113,7 +113,7 @@ test("with a FAR on some sites only, the All sites row gives the permitted floor
 test("each site with the block's totals, and what the short sites miss against the extra of the others", () => {
   const site = (name: string, target: number, reached: number, extra: number) => ({
     name, plot_area: 1000, floor_area_target: target, footprint_cap: null, floor_area_m2: reached, binding: "far" as const,
-    envelope_cut: target - reached > 100 ? { floor_area_m2: target - reached, still_short_m2: 0 } : null, room_floor_area_m2: extra });
+    counted_short_m2: target - reached > 100 ? target - reached : 0, envelope_cut: target - reached > 100 ? { floor_area_m2: target - reached, still_short_m2: 0 } : null, room_floor_area_m2: extra });
   const sites = [site("A", 3000, 2000, 0), site("B", 2000, 2000, 700), site("C", 1000, 950, 300)];
   const report = developReport({ ...DEVELOPMENT, sites }, OPTIONS).sites!;
   expect(report.rows.map((row) => [row.name, plain(row.reached), plain(row.extra), plain(row.cut), row.short])).toEqual([
@@ -125,20 +125,22 @@ test("each site with the block's totals, and what the short sites miss against t
                                 transfer: { short_m2: 1000, received_m2: 600, still_short_m2: 400 } }, OPTIONS).sites!;
   expect(moved.balance).toEqual({ short: 1000, extra: 1000, transferable: 1000, received: 600, permitted: 6000 });   // the extra before the transfer took from it
   // The meter counts what is still short after the transfer: the form, the floors received and the cut add up to FAR
-  const afterTransfer = developReport({ ...DEVELOPMENT, sites, transfer: { short_m2: 1000, received_m2: 600, still_short_m2: 400 } }, OPTIONS).meter!;
+  const afterTransfer = developReport({ ...DEVELOPMENT, counted_short_m2: 400, sites, transfer: { short_m2: 1000, received_m2: 600, still_short_m2: 400 } }, OPTIONS).meter!;
   expect([afterTransfer.received, afterTransfer.short, afterTransfer.cut]).toEqual([600, 400, 400]);
   expect(developReport({ ...DEVELOPMENT, sites: [site("B", 2000, 2000, 700)] }, OPTIONS).sites!.balance).toBeNull();
 });
 
 test("the five steps compared: the step built is the nearest to the allocation, the least short the first of the smallest", () => {
   const step = (allocation: number, short: number | null) =>
-    ({ allocation, floor_area_m2: 7000, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: short, cut_m2: short ?? 0 });
+    ({ allocation, floor_area_m2: 7000, footprint_m2: 1500, storeys: 6, height_m: 20, short_m2: short,
+       counted_short_m2: short !== null && short <= 100 ? 0 : short, cut_m2: short ?? 0 });
   const steps = developReport({ ...DEVELOPMENT, by_allocation: [step(0, 900), step(0.25, 400), step(0.5, 400), step(0.75, 600), step(1, 50)] },
                               { ...OPTIONS, allocation: 0.3 }).steps!;
   expect(steps.map((row) => [row.name, row.short, row.current, row.least])).toEqual([
     ["Most vertical", "900", false, false], ["Vertical", "400", true, false], ["Intermediate", "400", false, false], ["Spread", "600", false, false],
-    ["Most spread", "50", false, true]]);         // under a module: it reaches FAR, and the table still says what is missing
+    ["Most spread", "50", false, true]]);         // not counted: it reaches FAR, and the table still says what is missing
   expect(steps[4].shortM2).toBe(0);
+  expect(steps.map((row) => row.allocation)).toEqual([0, 0.25, 0.5, 0.75, 1]);      // what a click on a step sets
   const nearBuilt = developReport({ ...DEVELOPMENT, by_allocation: [step(0, 300), step(0.25, 700), step(0.5, 340), step(0.75, 600), step(1, 800)] },
                                   { ...OPTIONS, allocation: 0.5 }).steps!;
   expect(nearBuilt.map((row) => row.least)).toEqual([false, false, true, false, false]);     // the step built misses 40 m² more: within a module
@@ -147,6 +149,16 @@ test("the five steps compared: the step built is the nearest to the allocation, 
   const noFar = developReport({ ...DEVELOPMENT, by_allocation: [step(0, null), step(1, null)] }, OPTIONS).steps!;
   expect(noFar.map((row) => [row.short, row.least])).toEqual([["–", false], ["–", false]]);
   expect(developReport(DEVELOPMENT, OPTIONS).steps).toBeNull();
+});
+
+test("the meter's figure counts the floors received, as its verdict does, and its label says so", () => {
+  const figures = (received: number, unit: "share" | "far" | "m2") => developReport(
+    { ...DEVELOPMENT, transfer: { short_m2: received, received_m2: received, still_short_m2: 0 } }, { ...OPTIONS, reached: 5500, unit }).meter!.figures;
+  const share = figures(2000, "share");
+  expect([share.label, share.built, share.of, share.status].map((text) => plain(text!))).toEqual(["Massing with floors received", "100 %", "of permitted", "FAR reached"]);
+  expect(figures(2000, "far").built).toBe("FAR 2.5");
+  expect(plain(figures(2000, "m2").built)).toBe("7 500");
+  expect([figures(0, "share").label, plain(figures(0, "share").built)]).toEqual(["Massing", "73 %"]);      // the transfer on, nothing to move
 });
 
 test("each storey's floor area, with the columns of the extra, the cut and the received only when one has some", () => {

@@ -56,7 +56,7 @@ type FieldError = ConfigErrorReply["field_errors"][number];
 function splitFieldErrors(fieldErrors: readonly FieldError[], mode: string, criterionKeys: ReadonlySet<string>) {
   const shared: FieldError[] = [], criterion: FieldError[] = [];
   for (const error of fieldErrors) {
-    const named = shownConfigErrorOf(error.field, error.message, mode).settings;
+    const named = shownConfigErrorOf(error, mode).settings;
     if (named.some((name) => !criterionKeys.has(name))) shared.push(error);
     if (named.length === 0 || named.some((name) => criterionKeys.has(name))) criterion.push(error);
   }
@@ -78,7 +78,7 @@ export function sharedRefusalShown(error: unknown, criterionKeys: ReadonlySet<st
   const fieldErrors = reply.field_errors.map((fieldError) => {
     const setting = fieldError.field === null ? null : presentedSettingOf(fieldError.field);
     if (setting === null || !criterionKeys.has(setting)) return fieldError;
-    const problem = errorOfHiddenSetting(setting, shownConfigErrorOf(fieldError.field, fieldError.message, mode).message, mode);
+    const problem = errorOfHiddenSetting(setting, shownConfigErrorOf(fieldError, mode), mode);
     return { field: null, message: refusing !== null && severalCriteria ? messages.settingProblem(refusing.name, problem) : problem };
   });
   return new ApiError(error.status, { ...reply, field_errors: fieldErrors });

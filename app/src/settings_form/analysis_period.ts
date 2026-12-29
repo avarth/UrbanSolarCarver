@@ -1,4 +1,4 @@
-// The analysis period (R2 4.3) as the control reads and changes it: dates in a year that is not a leap year (the engine checks the
+// The analysis period as the control reads and changes it: dates in a year that is not a leap year (the engine checks the
 // dates against one, pydantic_schemas.py _check_calendar_dates), the period in words, the presets, where a handle goes for a key
 // or under the pointer, and the ranges the strips draw.
 //
@@ -27,7 +27,7 @@ const DAYS_IN_EACH_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export const DAYS_IN_YEAR = 365;
 export const HOURS_IN_DAY = 24;
 const LAST_HOUR = HOURS_IN_DAY - 1;
-// Page Up and Page Down on an hour handle (R2 4.3).
+// Page Up and Page Down on an hour handle.
 const HOURS_PER_PAGE = 6;
 
 const holdTo = (value: number, lowest: number, highest: number) => Math.min(Math.max(value, lowest), highest);

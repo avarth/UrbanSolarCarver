@@ -1,4 +1,4 @@
-// The compass of UX 8.1, top left of the 3D view: a ring with N that turns with the camera; a click shows the top view, north up.
+// The compass, top left of the 3D view: a ring with N that turns with the camera; a click shows the top view, north up.
 // The needle has two halves of the same length about the centre, north solid and south light, so it reads as centred whichever way it
 // points. The drawing fills the inside of the button's round border (overlays.css), so its centre is the button's.
 import { messages } from "../messages";

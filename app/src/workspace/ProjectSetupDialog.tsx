@@ -1,4 +1,4 @@
-// The setup of a new project (design/new-project-setup.md, section 3): the project settings shown a page at a time when Create
+// The setup of a new project: the project settings shown a page at a time when Create
 // project makes a project, so the weather file, which lives in Settings, is asked for once. Three pages: Location (the weather file
 // and north, the same group as in Settings), the site's way in (sites drawn in the view, or a maximum volume file), and the heights
 // (the Heights group; the max height only for sites). Each change is saved as it is made, as in Settings. A tile of the site's page

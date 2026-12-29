@@ -1,4 +1,4 @@
-"""Sites imported from DXF and OBJ files, Place on terrain's heights, and DXF mesh inputs in the service (design/site-import.md)."""
+"""Sites imported from DXF and OBJ files, Place on terrain's heights, and DXF mesh inputs in the service."""
 import io
 
 import ezdxf
@@ -126,7 +126,7 @@ def test_a_dxf_mesh_is_an_input_and_a_dxf_of_outlines_is_refused_with_a_pointer_
     assert reply.json()["detail"].endswith("use Import in the Sites box.")
 
 
-# ---- Nesting into holes (design/site-holes.md) ----
+# ---- Nesting into holes ----
 
 def _rectangle(x0, y0, x1, y1):
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]

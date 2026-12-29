@@ -1,4 +1,4 @@
-// Inspect (inspect design, sections 3, 5 and 6): the Geometries panel over the 3D view lists the input files by role; a row selects its
+// Inspect: the Geometries panel over the 3D view lists the input files by role; a row selects its
 // file, frames it and opens its summary. In flip mode a click on a surface of the selected test surface file turns it, and a second
 // click turns it back; the turns are staged until Save, which sends one request for the file, or Discard. Leaving Inspect with turns
 // not saved, or while a save is under way, asks to save or discard them (UnsavedTurnsDialog, as the app's switch uses it). Turns are
@@ -378,7 +378,7 @@ test("Back to inputs is a button of its own under the Geometries panel, not a li
   expect(back()).not.toBeNull();
 });
 
-test("Back to inputs leaves the check, asking first with turns not saved (Review Focus 3)", async () => {
+test("Back to inputs leaves the check, asking first with turns not saved", async () => {
   await openInspect();
   await selectFile("facades.obj");
   await clickAndSettle(button("Flip mode"));

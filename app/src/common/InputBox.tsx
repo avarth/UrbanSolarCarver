@@ -1,4 +1,4 @@
-// One box of input files (UX 5.2): dashed with its hint while empty, one row per file with a remove button once it has files,
+// One box of input files: dashed with its hint while empty, one row per file with a remove button once it has files,
 // "Import" by the picker or by dropping files onto the box. The Site section draws one per role of the site and one for the
 // project's test surfaces (SurfaceSetsBox). While a run is active the service refuses uploads and removals, so both are disabled
 // with the reason. A removed file is kept in the project folder: the box says so with an Undo (last_removal.ts). Pointing at a row of
@@ -47,7 +47,7 @@ interface InputBoxProps {
   /** Why files cannot be added or removed now (a run is in progress); null when they can. */
   disabledReason: string | null;
   /** The weather box in a criterion's editor, where its mode needs the file: "Also in Settings" under its title, the window that
-   * holds it (design/new-project-setup.md). */
+   * holds it. */
   weatherNeeded?: boolean;
   /** The files of the box that the 3D view cannot draw, one text each naming the file. */
   drawingProblems?: string[];
@@ -95,7 +95,7 @@ function RemoveIcon() {
 }
 
 /** One input box: dashed and with its hint while empty, solid with one row per file once it has files (the hint says what is
- * expected, so it goes once the box lists files: user 2026-11-15). */
+ * expected, so it goes once the box lists files: decided 2026-11-15). */
 const NO_PROBLEMS: string[] = [];
 
 export function InputBox({ role, files, weatherLocation = null, weatherHint = "", onAddFiles, onRemoveFile, disabledReason, weatherNeeded = false,
@@ -114,7 +114,7 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
   const filled = files.length > 0;
   const disabled = disabledReason !== null || busy;
   const hint = hintGiven ?? (role === "weather" ? weatherHint : MESH_HINTS[role]);
-  // One muted line under the title: what kind of box it is, where that is not plain (design/new-project-setup.md, section 5)
+  // One muted line under the title: what kind of box it is, where that is not plain
   const subtitle = isWeather && weatherNeeded ? messages.weatherAlsoInInputs : OPTIONAL_MESH_ROLES.includes(role) ? messages.optionalInput : null;
 
   const adds = onAddFiles !== undefined;
@@ -193,7 +193,7 @@ export function InputBox({ role, files, weatherLocation = null, weatherHint = ""
           {files.map((file) => {
             const refusal = removeRefusal?.(file) ?? null;
             const shownName = file.shown_name ?? file.name;
-            // What the file is, in the remove button's tooltip, under what the button does (user, 2026-11-10)
+            // What the file is, in the remove button's tooltip, under what the button does (decided 2026-11-10)
             const details = [
               ...(isWeather ? [] : [messages.triangleCount(file.triangle_count) + (file.picked === true ? `, ${messages.pickedOnSurroundings}` : file.drawn === true ? `, ${messages.drawnOnGround}` : "")]),
               // a refused removal already names the users

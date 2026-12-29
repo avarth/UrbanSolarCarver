@@ -349,7 +349,7 @@ def test_a_chain_with_every_criterion_bypassed_is_still_written(tmp_path):
     store.create("p", "daylight")
     store.update_criterion("p", "1", bypassed=True)
     assert _stored(store, "p")["criteria"] == []
-    with pytest.raises(ConfigError, match="criteria"):      # the engine wants a criterion: a run must say so in plain words (Task 5)
+    with pytest.raises(ConfigError, match="criteria"):      # the engine wants a criterion: a run must say so in plain words
         load_chain(str(_config_path(store, "p")))
     assert store.read_settings("p")["mode"] == "daylight"        # a bypassed criterion keeps its settings
     store.update_criterion("p", "1", bypassed=False)

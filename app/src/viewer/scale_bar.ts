@@ -1,4 +1,4 @@
-// The scale bar of UX 8.1: a round length that adjusts to the zoom so the bar stays 100 to 250 px long.
+// The scale bar: a round length that adjusts to the zoom so the bar stays 100 to 250 px long.
 import { messages } from "../messages";
 import { formattedNumber } from "../format_numbers";
 

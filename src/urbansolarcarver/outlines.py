@@ -1,6 +1,6 @@
 """Closed outlines read from DXF and OBJ files, for sites imported in the app, and the faces of a DXF file, for mesh inputs.
 
-design/site-import.md. An outline is a closed polyline: its vertices in metres, not repeated at the end, with a name (the DXF layer, the
+An outline is a closed polyline: its vertices in metres, not repeated at the end, with a name (the DXF layer, the
 OBJ object or group). What a file holds besides closed polylines is counted and said, not dropped silently.
 
 DXF is read with ezdxf, which keeps elevations (trimesh's DXF reader drops them) and reads the drawing's units ($INSUNITS):
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .errors import InputError
+from .errors import InputError, OutlinesNotFacesError
 
 ARC_TOLERANCE = 0.05          # m: the most a straight segment of an arc may be off the arc
 _SAME_POINT = 1e-9            # m: an end point within this of the start closes the polyline
@@ -210,7 +210,7 @@ def dxf_faces(path: str | Path):
     """The triangles of the DXF file at *path* (3DFACE, polyface and polygon-mesh POLYLINEs, MESH), in metres, as one trimesh; None
     when it has none.
 
-    Raises InputError when it cannot be read, and when it has closed polylines but no faces (outlines, not a mesh).
+    Raises InputError when it cannot be read, and OutlinesNotFacesError when it has polylines but no faces (outlines, not a mesh).
     """
     import trimesh
     from ezdxf.render import MeshBuilder
@@ -248,6 +248,6 @@ def dxf_faces(path: str | Path):
             polylines += 1
     if not triangles:
         if polylines:
-            raise InputError(f"{path.name} has polylines but no faces (3DFACE, polyface or MESH): a mesh input needs faces.")
+            raise OutlinesNotFacesError(f"{path.name} has polylines but no faces (3DFACE, polyface or MESH): a mesh input needs faces.")
         return None
     return trimesh.Trimesh(vertices=np.asarray(vertices, dtype=float), faces=np.asarray(triangles, dtype=np.int64), process=True)

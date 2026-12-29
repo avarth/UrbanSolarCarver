@@ -388,12 +388,12 @@ class TestExpandShoebox:
             expand_shoebox(bad)
 
     def test_rejects_bad_wwr(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.simulated_weights import NoWindowsError, expand_shoebox
         with pytest.raises(ValueError, match="wwr keys"):
             expand_shoebox({**self.BASE, "wwr": {"southeast": 0.3}})
         with pytest.raises(ValueError, match=r"\[0, 1\)"):
             expand_shoebox({**self.BASE, "wwr": {"south": 1.0}})
-        with pytest.raises(ValueError, match="no windows"):
+        with pytest.raises(NoWindowsError):
             expand_shoebox({**self.BASE, "wwr": {}})
 
 

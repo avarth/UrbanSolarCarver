@@ -1,4 +1,4 @@
-// The alignment tool of the base image open in the view (design/base-image.md, 4.2): which one, starting it (the open tool's button
+// The alignment tool of the base image open in the view: which one, starting it (the open tool's button
 // closes it again), Apply, and the aligner the view shows. One tool of the view at a time: starting an alignment tool ends the site, block and ground tools and
 // picking on the surroundings, and any of those ends it, as do leaving Inputs' Base image section and a run. Apply saves the alignment as
 // one step of Undo and closes the tool; a refused save keeps it open with the reason. A finished tool (its result shown on the image) is

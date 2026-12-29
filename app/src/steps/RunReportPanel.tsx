@@ -1,4 +1,4 @@
-// A report in a panel over the 3D view (UX 5.6), with Download beside Close: the frame both reports share, and the run report
+// A report in a panel over the 3D view, with Download beside Close: the frame both reports share, and the run report
 // (run_report.md, the engine's log), drawn from its markdown (report_markdown.tsx). The project report is
 // outputs/ProjectReportPanel.tsx. A report that cannot be read or written says so. The panel closes with its Close button or Escape,
 // and gives the focus back to what opened it.

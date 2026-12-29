@@ -1,4 +1,4 @@
-// The menu of Add study (design/view-study.md): a study of the sun, one of the sky, Views, a fold with the two kinds of view study, and
+// The menu of Add study: a study of the sun, one of the sky, Views, a fold with the two kinds of view study, and
 // Same as a criterion, a fold with the criteria (one fold is open at a time; a study with a criterion's metric, period, mode settings and files). What the study measures is chosen in its
 // settings, which open once it is added: Sun and Sky start from the first metric whose inputs the project has. An entry without one is
 // marked and described by what is missing, and choosing it does nothing. The menu is shown only while open, under its anchor; the

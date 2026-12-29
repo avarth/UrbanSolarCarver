@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from pydantic import ValidationError
+from urbansolarcarver.errors import ViewRegionTooSmallError
 from urbansolarcarver.pydantic_schemas import ViewRegion
 from urbansolarcarver.view_regions import (
     MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, outlines_of, ray_side,
@@ -133,8 +134,9 @@ def test_coarsened_cells_may_be_wider_than_one_degree():
 
 def test_an_outline_that_holds_no_cell_centre_is_refused_by_name():
     sliver = {"name": "Sliver", "outline": [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]]}
-    with pytest.raises(ValueError, match="Sliver"):
+    with pytest.raises(ViewRegionTooSmallError, match="Sliver") as refusal:
         view_cells([sliver], 0.0, 1.0)
+    assert refusal.value.values == {"region": "Sliver"}         # the app words the failure from it
 
 
 def test_an_outline_that_crosses_itself_is_found_across_the_north_seam():

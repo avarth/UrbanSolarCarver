@@ -1,4 +1,4 @@
-// A site as the input (design/site-input.md): the tiles of a new project, the Sites card, drawing a site in the view and editing it.
+// A site as the input: the tiles of a new project, the Sites card, drawing a site in the view and editing it.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
@@ -132,7 +132,7 @@ test("a click inside a site in the view edits it; Escape ends the editing", asyn
   expect(editor()).toBeNull();
 });
 
-// Heights (design/base-height.md)
+// Heights
 
 const typeIn = async (field: HTMLInputElement, text: string) => {
   act(() => {

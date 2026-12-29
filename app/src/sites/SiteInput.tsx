@@ -1,4 +1,4 @@
-// The maximum volume input of Inputs › Site when it is chosen between a maximum volume and a site (design/site-input.md): the two
+// The maximum volume input of Inputs › Site when it is chosen between a maximum volume and a site: the two
 // tiles before either has content, the Site card (a row per site with its name, height, area and elevations, Draw site), and the
 // link that switches the input, which asks first when the input has content. The sites themselves are drawn and edited in the view
 // (SiteEditor.tsx).
@@ -90,7 +90,7 @@ interface SiteBoxProps {
   onChangeSite: (index: number, site: Site) => Promise<string | null>;
   onDeleteSite: (index: number) => void;
   onSwitch: () => void;
-  /** A DXF or OBJ file chosen with Import or dropped on the box (design/site-import.md). */
+  /** A DXF or OBJ file chosen with Import or dropped on the box. */
   onImport: (file: File) => void;
   /** Place on terrain and Restore original, from a site's menu. */
   onPlaceOnTerrain: (index: number) => void;
@@ -99,11 +99,11 @@ interface SiteBoxProps {
   hasTerrain: boolean;
   /** The service's reason the last change was refused. */
   refusal: string | null;
-  /** The site whose row the pointer or the keyboard focus is in, which the view draws (design/site-block-hover.md); null: none. */
+  /** The site whose row the pointer or the keyboard focus is in, which the view draws; null: none. */
   onPointed: (index: number | null) => void;
   /** What the last import or Place on terrain said ("2 vertices have no terrain under them ..."), or why an import failed. */
   note?: { text: string; warning: boolean } | null;
-  /** The pairs of sites that overlap (design/site-holes.md): a line each under the table, and a warning sign on their rows. */
+  /** The pairs of sites that overlap: a line each under the table, and a warning sign on their rows. */
   overlaps?: SiteOverlap[];
   /** Make a hole of: the site at *index* (lying wholly inside the one at *outerIndex*) becomes that site's hole. */
   onMakeHole?: (index: number, outerIndex: number) => void;
@@ -313,7 +313,7 @@ interface HoleRowProps {
 }
 
 /** A line under its site for each hole: "Hole 1" with its area, and its menu (Delete hole). A hole cannot become a site: it would lie
- * inside the site around it, which is refused (user, 2026-11-12). */
+ * inside the site around it, which is refused (decided 2026-11-12). */
 function HoleRow({ siteName, number, hole, disabledReason, onChoose }: HoleRowProps) {
   const name = messages.holeName(number);
   return (

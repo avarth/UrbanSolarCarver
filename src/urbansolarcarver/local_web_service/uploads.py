@@ -7,7 +7,7 @@ from pathlib import Path
 
 import trimesh
 
-from ..errors import InputError
+from ..errors import InputError, OutlinesNotFacesError
 from ..io import load_mesh
 from .project_names import ProjectError
 
@@ -34,10 +34,9 @@ def checked_upload(folder: Path, clean_name: str, data: bytes, fix_normals: bool
             mesh = load_mesh(str(upload_path), fix_normals=fix_normals)
         except InputError as error:
             # the engine message names the temporary file; the person knows the file by its own name
-            message = str(error).removeprefix("load_mesh: ")
-            message = message.replace(repr(str(upload_path)), repr(clean_name)).replace(str(upload_path), clean_name)
+            message = str(error).replace(repr(str(upload_path)), repr(clean_name)).replace(str(upload_path), clean_name)
             message = message.replace(upload_path.name, clean_name)
-            if "has polylines but no faces" in message:      # a DXF of outlines (design/site-import.md)
+            if isinstance(error, OutlinesNotFacesError):
                 message += " To use its closed polylines as sites, use Import in the Sites box."
             raise ProjectError(message, status_code=422) from error
     except BaseException:

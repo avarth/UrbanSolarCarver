@@ -1,4 +1,4 @@
-// Picking test surfaces on the context (design/test-surfaces-on-context.md): a click on the context layer picks the flat piece
+// Picking test surfaces on the context: a click on the context layer picks the flat piece
 // under it, a click on a picked piece drops it, the pieces are drawn over the view, and the bar sends the picks (in the input files'
 // coordinates, with the click's ray) to a new set, to a picked set, or back to the set being edited.
 import { act } from "react";

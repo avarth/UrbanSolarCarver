@@ -95,7 +95,7 @@ test("a site differs from its original when a vertex moved, was added or was rem
   expect(differsFromOriginal({ name: "B", points: SQUARE, height: 20, original: null })).toBe(false);
 });
 
-describe("holes (design/site-holes.md)", () => {
+describe("holes", () => {
   const BLOCK: SitePoint[] = [[0, 0, 0], [60, 0, 0], [60, 50, 0], [0, 50, 0]];                 // 3 000 m²
   const COURTYARD: SitePoint[] = [[20, 15, 0], [40, 15, 0], [40, 35, 0], [20, 35, 0]];         // 400 m²
   const block = { name: "Block", points: BLOCK, height: 20, holes: [COURTYARD] };

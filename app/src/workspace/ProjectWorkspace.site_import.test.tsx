@@ -1,4 +1,4 @@
-// Sites from DXF and OBJ files (design/site-import.md): Import and a dropped file read the outlines, the window shows what was found,
+// Sites from DXF and OBJ files: Import and a dropped file read the outlines, the window shows what was found,
 // Import adds them as one undoable change, and a site's menu places it on the terrain or restores its original outline.
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
