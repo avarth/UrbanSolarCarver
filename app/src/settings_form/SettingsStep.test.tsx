@@ -101,14 +101,16 @@ test("a save that failed without field errors is said in the panel with Save aga
   expect(saveFailureTextOf(null)).toBeNull();
   expect(saveFailureTextOf(new TypeError("Failed to fetch"))).toBeNull();
   expect(saveFailureTextOf(new ApiError(401, { detail: "The access token is missing or wrong." }))).toBeNull();
-  expect(saveFailureTextOf(new ApiError(409, { detail: "A run of project 'p' is active." })))
+  expect(saveFailureTextOf(new ApiError(409, { detail: "A run of project 'p' is active.", run_active: true })))
     .toEqual({ reason: "A run of this project is in progress, perhaps in another tab.", advice: "Save again once it has ended." });
+  expect(saveFailureTextOf(new ApiError(409, { detail: "The file changed." })))
+    .toEqual({ reason: "The file changed.", advice: "Save again, or start a run, which saves the settings first." });
   expect(saveFailureTextOf(new ApiError(500, "Internal Server Error")))
     .toEqual({ reason: null, advice: "Save again, or start a run, which saves the settings first." });
   expect(saveFailureTextOf(new ApiError(422, { detail: [{ loc: ["body", "values"], msg: "Field required" }] }))!.reason).toBeNull();
 
   const onSaveAgain = vi.fn();
-  rendered = renderForTest(<SaveFailureNotice text={saveFailureTextOf(new ApiError(409, { detail: "x" }))!} onSaveAgain={onSaveAgain} />);
+  rendered = renderForTest(<SaveFailureNotice text={saveFailureTextOf(new ApiError(409, { detail: "x", run_active: true }))!} onSaveAgain={onSaveAgain} />);
   const notice = rendered.container.querySelector("[role=alert]")!;
   expect(notice.textContent).toBe("The last change to the settings was not saved." +
     "A run of this project is in progress, perhaps in another tab. Save again once it has ended.Save again");

@@ -235,7 +235,7 @@ test("the warnings of a run started by a format change are shown in Outputs, not
 test("a format change the service refuses to save says so in Outputs, with Save again", async () => {
   service = new FakeService(BOTH_BUILT, CARVING);
   service.summary = { carving: CARVING, envelope: ENVELOPE, massing: MASSING };
-  service.refuseSavesWith = 409;
+  service.runElsewhere = true;
   await openWorkspace(service, project(BOTH_BUILT, { final_mesh_format: "ply" }));
   switchMode("outputs");
   await chooseMeshFormat("obj");

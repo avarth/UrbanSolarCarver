@@ -3104,6 +3104,22 @@ export interface components {
             file_name: string;
         };
         /**
+         * RunActiveReply
+         * @description The body of a request refused because a run is active (409).
+         *
+         *     Other conflicts are 409 as well. They do not have `run_active`.
+         */
+        RunActiveReply: {
+            /** Detail */
+            detail: string;
+            /**
+             * Run Active
+             * @default true
+             * @constant
+             */
+            run_active: true;
+        };
+        /**
          * RunSummary
          * @description What the finished stages of a run report; a part is None when its stage has no output.
          *
@@ -4066,13 +4082,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectsFolderChoiceReply"];
                 };
             };
-            /** @description A run of this project is active. */
+            /** @description A run is active (run_active), or the request conflicts with something else (only the message). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"] | components["schemas"]["ErrorDetailReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4104,13 +4120,13 @@ export interface operations {
                     "application/json": components["schemas"]["MoveProjectsReply"];
                 };
             };
-            /** @description A run of this project is active. */
+            /** @description A run is active (run_active), or the request conflicts with something else (only the message). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"] | components["schemas"]["ErrorDetailReply"];
                 };
             };
         };
@@ -4157,7 +4173,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectDetail"];
                 };
             };
-            /** @description A run of this project is active. */
+            /** @description A project of that name exists. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4267,7 +4283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description A run of this project is active. */
+            /** @description A project of that name exists. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4320,13 +4336,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description A run of this project is active. */
+            /** @description A run is active (run_active), or the request conflicts with something else (only the message). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"] | components["schemas"]["ErrorDetailReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4415,7 +4431,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4464,7 +4480,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4613,7 +4629,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4655,7 +4671,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4693,7 +4709,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4731,7 +4747,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4771,7 +4787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4814,7 +4830,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -4953,7 +4969,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5031,7 +5047,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5076,7 +5092,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5198,7 +5214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5242,7 +5258,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5283,7 +5299,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5328,7 +5344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5369,7 +5385,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5409,7 +5425,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5453,7 +5469,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5493,7 +5509,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5533,7 +5549,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5577,7 +5593,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5621,7 +5637,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5665,7 +5681,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5705,7 +5721,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5749,7 +5765,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5789,7 +5805,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5829,7 +5845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5873,7 +5889,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5917,7 +5933,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -5961,7 +5977,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6005,7 +6021,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6045,7 +6061,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6089,7 +6105,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6129,7 +6145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6169,7 +6185,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6213,7 +6229,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6396,7 +6412,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6521,7 +6537,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description Settings that do not validate (the fields), or a request that cannot be served as sent (a message). */
@@ -6565,7 +6581,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description Settings that do not validate (the fields), or a request that cannot be served as sent (a message). */
@@ -6613,7 +6629,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6667,7 +6683,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description Settings that do not validate (the fields), or a request that cannot be served as sent (a message). */
@@ -6717,7 +6733,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6761,7 +6777,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6815,7 +6831,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6866,7 +6882,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6917,7 +6933,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -6971,7 +6987,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7025,7 +7041,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7271,7 +7287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description Settings that do not validate (the fields), or a request that cannot be served as sent (a message). */
@@ -7320,7 +7336,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7493,7 +7509,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7537,7 +7553,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7585,7 +7601,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7639,7 +7655,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7689,7 +7705,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7743,7 +7759,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7794,7 +7810,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7845,7 +7861,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -7980,7 +7996,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -8159,13 +8175,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description A run of this project is active, or the file changed in the project folder since Inspect read it (stored_file_changed). */
+            /** @description A run of this project is active (run_active), or the file changed in the project folder since Inspect read it (stored_file_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoredFileChangedReply"] | components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["StoredFileChangedReply"] | components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -8222,13 +8238,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description A run of this project is active, or the file changed in the project folder since Inspect read it (stored_file_changed). */
+            /** @description A run of this project is active (run_active), or the file changed in the project folder since Inspect read it (stored_file_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StoredFileChangedReply"] | components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["StoredFileChangedReply"] | components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description The request cannot be served as sent. */
@@ -8272,7 +8288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["RunActiveReply"];
                 };
             };
             /** @description Unprocessable Content */

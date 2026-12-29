@@ -38,10 +38,15 @@ RESULT_FILES = ("run_report.md",)
 
 
 class RunConflict(ProjectError):
-    """A run is already active; only one runs at a time."""
+    """A request refused because a run is active.
 
-    def __init__(self, project: str):
-        super().__init__(f"A run of project '{project}' is active. Wait for it to finish or cancel it.", status_code=409)
+    *before* ends the message with what the user wants to do, such as
+    "changing the projects folder".
+    """
+
+    def __init__(self, project: str, before: str | None = None):
+        ending = "" if before is None else f" before {before}"
+        super().__init__(f"A run of project '{project}' is active. Wait for it to finish or cancel it{ending}.", status_code=409)
 
 
 class NoStudyCanRun(ProjectError):

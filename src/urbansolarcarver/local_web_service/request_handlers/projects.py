@@ -9,7 +9,7 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Union
 
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -20,13 +20,19 @@ from .. import folder_picker, project_pictures
 from ..api_models import (
     CarvingUpdatesRequest, ConfigErrorReply, CreateProjectRequest, ErrorDetailReply, ExampleInfo, ExampleProject, MoveProjectsReply,
     NEW_PROJECT_MODE, ProjectDetail, ProjectSummary, ProjectsFolderChoiceReply, ProjectsFolderReply, RenameProjectRequest,
-    ReportViewRequest, StageStatusReply,
+    ReportViewRequest, RunActiveReply, StageStatusReply,
 )
 from ..example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from ..folder_picker import FolderPickerUnavailable
 from ..projects import CONFIG_FILE_NAME, MESH_ROLES, ProjectError, ProjectStore, WEATHER_ROLE, example_of_project
 from ..stage_records import stage_status_reply
 from .shared import CRITERION_RESPONSES, ERROR_RESPONSES, NO_CACHE, ProjectsFolderInUse
+
+_NAME_IN_USE = {"model": ErrorDetailReply, "description": "A project of that name exists."}
+_RUN_ACTIVE_OR_OTHER_CONFLICT = {
+    "model": Union[RunActiveReply, ErrorDetailReply],
+    "description": "A run is active (run_active), or the request conflicts with something else (only the message).",
+}
 
 
 def example_input_files(example: ExampleProject) -> list[tuple[str, str, bytes]]:
@@ -81,7 +87,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     def projects_folder() -> ProjectsFolderReply:
         return ProjectsFolderReply(path=str(folder_in_use.store.projects_folder), source=folder_in_use.source, can_change=folder_in_use.can_change())
 
-    @router.post("/projects-folder/choose", responses={409: ERROR_RESPONSES[409], 422: ERROR_RESPONSES[422]})
+    @router.post("/projects-folder/choose", responses={409: _RUN_ACTIVE_OR_OTHER_CONFLICT, 422: ERROR_RESPONSES[422]})
     def choose_projects_folder() -> ProjectsFolderChoiceReply:
         """Show the folder picker on this computer and switch to the folder chosen; the browser sends no path."""
         folder_in_use.refuse_unless_changeable()
@@ -99,7 +105,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
         finally:
             folder_in_use.picker_lock.release()
 
-    @router.post("/projects-folder/move-projects", responses={409: ERROR_RESPONSES[409]})
+    @router.post("/projects-folder/move-projects", responses={409: _RUN_ACTIVE_OR_OTHER_CONFLICT})
     def move_projects() -> MoveProjectsReply:
         """Move the projects of the folder used before the last change to the folder in use; one whose name is taken there stays."""
         return folder_in_use.move_projects_here()
@@ -108,7 +114,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     def list_projects() -> list[ProjectSummary]:
         return folder_in_use.store.list()
 
-    @router.post("/projects", responses={409: ERROR_RESPONSES[409], 422: {"model": ConfigErrorReply}})
+    @router.post("/projects", responses={409: _NAME_IN_USE, 422: {"model": ConfigErrorReply}})
     def create_project(request: CreateProjectRequest) -> ProjectDetail:
         store = folder_in_use.store
         store.create(request.name, request.mode or NEW_PROJECT_MODE, mode_to_choose=request.mode is None)
@@ -127,7 +133,8 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
             raise ProjectError(f"There is no picture of an example '{example}'.", status_code=404)
         return FileResponse(project_pictures.example_picture_path(example), headers=NO_CACHE)
 
-    @router.post("/projects/{name}/examples/{example}", responses={404: {"model": ErrorDetailReply, "description": "There is no such example."}, **ERROR_RESPONSES})
+    @router.post("/projects/{name}/examples/{example}", responses={
+        404: {"model": ErrorDetailReply, "description": "There is no such example."}, 409: _NAME_IN_USE, 422: ERROR_RESPONSES[422]})
     def create_example_project(name: str, example: str) -> ProjectDetail:
         """A new project named *name* with the mode and the input files of a packaged example."""
         store = folder_in_use.store
@@ -138,7 +145,8 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
         store.create_example_project(name, chosen, example_files)
         return project_detail(store, name)
 
-    @router.post("/projects/{name}/rename", responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, **ERROR_RESPONSES})
+    @router.post("/projects/{name}/rename", responses={
+        404: {"model": ErrorDetailReply, "description": "There is no such project."}, 409: _RUN_ACTIVE_OR_OTHER_CONFLICT, 422: ERROR_RESPONSES[422]})
     def rename_project(name: str, request: RenameProjectRequest) -> ProjectDetail:
         """Rename the project and its folder; 409 when the new name exists in any letter case or a run of the project is active."""
         store = folder_in_use.store

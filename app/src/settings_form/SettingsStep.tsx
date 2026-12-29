@@ -6,7 +6,7 @@
 // (weather_change_notice.ts); a criterion's panel shows it under the header of its Settings section instead, open or closed
 // (WeatherChangeRegion).
 import { useId, type ReactNode } from "react";
-import { ApiError, refusalDetailOf, serviceProblemOf, type HealthReply } from "../api_client/client";
+import { isRunActive, refusalDetailOf, serviceProblemOf, type HealthReply } from "../api_client/client";
 import { messages } from "../messages";
 import {
   changedPeriodSettings, periodInWords, type AnalysisPeriodField, type ColdPeriodState, type Hemisphere,
@@ -188,7 +188,7 @@ export interface SaveFailureText {
 export function saveFailureTextOf(saveFailure: unknown): SaveFailureText | null {
   if (saveFailure === null || serviceProblemOf(saveFailure) !== "other") return null;
   // A run the page did not start: one from before a reload, or from another tab.
-  if (saveFailure instanceof ApiError && saveFailure.status === 409) return { reason: messages.runOfProjectElsewhere, advice: messages.saveAgainAfterThatRun };
+  if (isRunActive(saveFailure)) return { reason: messages.runOfProjectElsewhere, advice: messages.saveAgainAfterThatRun };
   return { reason: refusalDetailOf(saveFailure), advice: messages.saveAgainOrRun };
 }
 

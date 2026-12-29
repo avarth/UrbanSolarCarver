@@ -4,7 +4,7 @@
 // with the reason. A removed file is kept in the project folder: the box says so with an Undo (last_removal.ts). Pointing at a row of
 // the test surfaces box draws that set in the 3D view (surface_set_pointing.ts).
 import { useContext, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { ApiError, failureTextOf, type InputFileInfo } from "../api_client/client";
+import { failureTextOf, isRunActive, type InputFileInfo } from "../api_client/client";
 import { usePointedRow } from "../hooks/row_pointing";
 import { listedWithAnd, messages } from "../messages";
 import { WarningIcon } from "../settings_form/SettingField";
@@ -23,7 +23,7 @@ const WEATHER_FILE_TYPE = ".epw";
 
 /** Why a request about an input file failed, in words for its box. */
 export function inputProblemText(error: unknown, fileName: string): string {
-  if (error instanceof ApiError && error.status === 409) return messages.runInProgress;
+  if (isRunActive(error)) return messages.runInProgress;
   const detail = failureTextOf(error);
   return detail.includes(fileName) ? detail : messages.fileProblem(fileName, detail);
 }

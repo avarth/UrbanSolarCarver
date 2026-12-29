@@ -8,15 +8,15 @@ from fastapi.responses import Response
 
 from .. import facing_into_mass, inspection
 from ..api_models import (
-    ErrorDetailReply, FacingIntoMassReply, InspectReply, InspectedFile, RestoreOriginalRequest, StoredFileChangedReply,
+    ErrorDetailReply, FacingIntoMassReply, InspectReply, InspectedFile, RestoreOriginalRequest, RunActiveReply, StoredFileChangedReply,
     TurnSurfacesRequest,
 )
 from .shared import ERROR_RESPONSES, NO_CACHE, ProjectsFolderInUse
 
 # A turn or a restore of a test surface file in Inspect: a run is active, or the stored file is not the version named.
 _STORED_FILE_CHANGED_RESPONSE = {
-    "model": Union[StoredFileChangedReply, ErrorDetailReply],
-    "description": "A run of this project is active, or the file changed in the project folder since Inspect read it (stored_file_changed).",
+    "model": Union[StoredFileChangedReply, RunActiveReply],
+    "description": "A run of this project is active (run_active), or the file changed in the project folder since Inspect read it (stored_file_changed).",
 }
 
 

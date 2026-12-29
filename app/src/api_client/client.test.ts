@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   addCriterion, addCriterionTestSurface, addStudyTestSurface, deleteCriterion, duplicateCriterion, getCarvedByCriterion, getCriterionKeys, getCriterionSettings, getSkyPatches,
   getFacingIntoMass, getSunPath, getViewSquares, putSharedSettings, removeCriterionTestSurface, reorderCriteria, reuseTestSurface, updateCriterion,
-  ApiError, addInput, chooseProjectsFolder, deleteProject, failureTextOf, getHealth, getInputFiles, getProjectsFolder, getScorePoints, moveProjects, openProjectFolder,
+  ApiError, addInput, chooseProjectsFolder, deleteProject, failureTextOf, getHealth, getInputFiles, getProjectsFolder, getScorePoints, isRunActive, moveProjects, openProjectFolder,
   projectDownloadUrl,
   readTokenFromLaunchUrl, renameProject, resetProjectToExample, runFileUrl, serviceProblemOf, startRun,
 } from "./client";
@@ -119,6 +119,13 @@ test("a failed request in words: the service's reason, a sentence with the statu
   expect(failureTextOf(new ApiError(422, { field_errors: [{ field: "voxel_size", message: "too small" }] }))).toBe("too small");
   expect(failureTextOf(new ApiError(502, "Bad gateway"))).toBe("The USC engine refused the request and gave no reason (status 502). Try again.");
   expect(failureTextOf(new TypeError("Failed to fetch"))).toBe("The request did not reach the USC engine. Check that it is still running, then try again.");
+});
+
+test("a refusal is because of a run only when the service says so, not for every 409", () => {
+  expect(isRunActive(new ApiError(409, { detail: "A run of project 'p' is active.", run_active: true }))).toBe(true);
+  expect(isRunActive(new ApiError(409, { detail: "A project named 'p' already exists." }))).toBe(false);
+  expect(isRunActive(new ApiError(502, "Bad gateway"))).toBe(false);
+  expect(isRunActive(new TypeError("Failed to fetch"))).toBe(false);
 });
 
 test("score points arrive as bytes", async () => {
