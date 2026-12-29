@@ -1193,7 +1193,7 @@ class StageManifest(BaseModel):
 
     run_id: str
     # The version of the package that ran the stage, filled in when the manifest is written (_stage_io.commit_manifest); None in a
-    # manifest from before 0.13.0. For tracing a result back: no stage reads it.
+    # manifest from before 0.12.4. For tracing a result back: no stage reads it.
     usc_version: Optional[str] = None
 
 
