@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/criterion-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Criterion Keys
+         * @description The names of the settings that belong to a criterion; every other setting is shared by the criteria.
+         */
+        get: operations["criterion_keys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects-folder": {
         parameters: {
             query?: never;
@@ -311,7 +331,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/sun-path": {
+    "/api/projects/{name}/carving-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Carving Updates
+         * @description Whether the app reruns the carving as its settings change (Settings > Carving). A choice of the page's, not of a result: it is
+         *     stored during a run too.
+         */
+        put: operations["set_carving_updates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/report-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Report View
+         * @description The view of the project report's 3D pictures (Outputs > Report); null: the standard one. A choice of the page's, not of a
+         *     result: it is stored during a run too.
+         */
+        put: operations["set_report_view"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/inspect-prompt-answered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Prompt Answered
+         * @description The user answered the prompt to check face directions in Inspect: it is not shown again in this project. A choice of the
+         *     page's, not of a result: it is stored during a run too.
+         */
+        post: operations["inspect_prompt_answered"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/mode-chosen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mode Chosen
+         * @description The user chose the mode of a new project; the mode itself is saved with the criterion's settings.
+         */
+        post: operations["mode_chosen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/picture": {
         parameters: {
             query?: never;
             header?: never;
@@ -319,10 +422,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Sun Path
-         * @description The sun path of a criterion's stored settings (default: the first criterion that is on, the first one when none is).
+         * Project Picture
+         * @description The project's picture on the start screen; 404 before it has one.
          */
-        get: operations["sun_path"];
+        get: operations["project_picture"];
         put?: never;
         post?: never;
         delete?: never;
@@ -331,7 +434,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/sun-chart": {
+    "/api/projects/{name}/picture/{fingerprint}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Project Picture
+         * @description Store the picture the app drew of the project (a JPEG), with the fingerprint of what it shows. It is no input and no setting:
+         *     nothing goes out of date and the project does not count as changed.
+         */
+        put: operations["save_project_picture"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/config.yaml": {
         parameters: {
             query?: never;
             header?: never;
@@ -339,11 +463,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Sun Chart
-         * @description Simulate's sun path: the arcs of the March equinox and the solstices, an hour line for each whole hour through the year, and
-         *     the arc of *date*, in the weather file's local standard time; 404 without a weather file.
+         * Download Config
+         * @description The project's config.yaml as stored, for the Export step's settings download; 404 when the project has none.
          */
-        get: operations["sun_chart"];
+        get: operations["download_config"];
         put?: never;
         post?: never;
         delete?: never;
@@ -352,60 +475,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/sun-positions": {
+    "/api/projects/{name}/download": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Sun Positions
-         * @description The sun above the horizon every *step* minutes from *start* to *end* on each day from *from* to *to* (local standard
-         *     time), sampled on every n-th day when that would give more than 240 times; 404 without a weather file.
-         */
-        get: operations["sun_positions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/criteria/{criterion_id}/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Criterion Settings
-         * @description The settings of one criterion with the shared ones, without the paths and device the service owns. It reads the stored
-         *     settings only: the test surface files are not looked at, so it answers at once (the project detail looks at them for the stage status).
-         */
-        get: operations["criterion_settings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/cold-period": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Cold Period
-         * @description The cold period of the weather file for a base temperature; the page sends balance_temperature - balance_offset as shown.
-         */
-        get: operations["cold_period"];
+        /** Download Project */
+        get: operations["download_project"];
         put?: never;
         post?: never;
         delete?: never;
@@ -468,6 +546,148 @@ export interface paths {
          * @description Add a removed input back from inputs/removed/<role>/ (the undo of a removal); 404 when the kept file is not there.
          */
         post: operations["restore_removed_input"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/removed-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Removed Inputs
+         * @description How many removed inputs the project folder keeps under inputs/removed/.
+         */
+        get: operations["removed_inputs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/removed-inputs/open-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Removed Inputs Folder
+         * @description Open inputs/removed/ of the project in the file manager of this computer (made when missing).
+         */
+        post: operations["open_removed_inputs_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/surface-sets/picked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pick Surface Set
+         * @description Make a surface set from picks on the surroundings: a new stored test surface file, or
+         *     the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
+         */
+        post: operations["pick_surface_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/surface-sets/drawn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw Surface Set
+         * @description Make a surface set from an outline drawn on the ground: a new stored test surface file,
+         *     or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
+         */
+        post: operations["draw_surface_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/surface-sets/{file_name}/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Surface Set Outline
+         * @description The outline of a set drawn on the ground (Edit outline).
+         */
+        get: operations["surface_set_outline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/surface-sets/{file_name}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename Surface Set
+         * @description Show a stored test surface file by another name; the file keeps its stored name.
+         */
+        put: operations["rename_surface_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/surface-sets/{file_name}/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Surface Set Picks
+         * @description The picks of a set picked on the surroundings (Edit picks).
+         */
+        get: operations["surface_set_picks"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -584,46 +804,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/removed-inputs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Removed Inputs
-         * @description How many removed inputs the project folder keeps under inputs/removed/.
-         */
-        get: operations["removed_inputs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/removed-inputs/open-folder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Open Removed Inputs Folder
-         * @description Open inputs/removed/ of the project in the file manager of this computer (made when missing).
-         */
-        post: operations["open_removed_inputs_folder"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{name}/sites": {
         parameters: {
             query?: never;
@@ -689,24 +869,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/context-blocks": {
+    "/api/projects/{name}/heights": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        get?: never;
         /**
-         * Context Blocks List
-         * @description The drawn context blocks, and whether their mesh can be read.
+         * Set Heights
+         * @description Store the max height and the base height of the sites, each one for all sites or each site's own.
+         *     422 names every site the heights refuse, and nothing is stored. A base height change puts thresholding out of date only.
          */
-        get: operations["context_blocks_list"];
-        /**
-         * Save Context Blocks
-         * @description Store the whole list of drawn context blocks; the joined context is built again with the context files, which are never
-         *     written (the criteria go out of date). 422 names every block that is refused (overlaps, names, outlines), and nothing is stored.
-         */
-        put: operations["save_context_blocks"];
+        put: operations["set_heights"];
         post?: never;
         delete?: never;
         options?: never;
@@ -714,45 +890,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/view-features": {
+    "/api/projects/{name}/max-volume-source": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        get?: never;
         /**
-         * View Features List
-         * @description The project's view features, the eye height of the window that paints them, and the id a new feature takes.
+         * Set Max Volume Source
+         * @description Make the maximum volume from the mesh files or from the sites; the other input's data is kept.
          */
-        get: operations["view_features_list"];
-        /**
-         * Save View Features
-         * @description Store the whole list of view features and the eye height; the Views criteria that pick a changed feature go out of date
-         *     (a rename or a colour change dates none), and a deleted feature leaves the picks. 422 names every problem, and nothing is
-         *     stored.
-         */
-        put: operations["save_view_features"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/context-blocks/mesh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Context Blocks Mesh
-         * @description The drawn blocks alone as one mesh, for the 3D view; 404 without blocks.
-         */
-        get: operations["context_blocks_mesh"];
-        put?: never;
+        put: operations["set_max_volume_source"];
         post?: never;
         delete?: never;
         options?: never;
@@ -802,20 +952,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/heights": {
+    "/api/projects/{name}/context-blocks": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
         /**
-         * Set Heights
-         * @description Store the max height and the base height of the sites, each one for all sites or each site's own.
-         *     422 names every site the heights refuse, and nothing is stored. A base height change puts thresholding out of date only.
+         * Context Blocks List
+         * @description The drawn context blocks, and whether their mesh can be read.
          */
-        put: operations["set_heights"];
+        get: operations["context_blocks_list"];
+        /**
+         * Save Context Blocks
+         * @description Store the whole list of drawn context blocks; the joined context is built again with the context files, which are never
+         *     written (the criteria go out of date). 422 names every block that is refused (overlaps, names, outlines), and nothing is stored.
+         */
+        put: operations["save_context_blocks"];
         post?: never;
         delete?: never;
         options?: never;
@@ -823,19 +977,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/max-volume-source": {
+    "/api/projects/{name}/context-blocks/mesh": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
         /**
-         * Set Max Volume Source
-         * @description Make the maximum volume from the mesh files or from the sites; the other input's data is kept.
+         * Context Blocks Mesh
+         * @description The drawn blocks alone as one mesh, for the 3D view; 404 without blocks.
          */
-        put: operations["set_max_volume_source"];
+        get: operations["context_blocks_mesh"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -843,21 +997,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/shared-settings": {
+    "/api/projects/{name}/view-features": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
         /**
-         * Save Shared Settings
-         * @description Save the settings shared by the criteria (voxel size, north, ...); no mode is needed. A key that is a criterion's setting is
-         *     refused (422, the fields named); a value that makes any criterion that is on invalid is refused too. The reply holds the shared
-         *     settings as stored and the grid plan.
+         * View Features List
+         * @description The project's view features, the eye height of the window that paints them, and the id a new feature takes.
          */
-        put: operations["save_shared_settings"];
+        get: operations["view_features_list"];
+        /**
+         * Save View Features
+         * @description Store the whole list of view features and the eye height; the Views criteria that pick a changed feature go out of date
+         *     (a rename or a colour change dates none), and a deleted feature leaves the picks. 422 names every problem, and nothing is
+         *     stored.
+         */
+        put: operations["save_view_features"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/sun-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sun Path
+         * @description The sun path of a criterion's stored settings (default: the first criterion that is on, the first one when none is).
+         */
+        get: operations["sun_path"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/sun-chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sun Chart
+         * @description Simulate's sun path: the arcs of the March equinox and the solstices, an hour line for each whole hour through the year, and
+         *     the arc of *date*, in the weather file's local standard time; 404 without a weather file.
+         */
+        get: operations["sun_chart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/sun-positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sun Positions
+         * @description The sun above the horizon every *step* minutes from *start* to *end* on each day from *from* to *to* (local standard
+         *     time), sampled on every n-th day when that would give more than 240 times; 404 without a weather file.
+         */
+        get: operations["sun_positions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/cold-period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cold Period
+         * @description The cold period of the weather file for a base temperature; the page sends balance_temperature - balance_offset as shown.
+         */
+        get: operations["cold_period"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -908,7 +1148,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/criterion-keys": {
+    "/api/projects/{name}/criteria/{criterion_id}/settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -916,10 +1156,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Criterion Keys
-         * @description The names of the settings that belong to a criterion; every other setting is shared by the criteria.
+         * Criterion Settings
+         * @description The settings of one criterion with the shared ones, without the paths and device the service owns. It reads the stored
+         *     settings only: the test surface files are not looked at, so it answers at once (the project detail looks at them for the stage status).
          */
-        get: operations["criterion_keys"];
+        get: operations["criterion_settings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -928,7 +1169,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/surface-sets/picked": {
+    "/api/projects/{name}/shared-settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -936,218 +1177,14 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
-         * Pick Surface Set
-         * @description Make a surface set from picks on the surroundings: a new stored test surface file, or
-         *     the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
+         * Save Shared Settings
+         * @description Save the settings shared by the criteria (voxel size, north, ...); no mode is needed. A key that is a criterion's setting is
+         *     refused (422, the fields named); a value that makes any criterion that is on invalid is refused too. The reply holds the shared
+         *     settings as stored and the grid plan.
          */
-        post: operations["pick_surface_set"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/surface-sets/drawn": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Draw Surface Set
-         * @description Make a surface set from an outline drawn on the ground: a new stored test surface file,
-         *     or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
-         */
-        post: operations["draw_surface_set"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/surface-sets/{file_name}/outline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Surface Set Outline
-         * @description The outline of a set drawn on the ground (Edit outline).
-         */
-        get: operations["surface_set_outline"];
-        put?: never;
+        put: operations["save_shared_settings"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/surface-sets/{file_name}/name": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Rename Surface Set
-         * @description Show a stored test surface file by another name; the file keeps its stored name.
-         */
-        put: operations["rename_surface_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/surface-sets/{file_name}/picks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Surface Set Picks
-         * @description The picks of a set picked on the surroundings (Edit picks).
-         */
-        get: operations["surface_set_picks"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/carving-updates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Carving Updates
-         * @description Whether the app reruns the carving as its settings change (Settings > Carving). A choice of the page's, not of a result: it is
-         *     stored during a run too.
-         */
-        put: operations["set_carving_updates"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/report-view": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Report View
-         * @description The view of the project report's 3D pictures (Outputs > Report); null: the standard one. A choice of the page's, not of a
-         *     result: it is stored during a run too.
-         */
-        put: operations["set_report_view"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/picture": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Project Picture
-         * @description The project's picture on the start screen; 404 before it has one.
-         */
-        get: operations["project_picture"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/picture/{fingerprint}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Save Project Picture
-         * @description Store the picture the app drew of the project (a JPEG), with the fingerprint of what it shows. It is no input and no setting:
-         *     nothing goes out of date and the project does not count as changed.
-         */
-        put: operations["save_project_picture"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/inspect-prompt-answered": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Inspect Prompt Answered
-         * @description The user answered the prompt to check face directions in Inspect: it is not shown again in this project. A choice of the
-         *     page's, not of a result: it is stored during a run too.
-         */
-        post: operations["inspect_prompt_answered"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/mode-chosen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mode Chosen
-         * @description The user chose the mode of a new project; the mode itself is saved with the criterion's settings.
-         */
-        post: operations["mode_chosen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1236,6 +1273,92 @@ export interface paths {
          * @description Put the criteria in the order of *ids*, which names each criterion once (else 422).
          */
         put: operations["reorder_criteria"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/criteria/{criterion_id}/test-surfaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Criterion Test Surface
+         * @description Add an uploaded test surface file to a criterion (multipart, as the inputs upload).
+         */
+        post: operations["add_criterion_test_surface"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/criteria/{criterion_id}/test-surfaces/{file_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use Test Surface
+         * @description Let a criterion use a test surface file that is stored already (404 when it is not).
+         */
+        put: operations["use_test_surface"];
+        post?: never;
+        /**
+         * Remove Criterion Test Surface
+         * @description Take a test surface file out of a criterion; the stored file is deleted when no criterion uses it any more.
+         */
+        delete: operations["remove_criterion_test_surface"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/criteria/{criterion_id}/view-features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pick View Features
+         * @description The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature.
+         */
+        put: operations["pick_view_features"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/criteria/{criterion_id}/view-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set View Targets
+         * @description What a Views criterion looks at (distant features or targets) and the surface sets it looks at as targets, in order; both
+         *     kinds of picks are kept, config.yaml gets the kind looked at. 422 for a criterion of another mode, a file that is not a stored
+         *     surface set, a file given twice, or a test surface of the criterion.
+         */
+        put: operations["set_view_targets"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1584,126 +1707,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{name}/criteria/{criterion_id}/test-surfaces": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add Criterion Test Surface
-         * @description Add an uploaded test surface file to a criterion (multipart, as the inputs upload).
-         */
-        post: operations["add_criterion_test_surface"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/criteria/{criterion_id}/test-surfaces/{file_name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Use Test Surface
-         * @description Let a criterion use a test surface file that is stored already (404 when it is not).
-         */
-        put: operations["use_test_surface"];
-        post?: never;
-        /**
-         * Remove Criterion Test Surface
-         * @description Take a test surface file out of a criterion; the stored file is deleted when no criterion uses it any more.
-         */
-        delete: operations["remove_criterion_test_surface"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/criteria/{criterion_id}/view-features": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Pick View Features
-         * @description The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature.
-         */
-        put: operations["pick_view_features"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/criteria/{criterion_id}/view-targets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set View Targets
-         * @description What a Views criterion looks at (distant features or targets) and the surface sets it looks at as targets, in order; both
-         *     kinds of picks are kept, config.yaml gets the kind looked at. 422 for a criterion of another mode, a file that is not a stored
-         *     surface set, a file given twice, or a test surface of the criterion.
-         */
-        put: operations["set_view_targets"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start Run */
-        post: operations["start_run"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/runs/{run_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Cancel Run */
-        post: operations["cancel_run"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{name}/inspect": {
         parameters: {
             query?: never;
@@ -1804,6 +1807,40 @@ export interface paths {
          *     The files changed in the project folder are built in first; a stored file that is not the version named is refused (409).
          */
         post: operations["restore_test_surface_original"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{name}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Run */
+        post: operations["start_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Run */
+        post: operations["cancel_run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1963,43 +2000,6 @@ export interface paths {
         };
         /** Run File */
         get: operations["run_file"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/config.yaml": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download Config
-         * @description The project's config.yaml as stored, for the Export step's settings download; 404 when the project has none.
-         */
-        get: operations["download_config"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{name}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download Project */
-        get: operations["download_project"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4008,6 +4008,26 @@ export interface operations {
             };
         };
     };
+    criterion_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
     projects_folder: {
         parameters: {
             query?: never;
@@ -4565,170 +4585,30 @@ export interface operations {
             };
         };
     };
-    sun_path: {
-        parameters: {
-            query?: {
-                /** @description The id of a criterion; the first criterion that is on when omitted (the first one when none is). */
-                criterion?: string | null;
-            };
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SunPath"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sun_chart: {
-        parameters: {
-            query?: {
-                /** @description The day whose arc is drawn, MM-DD. */
-                date?: string;
-                /** @description The clock the times are read in: standard (the weather file's local standard time), daylight_saving (an hour ahead) or solar (true solar time, noon when the sun crosses the meridian). */
-                time_basis?: string;
-            };
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SunChart"];
-                };
-            };
-            /** @description The project has no location: set it in Inputs or add a weather file to see the sun. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The date is not MM-DD. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    sun_positions: {
-        parameters: {
-            query: {
-                /** @description The first day, MM-DD. */
-                from: string;
-                /** @description The last day, MM-DD (before the first: over the new year). */
-                to: string;
-                /** @description The first minute of each day, 0 to 1440. */
-                start: number;
-                /** @description The last minute of each day, at or after start. */
-                end: number;
-                /** @description Minutes between two times of a day. */
-                step?: number;
-                /** @description The clock the times are read in: standard (the weather file's local standard time), daylight_saving (an hour ahead) or solar (true solar time, noon when the sun crosses the meridian). */
-                time_basis?: string;
-            };
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SunPositions"];
-                };
-            };
-            /** @description The project has no location: set it in Inputs or add a weather file to see the sun. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description A date or a time is out of range. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    criterion_settings: {
+    set_carving_updates: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 name: string;
-                criterion_id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CarvingUpdatesRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["CriterionSettingsReply"];
-                };
+                content?: never;
             };
-            /** @description There is no such criterion. */
-            404: {
+            /** @description A run of this project is active. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4736,22 +4616,138 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request cannot be served as sent. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
         };
     };
-    cold_period: {
+    set_report_view: {
         parameters: {
-            query: {
-                base_temperature: number;
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
             };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    inspect_prompt_answered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    mode_chosen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    project_picture: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 name: string;
@@ -4766,7 +4762,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ColdPeriodReply"];
+                    "application/json": unknown;
                 };
             };
             /** @description A run of this project is active. */
@@ -4785,6 +4781,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    save_project_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                fingerprint: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_save_project_picture"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    download_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4967,6 +5068,299 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InputFilesReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    removed_inputs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedInputsReply"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_removed_inputs_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    pick_surface_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickedSurfacesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputFileInfo"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    draw_surface_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawnSurfaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputFileInfo"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    surface_set_outline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroundOutline"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    rename_surface_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurfaceSetNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputFileInfo"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    surface_set_picks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurfacePicksReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -5285,84 +5679,6 @@ export interface operations {
             };
         };
     };
-    removed_inputs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RemovedInputsReply"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    open_removed_inputs_folder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description There is no such project. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
     sites: {
         parameters: {
             query?: never;
@@ -5527,47 +5843,7 @@ export interface operations {
             };
         };
     };
-    context_blocks_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContextBlocksReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    save_context_blocks: {
+    set_heights: {
         parameters: {
             query?: never;
             header?: never;
@@ -5578,7 +5854,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ContextBlocksRequest"];
+                "application/json": components["schemas"]["HeightsJson"];
             };
         };
         responses: {
@@ -5588,7 +5864,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContextBlocksReply"];
+                    "application/json": components["schemas"]["SitesReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -5611,47 +5887,7 @@ export interface operations {
             };
         };
     };
-    view_features_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ViewFeaturesReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    save_view_features: {
+    set_max_volume_source: {
         parameters: {
             query?: never;
             header?: never;
@@ -5662,7 +5898,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ViewFeaturesBody"];
+                "application/json": components["schemas"]["MaxVolumeSourceRequest"];
             };
         };
         responses: {
@@ -5672,47 +5908,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ViewFeaturesReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    context_blocks_mesh: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SitesReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -5823,7 +6019,7 @@ export interface operations {
             };
         };
     };
-    set_heights: {
+    context_blocks_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -5832,11 +6028,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HeightsJson"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -5844,7 +6036,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SitesReply"];
+                    "application/json": components["schemas"]["ContextBlocksReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -5867,7 +6059,7 @@ export interface operations {
             };
         };
     };
-    set_max_volume_source: {
+    save_context_blocks: {
         parameters: {
             query?: never;
             header?: never;
@@ -5878,7 +6070,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MaxVolumeSourceRequest"];
+                "application/json": components["schemas"]["ContextBlocksRequest"];
             };
         };
         responses: {
@@ -5888,7 +6080,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SitesReply"];
+                    "application/json": components["schemas"]["ContextBlocksReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -5911,7 +6103,7 @@ export interface operations {
             };
         };
     };
-    save_shared_settings: {
+    context_blocks_mesh: {
         parameters: {
             query?: never;
             header?: never;
@@ -5920,11 +6112,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConfigValuesRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -5932,7 +6120,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigReply"];
+                    "application/json": unknown;
                 };
             };
             /** @description A run of this project is active. */
@@ -5944,13 +6132,280 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description Settings that do not validate (the fields), or a request that cannot be served as sent (a message). */
+            /** @description The request cannot be served as sent. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigErrorReply"] | components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    view_features_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewFeaturesReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    save_view_features: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewFeaturesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewFeaturesReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    sun_path: {
+        parameters: {
+            query?: {
+                /** @description The id of a criterion; the first criterion that is on when omitted (the first one when none is). */
+                criterion?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunPath"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sun_chart: {
+        parameters: {
+            query?: {
+                /** @description The day whose arc is drawn, MM-DD. */
+                date?: string;
+                /** @description The clock the times are read in: standard (the weather file's local standard time), daylight_saving (an hour ahead) or solar (true solar time, noon when the sun crosses the meridian). */
+                time_basis?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunChart"];
+                };
+            };
+            /** @description The project has no location: set it in Inputs or add a weather file to see the sun. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The date is not MM-DD. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    sun_positions: {
+        parameters: {
+            query: {
+                /** @description The first day, MM-DD. */
+                from: string;
+                /** @description The last day, MM-DD (before the first: over the new year). */
+                to: string;
+                /** @description The first minute of each day, 0 to 1440. */
+                start: number;
+                /** @description The last minute of each day, at or after start. */
+                end: number;
+                /** @description Minutes between two times of a day. */
+                step?: number;
+                /** @description The clock the times are read in: standard (the weather file's local standard time), daylight_saving (an hour ahead) or solar (true solar time, noon when the sun crosses the meridian). */
+                time_basis?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunPositions"];
+                };
+            };
+            /** @description The project has no location: set it in Inputs or add a weather file to see the sun. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A date or a time is out of range. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    cold_period: {
+        parameters: {
+            query: {
+                base_temperature: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColdPeriodReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
         };
@@ -5995,121 +6450,13 @@ export interface operations {
             };
         };
     };
-    criterion_keys: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string[];
-                };
-            };
-        };
-    };
-    pick_surface_set: {
+    criterion_settings: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PickedSurfacesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InputFileInfo"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    draw_surface_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DrawnSurfaceRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InputFileInfo"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    surface_set_outline: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                file_name: string;
+                criterion_id: string;
             };
             cookie?: never;
         };
@@ -6121,11 +6468,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroundOutline"];
+                    "application/json": components["schemas"]["CriterionSettingsReply"];
                 };
             };
-            /** @description A run of this project is active. */
-            409: {
+            /** @description There is no such criterion. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6133,30 +6480,29 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description The request cannot be served as sent. */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
-    rename_surface_set: {
+    save_shared_settings: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 name: string;
-                file_name: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SurfaceSetNameRequest"];
+                "application/json": components["schemas"]["ConfigValuesRequest"];
             };
         };
         responses: {
@@ -6166,7 +6512,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InputFileInfo"];
+                    "application/json": components["schemas"]["ConfigReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -6178,297 +6524,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
-            /** @description The request cannot be served as sent. */
+            /** @description Settings that do not validate (the fields), or a request that cannot be served as sent (a message). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    surface_set_picks: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                file_name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SurfacePicksReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    set_carving_updates: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CarvingUpdatesRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    set_report_view: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReportViewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    project_picture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    save_project_picture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                fingerprint: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_save_project_picture"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    inspect_prompt_answered: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    mode_chosen: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
+                    "application/json": components["schemas"]["ConfigErrorReply"] | components["schemas"]["ErrorDetailReply"];
                 };
             };
         };
@@ -6691,6 +6753,270 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CriterionEntry"][];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    add_criterion_test_surface: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_criterion_test_surface"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    use_test_surface: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    remove_criterion_test_surface: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+                file_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    pick_view_features: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewFeaturePicksRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description The request cannot be served as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    set_view_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                criterion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewTargetPicksRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriterionEntry"];
+                };
+            };
+            /** @description There is no such criterion. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
                 };
             };
             /** @description A run of this project is active. */
@@ -7668,345 +7994,6 @@ export interface operations {
             };
         };
     };
-    add_criterion_test_surface: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                criterion_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_add_criterion_test_surface"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CriterionEntry"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    use_test_surface: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                criterion_id: string;
-                file_name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CriterionEntry"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    remove_criterion_test_surface: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                criterion_id: string;
-                file_name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CriterionEntry"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    pick_view_features: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                criterion_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ViewFeaturePicksRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CriterionEntry"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    set_view_targets: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-                criterion_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ViewTargetPicksRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CriterionEntry"];
-                };
-            };
-            /** @description There is no such criterion. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description The request cannot be served as sent. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-        };
-    };
-    start_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartRunRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartRunReply"];
-                };
-            };
-            /** @description A run of this project is active. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetailReply"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MissingInputsReply"];
-                };
-            };
-        };
-    };
-    cancel_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CancelRunReply"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     inspect_inputs: {
         parameters: {
             query?: never;
@@ -8251,6 +8238,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+        };
+    };
+    start_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartRunReply"];
+                };
+            };
+            /** @description A run of this project is active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetailReply"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingInputsReply"];
+                };
+            };
+        };
+    };
+    cancel_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelRunReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8506,68 +8568,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_config: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/yaml": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/zip": unknown;
                 };
             };
             /** @description Validation Error */

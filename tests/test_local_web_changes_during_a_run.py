@@ -5,9 +5,12 @@ changes them must therefore be refused while a run of the project is active.
 Every address that is not a plain read is in one of the three tables below.
 A new address fails the first test until it is placed in one of them.
 """
+import threading
+
 import pytest
 from local_web_test_support import SURFACE, VOLUME, WaitsForCancel, build_client, create_project_with_inputs, start_run
 
+from urbansolarcarver.local_web_service.request_handlers.shared import ProjectsFolderInUse
 from urbansolarcarver.local_web_service.run_worker import RunConflict
 from urbansolarcarver.local_web_service.server import openapi_document
 
@@ -139,3 +142,27 @@ def test_requests_during_a_run_are_refused_or_allowed_as_the_tables_say(projects
     finally:
         worker.cancel(run_id)
         worker.run_state(run_id).wait_for_events(10 ** 9, 10)
+
+
+def test_a_change_holds_the_lock_of_its_project(projects_folder):
+    """Without the lock, a run could start between the refusal and the change."""
+    client, worker = build_client(projects_folder)
+    create_project_with_inputs(client)
+    folder_in_use = ProjectsFolderInUse(worker.store, worker, "default", "cpu")
+    free_for_others = []
+
+    def try_the_lock():
+        lock = worker.store.project_lock("p")
+        free_for_others.append(lock.acquire(blocking=False))
+        if free_for_others[-1]:
+            lock.release()
+
+    def try_the_lock_from_another_thread():
+        thread = threading.Thread(target=try_the_lock)
+        thread.start()
+        thread.join()
+
+    with folder_in_use.writable_project("p"):
+        try_the_lock_from_another_thread()
+    try_the_lock_from_another_thread()
+    assert free_for_others == [False, True]

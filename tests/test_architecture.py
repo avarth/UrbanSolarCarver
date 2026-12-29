@@ -76,3 +76,13 @@ def test_every_module_starts_with_a_docstring():
                if not {"ui_static", "example_projects"} & set(path.parts)
                and not ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))]
     assert not missing, f"modules without a docstring saying what they are for: {missing}"
+
+
+def test_the_files_that_answer_requests_stay_short():
+    """A new request goes to the file of its subject in request_handlers/, and a file that grows too long is split."""
+    service = PACKAGE / "local_web_service"
+    files = [service / "server.py", *sorted((service / "request_handlers").glob("*.py"))]
+    assert len(files) > 10, "the files that answer requests moved"
+    lengths = {path.name: len(path.read_text(encoding="utf-8").splitlines()) for path in files}
+    too_long = {name: length for name, length in lengths.items() if length > 400}
+    assert not too_long, f"more than 400 lines: {too_long}"
