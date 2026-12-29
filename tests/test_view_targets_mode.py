@@ -412,6 +412,14 @@ def test_the_share_rule_reaches_the_share_asked(target_run, tmp_path):
     assert thresholded.mask.sum() > whole.mask.sum()
 
 
+@pytest.mark.filterwarnings("ignore:preprocessing", "ignore:thresholding. no test point sees any view target")
+def test_a_target_that_faces_away_carves_nothing_and_says_so(tmp_path, monkeypatch):
+    run = _preprocess(tmp_path, monkeypatch, [("Target", _square_facing_y(TARGET_Y, +1))])
+    thresholded = _threshold(run, tmp_path, {"method": "view_kept", "value": 0.75})
+    assert thresholded.mask.sum() == run.occupied.sum()
+    assert [(issue.code, issue.values) for issue in thresholded.issues] == [("view_no_open_rays", {"looking_at": "targets"})]
+
+
 def test_the_cut_at_a_height_matches_a_run_with_only_the_points_above_it(target_run, tmp_path, monkeypatch):
     """The facade's rows stand at z 2 to 10; the cut at 3.5 m above the lowest counts the rows at z 6 to 10. A second run
     whose test surface is the facade from z 6 up alone, carved at a score cutoff of 0 with no smoothing and no slope
