@@ -49,12 +49,12 @@ class StubMeasure:
         return histogram, self.open_weight(bins.reshape(SCORES.shape) < bin_count)
 
 
-def _carve(method, value, *, protected=(), values=SCORES, measure=None):
+def _carve(method, value, *, protected=(), values=SCORES, measure=None, carve_above=False):
     """Return the carving and the (code, values) of each reported issue."""
     received, held = np.ones(SCORES.shape, dtype=bool), np.zeros(SCORES.shape, dtype=bool)
     held[0, 0, list(protected)] = True
     voxels = Voxels(received, received, held, received & ~held, has_kept_volume=bool(protected))
-    effective = {"carve_above": False, "carve_above_min_consecutive": 1, "max_slope_deg": None}
+    effective = {"carve_above": carve_above, "carve_above_min_consecutive": 1, "max_slope_deg": None}
     criterion = Criterion(
         pre=SimpleNamespace(manifest=SimpleNamespace(view_points_top_m=3.0)), previous=None, settings=None,
         options=SimpleNamespace(device=None), effective=effective, threshold=ThresholdSpec(method=method, value=value),
@@ -94,6 +94,16 @@ def test_carving_that_opens_no_view_is_avoided():
     carving, issues = _carve("view_kept", 0.9, protected=[3], measure=StubMeasure([(0, 3, 4.0), (1, None, 6.0)]))
     assert _kept(carving) == [True] * 4
     assert issues == [("view_kept_not_reached", {"most_percent": "60.0"})]
+
+
+@pytest.mark.parametrize("protected, others_remain", [([], False), ([3], True)])
+def test_carving_everything_with_carve_above_is_reported(protected, others_remain):
+    # The cutoff alone keeps voxel 1. The run that starts at voxel 0 takes it.
+    scores = np.array([4.0, 1.0, 4.0, 4.0], dtype=np.float32).reshape(1, 1, 4)
+    measure = StubMeasure([(0, 0, 4.0), (1, None, 6.0)])
+    carving, issues = _carve("view_kept", 0.9, values=scores, protected=protected, measure=measure, carve_above=True)
+    assert carving.masks.by_cutoff[0, 0, 1] and not carving.masks.final[0, 0, :3].any()
+    assert issues == [("everything_carved", {"rule": "view_kept", "others_remain": others_remain})]
 
 
 def test_share_without_any_score_has_no_curve():

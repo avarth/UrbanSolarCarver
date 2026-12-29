@@ -418,8 +418,9 @@ def _warn_of_no_view(measure: ViewMeasure) -> None:
 def _warn_of_share(before: _ViewBefore, reached: bool, masks: Masks, voxels: Voxels) -> None:
     """Report an issue if ``view_kept`` carves nothing or everything.
 
-    The check uses the mask before ``carve_above`` and the slope limit. If the
-    share was not reached, carving nothing is not reported a second time.
+    Carving everything is checked on the final mask, after ``carve_above`` and
+    the slope limit. If the share was not reached, carving nothing is not
+    reported a second time.
     """
     if carves_nothing(masks.by_cutoff, voxels):
         if reached:
@@ -428,10 +429,10 @@ def _warn_of_share(before: _ViewBefore, reached: bool, masks: Masks, voxels: Vox
                 f"The view asked for is already kept without carving: "
                 f"{100 * float(before.start.sum()) / float(before.empty.sum()):.0f}% of the view is kept.",
                 rule="view_kept")
-    elif carves_everything(masks.by_cutoff, voxels):
+    elif carves_everything(masks.final, voxels):
         # The two calls must stay apart. tools/write_app_test_service_data.py
         # reads the values of each case from the source.
-        if masks.by_cutoff.any():
+        if masks.final.any():
             report_issue(
                 "everything_carved",
                 "Keeping the view asked for carves every voxel this criterion decides. "

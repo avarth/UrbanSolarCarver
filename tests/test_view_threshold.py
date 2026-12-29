@@ -706,7 +706,7 @@ def test_a_share_out_of_reach_carves_the_least_that_keeps_the_most_view(tmp_path
 
 
 @pytest.mark.slow
-@pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
+@pytest.mark.filterwarnings("ignore:thresholding. the view kept is", "ignore:Keeping the view asked for carves every voxel")
 def test_a_share_out_of_reach_still_carves_what_opens_view(tmp_path, thresholding_summary):
     """If the requested share is out of reach, keep as much view as possible.
 
@@ -717,10 +717,10 @@ def test_a_share_out_of_reach_still_carves_what_opens_view(tmp_path, thresholdin
     trimesh.creation.box(bounds=[[-8.0, 0.0, -1.0], [0.0, 8.0, 20.0]]).export(quarter)
     summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.95}, kept_volume_path=quarter)
     view = summary["view"]
-    assert summary["issues"] == ["view_kept_not_reached"]
+    assert summary["issues"] == ["view_kept_not_reached", "everything_carved"]
     assert view["view_kept_start"] + 0.05 < view["view_kept"] < 0.95
     assert view["view_kept"] == pytest.approx(max(point["view_kept"] for point in view["curve"]["points"]), abs=1e-6)
-    assert summary["kept_volume"]["decided_voxels_kept"] < summary["kept_volume"]["decided_voxels"]
+    assert summary["kept_volume"]["decided_voxels_kept"] == 0
 
 
 @pytest.mark.slow
