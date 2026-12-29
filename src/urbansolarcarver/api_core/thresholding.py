@@ -1,10 +1,13 @@
-"""Thresholding stage: decide which voxels to carve from their scores.
+"""Turn the scores of the voxels into a mask of the voxels to keep.
 
-Reads the preprocessing scores, optionally smooths them, applies the threshold (``performance_kept``, which keeps a share
-of what an empty site gives the test surfaces, a number, or in the view mode ``view_from_height``, which cuts the view height
-field, or ``view_kept``) together with ``carve_above`` and the slope limit, and writes the kept voxels to ``mask.npy``. With
-``after`` (the previous criterion's result) it decides only among the voxels that criterion kept. It can be re-run with other
-threshold settings without tracing the rays again.
+The cutoff is given by the user or found from a target. The targets are a share
+of the performance (``performance_kept``), a share of the view (``view_kept``)
+and a height from which views stay open (``view_from_height``). The stage then
+applies ``carve_above`` and the slope limit.
+
+In a chain, each criterion carves only what the previous one kept. The stage
+reads the scores from the preprocessing folder, so it can run again with other
+settings without tracing rays.
 """
 from __future__ import annotations
 import time
@@ -34,7 +37,7 @@ from ._threshold_shared import (
 if TYPE_CHECKING:
     from .preprocessing import PreprocessingResult
 
-# Everything thresholding writes into its folder, besides manifest.json.
+# Files the stage writes, besides manifest.json.
 _THRESHOLDING_OUTPUTS = (
     "mask.npy", "scores_compared_with_cutoff.npy", "view_cells_open.npz",
     "diagnostics/diagnostic.json", "diagnostics/threshold_histogram.png",
@@ -72,21 +75,31 @@ class ThresholdingResult:
     def __fspath__(self) -> str:
         return str(self.manifest_path)
 
-# The view kept counts as reached within this much: the open weights are summed in varying order.
+# Tolerance for comparing shares of the view. The order of the additions varies,
+# which changes the last digits of a sum.
 _VIEW_KEPT_TOLERANCE = 1e-9
-# Under view_from_height the counted test points keep their whole view within this much.
+# Tolerance for treating the view of the counted test points as fully kept.
 _COUNTED_VIEW_TOLERANCE = 1e-6
-# The most points of the curve the results give.
+# Maximum number of points on the curve in the results.
 _CURVE_POINTS = 64
 
 
 def _percent_short_of_all(share: float) -> str:
-    """*share* (below 1) as a percentage with one decimal, or with as many more as it takes not to read 100."""
+    """Format a share below 1 as a percentage that never rounds up to 100.
+
+    Uses one decimal, or more if needed.
+    """
     return percent_below(share, 100.0)
 
 
 def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
-    """The view measure the preprocessing run in the view mode wrote; StageChainError when it is missing."""
+    """Load the view measure of a preprocessing run.
+
+    Raises
+    ------
+    StageChainError
+        If the file is missing.
+    """
     stored = pre.manifest.view_measure_path
     path = None if stored is None else pre.resolve(stored)
     if path is None or not path.is_file():
@@ -97,11 +110,24 @@ def _load_view_measure(pre: LoadedManifest) -> ViewMeasure:
 
 
 def _save_view_cells_open(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:
-    """Write per view cell its model azimuths and altitudes in degrees, its region, and its open weight on an empty
-    site and through the final mask, with the run's north, to the ``.npz`` file *path* (``kind`` "cells").
+    """Save how much of the view is open in each view cell.
 
-    For a run that looks at targets the file holds instead, per sample (``kind`` "targets"), its position, normal and
-    drawing square in world coordinates, its target, and its open weight on an empty site and through the final mask.
+    Every entry has its open weight on an empty site and after carving. The file
+    also stores a ``kind``:
+
+    - ``"cells"``: azimuth and altitude range of each cell in degrees, its
+      region, and the north angle.
+    - ``"targets"``: position, normal, drawing quad (world coordinates) and
+      target of each sample, for runs that look at view targets.
+
+    Parameters
+    ----------
+    path : Path
+        Output ``.npz`` file.
+    measure : ViewMeasure
+        View measure of the preprocessing run.
+    open_now : np.ndarray
+        Open weight per cell or sample after carving.
     """
     if measure.targets is not None:
         samples, frame = measure.targets, np.asarray(measure.frame, dtype=np.float64)
@@ -131,8 +157,13 @@ def _save_view_cells_open(path: Path, measure: ViewMeasure, open_now: np.ndarray
 
 
 def _load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
-    """The view height field the preprocessing run in the view mode wrote, shaped as the grid; StageChainError when it
-    is missing or does not match the grid."""
+    """Load the view heights of a preprocessing run, reshaped to its grid.
+
+    Raises
+    ------
+    StageChainError
+        If the file is missing or does not match the shape of the grid.
+    """
     stored = pre.manifest.view_heights_path
     path = None if stored is None else pre.resolve(stored)
     if path is None or not path.is_file():
@@ -150,8 +181,21 @@ def _load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
 
 
 def _curve_heights(top_m: float | None, chosen_m: float) -> np.ndarray:
-    """The heights of the curve under view_from_height, ascending: 0 to *top_m* (the highest test point above the
-    lowest) in equal steps and *chosen_m*, at most ``_CURVE_POINTS``; *chosen_m* alone when *top_m* is 0 or None."""
+    """Pick the heights to plot on the ``view_from_height`` curve.
+
+    Parameters
+    ----------
+    top_m : float or None
+        Height of the highest test point above the lowest one.
+    chosen_m : float
+        Height the user asked for. Always included.
+
+    Returns
+    -------
+    np.ndarray
+        At most ``_CURVE_POINTS`` heights in ascending order. Only `chosen_m` if
+        `top_m` is 0 or None.
+    """
     if not top_m or top_m <= 0.0:
         return np.array([float(chosen_m)])
     steps = np.linspace(0.0, float(top_m), _CURVE_POINTS)
@@ -161,7 +205,10 @@ def _curve_heights(top_m: float | None, chosen_m: float) -> np.ndarray:
 
 
 def _thinned(count: int, chosen: int) -> np.ndarray:
-    """At most ``_CURVE_POINTS`` ascending indices of ``range(count)`` at equal steps of index, *chosen* among them."""
+    """Pick at most ``_CURVE_POINTS`` evenly spaced indices below `count`.
+
+    The index `chosen` is always included.
+    """
     if count <= _CURVE_POINTS:
         return np.arange(count)
     steps = np.round(np.linspace(0, count - 1, _CURVE_POINTS - 1)).astype(np.int64)
@@ -427,14 +474,37 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                       out_path: Path, context: RunContext,
                       previous: LoadedManifest | None = None,
                       earlier: EarlierCurve | None = None) -> ThresholdingResult:
-    """The computation of :func:`thresholding`, from its own settings only.
+    """Run the stage with settings that are already resolved.
 
-    *upstream* is the loaded preprocessing manifest: its mode and voxel size
-    resolve the settings' defaults.  *out_path* is the stage folder, already
-    cleared by :func:`begin_stage`.  *previous* is the loaded thresholding
-    manifest of the previous criterion, or None.  *earlier* is the
-    performance curve the run before left in that folder, or None; it is
-    reused when only the threshold changed.
+    Parameters
+    ----------
+    settings : ThresholdingSettings
+        Settings of this stage.
+    options : RunOptions
+        Device and diagnostics options.
+    upstream : LoadedManifest
+        Preprocessing run to threshold.
+    out_path : Path
+        Output folder. :func:`begin_stage` must have cleared it.
+    context : RunContext
+        Collects the issues reported during the run.
+    previous : LoadedManifest, optional
+        Thresholding run of the previous criterion.
+    earlier : EarlierCurve, optional
+        Performance curve of the last run in this folder. It must be read before
+        the folder is cleared.
+
+    Returns
+    -------
+    ThresholdingResult
+        The paths and figures of the run.
+
+    Raises
+    ------
+    StageChainError
+        If a file of an earlier run is missing or belongs to another run.
+    ValueError
+        If the scores are ray counts and the threshold is not a cutoff.
     """
     t0_wall, t0_cpu = time.perf_counter(), time.process_time()
     pre = upstream.manifest
@@ -450,13 +520,13 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             f"'{threshold.method}'. Use a numeric threshold (a raw-score cutoff) "
             f"or match the config mode to the preprocessing run."
         )
-    # view_from_height cuts a field of heights, not the scores: then neither is smoothed.
+    # view_from_height compares heights and not scores, so nothing is smoothed.
     heights = _load_view_heights(upstream, tuple(pre.shape)) if threshold.method == "view_from_height" else None
     scores, smoothing = apply_score_smoothing(
         raw, pre.scores_kind, pre.voxel_size, settings.score_smoothing if heights is None else 0.0, voxels.received)
     scores = scores.astype(np.float32, copy=False)
     masking = Masking.of(voxels, scores if heights is None else heights, effective)
-    # For tools that show the cutoff against the values it is applied to (the histogram of the app).
+    # The histogram in the app shows the cutoff against these values.
     compared_path = out_path / "scores_compared_with_cutoff.npy"
     np.save(compared_path, masking.compared, allow_pickle=False)
 
@@ -475,8 +545,6 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         "wall_seconds": float(time.perf_counter() - t0_wall),
         "cpu_seconds": float(time.process_time() - t0_cpu),
     }
-    # One diagnostic file per stage; the writer also draws the histogram
-    # with the threshold line when diagnostic plots are enabled.
     write_thresholding_diagnostics(
         summary, ensure_diag(out_path),
         ThresholdingPlotInputs(
@@ -485,7 +553,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         options.diagnostic_plots and not voxels.nothing_left,
     )
 
-    # Manifest last (see begin_stage at the start).
+    # The manifest must be written last. A folder without one is a failed run.
     run_id = new_run_id()
     commit_manifest(out_path, ThresholdingManifest(
         run_id=run_id,
@@ -521,7 +589,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
 
 
 def _carve_view(criterion: Criterion) -> Carving:
-    """The carving of a view criterion under any of its rules, and the view it keeps."""
+    """Carve one criterion of the view mode and measure the view it keeps."""
     pre, options, spec, voxels, masking = (
         criterion.pre, criterion.options, criterion.threshold, criterion.voxels, criterion.masking)
     pre_manifest, grid_shape = pre.manifest, tuple(pre.manifest.shape)

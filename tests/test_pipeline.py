@@ -418,7 +418,7 @@ class TestScoreSmoothing:
         assert diag["score_smoothing_sigma_voxels"] == pytest.approx(2.0)
 
     def test_a_smoothing_radius_out_of_range_is_clipped_and_reported(self, tmp_path):
-        """0.1 m at 0.5 m voxels is a fifth of a voxel: the smallest radius applied is half a voxel, 0.25 m."""
+        """The minimum radius is half a voxel, which is 0.25 m here."""
         scores = np.random.default_rng(42).uniform(0, 100, size=(16, 16, 16)).astype(np.float32)
         pre_dir = self._make_preprocessing_output(tmp_path, scores, voxel_size=0.5)
         from urbansolarcarver.load_config import user_config

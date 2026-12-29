@@ -708,8 +708,11 @@ def test_a_share_out_of_reach_carves_the_least_that_keeps_the_most_view(tmp_path
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:thresholding. the view kept is")
 def test_a_share_out_of_reach_still_carves_what_opens_view(tmp_path, thresholding_summary):
-    """A kept box over a quarter of the plot hides part of the view for good, and carving the rest opens the other part: the
-    result keeps the most view a cutoff can, short of the share asked."""
+    """If the requested share is out of reach, keep as much view as possible.
+
+    The kept box permanently blocks part of the view; carving the rest opens
+    the other part.
+    """
     quarter = tmp_path / "quarter.ply"
     trimesh.creation.box(bounds=[[-8.0, 0.0, -1.0], [0.0, 8.0, 20.0]]).export(quarter)
     summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.95}, kept_volume_path=quarter)
@@ -723,8 +726,7 @@ def test_a_share_out_of_reach_still_carves_what_opens_view(tmp_path, thresholdin
 @pytest.mark.slow
 @pytest.mark.filterwarnings("ignore:Keeping the view asked for removes the whole volume")
 def test_the_share_rule_says_when_it_removes_the_whole_volume(tmp_path):
-    """A region high enough that every voxel of the plot stands on a sight line (its top edge is 61 degrees up from the foot of
-    the facade), and the whole view asked for."""
+    """The region is tall enough for every voxel to block some of the view."""
     high = {"name": "High", "outline": [[170, 0], [190, 0], [190, 65], [170, 65]]}
     kept, view, issues = _view(tmp_path, view_regions=[high], threshold={"method": "view_kept", "value": 1.0}, score_smoothing=0,
                                carve_above=False)

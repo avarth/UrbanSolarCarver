@@ -1,8 +1,13 @@
-"""The thresholding of the weighted modes (irradiance, benefit, daylight, radiative_cooling): a cutoff that is given, or the one
-that keeps the share of the performance asked (``performance_kept``), with the performance and the volume it leaves.
+"""Carve the weighted modes and measure the performance they keep.
 
-The performance is what reaches the test surfaces, as a share of what an empty site gives them. The search for the cutoff is in
-``_performance_readout.py``; here are its use in the stage, the warnings and the block of the run summary.
+The weighted modes are irradiance, benefit, daylight and radiative cooling. The
+user gives a cutoff, or the share of the performance to keep
+(``performance_kept``).
+
+Performance is what reaches the test surfaces, as a share of what reaches them
+on an empty site. Shares are between 0 and 1.
+
+``_performance_readout.py`` contains the search for the cutoff.
 """
 from __future__ import annotations
 
@@ -19,14 +24,29 @@ from ._threshold_shared import (
 )
 from ._util import asked_percent, percent_below
 
-# The part of a new performance curve in the stage's progress; the traces of the final masks have the rest (about their times
-# on the district example).
+# Share of the progress for a new performance curve. The rest is for tracing the
+# final masks. The value is close to the timings of the district example.
 _CURVE_PART = 0.75
 
 
 def _load_measure(pre: LoadedManifest) -> PerformanceMeasure | None:
-    """The performance measure the preprocessing run wrote; None when its manifest names none (the setting
-    ``performance_readout`` off, or a run from before it), StageChainError when the file it names is missing."""
+    """Load the performance measure of a preprocessing run.
+
+    Parameters
+    ----------
+    pre : LoadedManifest
+        Preprocessing run.
+
+    Returns
+    -------
+    PerformanceMeasure or None
+        None if the run was made without ``performance_readout``.
+
+    Raises
+    ------
+    StageChainError
+        If the manifest names a file that is missing.
+    """
     stored = pre.manifest.performance_measure_path
     if stored is None:
         return None
@@ -39,8 +59,26 @@ def _load_measure(pre: LoadedManifest) -> PerformanceMeasure | None:
 
 
 def carve_weighted(criterion: Criterion, earlier: EarlierCurve | None) -> Carving:
-    """The carving of a weighted criterion, at a cutoff or at the one that keeps the performance asked, and the performance it
-    keeps when preprocessing wrote the measure. *earlier* is the curve the run before left in the folder, or None."""
+    """Carve one criterion of a weighted mode.
+
+    Parameters
+    ----------
+    criterion : Criterion
+        Inputs of the run.
+    earlier : EarlierCurve or None
+        Performance curve of the last run in this folder. It is reused if only
+        the threshold has changed.
+
+    Returns
+    -------
+    Carving
+        Includes the performance if preprocessing stored a measure for it.
+
+    Raises
+    ------
+    StageChainError
+        If ``performance_kept`` is used without a performance measure.
+    """
     if criterion.voxels.nothing_to_decide:
         return carve_at_cutoff(criterion)
     measure = _load_measure(criterion.pre)
@@ -55,8 +93,26 @@ def carve_weighted(criterion: Criterion, earlier: EarlierCurve | None) -> Carvin
 
 
 def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: EarlierCurve | None) -> Carving:
-    """:func:`carve_weighted` with the performance *measure* and at least one voxel to decide: first the curve of the
-    performance against the cutoff, then the cutoff and what it keeps."""
+    """Carve one criterion and measure the performance it keeps.
+
+    Reports an issue if the cutoff carves nothing or everything, or if the
+    requested share is out of reach.
+
+    Parameters
+    ----------
+    criterion : Criterion
+        Inputs of the run. It must have at least one voxel to carve.
+    measure : PerformanceMeasure
+        Measure that preprocessing stored.
+    earlier : EarlierCurve or None
+        Performance curve of the last run in this folder.
+
+    Returns
+    -------
+    Carving
+        The result, with its performance and volume. Both are None if nothing
+        reaches the test surfaces on an empty site.
+    """
     voxels, masking, options = criterion.voxels, criterion.masking, criterion.options
     asked = float(criterion.threshold.value) if criterion.threshold.method == "performance_kept" else None
     key = curve_key(
@@ -89,7 +145,11 @@ def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: E
 
 
 def _nothing_to_keep(criterion: Criterion) -> Carving:
-    """performance_kept when nothing reaches the test surfaces on an empty site: no score is cut."""
+    """Return a carving with a cutoff that carves nothing, and report an issue.
+
+    This applies when nothing reaches the test surfaces on an empty site. The
+    slope limit can still carve voxels.
+    """
     report_issue(
         "performance_no_open_rays",
         "thresholding: nothing reaches the test surfaces on an empty site, so there is no performance to keep. "
@@ -100,8 +160,21 @@ def _nothing_to_keep(criterion: Criterion) -> Carving:
 
 
 def _warn_of_share(asked: float, taken: Taken, kept: float, masks: Masks, voxels: Voxels) -> None:
-    """Report when the share *asked* is out of reach (*kept* is the most), or takes every voxel. That nothing had to be carved
-    is no issue: the performance block says the share was already there."""
+    """Report an issue if the share is out of reach or carves everything.
+
+    Parameters
+    ----------
+    asked : float
+        Share of the performance that the user asked for.
+    taken : Taken
+        Cutoff that was chosen.
+    kept : float
+        Share of the performance that this cutoff keeps.
+    masks : Masks
+        Masks for this cutoff.
+    voxels : Voxels
+        Voxels of the criterion.
+    """
     if taken.outcome == "not_reached":
         most = percent_below(kept, float(asked_percent(asked)))
         kept_volume_in_the_way = bool(voxels.protected.any())

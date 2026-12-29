@@ -1,5 +1,8 @@
-"""The weighted family of thresholding (api_core/_threshold_performance.py) on one column of four voxels: what it carves, what it
-reports and what it adds to the summary, without preprocessing or tracing."""
+"""Unit tests for the thresholding of the weighted modes.
+
+They use a single column of four voxels and a stub measure, so nothing is
+preprocessed or ray traced.
+"""
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +17,8 @@ from urbansolarcarver.pydantic_schemas import ThresholdSpec
 from urbansolarcarver.run_context import RunContext, run_context
 
 SCORES = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32).reshape(1, 1, 4)
-# Ray i crosses voxel i alone; the last one crosses none. With nothing carved 6 of 10 parts arrive, and voxel 3 holds 2 more.
+# Each ray is (voxels crossed, weight). The last ray is never blocked, so 6 of
+# the total weight of 10 arrive before any carving.
 RAYS = [([0], 1.0), ([1], 0.5), ([2], 0.5), ([3], 2.0), ([], 6.0)]
 
 
@@ -31,7 +35,7 @@ def _criterion(method, value, *, protected=()):
 
 
 def _carve(criterion, measure=None):
-    """The carving of *criterion*, and the code and values of each issue it reported."""
+    """Return the carving and the (code, values) of each reported issue."""
     with run_context(RunContext()) as context:
         carving = performance.carve_measured(criterion, measure or StubMeasure(RAYS), None)
     return carving, [(issue.code, issue.values) for issue in context.issues]
@@ -41,32 +45,32 @@ def _kept(carving):
     return carving.masks.final[0, 0].tolist()
 
 
-def test_a_share_within_reach_carves_the_least_that_keeps_it():
+def test_reachable_share_carves_as_little_as_possible():
     carving, issues = _carve(_criterion("performance_kept", 0.8))
     assert _kept(carving) == [True, True, True, False] and 3.0 <= carving.value < 4.0
     assert carving.performance == pytest.approx(0.8) and carving.volume == 0.75
     assert carving.summary["performance"]["outcome"] == "reached" and issues == []
 
 
-def test_a_share_that_is_already_there_carves_nothing_and_is_no_issue():
+def test_share_already_met_carves_nothing():
     carving, issues = _carve(_criterion("performance_kept", 0.6))
     assert _kept(carving) == [True] * 4
     assert carving.summary["performance"]["outcome"] == "already_there" and issues == []
 
 
-def test_a_share_that_takes_every_voxel_is_reported():
+def test_carving_everything_is_reported():
     carving, issues = _carve(_criterion("performance_kept", 1.0))
     assert _kept(carving) == [False] * 4
     assert issues == [("everything_carved", {"rule": "performance_kept"})]
 
 
-def test_a_kept_volume_in_the_way_is_named_and_everything_carved_is_not_reported_as_well():
+def test_unreachable_share_reports_the_kept_volume():
     carving, issues = _carve(_criterion("performance_kept", 1.0, protected=[0]))
     assert _kept(carving) == [True, False, False, False]
     assert issues == [("performance_kept_not_reached", {"most_percent": "90.0", "kept_volume_in_the_way": True})]
 
 
-def test_nothing_that_reaches_the_test_surfaces_leaves_nothing_to_keep():
+def test_no_performance_on_an_empty_site():
     carving, issues = _carve(_criterion("performance_kept", 0.8), StubMeasure(RAYS, reaching=0.0))
     assert _kept(carving) == [True] * 4
     assert (carving.performance, carving.volume, carving.summary) == (None, None, {})
@@ -78,14 +82,14 @@ def test_nothing_that_reaches_the_test_surfaces_leaves_nothing_to_keep():
     (9.0, [True] * 4, 0.6, ["nothing_carved"]),
     (0.5, [False] * 4, 1.0, ["everything_carved"]),
 ])
-def test_a_given_cutoff_is_applied_and_measured(cutoff, kept, share, codes):
+def test_user_cutoff_is_applied_and_measured(cutoff, kept, share, codes):
     carving, issues = _carve(_criterion("cutoff", cutoff))
     assert _kept(carving) == kept and carving.value == cutoff
     assert carving.performance == pytest.approx(share) and carving.summary["performance"]["asked"] is None
     assert issues == [(code, {"rule": "cutoff"}) for code in codes]
 
 
-def test_without_a_measure_a_cutoff_still_carves_and_a_share_is_refused():
+def test_performance_kept_needs_a_measure():
     carving = performance.carve_weighted(_criterion("cutoff", 2.5), None)
     assert _kept(carving) == [True, True, False, False] and carving.performance is None
     with pytest.raises(StageChainError, match="wrote no performance measure"):
