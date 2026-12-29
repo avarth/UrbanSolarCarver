@@ -18,7 +18,9 @@ from local_web_test_support import (
 )
 from urbansolarcarver import simulated_weights
 from urbansolarcarver.errors import ConfigError
-from urbansolarcarver.local_web_service import typical_building
+from urbansolarcarver.local_web_service import (
+    criterion_changes, input_file_changes, new_projects, project_config, surface_sets, typical_building,
+)
 from urbansolarcarver.local_web_service.api_models import TypicalBuildingEntry
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import MissingInputs
@@ -81,13 +83,13 @@ def fake_generator(monkeypatch):
 def benefit_project(tmp_path, criteria=("benefit",)) -> tuple[ProjectStore, str]:
     """A project with a max volume, the bundled weather file and one criterion per mode in *criteria*, each with a test surface."""
     store = ProjectStore(tmp_path / "projects")
-    store.create("p", criteria[0])
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    new_projects.create_project(store, "p", criteria[0])
+    input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     for mode in criteria[1:]:
-        store.add_criterion("p", mode)
+        criterion_changes.add_criterion(store, "p", mode)
     for criterion in store.criteria("p"):
-        store.add_criterion_test_surface("p", criterion.id, f"surface_{criterion.id}.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
+        surface_sets.add_criterion_test_surface(store, "p", criterion.id, f"surface_{criterion.id}.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
     return store, "p"
 
 
@@ -518,28 +520,28 @@ def test_a_failed_calculation_is_reported_and_keeps_the_earlier_weights(tmp_path
 
 def test_an_energy_weighted_criterion_names_the_weights_and_keeps_its_balance_temperature(tmp_path):
     store, name = benefit_project(tmp_path)
-    store.update_criterion(name, "1", values={"mode": "benefit", "balance_temperature": 16.0, "balance_offset": 1.0})
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "benefit", "balance_temperature": 16.0, "balance_offset": 1.0})
     assert config_criteria(store, name)[0]["balance_temperature"] == 16.0
-    entry = store.update_criterion(name, "1", energy_weighted=True)
+    entry = criterion_changes.update_criterion(store, name, "1", energy_weighted=True)
     assert entry.energy_weighted and entry.settings["balance_temperature"] == 16.0
     criterion = config_criteria(store, name)[0]
     assert criterion["simulated_weights_path"] == typical_building.WEIGHTS_PATH
     assert "balance_temperature" not in criterion and "balance_offset" not in criterion
-    flat = store.read_stored_config(name, "1")
+    flat = project_config.read_stored_config(store, name, "1")
     assert flat["simulated_weights_path"] == typical_building.WEIGHTS_PATH and "balance_temperature" not in flat
-    assert store.read_settings(name, "1")["balance_temperature"] == 16.0          # the browser's settings keep it
-    assert "simulated_weights_path" not in store.read_settings(name, "1")
-    store.update_criterion(name, "1", energy_weighted=False)                        # switching back restores it
+    assert project_config.read_settings(store, name, "1")["balance_temperature"] == 16.0          # the browser's settings keep it
+    assert "simulated_weights_path" not in project_config.read_settings(store, name, "1")
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=False)                        # switching back restores it
     criterion = config_criteria(store, name)[0]
     assert (criterion["balance_temperature"], criterion["balance_offset"]) == (16.0, 1.0) and "simulated_weights_path" not in criterion
 
 
 def test_the_flag_is_ignored_by_another_mode_and_kept_by_a_copy(tmp_path):
     store, name = benefit_project(tmp_path, ("benefit", "irradiance"))
-    store.update_criterion(name, "2", energy_weighted=True)
+    criterion_changes.update_criterion(store, name, "2", energy_weighted=True)
     assert "simulated_weights_path" not in config_criteria(store, name)[1]
-    store.update_criterion(name, "1", energy_weighted=True)
-    copied = store.duplicate_criterion(name, "1")
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=True)
+    copied = criterion_changes.duplicate_criterion(store, name, "1")
     assert copied.energy_weighted and config_criteria(store, name)[2]["simulated_weights_path"] == typical_building.WEIGHTS_PATH
 
 
@@ -556,9 +558,9 @@ def test_the_criterion_route_takes_the_flag(client):
 def test_a_run_without_a_building_is_refused_as_a_missing_input(tmp_path, fake_generator):
     store, name = benefit_project(tmp_path, ("benefit", "benefit"))
     worker = make_worker(store)
-    store.update_criterion(name, "1", bypassed=True, energy_weighted=True)     # bypassed: it needs nothing
+    criterion_changes.update_criterion(store, name, "1", bypassed=True, energy_weighted=True)     # bypassed: it needs nothing
     run_and_wait(worker, name, ["thresholding"])
-    store.update_criterion(name, "1", bypassed=False)
+    criterion_changes.update_criterion(store, name, "1", bypassed=False)
     with pytest.raises(MissingInputs) as refused:
         worker.start(name, ["thresholding"])
     assert refused.value.roles == ["typical_building"]
@@ -578,7 +580,7 @@ def test_the_run_route_names_the_missing_building(client):
 
 def test_a_run_with_missing_weights_calculates_them_first(tmp_path, fake_generator):
     store, name = with_building(*benefit_project(tmp_path))
-    store.update_criterion(name, "1", energy_weighted=True)
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=True)
     worker = make_worker(store)
     reply = worker.start(name, ["thresholding"])
     events = wait_until_finished(worker, reply.run_id)
@@ -598,7 +600,7 @@ def test_a_run_with_missing_weights_calculates_them_first(tmp_path, fake_generat
 
 def test_a_run_with_current_weights_does_not_calculate_them_again(tmp_path, fake_generator):
     store, name = with_building(*benefit_project(tmp_path))
-    store.update_criterion(name, "1", energy_weighted=True)
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=True)
     typical_building.calculate(store, name)
     worker = make_worker(store)
     events = wait_until_finished(worker, worker.start(name, ["thresholding"]).run_id)
@@ -609,7 +611,7 @@ def test_a_run_with_current_weights_does_not_calculate_them_again(tmp_path, fake
 
 def test_a_changed_building_dates_only_the_energy_weighted_criteria(tmp_path, fake_generator):
     store, name = with_building(*benefit_project(tmp_path, ("benefit", "benefit")))
-    store.update_criterion(name, "2", energy_weighted=True)
+    criterion_changes.update_criterion(store, name, "2", energy_weighted=True)
     worker = make_worker(store)
     run_and_wait(worker, name, ["thresholding"])
     assert criterion_status(store, name) == {criterion_id: {"preprocessing": "current", "thresholding": "current"} for criterion_id in "12"}
@@ -624,15 +626,15 @@ def test_a_changed_building_dates_only_the_energy_weighted_criteria(tmp_path, fa
 
 def test_switching_to_cold_hours_dates_the_criterion_through_its_settings(tmp_path, fake_generator):
     store, name = with_building(*benefit_project(tmp_path))
-    store.update_criterion(name, "1", energy_weighted=True)
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=True)
     run_and_wait(make_worker(store), name, ["thresholding"])
-    store.update_criterion(name, "1", energy_weighted=False)
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=False)
     assert criterion_status(store, name)["1"]["preprocessing"] == "out_of_date"
 
 
 def test_a_failed_calculation_ends_the_run(tmp_path, monkeypatch):
     store, name = with_building(*benefit_project(tmp_path))
-    store.update_criterion(name, "1", energy_weighted=True)
+    criterion_changes.update_criterion(store, name, "1", energy_weighted=True)
     monkeypatch.setattr(simulated_weights, "generate_simulated_weights", FakeGenerator(ValueError("no sun in this file")))
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine)
@@ -726,7 +728,7 @@ def test_a_typed_location_places_the_sun_of_the_calculation_and_dates_the_weight
     store, name = with_building(*benefit_project(tmp_path))
     typical_building.calculate(store, name)
     assert typical_building.reply(store, name).state == "current"
-    store.write_shared_settings(name, {"latitude": 40.6, "longitude": 22.95, "time_zone": 2.0})
+    project_config.write_shared_settings(store, name, {"latitude": 40.6, "longitude": 22.95, "time_zone": 2.0})
     assert typical_building.reply(store, name).state == "out_of_date"
     typical_building.calculate(store, name)
     assert fake_generator.sites == [None, SiteLocation(40.6, 22.95, 2.0)]

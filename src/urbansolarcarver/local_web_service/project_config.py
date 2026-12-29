@@ -165,8 +165,8 @@ def write_config_from_values(store: ProjectStore, name: str, values: dict, crite
         project_json = store.read_project_json(name)
         entry = _criterion_for_settings(project_json, criterion_id)
         target_id = entry.id if entry is not None else str(project_json.next_criterion_id)
-        config, service_paths = _config_from_browser_values(store,
-            project_folder, _with_sites_plot_area(project_json, values), target_id,
+        config, service_paths = _config_from_browser_values(
+            store, project_folder, _with_sites_plot_area(project_json, values), target_id,
             picked_view_settings(entry, project_json, values.get("mode")))
         grid_plan = _plan_and_check_grid(store, name, config)
         # Only the settings that were given: the engine warns when a config file sets a setting the mode does not
@@ -286,8 +286,8 @@ def validated_criterion_settings(store: ProjectStore, project_folder: Path, name
     view_targets of criteria.picked_view_settings); shared settings in *values* are ignored. ConfigError when they are not valid.
     """
     _shared_in_values, criterion_values = split_settings(values)
-    config, _service_paths = _config_from_browser_values(store,
-        project_folder, {**stored_shared_settings(project_folder, name), **criterion_values}, criterion_id, picked)
+    config, _service_paths = _config_from_browser_values(
+        store, project_folder, {**stored_shared_settings(project_folder, name), **criterion_values}, criterion_id, picked)
     return split_settings(_without_service_owned(config.model_dump(mode="json", exclude_unset=True)))[1]
 
 

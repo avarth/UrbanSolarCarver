@@ -7,7 +7,7 @@ import trimesh
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import FakeRecycleBin, box_bytes
-from urbansolarcarver.local_web_service import studies, test_surfaces
+from urbansolarcarver.local_web_service import criterion_changes, input_file_changes, studies, study_changes, surface_sets, test_surfaces
 from urbansolarcarver.local_web_service.criteria import CRITERION_COLOURS
 from urbansolarcarver.local_web_service.projects import ProjectError
 from urbansolarcarver.local_web_service.studies import (
@@ -19,7 +19,7 @@ PERIOD_21_DEC = {"start_month": 12, "start_day": 21, "start_hour": 10, "end_mont
 
 def _with_weather(project):
     store, name = project
-    store.add_input(name, "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, name, "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     return store, name
 
 
@@ -30,25 +30,25 @@ def test_a_project_without_studies_reads_and_lists_none(project_with_inputs):
     stored.pop("studies", None)
     stored.pop("next_study_id", None)
     project_json_path.write_text(json.dumps(stored), encoding="utf-8")      # as an earlier version wrote it
-    assert store.studies(name) == []
+    assert study_changes.studies(store, name) == []
     assert store.read_project_json(name).next_study_id == 1
 
 
 def test_add_a_study_from_a_metric_takes_its_defaults_and_name(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="sun_hours")
+    study = study_changes.add_study(store, name, metric="sun_hours")
     assert (study.id, study.name, study.named_by_user, study.colour) == ("1", "Sun hours, 21 Dec", False, CRITERION_COLOURS[0])
     assert study.metric == "sun_hours" and study.test_surface_files == [] and study.target is None
     assert study.settings == {**PERIOD_21_DEC, "time_basis": "standard"}
-    assert store.studies(name) == [study]
-    benefit = store.add_study(name, metric="useful_solar_energy")
+    assert study_changes.studies(store, name) == [study]
+    benefit = study_changes.add_study(store, name, metric="useful_solar_energy")
     assert benefit.id == "2" and benefit.colour == CRITERION_COLOURS[1]
     assert benefit.name == "Useful solar gains, 15 Oct to 15 Apr"
     assert benefit.settings["balance_temperature"] == 15.0 and benefit.settings["include_harm"] is False
     assert benefit.settings["start_month"] == 10 and benefit.settings["end_month"] == 4
-    sky = store.add_study(name, metric="sky_component")
+    sky = study_changes.add_study(store, name, metric="sky_component")
     assert (sky.name, sky.settings) == ("Overcast sky component", {})
-    cooling = store.add_study(name, metric="cooling_sky")
+    cooling = study_changes.add_study(store, name, metric="cooling_sky")
     assert cooling.settings == {"dew_point_celsius": 14.0, "bliss_k": 1.8}
 
 
@@ -64,17 +64,17 @@ def test_the_default_name_is_the_label_and_the_period_the_metric_needs():
 def test_an_unknown_metric_is_refused(project_with_inputs):
     store, name = project_with_inputs
     with pytest.raises(ProjectError) as refused:
-        store.add_study(name, metric="shininess")
-    assert refused.value.status_code == 422 and store.studies(name) == []
+        study_changes.add_study(store, name, metric="shininess")
+    assert refused.value.status_code == 422 and study_changes.studies(store, name) == []
 
 
 def test_add_a_study_like_a_criterion_copies_metric_period_settings_and_files(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    criterion = store.add_criterion(name, "benefit", "Winter sun on facades")
-    store.use_test_surface(name, criterion.id, "surface.ply")
-    store.update_criterion(name, criterion.id, values={"balance_temperature": 17.5, "start_month": 11, "end_month": 3})
+    criterion = criterion_changes.add_criterion(store, name, "benefit", "Winter sun on facades")
+    surface_sets.use_test_surface(store, name, criterion.id, "surface.ply")
+    criterion_changes.update_criterion(store, name, criterion.id, values={"balance_temperature": 17.5, "start_month": 11, "end_month": 3})
     criterion = store.criteria(name)[1]
-    study = store.add_study(name, from_criterion=criterion.id)
+    study = study_changes.add_study(store, name, from_criterion=criterion.id)
     assert study.metric == "useful_solar_energy" and study.test_surface_files == ["surface.ply"]
     assert study.settings["balance_temperature"] == 17.5 and study.settings["start_month"] == 11 and study.settings["end_month"] == 3
     assert study.settings["start_day"] == criterion.settings["start_day"]
@@ -82,20 +82,20 @@ def test_add_a_study_like_a_criterion_copies_metric_period_settings_and_files(pr
     assert store.criteria(name)[1] == criterion      # no link is kept, and the criterion is as it was
     study.test_surface_files.append("elsewhere.ply")
     assert store.criteria(name)[1].test_surface_files == ["surface.ply"]
-    like_the_first = store.add_study(name, from_criterion="1")      # daylight: the sky component, no period
+    like_the_first = study_changes.add_study(store, name, from_criterion="1")      # daylight: the sky component, no period
     assert like_the_first.metric == "sky_component" and like_the_first.settings == {} and like_the_first.test_surface_files == ["surface.ply"]
     with pytest.raises(ProjectError) as unknown:
-        store.add_study(name, from_criterion="9")
+        study_changes.add_study(store, name, from_criterion="9")
     assert unknown.value.status_code == 404
 
 
 def test_a_study_like_a_criterion_copies_its_time_basis(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    criterion = store.add_criterion(name, "time-based", "Sun on the square")
-    store.update_criterion(name, criterion.id, values={**criterion.settings, "time_basis": "daylight_saving"})
-    study = store.add_study(name, from_criterion=criterion.id)
+    criterion = criterion_changes.add_criterion(store, name, "time-based", "Sun on the square")
+    criterion_changes.update_criterion(store, name, criterion.id, values={**criterion.settings, "time_basis": "daylight_saving"})
+    study = study_changes.add_study(store, name, from_criterion=criterion.id)
     assert study.metric == "sun_hours" and study.settings["time_basis"] == "daylight_saving"
-    assert store.add_study(name, metric="sun_hours").settings["time_basis"] == "standard"
+    assert study_changes.add_study(store, name, metric="sun_hours").settings["time_basis"] == "standard"
 
 
 def test_study_from_criterion_takes_only_the_keys_the_metric_reads(project_with_inputs):
@@ -110,181 +110,181 @@ def test_study_from_criterion_takes_only_the_keys_the_metric_reads(project_with_
 
 def test_ids_are_never_reused_after_a_delete(project_with_inputs):
     store, name = project_with_inputs
-    first, second = store.add_study(name, metric="sky_view"), store.add_study(name, metric="sky_view")
-    store.delete_study(name, second.id)
-    third = store.add_study(name, metric="sky_view")
+    first, second = study_changes.add_study(store, name, metric="sky_view"), study_changes.add_study(store, name, metric="sky_view")
+    study_changes.delete_study(store, name, second.id)
+    third = study_changes.add_study(store, name, metric="sky_view")
     assert [first.id, second.id, third.id] == ["1", "2", "3"]
-    assert [study.id for study in store.studies(name)] == ["1", "3"]
+    assert [study.id for study in study_changes.studies(store, name)] == ["1", "3"]
     assert third.colour == CRITERION_COLOURS[1]        # the colour the deleted study had is free again
 
 
 def test_changing_metric_or_period_renames_a_study_the_user_did_not_name(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="sun_hours")
-    changed = store.update_study(name, study.id, values={"start_month": 9, "start_day": 1, "end_month": 5, "end_day": 31})
+    study = study_changes.add_study(store, name, metric="sun_hours")
+    changed = study_changes.update_study(store, name, study.id, values={"start_month": 9, "start_day": 1, "end_month": 5, "end_day": 31})
     assert changed.name == "Sun hours, 1 Sep to 31 May" and not changed.named_by_user
-    changed = store.update_study(name, study.id, metric="solar_energy")
+    changed = study_changes.update_study(store, name, study.id, metric="solar_energy")
     assert changed.name == "Solar energy, 1 Sep to 31 May"      # the period is kept where the keys match
     assert changed.settings["start_month"] == 9 and changed.settings["end_hour"] == 14
-    changed = store.update_study(name, study.id, metric="cooling_sky")
+    changed = study_changes.update_study(store, name, study.id, metric="cooling_sky")
     assert changed.name == "Cooling sky" and changed.settings == {"dew_point_celsius": 14.0, "bliss_k": 1.8}
-    named = store.update_study(name, study.id, name="  My facade  ")
+    named = study_changes.update_study(store, name, study.id, name="  My facade  ")
     assert (named.name, named.named_by_user) == ("My facade", True)
-    kept = store.update_study(name, study.id, metric="sun_hours")
+    kept = study_changes.update_study(store, name, study.id, metric="sun_hours")
     assert kept.name == "My facade" and kept.settings == {**PERIOD_21_DEC, "time_basis": "standard"}    # reset to the new metric's defaults
-    assert store.studies(name) == [kept]
+    assert study_changes.studies(store, name) == [kept]
 
 
 def test_a_study_named_by_an_earlier_label_takes_the_label_of_now(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="useful_solar_energy")
-    named = store.add_study(name, metric="useful_solar_energy")
-    store.update_study(name, named.id, name="Winter gains")
+    study = study_changes.add_study(store, name, metric="useful_solar_energy")
+    named = study_changes.add_study(store, name, metric="useful_solar_energy")
+    study_changes.update_study(store, name, named.id, name="Winter gains")
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         project_json.studies[0].name = "Useful solar energy, 15 Oct to 15 Apr"      # as an earlier version named it
         store.write_project_json(name, project_json)
-    assert [entry.name for entry in store.studies(name)] == ["Useful solar gains, 15 Oct to 15 Apr", "Winter gains"]
-    assert study.id == store.studies(name)[0].id
+    assert [entry.name for entry in study_changes.studies(store, name)] == ["Useful solar gains, 15 Oct to 15 Apr", "Winter gains"]
+    assert study.id == study_changes.studies(store, name)[0].id
 
 
 def test_a_study_is_changed_by_its_target_and_its_settings(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="useful_solar_energy")
-    changed = store.update_study(name, study.id, target=120.5, values={"balance_temperature": 18})
+    study = study_changes.add_study(store, name, metric="useful_solar_energy")
+    changed = study_changes.update_study(store, name, study.id, target=120.5, values={"balance_temperature": 18})
     assert changed.target == 120.5 and changed.settings["balance_temperature"] == 18.0
-    assert store.update_study(name, study.id, name="Renamed").target == 120.5       # not sent: stays
-    assert store.update_study(name, study.id, target=None).target is None           # null: none
-    both = store.update_study(name, study.id, target=100.0, target_max=900.0)        # the two ends of the colour scale by value
+    assert study_changes.update_study(store, name, study.id, name="Renamed").target == 120.5       # not sent: stays
+    assert study_changes.update_study(store, name, study.id, target=None).target is None           # null: none
+    both = study_changes.update_study(store, name, study.id, target=100.0, target_max=900.0)        # the two ends of the colour scale by value
     assert (both.target, both.target_max) == (100.0, 900.0)
-    assert store.update_study(name, study.id, target=150.0).target_max == 900.0     # not sent: stays
-    assert store.update_study(name, study.id, target_max=None).target_max is None
+    assert study_changes.update_study(store, name, study.id, target=150.0).target_max == 900.0     # not sent: stays
+    assert study_changes.update_study(store, name, study.id, target_max=None).target_max is None
 
 
 def test_new_settings_or_a_new_metric_clear_the_colour_range_so_the_next_run_shows_its_own(project_with_inputs):
     """The ends are in the study's unit: a range set on a year's result would not fit a day's (decided 2026-11-01)."""
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="solar_energy")
-    store.update_study(name, study.id, target=100.0, target_max=900.0)
-    kept = store.update_study(name, study.id, name="Renamed", values=dict(store.studies(name)[0].settings))   # same settings
+    study = study_changes.add_study(store, name, metric="solar_energy")
+    study_changes.update_study(store, name, study.id, target=100.0, target_max=900.0)
+    kept = study_changes.update_study(store, name, study.id, name="Renamed", values=dict(study_changes.studies(store, name)[0].settings))   # same settings
     assert (kept.target, kept.target_max) == (100.0, 900.0)
-    cleared = store.update_study(name, study.id, values={"end_month": 6, "end_day": 21, "start_month": 6, "start_day": 21})
+    cleared = study_changes.update_study(store, name, study.id, values={"end_month": 6, "end_day": 21, "start_month": 6, "start_day": 21})
     assert (cleared.target, cleared.target_max) == (None, None)
-    store.update_study(name, study.id, target=1.0, target_max=5.0)
-    assert (store.update_study(name, study.id, metric="sun_hours").target, store.studies(name)[0].target_max) == (None, None)
-    sent = store.update_study(name, study.id, values={"start_month": 1}, target=2.0)        # an end sent with the change stays
+    study_changes.update_study(store, name, study.id, target=1.0, target_max=5.0)
+    assert (study_changes.update_study(store, name, study.id, metric="sun_hours").target, study_changes.studies(store, name)[0].target_max) == (None, None)
+    sent = study_changes.update_study(store, name, study.id, values={"start_month": 1}, target=2.0)        # an end sent with the change stays
     assert (sent.target, sent.target_max) == (2.0, None)
 
 
 def test_a_study_refuses_bad_settings_names_and_metrics(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="useful_solar_energy")
+    study = study_changes.add_study(store, name, metric="useful_solar_energy")
     for bad in ({"threshold": 1}, {"dew_point_celsius": 10}, {"start_month": 13}, {"balance_offset": -1}):
-        before = store.studies(name)
+        before = study_changes.studies(store, name)
         with pytest.raises(ProjectError) as refused:
-            store.update_study(name, study.id, values=bad)
-        assert refused.value.status_code == 422 and store.studies(name) == before
+            study_changes.update_study(store, name, study.id, values=bad)
+        assert refused.value.status_code == 422 and study_changes.studies(store, name) == before
     with pytest.raises(ProjectError) as empty:
-        store.update_study(name, study.id, name="   ")
+        study_changes.update_study(store, name, study.id, name="   ")
     assert empty.value.status_code == 422
     with pytest.raises(ProjectError) as unknown:
-        store.update_study(name, "9", name="x")
+        study_changes.update_study(store, name, "9", name="x")
     assert unknown.value.status_code == 404
     with pytest.raises(ProjectError) as metric:
-        store.update_study(name, study.id, metric="shininess")
+        study_changes.update_study(store, name, study.id, metric="shininess")
     assert metric.value.status_code == 422
 
 
 def test_a_study_of_any_metric_takes_the_surfaces_it_samples_and_keeps_them_through_a_new_metric(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="sky_view")
+    study = study_changes.add_study(store, name, metric="sky_view")
     assert "surfaces_from" not in study.settings          # none until chosen: the study samples its files
-    changed = store.update_study(name, study.id, values={"surfaces_from": ["ground", "context", "ground"]})
+    changed = study_changes.update_study(store, name, study.id, values={"surfaces_from": ["ground", "context", "ground"]})
     assert changed.settings == {"surfaces_from": ["context", "ground"]} and changed.name == "Sky view factor"
-    kept = store.update_study(name, study.id, metric="sun_hours")
+    kept = study_changes.update_study(store, name, study.id, metric="sun_hours")
     assert kept.settings == {**PERIOD_21_DEC, "time_basis": "standard", "surfaces_from": ["context", "ground"]}
     for bad in ({"surfaces_from": ["roofs"]}, {"surfaces_from": ["terrain"]}, {"surfaces_from": "ground"}):
         with pytest.raises(ProjectError) as refused:
-            store.update_study(name, study.id, values=bad)
-        assert refused.value.status_code == 422 and store.studies(name)[0].settings == kept.settings
+            study_changes.update_study(store, name, study.id, values=bad)
+        assert refused.value.status_code == 422 and study_changes.studies(store, name)[0].settings == kept.settings
 
 
 def test_a_study_takes_its_geometry_its_faces_and_its_spacing_and_keeps_them_through_a_new_metric(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="sky_view")
+    study = study_changes.add_study(store, name, metric="sky_view")
     assert not {"geometry", "sample_geometry", "sample_spacing"} & set(study.settings)     # the defaults until chosen
-    changed = store.update_study(name, study.id, values={"geometry": "massing", "sample_geometry": True, "sample_spacing": 1.5})
+    changed = study_changes.update_study(store, name, study.id, values={"geometry": "massing", "sample_geometry": True, "sample_spacing": 1.5})
     assert changed.settings == {"geometry": "massing", "sample_geometry": True, "sample_spacing": 1.5}
-    kept = store.update_study(name, study.id, metric="sun_hours")
+    kept = study_changes.update_study(store, name, study.id, metric="sun_hours")
     assert {key: kept.settings[key] for key in ("geometry", "sample_geometry", "sample_spacing")} == changed.settings
     # A spacing of null follows the carving's again.
-    following = store.update_study(name, study.id, values={"sample_spacing": None})
+    following = study_changes.update_study(store, name, study.id, values={"sample_spacing": None})
     assert "sample_spacing" not in following.settings and following.settings["geometry"] == "massing"
     for bad in ({"geometry": "plates"}, {"sample_spacing": 0}, {"sample_spacing": -1.0}):
         with pytest.raises(ProjectError) as refused:
-            store.update_study(name, study.id, values=bad)
-        assert refused.value.status_code == 422 and store.studies(name)[0].settings == following.settings
+            study_changes.update_study(store, name, study.id, values=bad)
+        assert refused.value.status_code == 422 and study_changes.studies(store, name)[0].settings == following.settings
 
 
 def test_a_sun_hours_study_takes_quick_and_another_metric_drops_it(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="sun_hours")
+    study = study_changes.add_study(store, name, metric="sun_hours")
     assert "quick" not in study.settings                   # exact until chosen
-    assert store.update_study(name, study.id, values={"quick": True}).settings["quick"] is True
-    assert "quick" not in store.update_study(name, study.id, metric="sky_view").settings
+    assert study_changes.update_study(store, name, study.id, values={"quick": True}).settings["quick"] is True
+    assert "quick" not in study_changes.update_study(store, name, study.id, metric="sky_view").settings
     with pytest.raises(ProjectError) as refused:
-        store.update_study(name, study.id, values={"quick": True})
+        study_changes.update_study(store, name, study.id, values={"quick": True})
     assert refused.value.status_code == 422
 
 
 def test_duplicating_a_study_copies_its_metric_settings_and_files_under_a_new_number(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    store.add_criterion_test_surface(name, "1", "facade.ply", box_bytes([0, 20, 5], extents=(10, 0.0, 10)))
-    source = store.add_study(name, metric="sun_hours")
-    store.use_study_test_surface(name, source.id, "facade.ply")
-    store.update_study(name, source.id, values={"geometry": "envelope", "end_hour": 13})
-    copy = store.duplicate_study(name, source.id)
-    original = store.studies(name)[0]
+    surface_sets.add_criterion_test_surface(store, name, "1", "facade.ply", box_bytes([0, 20, 5], extents=(10, 0.0, 10)))
+    source = study_changes.add_study(store, name, metric="sun_hours")
+    surface_sets.use_study_test_surface(store, name, source.id, "facade.ply")
+    study_changes.update_study(store, name, source.id, values={"geometry": "envelope", "end_hour": 13})
+    copy = study_changes.duplicate_study(store, name, source.id)
+    original = study_changes.studies(store, name)[0]
     assert copy.id == "2" and copy.metric == "sun_hours" and copy.settings == original.settings
     assert copy.test_surface_files == ["facade.ply"] and copy.name == f"{original.name} copy" and copy.named_by_user
     assert (store.open(name) / joined_study_surfaces_path(copy.id)).is_file()
-    assert [study.id for study in store.studies(name)] == ["1", "2"]
+    assert [study.id for study in study_changes.studies(store, name)] == ["1", "2"]
     # A copy of the copy, and a second copy of the original, count on from the same name
-    assert store.duplicate_study(name, copy.id).name == f"{original.name} copy 2"
-    assert store.duplicate_study(name, source.id).name == f"{original.name} copy 3"
+    assert study_changes.duplicate_study(store, name, copy.id).name == f"{original.name} copy 2"
+    assert study_changes.duplicate_study(store, name, source.id).name == f"{original.name} copy 3"
 
 
 def test_a_new_metric_that_does_not_take_the_time_basis_resets_it_to_standard(project_with_inputs):
     from urbansolarcarver.local_web_service.simulation import refusal_of
     store, name = _with_weather(project_with_inputs)
-    study = store.add_study(name, metric="sun_hours")
-    store.use_study_test_surface(name, study.id, "surface.ply")
-    assert store.update_study(name, study.id, values={"time_basis": "solar"}).settings["time_basis"] == "solar"
-    changed = store.update_study(name, study.id, metric="solar_energy")
-    assert changed.settings["time_basis"] == "standard" and store.studies(name)[0].settings["time_basis"] == "standard"
-    assert refusal_of(store, name, store.studies(name)[0]) is None      # a study that can run
-    store.update_study(name, study.id, metric="sun_hours")
-    assert store.update_study(name, study.id, values={"time_basis": "daylight_saving"}).settings["time_basis"] == "daylight_saving"
+    study = study_changes.add_study(store, name, metric="sun_hours")
+    surface_sets.use_study_test_surface(store, name, study.id, "surface.ply")
+    assert study_changes.update_study(store, name, study.id, values={"time_basis": "solar"}).settings["time_basis"] == "solar"
+    changed = study_changes.update_study(store, name, study.id, metric="solar_energy")
+    assert changed.settings["time_basis"] == "standard" and study_changes.studies(store, name)[0].settings["time_basis"] == "standard"
+    assert refusal_of(store, name, study_changes.studies(store, name)[0]) is None      # a study that can run
+    study_changes.update_study(store, name, study.id, metric="sun_hours")
+    assert study_changes.update_study(store, name, study.id, values={"time_basis": "daylight_saving"}).settings["time_basis"] == "daylight_saving"
     with pytest.raises(ProjectError) as refused:       # asked for together with a metric that refuses it
-        store.update_study(name, study.id, metric="useful_solar_energy", values={"time_basis": "solar"})
-    assert refused.value.status_code == 422 and store.studies(name)[0].metric == "sun_hours"
+        study_changes.update_study(store, name, study.id, metric="useful_solar_energy", values={"time_basis": "solar"})
+    assert refused.value.status_code == 422 and study_changes.studies(store, name)[0].metric == "sun_hours"
 
 
 def test_studies_are_reordered_by_their_ids(project_with_inputs):
     store, name = project_with_inputs
-    ids = [store.add_study(name, metric="sky_view").id for _ in range(3)]
-    store.reorder_studies(name, ids[::-1])
-    assert [study.id for study in store.studies(name)] == ["3", "2", "1"]
+    ids = [study_changes.add_study(store, name, metric="sky_view").id for _ in range(3)]
+    study_changes.reorder_studies(store, name, ids[::-1])
+    assert [study.id for study in study_changes.studies(store, name)] == ["3", "2", "1"]
     for bad in (["1", "2"], ["1", "2", "2"], ["1", "2", "4"]):
         with pytest.raises(ProjectError) as refused:
-            store.reorder_studies(name, bad)
+            study_changes.reorder_studies(store, name, bad)
         assert refused.value.status_code == 422
-    assert [study.id for study in store.studies(name)] == ["3", "2", "1"]
+    assert [study.id for study in study_changes.studies(store, name)] == ["3", "2", "1"]
 
 
 def test_a_study_change_leaves_inputs_revision_stage_records_and_criteria_alone(project_with_inputs):
     store, name = _with_weather(project_with_inputs)
-    store.add_criterion(name, "time-based")
+    criterion_changes.add_criterion(store, name, "time-based")
     config_path = store.open(name) / "config.yaml"
 
     def untouched():
@@ -293,45 +293,45 @@ def test_a_study_change_leaves_inputs_revision_stage_records_and_criteria_alone(
                                                  "input_files", "carving_chain"}), config_path.read_bytes())
 
     before = untouched()
-    study = store.add_study(name, metric="sun_hours")
+    study = study_changes.add_study(store, name, metric="sun_hours")
     assert untouched() == before
-    store.add_study(name, from_criterion="2")
+    study_changes.add_study(store, name, from_criterion="2")
     assert untouched() == before
-    store.update_study(name, study.id, metric="solar_energy", name="Mine", target=3, values={"start_month": 2})
+    study_changes.update_study(store, name, study.id, metric="solar_energy", name="Mine", target=3, values={"start_month": 2})
     assert untouched() == before
-    store.reorder_studies(name, ["2", "1"])
+    study_changes.reorder_studies(store, name, ["2", "1"])
     assert untouched() == before
-    store.delete_study(name, study.id)
+    study_changes.delete_study(store, name, study.id)
     assert untouched() == before
 
 
 def test_deleting_a_study_moves_its_results_folder_to_the_recycle_bin(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
-    study = store.add_study(name, metric="sky_view")
-    kept = store.add_study(name, metric="sky_view")
+    study = study_changes.add_study(store, name, metric="sky_view")
+    kept = study_changes.add_study(store, name, metric="sky_view")
     for study_id in (study.id, kept.id):
         results = store.open(name) / "simulate" / study_id
         results.mkdir(parents=True)
         (results / "values.bin").write_bytes(b"1")
     bin_stub = FakeRecycleBin()
     monkeypatch.setattr(send2trash, "send2trash", bin_stub)
-    store.delete_study(name, study.id)
+    study_changes.delete_study(store, name, study.id)
     assert bin_stub.folders == [(store.open(name) / "simulate" / study.id)]
     assert not (store.open(name) / "simulate" / study.id).exists() and (store.open(name) / "simulate" / kept.id / "values.bin").is_file()
-    assert [other.id for other in store.studies(name)] == [kept.id]
-    store.delete_study(name, kept.id)
+    assert [other.id for other in study_changes.studies(store, name)] == [kept.id]
+    study_changes.delete_study(store, name, kept.id)
     with pytest.raises(ProjectError) as gone:
-        store.delete_study(name, kept.id)
+        study_changes.delete_study(store, name, kept.id)
     assert gone.value.status_code == 404
 
 
 def test_a_study_whose_folder_cannot_be_recycled_is_still_removed_from_the_list(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
-    study = store.add_study(name, metric="sky_view")
+    study = study_changes.add_study(store, name, metric="sky_view")
     (store.open(name) / "simulate" / study.id).mkdir(parents=True)
     monkeypatch.setattr(send2trash, "send2trash", FakeRecycleBin(error=OSError("no bin")))
-    store.delete_study(name, study.id)
-    assert store.studies(name) == []
+    study_changes.delete_study(store, name, study.id)
+    assert study_changes.studies(store, name) == []
 
 
 # ---- Routes ----
@@ -409,9 +409,9 @@ def _with_recycle_bin(monkeypatch):
 
 def test_users_of_lists_the_criteria_and_the_studies_that_list_a_file(project_with_inputs):
     store, name = project_with_inputs
-    store.add_criterion(name, "daylight")
-    store.add_study(name, from_criterion="1")
-    store.add_study(name, metric="sky_view")
+    criterion_changes.add_criterion(store, name, "daylight")
+    study_changes.add_study(store, name, from_criterion="1")
+    study_changes.add_study(store, name, metric="sky_view")
     project_json = store.read_project_json(name)
     assert test_surfaces.users_of(project_json, "surface.ply") == ["criterion:1", "study:1"]
     assert test_surfaces.users_of(project_json, "other.ply") == []
@@ -421,22 +421,22 @@ def test_users_of_lists_the_criteria_and_the_studies_that_list_a_file(project_wi
 def test_a_file_a_study_uses_stays_when_its_criterion_is_deleted(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
     recycle_bin = _with_recycle_bin(monkeypatch)
-    store.add_criterion(name, "daylight")
-    store.add_study(name, from_criterion="1")
-    store.delete_criterion(name, "1")
+    criterion_changes.add_criterion(store, name, "daylight")
+    study_changes.add_study(store, name, from_criterion="1")
+    criterion_changes.delete_criterion(store, name, "1")
     assert recycle_bin.files == [] and _stored_files(store, name) == ["surface.ply"]
-    assert [file.name for file in store.input_files(name, "test_surfaces")] == ["surface.ply"]
-    assert store.studies(name)[0].test_surface_files == ["surface.ply"]
+    assert [file.name for file in input_file_changes.input_files(store, name, "test_surfaces")] == ["surface.ply"]
+    assert study_changes.studies(store, name)[0].test_surface_files == ["surface.ply"]
     assert _study_joined(store, name, "1").is_file()
 
 
 def test_a_file_a_study_uses_stays_when_it_is_taken_out_of_the_criterion(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
     recycle_bin = _with_recycle_bin(monkeypatch)
-    store.add_study(name, from_criterion="1")
-    store.remove_criterion_test_surface(name, "1", "surface.ply")
+    study_changes.add_study(store, name, from_criterion="1")
+    surface_sets.remove_criterion_test_surface(store, name, "1", "surface.ply")
     assert recycle_bin.files == [] and _stored_files(store, name) == ["surface.ply"]
-    assert [file.name for file in store.input_files(name, "test_surfaces")] == ["surface.ply"]
+    assert [file.name for file in input_file_changes.input_files(store, name, "test_surfaces")] == ["surface.ply"]
     assert store.criteria(name)[0].test_surface_files == [] and not test_surfaces.joined_path(store.open(name), "1").exists()
     assert _study_joined(store, name, "1").is_file()
 
@@ -444,9 +444,9 @@ def test_a_file_a_study_uses_stays_when_it_is_taken_out_of_the_criterion(project
 def test_a_file_a_criterion_uses_stays_when_the_study_is_deleted(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
     recycle_bin = _with_recycle_bin(monkeypatch)
-    store.add_study(name, from_criterion="1")
+    study_changes.add_study(store, name, from_criterion="1")
     criterion_joined_before = test_surfaces.fingerprint(store.open(name), "1")
-    store.delete_study(name, "1")
+    study_changes.delete_study(store, name, "1")
     assert recycle_bin.files == [] and _stored_files(store, name) == ["surface.ply"]
     assert store.criteria(name)[0].test_surface_files == ["surface.ply"]
     assert not _study_joined(store, name, "1").exists()
@@ -458,43 +458,43 @@ def test_a_file_a_study_takes_out_or_a_deleted_study_listed_stays_in_the_project
     study, never puts the file in the recycle bin, even when no criterion and no other study lists it."""
     store, name = project_with_inputs
     recycle_bin = _with_recycle_bin(monkeypatch)
-    store.add_study(name, from_criterion="1")
-    store.add_study(name, from_criterion="1")
-    store.remove_criterion_test_surface(name, "1", "surface.ply")
-    store.remove_study_test_surface(name, "1", "surface.ply")
-    store.delete_study(name, "2")
+    study_changes.add_study(store, name, from_criterion="1")
+    study_changes.add_study(store, name, from_criterion="1")
+    surface_sets.remove_criterion_test_surface(store, name, "1", "surface.ply")
+    surface_sets.remove_study_test_surface(store, name, "1", "surface.ply")
+    study_changes.delete_study(store, name, "2")
     assert recycle_bin.files == [] and _stored_files(store, name) == ["surface.ply"]
-    assert [file.name for file in store.input_files(name, "test_surfaces")] == ["surface.ply"]
+    assert [file.name for file in input_file_changes.input_files(store, name, "test_surfaces")] == ["surface.ply"]
     assert not _study_joined(store, name, "1").exists() and not _study_joined(store, name, "2").exists()
 
 
 def test_a_file_no_criterion_and_no_study_lists_stays_as_a_surface_set(project_with_inputs, monkeypatch):
     store, name = project_with_inputs
     recycle_bin = _with_recycle_bin(monkeypatch)
-    store.remove_criterion_test_surface(name, "1", "surface.ply")
+    surface_sets.remove_criterion_test_surface(store, name, "1", "surface.ply")
     assert recycle_bin.files == [] and _stored_files(store, name) == ["surface.ply"]
 
 
 def test_a_study_joins_its_files_and_has_no_joined_file_without_any(project_with_inputs):
     store, name = project_with_inputs
-    store.add_criterion_test_surface(name, "1", "roof.ply", box_bytes([20, 0, 0], extents=(2, 2, 0.1)))
+    surface_sets.add_criterion_test_surface(store, name, "1", "roof.ply", box_bytes([20, 0, 0], extents=(2, 2, 0.1)))
     revision = store.read_project_json(name).inputs_revision
     criterion_fingerprint = test_surfaces.fingerprint(store.open(name), "1")
-    empty = store.add_study(name, metric="sky_view")
+    empty = study_changes.add_study(store, name, metric="sky_view")
     assert empty.test_surface_files == [] and not _study_joined(store, name, empty.id).exists()
-    like = store.add_study(name, from_criterion="1")
+    like = study_changes.add_study(store, name, from_criterion="1")
     assert sorted(like.test_surface_files) == ["roof.ply", "surface.ply"]
     assert _width(_study_joined(store, name, like.id)) == pytest.approx(24)        # surface.ply spans x -3..3, roof.ply 19..21
     assert not any(path.name.endswith(".tmp.ply") for path in (store.open(name) / "inputs" / "joined").iterdir())
-    only_roof = store.use_study_test_surface(name, empty.id, "roof.ply")
+    only_roof = surface_sets.use_study_test_surface(store, name, empty.id, "roof.ply")
     assert only_roof.test_surface_files == ["roof.ply"] and _width(_study_joined(store, name, empty.id)) == pytest.approx(2)
-    assert store.use_study_test_surface(name, empty.id, "roof.ply").test_surface_files == ["roof.ply"]      # again: no change
-    both = store.use_study_test_surface(name, empty.id, "surface.ply")
+    assert surface_sets.use_study_test_surface(store, name, empty.id, "roof.ply").test_surface_files == ["roof.ply"]      # again: no change
+    both = surface_sets.use_study_test_surface(store, name, empty.id, "surface.ply")
     assert sorted(both.test_surface_files) == ["roof.ply", "surface.ply"]
     assert _width(_study_joined(store, name, empty.id)) == pytest.approx(24)
-    store.remove_study_test_surface(name, empty.id, "surface.ply")
+    surface_sets.remove_study_test_surface(store, name, empty.id, "surface.ply")
     assert _width(_study_joined(store, name, empty.id)) == pytest.approx(2)
-    assert store.remove_study_test_surface(name, empty.id, "roof.ply").test_surface_files == []
+    assert surface_sets.remove_study_test_surface(store, name, empty.id, "roof.ply").test_surface_files == []
     assert not _study_joined(store, name, empty.id).exists()
     assert store.read_project_json(name).inputs_revision == revision
     assert test_surfaces.fingerprint(store.open(name), "1") == criterion_fingerprint
@@ -502,24 +502,24 @@ def test_a_study_joins_its_files_and_has_no_joined_file_without_any(project_with
 
 def test_a_study_refuses_a_file_that_is_not_stored_or_not_listed(project_with_inputs):
     store, name = project_with_inputs
-    study = store.add_study(name, metric="sky_view")
-    for call in (lambda: store.use_study_test_surface(name, study.id, "missing.ply"),
-                 lambda: store.use_study_test_surface(name, "9", "surface.ply"),
-                 lambda: store.remove_study_test_surface(name, study.id, "surface.ply"),
-                 lambda: store.remove_study_test_surface(name, "9", "surface.ply")):
+    study = study_changes.add_study(store, name, metric="sky_view")
+    for call in (lambda: surface_sets.use_study_test_surface(store, name, study.id, "missing.ply"),
+                 lambda: surface_sets.use_study_test_surface(store, name, "9", "surface.ply"),
+                 lambda: surface_sets.remove_study_test_surface(store, name, study.id, "surface.ply"),
+                 lambda: surface_sets.remove_study_test_surface(store, name, "9", "surface.ply")):
         with pytest.raises(ProjectError) as refused:
             call()
         assert refused.value.status_code == 404
-    assert store.studies(name)[0].test_surface_files == [] and not _study_joined(store, name, study.id).exists()
+    assert study_changes.studies(store, name)[0].test_surface_files == [] and not _study_joined(store, name, study.id).exists()
 
 
 def test_replacing_a_stored_file_rebuilds_the_joined_file_of_a_study_that_uses_it(project_with_inputs):
     store, name = project_with_inputs
-    store.add_study(name, from_criterion="1")
-    store.add_study(name, metric="sky_view")        # lists nothing: no joined file
+    study_changes.add_study(store, name, from_criterion="1")
+    study_changes.add_study(store, name, metric="sky_view")        # lists nothing: no joined file
     study_before = test_surfaces.content_digest(_study_joined(store, name, "1"))
     assert _width(_study_joined(store, name, "1")) == pytest.approx(6)
-    store.add_criterion_test_surface(name, "1", "surface.ply", box_bytes([0, 0, 0], extents=(9, 6, 0.1)))
+    surface_sets.add_criterion_test_surface(store, name, "1", "surface.ply", box_bytes([0, 0, 0], extents=(9, 6, 0.1)))
     assert test_surfaces.content_digest(_study_joined(store, name, "1")) != study_before
     assert _width(_study_joined(store, name, "1")) == pytest.approx(9)
     assert _width(test_surfaces.joined_path(store.open(name), "1")) == pytest.approx(9)
@@ -528,10 +528,10 @@ def test_replacing_a_stored_file_rebuilds_the_joined_file_of_a_study_that_uses_i
 
 def test_replacing_a_stored_file_only_a_study_lists_rebuilds_the_study(project_with_inputs):
     store, name = project_with_inputs
-    store.add_criterion(name, "daylight")
-    store.add_study(name, from_criterion="1")
-    store.remove_criterion_test_surface(name, "1", "surface.ply")
-    store.add_criterion_test_surface(name, "2", "surface.ply", box_bytes([0, 0, 0], extents=(9, 6, 0.1)))
+    criterion_changes.add_criterion(store, name, "daylight")
+    study_changes.add_study(store, name, from_criterion="1")
+    surface_sets.remove_criterion_test_surface(store, name, "1", "surface.ply")
+    surface_sets.add_criterion_test_surface(store, name, "2", "surface.ply", box_bytes([0, 0, 0], extents=(9, 6, 0.1)))
     assert _width(_study_joined(store, name, "1")) == pytest.approx(9)
 
 
@@ -552,11 +552,11 @@ def test_study_test_surface_routes(client_with_inputs):
 
 def test_a_study_takes_a_new_file_that_no_criterion_uses(project_with_inputs):
     store, name = project_with_inputs
-    study = store.add_study(name, from_criterion="1")
+    study = study_changes.add_study(store, name, from_criterion="1")
     criterion_joined = test_surfaces.content_digest(test_surfaces.joined_path(store.open(name), "1"))
     revision = store.read_project_json(name).inputs_revision
     roof = box_bytes([20, 0, 0], extents=(2, 2, 0.1))
-    taken = store.add_study_test_surface(name, study.id, "roof.ply", roof)
+    taken = surface_sets.add_study_test_surface(store, name, study.id, "roof.ply", roof)
     assert sorted(taken.test_surface_files) == ["roof.ply", "surface.ply"]
     assert _stored_files(store, name) == ["roof.ply", "surface.ply"]
     assert test_surfaces.users_of(store.read_project_json(name), "roof.ply") == [f"study:{study.id}"]
@@ -565,34 +565,34 @@ def test_a_study_takes_a_new_file_that_no_criterion_uses(project_with_inputs):
     assert store.read_project_json(name).criteria[0].test_surface_files == ["surface.ply"]
     assert store.read_project_json(name).inputs_revision == revision
     assert not any(path.name.endswith(".tmp.ply") for path in (store.open(name) / "inputs" / "joined").iterdir())
-    again = store.add_study_test_surface(name, study.id, "ROOF.ply", roof)       # the same name in other letters, the same content
+    again = surface_sets.add_study_test_surface(store, name, study.id, "ROOF.ply", roof)       # the same name in other letters, the same content
     assert sorted(again.test_surface_files) == ["roof.ply", "surface.ply"] and _stored_files(store, name) == ["roof.ply", "surface.ply"]
-    same_content = store.add_study_test_surface(name, study.id, "copy.ply", roof)    # another name, the same content
+    same_content = surface_sets.add_study_test_surface(store, name, study.id, "copy.ply", roof)    # another name, the same content
     assert sorted(same_content.test_surface_files) == ["roof.ply", "surface.ply"] and _stored_files(store, name) == ["roof.ply", "surface.ply"]
     with pytest.raises(ProjectError) as refused:
-        store.add_study_test_surface(name, "9", "other.ply", box_bytes([0, 0, 0]))
+        surface_sets.add_study_test_surface(store, name, "9", "other.ply", box_bytes([0, 0, 0]))
     assert refused.value.status_code == 404
     with pytest.raises(ProjectError) as refused:
-        store.add_study_test_surface(name, study.id, "notes.txt", b"not a mesh")
+        surface_sets.add_study_test_surface(store, name, study.id, "notes.txt", b"not a mesh")
     assert refused.value.status_code == 422
     assert _stored_files(store, name) == ["roof.ply", "surface.ply"]
 
 
 def test_a_new_file_with_a_stored_name_and_new_content_makes_criteria_and_studies_that_use_it_out_of_date(project_with_inputs):
     store, name = project_with_inputs
-    store.add_study(name, from_criterion="1")
-    on_its_own = store.add_study(name, metric="sky_view")
-    store.add_study_test_surface(name, on_its_own.id, "roof.ply", box_bytes([20, 0, 0], extents=(2, 2, 0.1)))
+    study_changes.add_study(store, name, from_criterion="1")
+    on_its_own = study_changes.add_study(store, name, metric="sky_view")
+    surface_sets.add_study_test_surface(store, name, on_its_own.id, "roof.ply", box_bytes([20, 0, 0], extents=(2, 2, 0.1)))
     criterion_before = test_surfaces.fingerprint(store.open(name), "1")
     study_before = test_surfaces.content_digest(_study_joined(store, name, "1"))
     roof_before = test_surfaces.content_digest(_study_joined(store, name, on_its_own.id))
-    store.add_study_test_surface(name, on_its_own.id, "surface.ply", box_bytes([0, 0, 0], extents=(9, 6, 0.1)))     # a stored name, other content
+    surface_sets.add_study_test_surface(store, name, on_its_own.id, "surface.ply", box_bytes([0, 0, 0], extents=(9, 6, 0.1)))     # a stored name, other content
     assert test_surfaces.fingerprint(store.open(name), "1") != criterion_before
     assert _width(test_surfaces.joined_path(store.open(name), "1")) == pytest.approx(9)
     assert test_surfaces.content_digest(_study_joined(store, name, "1")) != study_before
     assert _width(_study_joined(store, name, "1")) == pytest.approx(9)
     assert test_surfaces.content_digest(_study_joined(store, name, on_its_own.id)) != roof_before
-    assert sorted(store.studies(name)[1].test_surface_files) == ["roof.ply", "surface.ply"]
+    assert sorted(study_changes.studies(store, name)[1].test_surface_files) == ["roof.ply", "surface.ply"]
     assert _stored_files(store, name) == ["roof.ply", "surface.ply"]
 
 
@@ -631,72 +631,72 @@ SEA, HILL, EMPTY = (1, "Sea", [(44, 15)]), (2, "Hill", [(100, 16)]), (3, "Not pa
 
 def test_add_a_view_study_of_each_kind_with_its_defaults_and_name(project_with_inputs):
     store, name = project_with_inputs
-    surfaces = store.add_study(name, view_from="surfaces")
+    surfaces = study_changes.add_study(store, name, view_from="surfaces")
     assert (surfaces.metric, surfaces.view_from, surfaces.settings, surfaces.test_surface_files) == ("view_band", "surfaces", {}, [])
     assert surfaces.name == "Open view, 30° band, from test surfaces"
-    building = store.add_study(name, view_from="building")
+    building = study_changes.add_study(store, name, view_from="building")
     assert (building.metric, building.view_from) == ("view_band", "building")
     assert building.settings == {"sample_geometry": True, "geometry": "max_volume"}
     assert building.name == "Open view, 30° band, from the maximum volume"
-    assert store.add_study(name, metric="sky_view").view_from is None
+    assert study_changes.add_study(store, name, metric="sky_view").view_from is None
     with pytest.raises(ProjectError):
-        store.add_study(name, view_from="surfaces", metric="sky_view")
+        study_changes.add_study(store, name, view_from="surfaces", metric="sky_view")
 
 
 def test_a_view_study_is_named_by_its_metric_and_the_geometry_it_is_seen_from(project_with_inputs):
     store, name = project_with_inputs
-    building = store.add_study(name, view_from="building").id
-    assert store.update_study(name, building, metric="view_sphere").name == "Open view, all directions, from the maximum volume"
-    assert store.update_study(name, building, values={"geometry": "massing"}).name == "Open view, all directions, from the massing"
-    assert [study.name for study in store.studies(name)] == ["Open view, all directions, from the massing"]
+    building = study_changes.add_study(store, name, view_from="building").id
+    assert study_changes.update_study(store, name, building, metric="view_sphere").name == "Open view, all directions, from the maximum volume"
+    assert study_changes.update_study(store, name, building, values={"geometry": "massing"}).name == "Open view, all directions, from the massing"
+    assert [study.name for study in study_changes.studies(store, name)] == ["Open view, all directions, from the massing"]
 
 
 def test_a_study_changes_only_between_the_metrics_of_its_own_group(project_with_inputs):
     store, name = project_with_inputs
-    view, solar = store.add_study(name, view_from="surfaces"), store.add_study(name, metric="sky_view")
+    view, solar = study_changes.add_study(store, name, view_from="surfaces"), study_changes.add_study(store, name, metric="sky_view")
     for study, metric in ((view, "sky_view"), (solar, "view_band")):
         with pytest.raises(ProjectError) as refused:
-            store.update_study(name, study.id, metric=metric)
+            study_changes.update_study(store, name, study.id, metric=metric)
         assert refused.value.status_code == 422
-    assert store.studies(name) == [view, solar]
+    assert study_changes.studies(store, name) == [view, solar]
 
 
 def test_each_kind_of_view_study_refuses_the_surfaces_of_the_other(project_with_inputs):
     store, name = project_with_inputs
-    surfaces, building = store.add_study(name, view_from="surfaces"), store.add_study(name, view_from="building")
+    surfaces, building = study_changes.add_study(store, name, view_from="surfaces"), study_changes.add_study(store, name, view_from="building")
     for study, values in ((surfaces, {"sample_geometry": True}), (building, {"surfaces_from": ["context"]}), (building, {"geometry": "none"}),
                           (building, {"sample_geometry": False})):
         with pytest.raises(ProjectError) as refused:
-            store.update_study(name, study.id, values=values)
+            study_changes.update_study(store, name, study.id, values=values)
         assert refused.value.status_code == 422
-    for refuse in (lambda: store.use_study_test_surface(name, building.id, "surface.ply"),
-                   lambda: store.add_study_test_surface(name, building.id, "new.ply", box_bytes([0, 0, 0]))):
+    for refuse in (lambda: surface_sets.use_study_test_surface(store, name, building.id, "surface.ply"),
+                   lambda: surface_sets.add_study_test_surface(store, name, building.id, "new.ply", box_bytes([0, 0, 0]))):
         with pytest.raises(ProjectError) as refused:
             refuse()
         assert refused.value.status_code == 422
-    assert store.studies(name) == [surfaces, building]
-    assert store.use_study_test_surface(name, surfaces.id, "surface.ply").test_surface_files == ["surface.ply"]
+    assert study_changes.studies(store, name) == [surfaces, building]
+    assert surface_sets.use_study_test_surface(store, name, surfaces.id, "surface.ply").test_surface_files == ["surface.ply"]
 
 
 def test_a_study_that_turns_to_distant_features_starts_with_every_painted_one(project_with_inputs):
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL, EMPTY)
-    study = store.add_study(name, view_from="surfaces")
-    changed = store.update_study(name, study.id, metric="view_features")
+    study = study_changes.add_study(store, name, view_from="surfaces")
+    changed = study_changes.update_study(store, name, study.id, metric="view_features")
     assert changed.settings == {"view_feature_ids": [1, 2]} and changed.name == "View of Sea and Hill, from test surfaces"
-    assert store.update_study(name, study.id, values={"view_feature_ids": [2]}).settings == {"view_feature_ids": [2]}
-    assert store.update_study(name, study.id, metric="view_band").settings == {}
+    assert study_changes.update_study(store, name, study.id, values={"view_feature_ids": [2]}).settings == {"view_feature_ids": [2]}
+    assert study_changes.update_study(store, name, study.id, metric="view_band").settings == {}
     with pytest.raises(ProjectError):
-        store.update_study(name, study.id, values={"view_feature_ids": [2]})        # not a setting of an open view
+        study_changes.update_study(store, name, study.id, values={"view_feature_ids": [2]})        # not a setting of an open view
     for wrong in ("2", [2, 2], ["sea"], None):
         with pytest.raises(ProjectError):
-            store.update_study(name, study.id, metric="view_features", values={"view_feature_ids": wrong})
+            study_changes.update_study(store, name, study.id, metric="view_features", values={"view_feature_ids": wrong})
 
 
 def _views_criterion(store, name):
     from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features
-    criterion = store.add_criterion(name, "view")
-    store.use_test_surface(name, criterion.id, "surface.ply")
+    criterion = criterion_changes.add_criterion(store, name, "view")
+    surface_sets.use_test_surface(store, name, criterion.id, "surface.ply")
     pick_view_features(store, name, criterion.id, [2])
     return criterion.id
 
@@ -704,7 +704,7 @@ def _views_criterion(store, name):
 def test_like_a_views_criterion_of_features_makes_a_view_study_with_its_picks_and_files(project_with_inputs):
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL)
-    study = store.add_study(name, from_criterion=_views_criterion(store, name))
+    study = study_changes.add_study(store, name, from_criterion=_views_criterion(store, name))
     assert (study.metric, study.view_from, study.settings) == ("view_features", "surfaces", {"viewpoint": "surface", "view_feature_ids": [2]})
     assert study.test_surface_files == ["surface.ply"]
 
@@ -713,11 +713,11 @@ def test_like_a_views_criterion_of_a_standing_person_takes_its_viewpoint(project
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL)
     criterion = _views_criterion(store, name)
-    store.update_criterion(name, criterion, values={"viewpoint": "standing"})
-    study = store.add_study(name, from_criterion=criterion)
+    criterion_changes.update_criterion(store, name, criterion, values={"viewpoint": "standing"})
+    study = study_changes.add_study(store, name, from_criterion=criterion)
     assert study.settings["viewpoint"] == "standing"
     with pytest.raises(ProjectError, match="person_height_m"):          # the project's, not a study's
-        store.update_study(name, study.id, values={"person_height_m": 1.7})
+        study_changes.update_study(store, name, study.id, values={"person_height_m": 1.7})
 
 
 def test_like_a_views_criterion_of_targets_still_makes_a_sky_view_factor_study(project_with_inputs):
@@ -728,16 +728,16 @@ def test_like_a_views_criterion_of_targets_still_makes_a_sky_view_factor_study(p
     project_json = store.read_project_json(name)
     next(entry for entry in project_json.criteria if entry.id == criterion).view_look_at = "targets"
     store.write_project_json(name, project_json)
-    study = store.add_study(name, from_criterion=criterion)
+    study = study_changes.add_study(store, name, from_criterion=criterion)
     assert (study.metric, study.view_from, study.settings) == ("sky_view", None, {})
 
 
 def test_duplicating_a_view_study_keeps_its_kind_and_picks(project_with_inputs):
     store, name = project_with_inputs
     _paint(store, name, SEA, HILL)
-    study = store.add_study(name, view_from="building")
-    store.update_study(name, study.id, metric="view_features", values={"view_feature_ids": [2]})
-    copied = store.duplicate_study(name, study.id)
+    study = study_changes.add_study(store, name, view_from="building")
+    study_changes.update_study(store, name, study.id, metric="view_features", values={"view_feature_ids": [2]})
+    copied = study_changes.duplicate_study(store, name, study.id)
     assert (copied.view_from, copied.metric, copied.settings["view_feature_ids"]) == ("building", "view_features", [2])
 
 

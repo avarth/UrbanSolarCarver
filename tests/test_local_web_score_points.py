@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from local_web_test_support import decode_carved_by_criterion, decode_score_points, write_fake_run
+from urbansolarcarver.local_web_service import criterion_changes
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.score_points import build_carved_by_criterion, build_score_points
 
@@ -118,7 +119,7 @@ def chain_of_two(project_with_inputs):
     """Criteria "1" and "2" after a fake run: criterion 1 kept the occupied voxels with an even flat index, criterion 2 those of
     them with an index divisible by 4; the store and the name."""
     store, name = project_with_inputs
-    store.add_criterion(name, "daylight")
+    criterion_changes.add_criterion(store, name, "daylight")
     flat = np.arange(24).reshape(4, 3, 2)
     kept_by_first = (flat < 18) & (flat % 2 == 0)
     write_fake_run(store.open(name), mask=kept_by_first)
@@ -130,7 +131,7 @@ def test_score_points_default_to_the_last_active_criterion(chain_of_two):
     store, name = chain_of_two
     _, indices, _, kept, _ = decode_score_points(build_score_points(store, name))
     assert (kept == (indices % 4 == 0)).all()
-    store.update_criterion(name, "2", bypassed=True)
+    criterion_changes.update_criterion(store, name, "2", bypassed=True)
     _, indices, _, kept, _ = decode_score_points(build_score_points(store, name))
     assert (kept == (indices % 2 == 0)).all()
 
@@ -152,7 +153,7 @@ def test_after_the_criterion_before_is_deleted_the_next_one_still_has_its_score_
     # Its thresholding names the deleted criterion's manifest. The layer is then drawn over all its occupied voxels (it is out
     # of date and shown dimmed until the carving is updated), not answered 404, which the app reads as "no results".
     store, name = chain_of_two
-    store.delete_criterion(name, "1")
+    criterion_changes.delete_criterion(store, name, "1")
     header, indices, _, kept, _ = decode_score_points(build_score_points(store, name, "2"))
     assert header["occupied_count"] == 18 and len(indices) == len(kept) == 18
 
@@ -182,7 +183,7 @@ def test_carved_by_criterion_names_who_removed_each_voxel(chain_of_two):
 
 def test_carved_by_criterion_leaves_out_a_bypassed_criterion(chain_of_two):
     store, name = chain_of_two
-    store.update_criterion(name, "1", bypassed=True)
+    criterion_changes.update_criterion(store, name, "1", bypassed=True)
     header, carved = decode_carved_by_criterion(build_carved_by_criterion(store, name))
     flat = np.arange(24).reshape(4, 3, 2)
     assert header["criterion_ids"] == ["2"]
@@ -191,7 +192,7 @@ def test_carved_by_criterion_leaves_out_a_bypassed_criterion(chain_of_two):
 
 def test_carved_by_criterion_is_not_available_without_the_masks_of_every_criterion(chain_of_two):
     store, name = chain_of_two
-    store.update_criterion(name, "2", name="East facade")
+    criterion_changes.update_criterion(store, name, "2", name="East facade")
     shutil.rmtree(store.open(name) / "run" / "criteria" / "2" / "thresholding")
     with pytest.raises(ProjectError) as error:
         build_carved_by_criterion(store, name)

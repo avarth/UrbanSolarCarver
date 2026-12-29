@@ -5,7 +5,7 @@ import json
 import pytest
 
 from local_web_test_support import build_client
-from urbansolarcarver.local_web_service import location_data
+from urbansolarcarver.local_web_service import location_data, new_projects, project_config
 from urbansolarcarver.local_web_service.api_models import ProjectDetail
 from urbansolarcarver.local_web_service.projects import ProjectStore
 
@@ -84,20 +84,20 @@ def project_reply(store: ProjectStore) -> ProjectDetail:
 
 def test_a_site_near_a_listed_city_is_named_after_it(tmp_path):
     store = ProjectStore(tmp_path / "projects")
-    store.create(NAME, "time-based")
-    store.write_shared_settings(NAME, ATHENS)
+    new_projects.create_project(store, NAME, "time-based")
+    project_config.write_shared_settings(store, NAME, ATHENS)
     near = project_reply(store).site_location.nearest_city
     assert (near.name, near.country) == ("Athens", "Greece") and near.distance_km < 2.0
 
-    store.write_shared_settings(NAME, OPEN_SEA)
+    project_config.write_shared_settings(store, NAME, OPEN_SEA)
     assert project_reply(store).site_location.nearest_city is None
 
 
 def test_a_time_zone_taken_from_the_nearest_city_is_stored_as_such(tmp_path):
     store = ProjectStore(tmp_path / "projects")
-    store.create(NAME, "time-based")
-    store.write_shared_settings(NAME, {**ATHENS, "time_zone_origin": "nearest_city"})
+    new_projects.create_project(store, NAME, "time-based")
+    project_config.write_shared_settings(store, NAME, {**ATHENS, "time_zone_origin": "nearest_city"})
     assert project_reply(store).site_location.time_zone_origin == "nearest_city"
     # the user's own time zone ends it
-    store.write_shared_settings(NAME, {"time_zone": 2.0, "time_zone_origin": "typed"})
+    project_config.write_shared_settings(store, NAME, {"time_zone": 2.0, "time_zone_origin": "typed"})
     assert project_reply(store).site_location.time_zone_origin == "typed"

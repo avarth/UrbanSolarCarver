@@ -48,8 +48,8 @@ layer above. The layers, top first:
 
 The exact list of modules in each layer is the `[tool.importlinter]` section of `pyproject.toml`. A second rule there
 keeps the settings modules free of torch, Warp and the web server, so the CLI and the service can read configs without
-starting the GPU stack. Two more order the service: the project store may not use the request handlers, and the handlers of one
-subject may not use those of another.
+starting the GPU stack. Two more order the service: the files that store a project (table below) may not use the request handlers or
+a file further down the table, and the handlers of one subject may not use those of another.
 
 The service stores a project in these files. Each file may use the ones above it in this table, never one below. Files in the
 same row do not use each other, except in the first row.

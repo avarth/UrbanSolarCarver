@@ -11,6 +11,7 @@ from urbansolarcarver import solar_check
 from urbansolarcarver.carver_cli import app
 from urbansolarcarver.check_files import (COVERED_POINTS, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, STANDING_PREFIX, STEEP_POINTS,
                                           SUMMARY_FILE, VALUES_FILE)
+from urbansolarcarver.local_web_service import project_config, study_changes, surface_sets
 from urbansolarcarver.local_web_service.api_models import StudyEntry
 from urbansolarcarver.local_web_service.study_figures import FACES, study_figures
 
@@ -32,7 +33,7 @@ def traced(monkeypatch):
 @pytest.fixture
 def project(tmp_path, traced):
     store, name = add_project_with_inputs(tmp_path)
-    store.add_criterion_test_surface(name, "1", "plane.ply", plane_bytes(size=40.0))      # wider than the building: points stay in the open
+    surface_sets.add_criterion_test_surface(store, name, "1", "plane.ply", plane_bytes(size=40.0))      # wider than the building: points stay in the open
     return store, store.open(name)
 
 
@@ -56,7 +57,7 @@ def test_it_runs_every_study_and_prints_the_figures_then_only_prints_them(projec
 def test_it_runs_only_the_studies_named_by_name_or_number(project):
     store, folder = project
     first, second, third = (add_study(store, "p") for _ in range(3))
-    store.update_study("p", second, name="Sky of the plaza")
+    study_changes.update_study(store, "p", second, name="Sky of the plaza")
     result = simulate(folder, "--study", "Sky of the plaza", "-s", third, "--quiet")
     assert result.exit_code == 0, result.output
     assert "Running" not in result.output and "Sky of the plaza" in result.output
@@ -79,11 +80,11 @@ def test_a_study_that_cannot_run_is_named_with_its_reason_and_the_exit_code_is_1
 def test_a_study_the_engine_refuses_and_a_run_that_fails_exit_with_1(project, monkeypatch):
     store, folder = project
     add_study(store, "p")
-    settings = store.read_settings("p")
-    store.write_config_from_values("p", {**settings, "max_study_points": 1})
+    settings = project_config.read_settings(store, "p")
+    project_config.write_config_from_values(store, "p", {**settings, "max_study_points": 1})
     refused = simulate(folder)
     assert refused.exit_code == 1 and "Not run: " in refused.output and "test points" in refused.output
-    store.write_config_from_values("p", settings)
+    project_config.write_config_from_values(store, "p", settings)
 
     def fails(*_arguments, **_keywords):
         raise RuntimeError("the device was lost")

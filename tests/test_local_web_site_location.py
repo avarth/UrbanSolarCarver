@@ -8,7 +8,9 @@ import yaml
 from _epw import BUNDLED_EPW
 from local_web_test_support import box_bytes, build_client, create_project
 from urbansolarcarver.load_config import build_config_from_mode_starting_values
-from urbansolarcarver.local_web_service import simulation, typical_building
+from urbansolarcarver.local_web_service import (
+    input_file_changes, new_projects, project_config, project_location, simulation, study_changes, surface_sets, typical_building,
+)
 from urbansolarcarver.local_web_service.api_models import ProjectDetail
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_summary import sun_path_for_config
@@ -42,8 +44,8 @@ def read_config_yaml(store: ProjectStore, name: str = NAME) -> dict:
 def store_with_golden(tmp_path):
     """A project with the Golden weather file and one Sun hours criterion."""
     store = ProjectStore(tmp_path / "projects")
-    store.create(NAME, "time-based")
-    store.add_input(NAME, "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    new_projects.create_project(store, NAME, "time-based")
+    input_file_changes.add_input(store, NAME, "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     return store
 
 
@@ -51,7 +53,7 @@ def store_with_golden(tmp_path):
 def empty_store(tmp_path):
     """A project without a weather file and with one Sun hours criterion."""
     store = ProjectStore(tmp_path / "projects")
-    store.create(NAME, "time-based")
+    new_projects.create_project(store, NAME, "time-based")
     return store
 
 
@@ -59,7 +61,7 @@ def empty_store(tmp_path):
 def empty_store_irradiance(tmp_path):
     """A project without a weather file and with one Solar energy criterion."""
     store = ProjectStore(tmp_path / "projects")
-    store.create(NAME, "irradiance")
+    new_projects.create_project(store, NAME, "irradiance")
     return store
 
 
@@ -79,7 +81,7 @@ def test_a_project_without_a_weather_file_or_a_typed_location_has_no_location(em
 
 
 def test_a_typed_location_is_stored_and_reported_with_the_distance(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
     reply = project_reply(store_with_golden)
     assert reply.site_location.source == "typed"
     assert (reply.site_location.latitude, reply.site_location.longitude, reply.site_location.time_zone) == (40.6, 22.95, 2.0)
@@ -88,51 +90,57 @@ def test_a_typed_location_is_stored_and_reported_with_the_distance(store_with_go
     assert {key: read_config_yaml(store_with_golden)[key] for key in THESSALONIKI} == THESSALONIKI
 
 
+def test_the_sun_follows_the_typed_location_and_not_the_weather_files(store_with_golden):
+    assert project_location.site_location(store_with_golden, NAME).latitude == 39.74
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
+    assert project_location.site_location(store_with_golden, NAME).latitude == 40.6
+
+
 def test_a_typed_location_without_a_weather_file_has_no_distance(empty_store):
-    empty_store.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(empty_store, NAME, THESSALONIKI)
     reply = project_reply(empty_store)
     assert reply.site_location.source == "typed" and reply.weather_distance_km is None and reply.weather_time_zone is None
 
 
 def test_the_input_files_reply_carries_the_location(empty_store):
-    reply = empty_store.add_input(NAME, "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    reply = input_file_changes.add_input(empty_store, NAME, "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     assert (reply.site_location.source, reply.site_location.latitude, reply.weather_time_zone) == ("weather_file", 39.74, -7.0)
     assert reply.weather_distance_km is None
 
 
 def test_saving_none_returns_to_the_weather_files_location(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
-    store_with_golden.write_shared_settings(NAME, NO_LOCATION)
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
+    project_config.write_shared_settings(store_with_golden, NAME, NO_LOCATION)
     assert project_reply(store_with_golden).site_location.source == "weather_file"
     assert "latitude" not in read_config_yaml(store_with_golden)
-    assert store_with_golden.read_settings(NAME).get("latitude") is None
+    assert project_config.read_settings(store_with_golden, NAME).get("latitude") is None
 
 
 def test_a_partly_typed_location_is_refused(store_with_golden):
     from urbansolarcarver.errors import ConfigError
     with pytest.raises(ConfigError):
-        store_with_golden.write_shared_settings(NAME, {"latitude": 40.6})
+        project_config.write_shared_settings(store_with_golden, NAME, {"latitude": 40.6})
     assert "latitude" not in read_config_yaml(store_with_golden)
 
 
 @pytest.mark.slow
 def test_where_the_time_zone_came_from_is_kept_in_project_json_not_in_config_yaml(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
+    project_config.write_shared_settings(store_with_golden, NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
     assert store_with_golden.read_project_json(NAME).time_zone_origin == "estimated"
     assert "time_zone_origin" not in read_config_yaml(store_with_golden)
     assert project_reply(store_with_golden).site_location.time_zone_origin == "estimated"
-    store_with_golden.write_shared_settings(NAME, {"time_zone": 2.0, "time_zone_origin": "typed"})
+    project_config.write_shared_settings(store_with_golden, NAME, {"time_zone": 2.0, "time_zone_origin": "typed"})
     assert project_reply(store_with_golden).site_location.time_zone_origin == "typed"
-    store_with_golden.write_shared_settings(NAME, {"time_zone_origin": "weather_file"})
+    project_config.write_shared_settings(store_with_golden, NAME, {"time_zone_origin": "weather_file"})
     assert project_reply(store_with_golden).site_location.time_zone_origin == "weather_file"
-    store_with_golden.write_shared_settings(NAME, {"longitude": 30.0, "time_zone_origin": "weather_file_unchecked"})
+    project_config.write_shared_settings(store_with_golden, NAME, {"longitude": 30.0, "time_zone_origin": "weather_file_unchecked"})
     assert project_reply(store_with_golden).site_location.time_zone_origin == "weather_file_unchecked"
 
 
 def test_a_time_zone_origin_that_is_not_one_of_the_four_is_refused(store_with_golden):
     from urbansolarcarver.errors import ConfigError
     with pytest.raises(ConfigError):
-        store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "guessed"})
+        project_config.write_shared_settings(store_with_golden, NAME, {**THESSALONIKI, "time_zone_origin": "guessed"})
     assert "latitude" not in read_config_yaml(store_with_golden)
 
 
@@ -141,13 +149,13 @@ def test_the_weather_files_location_has_the_files_time_zone(store_with_golden):
 
 
 def test_returning_to_the_weather_file_drops_the_estimate_mark(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
-    store_with_golden.write_shared_settings(NAME, NO_LOCATION)
+    project_config.write_shared_settings(store_with_golden, NAME, {**THESSALONIKI, "time_zone_origin": "estimated"})
+    project_config.write_shared_settings(store_with_golden, NAME, NO_LOCATION)
     assert store_with_golden.read_project_json(NAME).time_zone_origin == "typed"
 
 
 def test_a_project_json_with_the_older_estimate_mark_reads_it_as_the_time_zones_origin(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
     project_json_path = store_with_golden.open(NAME) / "project.json"
     for older_mark, origin in ((True, "estimated"), (False, "typed")):
         stored = json.loads(project_json_path.read_text(encoding="utf-8"))
@@ -158,26 +166,26 @@ def test_a_project_json_with_the_older_estimate_mark_reads_it_as_the_time_zones_
 
 def test_a_page_opened_before_the_origin_still_saves_with_its_older_estimate_mark(store_with_golden):
     # Such a page sends time_zone_estimated with every shared save until it is reloaded: true is an estimate, false says nothing
-    store_with_golden.write_shared_settings(NAME, {**THESSALONIKI, "time_zone_estimated": True})
+    project_config.write_shared_settings(store_with_golden, NAME, {**THESSALONIKI, "time_zone_estimated": True})
     assert "time_zone_estimated" not in read_config_yaml(store_with_golden)
     assert store_with_golden.read_project_json(NAME).time_zone_origin == "estimated"
-    store_with_golden.write_shared_settings(NAME, {"time_zone_origin": "weather_file", "time_zone_estimated": False})
+    project_config.write_shared_settings(store_with_golden, NAME, {"time_zone_origin": "weather_file", "time_zone_estimated": False})
     assert store_with_golden.read_project_json(NAME).time_zone_origin == "weather_file"
-    settings = store_with_golden.read_settings(NAME)
-    store_with_golden.write_config_from_values(NAME, {**settings, "time_zone_estimated": True}, "1")
+    settings = project_config.read_settings(store_with_golden, NAME)
+    project_config.write_config_from_values(store_with_golden, NAME, {**settings, "time_zone_estimated": True}, "1")
     assert "time_zone_estimated" not in read_config_yaml(store_with_golden)
 
 
 def test_a_criterion_save_ignores_the_time_zones_origin(store_with_golden):
-    settings = store_with_golden.read_settings(NAME)
-    store_with_golden.write_config_from_values(NAME, {**settings, "time_zone_origin": "estimated"}, "1")
+    settings = project_config.read_settings(store_with_golden, NAME)
+    project_config.write_config_from_values(store_with_golden, NAME, {**settings, "time_zone_origin": "estimated"}, "1")
     assert "time_zone_origin" not in read_config_yaml(store_with_golden)
 
 
 # ---- The weather file comes and goes ----
 
 def test_removing_the_weather_file_keeps_its_location_as_typed(store_with_golden):
-    store_with_golden.remove_input(NAME, "weather", "weather.epw")
+    input_file_changes.remove_input(store_with_golden, NAME, "weather", "weather.epw")
     location = project_reply(store_with_golden).site_location
     assert (location.source, location.latitude, location.longitude, location.time_zone) == ("typed", 39.74, -105.18, -7.0)
     assert location.time_zone_origin == "weather_file"          # copied from the file: it follows a new longitude in Settings
@@ -188,8 +196,8 @@ def test_removing_a_weather_file_whose_time_zone_is_not_in_quarter_hours_keeps_i
     # A LOCATION line with UTC+5.8: the engine takes a typed time zone only in quarter hours, so the kept one is the nearest, 5.75.
     odd_time_zone_epw = (b"LOCATION,Somewhere,,IND,IWEC,000000,28.60,77.20,5.8,216.0\n"
                          + b"".join(BUNDLED_EPW.read_bytes().splitlines(keepends=True)[1:]))
-    empty_store.add_input(NAME, "weather", "odd.epw", odd_time_zone_epw)
-    empty_store.remove_input(NAME, "weather", "weather.epw")
+    input_file_changes.add_input(empty_store, NAME, "weather", "odd.epw", odd_time_zone_epw)
+    input_file_changes.remove_input(empty_store, NAME, "weather", "weather.epw")
     location = project_reply(empty_store).site_location
     assert (location.source, location.latitude, location.longitude, location.time_zone) == ("typed", 28.6, 77.2, 5.75)
     assert not (empty_store.open(NAME) / "inputs" / "weather.epw").exists()
@@ -200,20 +208,20 @@ def test_a_hand_edited_latitude_that_is_not_a_number_does_not_stop_the_project_o
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     config.update({"latitude": "forty", "longitude": 22.95, "time_zone": 2})
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
-    assert store_with_golden.typed_site_location(NAME) is None
+    assert project_location.typed_site_location(store_with_golden, NAME) is None
     project_reply(store_with_golden)          # 200: the engine's own check reports the value when the settings are checked
 
 
 def test_removing_the_weather_file_keeps_a_typed_location_as_it_is(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
-    store_with_golden.remove_input(NAME, "weather", "weather.epw")
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
+    input_file_changes.remove_input(store_with_golden, NAME, "weather", "weather.epw")
     assert project_reply(store_with_golden).site_location.latitude == 40.6
 
 
 def test_a_new_weather_file_does_not_replace_a_typed_location(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
-    store_with_golden.remove_input(NAME, "weather", "weather.epw")
-    store_with_golden.add_input(NAME, "weather", "other.epw", BRISBANE_EPW_BYTES)
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
+    input_file_changes.remove_input(store_with_golden, NAME, "weather", "weather.epw")
+    input_file_changes.add_input(store_with_golden, NAME, "weather", "other.epw", BRISBANE_EPW_BYTES)
     reply = project_reply(store_with_golden)
     assert (reply.site_location.source, reply.site_location.latitude) == ("typed", 40.6)
     assert reply.weather_time_zone == 10.0
@@ -221,7 +229,7 @@ def test_a_new_weather_file_does_not_replace_a_typed_location(store_with_golden)
 
 
 def test_a_replaced_weather_file_gives_its_own_location(store_with_golden):
-    store_with_golden.add_input(NAME, "weather", "other.epw", BRISBANE_EPW_BYTES)
+    input_file_changes.add_input(store_with_golden, NAME, "weather", "other.epw", BRISBANE_EPW_BYTES)
     location = project_reply(store_with_golden).site_location
     assert (location.source, location.latitude, location.longitude) == ("weather_file", -27.38, 153.10)
 
@@ -230,21 +238,21 @@ def test_a_replaced_weather_file_gives_its_own_location(store_with_golden):
 
 def test_sun_hours_with_a_typed_location_and_no_weather_file_names_no_epw_path(empty_store):
     assert read_config_yaml(empty_store)["epw_path"] == "inputs/weather.epw"     # as today without a location
-    empty_store.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(empty_store, NAME, THESSALONIKI)
     assert "epw_path" not in read_config_yaml(empty_store)              # the one criterion is time-based
-    assert "epw_path" not in empty_store.read_stored_config(NAME)
-    assert empty_store.load_project_config(NAME).latitude == 40.6
+    assert "epw_path" not in project_config.read_stored_config(empty_store, NAME)
+    assert project_config.load_project_config(empty_store, NAME).latitude == 40.6
 
 
 def test_solar_energy_without_a_weather_file_still_names_epw_path(empty_store_irradiance):
     assert read_config_yaml(empty_store_irradiance)["epw_path"] == "inputs/weather.epw"
-    empty_store_irradiance.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(empty_store_irradiance, NAME, THESSALONIKI)
     assert read_config_yaml(empty_store_irradiance)["epw_path"] == "inputs/weather.epw"
-    assert empty_store_irradiance.read_stored_config(NAME)["epw_path"] == "inputs/weather.epw"
+    assert project_config.read_stored_config(empty_store_irradiance, NAME)["epw_path"] == "inputs/weather.epw"
 
 
 def test_sun_hours_with_a_typed_location_and_a_weather_file_names_epw_path(store_with_golden):
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
     assert read_config_yaml(store_with_golden)["epw_path"] == "inputs/weather.epw"
 
 
@@ -252,12 +260,12 @@ def test_sun_hours_with_a_typed_location_and_a_weather_file_names_epw_path(store
 
 def test_a_sun_hours_run_needs_no_weather_file_with_a_typed_location(empty_store):
     assert "weather" in missing_inputs(empty_store, NAME)
-    empty_store.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(empty_store, NAME, THESSALONIKI)
     assert "weather" not in missing_inputs(empty_store, NAME)
 
 
 def test_a_solar_energy_run_still_needs_the_weather_file(empty_store_irradiance):
-    empty_store_irradiance.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(empty_store_irradiance, NAME, THESSALONIKI)
     assert "weather" in missing_inputs(empty_store_irradiance, NAME)
 
 
@@ -270,20 +278,20 @@ def test_sun_hours_study_is_available_from_a_typed_location():
 
 
 def test_a_sun_hours_study_reads_the_typed_location_without_a_weather_file(empty_store):
-    empty_store.write_shared_settings(NAME, THESSALONIKI)
-    empty_store.add_input(NAME, "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    sun_hours = empty_store.add_study(NAME, metric="sun_hours")
-    solar = empty_store.add_study(NAME, metric="solar_energy")
+    project_config.write_shared_settings(empty_store, NAME, THESSALONIKI)
+    input_file_changes.add_input(empty_store, NAME, "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    sun_hours = study_changes.add_study(empty_store, NAME, metric="sun_hours")
+    solar = study_changes.add_study(empty_store, NAME, metric="solar_energy")
     for study in (sun_hours, solar):
-        empty_store.add_study_test_surface(NAME, study.id, "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
+        surface_sets.add_study_test_surface(empty_store, NAME, study.id, "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
     settings = simulation.study_settings(empty_store, NAME, sun_hours)
     assert (settings.latitude, settings.longitude, settings.time_zone, settings.epw_path) == (40.6, 22.95, 2.0, None)
-    assert simulation.refusal_of(empty_store, NAME, empty_store.studies(NAME)[0]) is None
-    assert simulation.refusal_of(empty_store, NAME, empty_store.studies(NAME)[1]) == simulation.ADD_WEATHER_FILE
+    assert simulation.refusal_of(empty_store, NAME, study_changes.studies(empty_store, NAME)[0]) is None
+    assert simulation.refusal_of(empty_store, NAME, study_changes.studies(empty_store, NAME)[1]) == simulation.ADD_WEATHER_FILE
 
 
 def test_a_study_reads_no_location_without_a_typed_one(store_with_golden):
-    study = store_with_golden.add_study(NAME, metric="sun_hours")
+    study = study_changes.add_study(store_with_golden, NAME, metric="sun_hours")
     settings = simulation.study_settings(store_with_golden, NAME, study)
     assert settings.latitude is None and settings.epw_path is not None
 
@@ -293,7 +301,7 @@ def test_the_typical_buildings_key_follows_a_typed_location_only(store_with_gold
     values = typical_building.building_of(store_with_golden.read_project_json(NAME)).values
     weather = store_with_golden.weather_file_path(NAME)
     assert typical_building.current_key(store_with_golden, NAME) == typical_building.weights_key(values, weather)
-    store_with_golden.write_shared_settings(NAME, THESSALONIKI)
+    project_config.write_shared_settings(store_with_golden, NAME, THESSALONIKI)
     assert typical_building.current_key(store_with_golden, NAME) == typical_building.weights_key(
         values, weather, SiteLocation(40.6, 22.95, 2.0))
 

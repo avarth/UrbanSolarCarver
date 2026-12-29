@@ -13,7 +13,7 @@ from local_web_test_support import (
 from urbansolarcarver.chain_config import load_chain
 from urbansolarcarver.local_web_service.api_models import ProjectJson
 from urbansolarcarver.local_web_service.projects import ProjectStore
-from urbansolarcarver.local_web_service import run_summary
+from urbansolarcarver.local_web_service import input_file_changes, new_projects, run_summary, surface_sets
 from urbansolarcarver.local_web_service.run_summary import build_run_summary, build_view_squares
 from urbansolarcarver.local_web_service.stage_records import criterion_status, inputs_fingerprint
 
@@ -385,11 +385,11 @@ def test_a_real_run_looking_at_a_target_gives_one_quad_and_one_share_per_sample(
     """The engine runs the config the service writes for a criterion looking at a target, and the route reads what it wrote."""
     from urbansolarcarver.engine_requests import handle_engine_request
     store = ProjectStore(tmp_path / "projects", device="cpu")
-    store.create("p", "view")
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_criterion_test_surface("p", "1", *FACADE)
-    store.add_surface_set("p", *CHURCH)
-    store.set_view_targets("p", "1", "targets", ["church.ply"])
+    new_projects.create_project(store, "p", "view")
+    input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", *FACADE)
+    surface_sets.add_surface_set(store, "p", *CHURCH)
+    surface_sets.set_view_targets(store, "p", "1", "targets", ["church.ply"])
     worker = make_worker(store, handle_request=handle_engine_request)
     run_and_wait(worker, "p", ["thresholding"])
     assert criterion_status(store, "p")["1"] == {"preprocessing": "current", "thresholding": "current"}

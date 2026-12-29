@@ -39,8 +39,8 @@ def add_criterion_test_surface(store: ProjectStore, name: str, criterion_id: str
     is told by the fingerprint of each joined file. ProjectError: 404 for an unknown criterion, 422 for a file that is not a
     readable mesh. Nothing on disk or in project.json changes unless the whole upload succeeds.
     """
-    return _add_uploaded_test_surface(store,
-        name, file_name, data, lambda project_json: find_criterion(project_json, criterion_id), lambda entry: entry.id,
+    return _add_uploaded_test_surface(
+        store, name, file_name, data, lambda project_json: find_criterion(project_json, criterion_id), lambda entry: entry.id,
         lambda project_folder, project_json, entry: _write_after_test_surface_change(store, name, project_folder, project_json, entry))
 
 
@@ -52,8 +52,8 @@ def add_study_test_surface(store: ProjectStore, name: str, study_id: str, file_n
     criteria the study does not list are left alone. ProjectError: 404 for an unknown study, 422 for a file that is not a
     readable mesh.
     """
-    return _add_uploaded_test_surface(store,
-        name, file_name, data, lambda project_json: find_study_with_surfaces(project_json, study_id), lambda entry: test_surfaces.study_key(entry.id),
+    return _add_uploaded_test_surface(
+        store, name, file_name, data, lambda project_json: find_study_with_surfaces(project_json, study_id), lambda entry: test_surfaces.study_key(entry.id),
         lambda _project_folder, project_json, _entry: store.write_project_json(name, project_json))
 
 

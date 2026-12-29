@@ -58,8 +58,8 @@ def update_criterion(store: ProjectStore, project: str, criterion_id: str, /, *,
         with project_config.naming_criterion(entry.id):
             if values is not None:
                 values = {"mode": entry.settings.get("mode"), **values}
-                settings = project_config.validated_criterion_settings(store,
-                    project_folder, project, values, entry.id, picked_view_settings(entry, project_json, values.get("mode")))
+                settings = project_config.validated_criterion_settings(
+                    store, project_folder, project, values, entry.id, picked_view_settings(entry, project_json, values.get("mode")))
                 set_criterion_settings(entry, settings)
             project_config.rewrite_chain(store, project, project_folder, project_json)
         return entry

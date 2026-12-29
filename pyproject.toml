@@ -118,11 +118,22 @@ layers = [
 ]
 
 # server.py puts the request handlers together, and nothing below them may call them.
+# The files that store a project follow, in the order of docs/project-map.md.
 [[tool.importlinter.contracts]]
-name = "Local web service: server, request handlers, project store"
+name = "Local web service: server, request handlers, the files that store a project"
 type = "layers"
 containers = ["urbansolarcarver.local_web_service"]
-layers = ["server", "request_handlers", "projects"]
+layers = [
+  "server",
+  "request_handlers",
+  "new_projects",
+  "criterion_changes | study_changes | site_changes | context_block_changes | view_feature_changes | input_file_changes | stored_files",
+  "project_location | surface_sets",
+  "project_config",
+  "joined_files",
+  "projects",
+  "criteria : studies : site_input : context_blocks : view_features : test_surfaces",
+]
 
 [[tool.importlinter.contracts]]
 name = "The request handlers of one subject do not use those of another"
