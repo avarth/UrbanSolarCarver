@@ -15,17 +15,23 @@ import type { CriterionSwatch, ViewerResults } from "./viewer_pane_types";
 
 const EMPTY_OUTLINE: VolumeOutline = { segments: new Float32Array(0), outwardNormals: new Float32Array(0) };
 
+/** What the kept voxels are coloured by. */
+export interface KeptVoxelScale {
+  /** Whether the values are heights in metres, as under "Whole view". */
+  heights: boolean;
+  /** In the unit of the values. */
+  cutoff: number;
+  /** Whether all kept voxels have one colour, because there is no range. */
+  oneColour: boolean;
+}
+
 interface VoxelLayers {
   kept: THREE.Object3D | null;
   carved: THREE.Object3D | null;
   /** Whether there are voxels to draw. */
   available: boolean;
-  /**
-   * What the kept voxels are coloured by. `heights` is true under the rule
-   * "Whole view", where the values are heights in metres. `cutoff` is in the
-   * unit of the values. `oneColour` is true if the values have no range.
-   */
-  scale: { heights: boolean; cutoff: number; oneColour: boolean } | null;
+  /** Null without a carving. */
+  scale: KeptVoxelScale | null;
 }
 
 /** Return the kept and the carved voxels of the shown criterion. */

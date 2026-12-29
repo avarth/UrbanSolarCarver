@@ -15,7 +15,8 @@ import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import { NO_VIEWER_RESULTS, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./viewer_pane_types";
 import { leftInsetOf } from "./panels_over_view";
-import { skippedSurfacesLine, ViewerPane } from "./ViewerPane";
+import { skippedSurfacesLine } from "./pane_menus";
+import { ViewerPane } from "./ViewerPane";
 import type { BandPainting } from "../view_features/painting";
 import { BandPainter } from "../view_features/use_band_painting";
 
@@ -115,6 +116,8 @@ function keptVoxelColour(): string {
 }
 /** The colour of a value over 0 to *high*, binned as the kept voxels layer bins it. */
 const rampColour = (value: number, high: number) => new THREE.Color(cividis((Math.floor((value / high) * 256) + 0.5) / 256)).getHexString();
+
+const VIEW_RESULTS = { ...NO_VIEWER_RESULTS, scorePoints: VIEW_SCORE_POINTS, carving: { ...VIEW_CARVING, view: { ...VIEW_SUMMARY, curve: null, counted: null } } };
 
 test("under Whole view the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
   const text = viewCarvingLegend(heightRule(12));
@@ -624,6 +627,18 @@ test("the removed voxels are drawn apart from the kept ones, and shown once tick
   click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
   click(layerRow("Removed voxels").querySelector("input")!);
   expect(scene.visibleLayers.has("carved_voxels")).toBe(true);
+});
+
+test("the voxels are not built again for a new array with the same local origin", () => {
+  const view = (localOrigin: [number, number, number]) => <ViewerPane {...viewWithSkyDome("view")} shownByDefault={["kept_voxels"]} localOrigin={localOrigin}
+                                                                      results={VIEW_RESULTS} />;
+  rendered = renderForTest(view([1, 2, 0]));
+  const builds = () => FakeViewerScene.latest!.layerSets.get("kept_voxels");
+  const before = builds();
+  rendered.rerender(view([1, 2, 0]));
+  expect(builds()).toBe(before);
+  rendered.rerender(view([3, 2, 0]));
+  expect(builds()).toBe(before! + 1);
 });
 
 // The view features' band ---------------------------------------------------------
@@ -1200,6 +1215,18 @@ test("the pointer text of the distant features' band still works beside the targ
   const scene = FakeViewerScene.latest!;
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+test("a target in front of a set is named, not the set", () => {
+  const surfaceSets = surfaceSetDrawingOf(SETS, VIEWS, new Set(), { "daylight.obj": targetWall().translate(0, 2, 0) });
+  const view = (viewTargets: ViewerPaneProps["viewTargets"]) => <ViewerPane {...viewWithTargets(viewTargets)} surfaceSets={surfaceSets} />;
+  rendered = renderForTest(view({ parts: [CHURCH()], criterionId: "1" }));
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
+  expect(scene.pointerText).toBe("View target: Church");
+  rendered.rerender(view(null));
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
+  expect(scene.pointerText).toBe("daylight: test surface of Views");
 });
 
 // The set whose row is pointed at --------------------------------------------------------------------------------------------

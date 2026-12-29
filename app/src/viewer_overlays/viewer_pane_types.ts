@@ -148,14 +148,14 @@ export interface ViewBandDrawing {
   band: ViewBand;
   /** Feature being edited, drawn stronger. */
   activeId?: number;
-  /** Features of the criterion's run, for the choice "Still seen". */
+  /** Features of the criterion's run, for the choice "View remaining". */
   runFeatures?: BandFeature[];
   /**
    * Share of each square still seen, by "column,row". Null for a square that no
    * test point sees on an empty site.
    */
   shades?: Map<string, number | null>;
-  /** The choice between features and "Still seen" is kept for each criterion. */
+  /** The choice between features and "View remaining" is kept for each criterion. */
   criterionId?: string;
   /** Whether the layer stays hidden until the user shows it. */
   startsHidden?: boolean;

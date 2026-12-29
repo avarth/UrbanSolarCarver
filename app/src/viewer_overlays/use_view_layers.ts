@@ -27,9 +27,9 @@ export interface ViewLayers {
     available: boolean;
     /** Features by "column,row" of their squares. */
     featureOfSquare: ReadonlyMap<string, SquareFeature>;
-    /** Share of each square still seen, while "Still seen" is shown. */
+    /** Share of each square still seen, while "View remaining" is shown. */
     shades: ReadonlyMap<string, number | null> | undefined;
-    /** Whether the user can choose "Still seen". */
+    /** Whether the user can choose "View remaining". */
     stillSeenOffered: boolean;
     stillSeen: boolean;
   };
@@ -57,7 +57,7 @@ export function useViewLayers(scene: ViewerScene | null, viewBand: ViewBandDrawi
 
   const bandOffersStillSeen = viewBand?.runFeatures !== undefined && viewBand.shades !== undefined;
   const bandStillSeen = stillSeenChosen && bandOffersStillSeen;
-  // "Still seen" shows the squares of the run, not the features as they are
+  // "View remaining" shows the squares of the run, not the features as they are
   // after later edits.
   const features = useMemo(() => {
     if (viewBand === null) return NO_FEATURES;

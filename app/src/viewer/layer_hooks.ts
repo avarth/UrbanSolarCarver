@@ -1,5 +1,5 @@
 // What a layer's three.js object offers the scene and the view beside its meshes, kept in its userData. The builders (layers.ts,
-// ground_grid.ts, compass_ring.ts) set these and the scene and ViewerPane call them, both through layerHooks, so each is typed
+// ground_grid.ts, compass_ring.ts) set these and the scene and the hooks of the 3D pane call them, both through layerHooks, so each is typed
 // where it is written and where it is read.
 import type * as THREE from "three";
 import type { ViewportTheme } from "./colour_scales";
