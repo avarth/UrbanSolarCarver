@@ -11,7 +11,7 @@ import pytest
 
 from _readout_stubs import StubMeasure
 from urbansolarcarver.api_core import _threshold_performance as performance
-from urbansolarcarver.api_core._threshold_shared import Criterion, Masking, Voxels
+from urbansolarcarver.api_core._threshold_shared import Criterion, Masking, Voxels, carve_at_cutoff
 from urbansolarcarver.errors import StageChainError
 from urbansolarcarver.pydantic_schemas import ThresholdSpec
 from urbansolarcarver.run_context import RunContext, run_context
@@ -22,16 +22,16 @@ SCORES = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32).reshape(1, 1, 4)
 RAYS = [([0], 1.0), ([1], 0.5), ([2], 0.5), ([3], 2.0), ([], 6.0)]
 
 
-def _criterion(method, value, *, protected=()):
+def _criterion(method, value, *, protected=(), values=SCORES, carve_above=False):
     received = np.ones(SCORES.shape, dtype=bool)
     held = np.zeros(SCORES.shape, dtype=bool)
     held[0, 0, list(protected)] = True
     voxels = Voxels(received, received, held, received & ~held, has_kept_volume=bool(protected))
-    effective = {"carve_above": False, "carve_above_min_consecutive": 1, "max_slope_deg": None}
+    effective = {"carve_above": carve_above, "carve_above_min_consecutive": 1, "max_slope_deg": None}
     pre = SimpleNamespace(manifest=SimpleNamespace(run_id="run", performance_measure_path=None), manifest_path=Path("pre/manifest.json"))
     return Criterion(pre=pre, previous=None, settings=SimpleNamespace(kept_volume_path=None), options=SimpleNamespace(device=None),
                      effective=effective, threshold=ThresholdSpec(method=method, value=value), voxels=voxels,
-                     masking=Masking.of(voxels, SCORES, effective), out_path=Path("thr"))
+                     masking=Masking.of(voxels, values, effective), out_path=Path("thr"))
 
 
 def _carve(criterion, measure=None):
@@ -39,6 +39,13 @@ def _carve(criterion, measure=None):
     with run_context(RunContext()) as context:
         carving = performance.carve_measured(criterion, measure or StubMeasure(RAYS), None)
     return carving, [(issue.code, issue.values) for issue in context.issues]
+
+
+def _issues_of(carve, criterion):
+    """Return the (code, values) of each issue that a function reports."""
+    with run_context(RunContext()) as context:
+        carve(criterion)
+    return [(issue.code, issue.values) for issue in context.issues]
 
 
 def _kept(carving):
@@ -87,6 +94,19 @@ def test_user_cutoff_is_applied_and_measured(cutoff, kept, share, codes):
     assert _kept(carving) == kept and carving.value == cutoff
     assert carving.performance == pytest.approx(share) and carving.summary["performance"]["asked"] is None
     assert issues == [(code, {"rule": "cutoff"}) for code in codes]
+
+
+@pytest.mark.parametrize("carve", [
+    lambda criterion: _carve(criterion)[1],
+    lambda criterion: _issues_of(carve_at_cutoff, criterion),
+], ids=["measured", "ray counts"])
+def test_user_cutoff_that_leaves_nothing_with_carve_above_is_reported(carve):
+    # The cutoff alone keeps voxel 1. The run that starts at voxel 0 takes it.
+    scores = np.array([4.0, 1.0, 4.0, 4.0], dtype=np.float32).reshape(1, 1, 4)
+    criterion = _criterion("cutoff", 2.0, values=scores, carve_above=True)
+    masks = criterion.masking.at(2.0)
+    assert masks.by_cutoff.sum() == 1 and masks.final.sum() == 0
+    assert carve(criterion) == [("everything_carved", {"rule": "cutoff"})]
 
 
 def test_performance_kept_needs_a_measure():

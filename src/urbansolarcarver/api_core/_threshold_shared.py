@@ -546,7 +546,8 @@ def carve_at_cutoff(criterion: Criterion) -> Carving:
 def warn_of_cutoff(cutoff: float, masks: Masks, voxels: Voxels) -> None:
     """Report an issue if the user's cutoff carves nothing or everything.
 
-    The check uses the mask before ``carve_above`` and the slope limit.
+    Carving everything is checked on the final mask, after ``carve_above`` and
+    the slope limit.
     """
     if carves_nothing(masks.by_cutoff, voxels):
         report_issue(
@@ -554,7 +555,7 @@ def warn_of_cutoff(cutoff: float, masks: Masks, voxels: Voxels) -> None:
             f"Thresholding produced an all-True mask (nothing carved). Threshold value {cutoff:.4g} "
             f"may be too high.",
             rule="cutoff")
-    elif carves_everything(masks.by_cutoff, voxels):
+    elif carves_everything(masks.final, voxels):
         report_issue(
             "everything_carved",
             f"Thresholding produced an all-False mask (everything carved). Threshold value {cutoff:.4g} "
