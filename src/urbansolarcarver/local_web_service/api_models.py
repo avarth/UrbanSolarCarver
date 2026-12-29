@@ -1367,6 +1367,14 @@ class ErrorDetailReply(BaseModel):
     detail: str
 
 
+class RunActiveReply(ErrorDetailReply):
+    """The body of a request refused because a run is active (409).
+
+    Other conflicts are 409 as well. They do not have `run_active`.
+    """
+    run_active: Literal[True] = True
+
+
 class StoredFileChangedReply(ErrorDetailReply):
     """The body of a turn or a restore refused because the stored file is no longer the version Inspect read (409)."""
     stored_file_changed: Literal[True] = True

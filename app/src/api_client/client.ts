@@ -641,6 +641,12 @@ export const turnSurfaces = (token: string, project: string, fileName: string, s
 export const restoreOriginal = (token: string, project: string, fileName: string, version: string) =>
   requestJson<InspectedFile>(token, `${testSurfaceInspectPath(project, fileName)}/restore`, "POST", { version });
 
+/** Says whether a request was refused because a run is active. Other conflicts have the status 409 as well. */
+export function isRunActive(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409 && typeof error.body === "object" && error.body !== null
+    && (error.body as { run_active?: unknown }).run_active === true;
+}
+
 /** A turn or a restore refused because the file changed in the project folder since the check read it (409, stored_file_changed). */
 export function isStoredFileChanged(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409 && typeof error.body === "object" && error.body !== null

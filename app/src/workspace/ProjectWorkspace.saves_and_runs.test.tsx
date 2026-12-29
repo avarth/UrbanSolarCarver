@@ -62,7 +62,7 @@ test("a settings change saves; Run analysis starts a run; its events finish it; 
 
 test("a save the service refuses keeps Run analysis from starting a run, and says why", async () => {
   service = new FakeService(NOTHING_RUN, null);
-  service.refuseSavesWith = 409;
+  service.runElsewhere = true;
   await openWorkspace(service, project(NOTHING_RUN));
   openProjectSettings();
 

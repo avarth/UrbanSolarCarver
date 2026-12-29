@@ -248,7 +248,7 @@ class FakeService {
     const rest = projectRoute[2] ?? "";
     if (method === "GET" && rest === "") return json(projectDetail(name, "2026-10-17T09:00:00", "perimeter_block"));
     if (method === "PUT" && rest === "/shared-settings") {
-      if (this.refuseConfigSaves) return json({ detail: "A run of this project is in progress." }, 409);
+      if (this.refuseConfigSaves) return json({ detail: "A run of this project is in progress.", run_active: true }, 409);
       return json({ settings: JSON.parse(String(init!.body)).values, grid_plan: null });
     }
     if (method === "POST" && rest === "/open-folder") {

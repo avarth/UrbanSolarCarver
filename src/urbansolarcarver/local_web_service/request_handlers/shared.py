@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Union
 
 from .. import project_move, user_preferences
-from ..api_models import ConfigErrorReply, ErrorDetailReply, MoveProjectsReply, ProjectsFolderSource
+from ..api_models import ConfigErrorReply, ErrorDetailReply, MoveProjectsReply, ProjectsFolderSource, RunActiveReply
 from ..projects import ProjectError, ProjectStore, validate_project_name
 from ..run_worker import RunConflict, RunWorker
 
@@ -21,7 +21,7 @@ _log = logging.getLogger(__name__)
 NO_CACHE = {"Cache-Control": "no-cache"}    # a result file is rewritten by the next run, so the browser asks each time
 
 ERROR_RESPONSES = {
-    409: {"model": ErrorDetailReply, "description": "A run of this project is active."},
+    409: {"model": RunActiveReply, "description": "A run of this project is active."},
     422: {"model": ErrorDetailReply, "description": "The request cannot be served as sent."},
 }
 CRITERION_RESPONSES = {
@@ -72,11 +72,10 @@ class ProjectsFolderInUse:
         return self._current.worker.active_project() is None
 
     def refuse_unless_changeable(self) -> None:
-        """Raises ProjectError (409) when a run is active."""
+        """Raise RunConflict when a run is active."""
         active_project = self._current.worker.active_project()
         if active_project is not None:
-            raise ProjectError(f"A run of project '{active_project}' is active. Wait for it to finish or cancel it before changing the projects folder.",
-                               status_code=409)
+            raise RunConflict(active_project, before="changing the projects folder")
 
     def switch_to(self, folder: Path) -> None:
         """Remember *folder*, then use it: a new store, and a worker that keeps the engine handler and the compute session.

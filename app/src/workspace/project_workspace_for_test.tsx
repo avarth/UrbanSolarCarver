@@ -27,6 +27,7 @@ import type { WorkspaceMode } from "../common/WorkspaceModeSwitch";
 type ErrorDetailReply = components["schemas"]["ErrorDetailReply"];
 type ViewSquaresResult = components["schemas"]["ViewSquaresResult"];
 type ViewTargetsResult = components["schemas"]["ViewTargetsResult"];
+type RunActiveReply = components["schemas"]["RunActiveReply"];
 type StoredFileChangedReply = components["schemas"]["StoredFileChangedReply"];
 type SurfacePick = components["schemas"]["SurfacePick"];
 type PickedSurfacesRequest = components["schemas"]["PickedSurfacesRequest"];
@@ -71,8 +72,8 @@ export class FakeService {
   stages: Record<PipelineStage, StageState>;
   summary: { carving: typeof CARVING | null; envelope: { mesh_file: string; envelope_volume_m3: number } | null; massing: typeof MASSING | null;
              criteria?: RunSummary["criteria"] };
-  /** The status every save is refused with (409: a run of the project the page does not know of); null: saves are stored. */
-  refuseSavesWith: number | null = null;
+  /** Whether a run that the page does not know of is active. The service then refuses every save. */
+  runElsewhere = false;
   /** While set, a request to start a run gets its reply only once this promise resolves. */
   runStartsWaitFor: Promise<void> | null = null;
   /** Every stage asked for is current already (a run the page did not follow made them so). */
@@ -314,7 +315,7 @@ export class FakeService {
     }
     if (method === "GET" && path === "/api/world-outline") return json({ rings: [[20, 35, 27, 35, 27, 42, 20, 42, 20, 35]] });
     if (method === "PUT" && path === "/shared-settings") {
-      if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
+      if (this.runElsewhere) return json<RunActiveReply>({ detail: "A run of this project is in progress.", run_active: true }, 409);
       const { values } = JSON.parse(String(init!.body)) as { values: Record<string, unknown> };
       const criterionSettings = Object.keys(values).filter((name) => CRITERION_KEYS.has(name));
       const fieldErrors = criterionSettings.length > 0
@@ -325,7 +326,7 @@ export class FakeService {
       return json<ConfigReply>({ settings: this.sharedSettings, grid_plan: null });
     }
     if (method === "PATCH" && path === "/criteria/1") {
-      if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
+      if (this.runElsewhere) return json<RunActiveReply>({ detail: "A run of this project is in progress.", run_active: true }, 409);
       const { values } = JSON.parse(String(init!.body)) as { values: Record<string, unknown> };
       const fieldErrors = this.configErrorsOf(values);
       if (fieldErrors !== null) return json<ConfigErrorReply>({ field_errors: fieldErrors, grid_plan: null, criterion: "1" }, 422);
@@ -338,7 +339,7 @@ export class FakeService {
       return json<CriterionEntry>(this.criterionNow());
     }
     if (method === "POST" && path === "/criteria/1/test-surfaces") {
-      if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
+      if (this.runElsewhere) return json<RunActiveReply>({ detail: "A run of this project is in progress.", run_active: true }, 409);
       const fileName = ((init!.body as FormData).get("file") as File).name;
       if (!this.criterionTestSurfaceFiles.includes(fileName)) this.criterionTestSurfaceFiles = [...this.criterionTestSurfaceFiles, fileName];
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) this.storedTestSurfaces = [...this.storedTestSurfaces, { name: fileName, triangle_count: 1 }];
@@ -346,7 +347,7 @@ export class FakeService {
     }
     // A surface set switched on (PUT) or off (DELETE) for criterion 1: the set stays in the project either way
     if ((method === "PUT" || method === "DELETE") && path.startsWith("/criteria/1/test-surfaces/")) {
-      if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
+      if (this.runElsewhere) return json<RunActiveReply>({ detail: "A run of this project is in progress.", run_active: true }, 409);
       const fileName = decodeURIComponent(path.replace("/criteria/1/test-surfaces/", ""));
       if (!this.storedTestSurfaces.some((file) => file.name === fileName)) return json<ErrorDetailReply>({ detail: "Not found" }, 404);
       this.criterionTestSurfaceFiles = method === "PUT"
@@ -548,7 +549,7 @@ export class FakeService {
       return json(this.facingReplies[fileName]);
     }
     if (method !== "POST") return json<ErrorDetailReply>({ detail: "Not found" }, 404);
-    if (this.refuseSavesWith !== null) return json<ErrorDetailReply>({ detail: "A run of this project is in progress." }, this.refuseSavesWith);
+    if (this.runElsewhere) return json<RunActiveReply>({ detail: "A run of this project is in progress.", run_active: true }, 409);
     const body = JSON.parse(String(init?.body ?? "{}")) as { version?: string };
     if (route === "turn") {
       if (!file.flippable) return json<ErrorDetailReply>({ detail: `The test surfaces file '${fileName}' is closed as a whole.` }, 422);

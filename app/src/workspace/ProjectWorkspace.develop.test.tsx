@@ -96,7 +96,7 @@ test("a warning of a massing built in Develop is not counted on Envelope's Resul
 
 test("a save that failed is said in the Develop panel, with Save again", async () => {
   const service = await openDevelop(CARVED);
-  service.refuseSavesWith = 409;
+  service.runElsewhere = true;
   await typeAndLeave(panel().querySelector<HTMLInputElement>('[data-setting="floor_area_ratio"] input')!, "2");
   await waitForTheSave();
   await settle();

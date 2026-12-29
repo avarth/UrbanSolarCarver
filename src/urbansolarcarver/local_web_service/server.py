@@ -30,7 +30,7 @@ from .. import __version__
 from ..errors import ConfigError
 from . import folder_picker, inspection
 from .api_models import (
-    ConfigErrorReply, ErrorDetailReply, FieldErrorReply, MissingInputsReply, ProjectsFolderSource, StoredFileChangedReply,
+    ConfigErrorReply, ErrorDetailReply, FieldErrorReply, MissingInputsReply, ProjectsFolderSource, RunActiveReply, StoredFileChangedReply,
 )
 from .gpu_warm_up import GpuWarmUp
 from .projects import (
@@ -38,7 +38,7 @@ from .projects import (
 )
 from .request_handlers import criteria, engine_facts, inputs, inspect, location, projects, runs, site, studies, typical_building
 from .request_handlers.shared import NO_CACHE, ProjectsFolderInUse, leaves_the_folder
-from .run_worker import MissingInputs, RunWorker
+from .run_worker import MissingInputs, RunConflict, RunWorker
 
 API_PREFIX = "/api"
 TOKEN_HEADER = "X-USC-Token"
@@ -167,7 +167,11 @@ def _add_exception_handlers(app: FastAPI) -> None:
     async def stored_file_changed_handler(request: Request, error: inspection.StoredFileChanged) -> JSONResponse:
         return JSONResponse(StoredFileChangedReply(detail=str(error)).model_dump(mode="json"), status_code=error.status_code)
 
-    @app.exception_handler(ProjectError)    # includes RunConflict (409)
+    @app.exception_handler(RunConflict)
+    async def run_conflict_handler(request: Request, error: RunConflict) -> JSONResponse:
+        return JSONResponse(RunActiveReply(detail=str(error)).model_dump(mode="json"), status_code=error.status_code)
+
+    @app.exception_handler(ProjectError)
     async def project_error_handler(request: Request, error: ProjectError) -> JSONResponse:
         return JSONResponse(ErrorDetailReply(detail=str(error)).model_dump(mode="json"), status_code=error.status_code)
 

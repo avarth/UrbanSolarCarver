@@ -5,10 +5,11 @@ changes them must therefore be refused while a run of the project is active.
 Every address that is not a plain read is in one of the three tables below.
 A new address fails the first test until it is placed in one of them.
 """
+import json
 import threading
 
 import pytest
-from local_web_test_support import SURFACE, VOLUME, WaitsForCancel, build_client, create_project_with_inputs, start_run
+from local_web_test_support import SURFACE, VOLUME, WaitsForCancel, build_client, create_project, create_project_with_inputs, start_run
 
 from urbansolarcarver.local_web_service.request_handlers.shared import ProjectsFolderInUse
 from urbansolarcarver.local_web_service.run_worker import RunConflict
@@ -129,9 +130,10 @@ def test_requests_during_a_run_are_refused_or_allowed_as_the_tables_say(projects
     try:
         for function_name, sent in REFUSED.items():
             reply = send(function_name, sent)
-            assert (reply.status_code, reply.json()) == (409, {"detail": str(RunConflict("p"))}), function_name
+            assert (reply.status_code, reply.json()) == (409, {"detail": str(RunConflict("p")), "run_active": True}), function_name
         for function_name, sent in REFUSED_BY_A_RUN_OF_ANY_PROJECT.items():
-            assert send(function_name, sent).status_code == 409, function_name
+            reply = send(function_name, sent)
+            assert (reply.status_code, reply.json().get("run_active")) == (409, True), function_name
         assert [path.read_bytes() for path in stored_files] == before
         for function_name, sent in ALLOWED.items():
             # A new project needs a name that is free.
@@ -142,6 +144,24 @@ def test_requests_during_a_run_are_refused_or_allowed_as_the_tables_say(projects
     finally:
         worker.cancel(run_id)
         worker.run_state(run_id).wait_for_events(10 ** 9, 10)
+
+
+def test_a_conflict_that_is_not_a_run_does_not_say_that_a_run_is_active(projects_folder):
+    client, _ = build_client(projects_folder)
+    create_project(client, "p")
+    create_project(client, "q")
+    for address, sent in (("/api/projects", {"name": "p"}), ("/api/projects/p/examples/apartment_infill", None),
+                          ("/api/projects/p/rename", {"new_name": "q"}), ("/api/projects-folder/move-projects", None)):
+        reply = client.post(address, json=sent)
+        assert (reply.status_code, list(reply.json())) == (409, ["detail"]), address
+
+
+def test_the_requests_that_a_run_refuses_declare_that_reply():
+    """The types of the app are made from what each request declares."""
+    declared = {operation["operationId"] for operations in openapi_document()["paths"].values() for operation in operations.values()
+                if "RunActiveReply" in json.dumps(operation["responses"].get("409"))}
+    assert {*REFUSED, *REFUSED_BY_A_RUN_OF_ANY_PROJECT} <= declared
+    assert not {"create_project", "create_example_project", "update_typical_building_library_entry"} & declared
 
 
 def test_a_change_holds_the_lock_of_its_project(projects_folder):
