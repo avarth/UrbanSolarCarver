@@ -35,6 +35,17 @@ export default tseslint.config(
       "no-irregular-whitespace": ["error", { skipTemplates: true, skipRegExps: true, skipComments: true }],
     },
   },
+  // These two functions put the parts of the main screen and of the 3D pane
+  // together. When one reaches its limit, move a part to a file of its own. Raise
+  // the limit only if no part can be moved.
+  {
+    files: ["src/workspace/ProjectWorkspace.tsx"],
+    rules: { "max-lines-per-function": ["error", 400] },
+  },
+  {
+    files: ["src/viewer_overlays/ViewerPane.tsx"],
+    rules: { "max-lines-per-function": ["error", 200] },
+  },
   {
     // Tests read what a hook returned through a variable outside the probe component; that is how they look at it.
     files: ["src/**/*.test.{ts,tsx}", "src/**/*_for_test.{ts,tsx}"],

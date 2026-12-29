@@ -1,6 +1,6 @@
 // The layers the 3D view of an open project shows by default: for Inputs, for each step of Envelope, for Simulate by the geometry
 // the selected study stands on, for Develop, for Inspect and for Outputs.
-// ProjectWorkspace picks among them for the workspace and step shown; the Layers menu changes what is shown from there.
+// view_of_mode.ts picks among them for the workspace and step shown; the Layers menu changes what is shown from there.
 import type { StepName } from "../stages";
 import type { LayerName } from "../viewer/scene";
 import type { StudyStand } from "../viewer/study_values";

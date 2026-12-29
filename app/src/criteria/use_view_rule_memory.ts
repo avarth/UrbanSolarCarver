@@ -1,7 +1,7 @@
 // The value each of a view criterion's two rules last had (CarvingStep). Choosing a rule unsets the other rule's setting, as the engine
 // warns about a setting its rule does not read, so without this memory Share of the view and back to Whole view would start the height
 // again at 0. Nothing of it is saved, and it lasts only while the criterion stays selected: its panel, and the carving step with it, is
-// made anew when another criterion is selected (ProjectWorkspace keys the panel by criterion).
+// made anew when another criterion is selected (EnvelopePanel keys the panel by criterion).
 import { useRef } from "react";
 import { shownValue, type FormState } from "../settings_form/form_state";
 import { settingOfViewRule, VIEW_RULE_SETTINGS, viewRuleSettings, type ViewRule, type ViewRuleSetting } from "./threshold_settings";

@@ -140,6 +140,10 @@ const DEVELOP_RULES = ["floor_area_ratio", "site_coverage", "height_limit", "plo
 
 const NO_EARLIER_CRITERIA = { ids: [], everyCarvingCurrent: true };
 
+/** The results as the 3D pane draws them. The run report lies over the view. */
+export type ResultsInView = Required<Pick<ViewerPaneProps,
+  "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent" | "testSurfacesCut">>;
+
 export interface ResultSteps {
   content: Record<"envelope_and_massing", ReactNode>;
   /** The Outputs workspace's panel: the mesh format, every file to take away, the envelope's and the massing's, and the project report. */
@@ -152,7 +156,7 @@ export interface ResultSteps {
   carvingRule: ReactNode;
   /** The bar pinned under a step: in Criteria, Run analysis and Build envelope with the progress of their runs. */
   pinnedAction: Partial<Record<StepName, ReactNode>>;
-  viewer: Pick<ViewerPaneProps, "results" | "dimmedLayers" | "missingLayers" | "missingLayerNotes" | "runProgress" | "overlayContent" | "testSurfacesCut">;
+  viewer: ResultsInView;
   /** On the view's Out of date stamp in Envelope: the run the pinned bar offers (Update carving or Run analysis), never a study; null
    *  when none is needed or one is running. */
   stampAction: ReactNode;

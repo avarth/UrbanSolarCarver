@@ -72,6 +72,7 @@ test("a save the service refuses keeps Run analysis from starting a run, and say
   const notice = () => container().querySelector(".save-failure");
   expect(notice()!.textContent).toContain("The last change to the settings was not saved.");
   expect(notice()!.textContent).toContain("A run of this project is in progress, perhaps in another tab. Save again once it has ended.");
+  for (const panelClass of ["inputs-panel", "steps-panel"]) expect(container().querySelector(`.${panelClass} .save-failure`), panelClass).not.toBeNull();
 
   await pressRunAnalysis();
   expect(service.count("PUT /shared-settings")).toBe(2);       // Run analysis sent the change again first

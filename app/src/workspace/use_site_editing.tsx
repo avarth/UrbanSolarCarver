@@ -3,7 +3,7 @@
 // outlines imported from DXF and OBJ files and placed on the terrain. Drawn context blocks:
 // Draw block, the list under the context files and the block editor. One of the two tools at a time: a site
 // tool started ends the block tool, and the reverse. The test surfaces drawn on the ground share the editor (use_ground_surfaces.ts);
-// the workspace chooses which tool the view shows.
+// use_inputs_tools.tsx chooses which tool the view shows.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { BufferGeometry } from "three";
 import { failureTextOf, readOutlines, reportServiceProblem, terrainHeights, type OutlinesReply } from "../api_client/client";

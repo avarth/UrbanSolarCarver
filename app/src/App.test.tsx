@@ -6,7 +6,7 @@ import {
 import { App, DeviceStatus, freeProjectName, LastRunTime, lastRunSecondsWith, pollHealth } from "./App";
 import { FakeWebSocket } from "./api_client/fake_websocket_for_test";
 import { SERVICE_CRITERION_KEYS, SERVICE_MODES, SERVICE_SCHEMA } from "./api_client/service_data_for_test";
-import type { WorkspaceSteps } from "./workspace/ProjectWorkspace";
+import type { WorkspaceSteps } from "./workspace/use_navigation";
 import type { InspectTurns } from "./inspect/UnsavedTurnsDialog";
 import { initialRunState, runReducer, type RunLoop, type RunOrigin, type RunRecord } from "./common/run_state";
 import { click, holdReply, renderForTest, settle, type, type RenderedOverlay } from "./viewer_overlays/render_for_test";
