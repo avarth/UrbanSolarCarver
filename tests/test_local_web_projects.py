@@ -797,6 +797,27 @@ def test_rename_that_cannot_move_the_folder_is_422_and_changes_nothing(tmp_path,
     assert store.read_project_json("a").name == "a"
 
 
+def test_a_save_that_fails_between_the_two_files_puts_the_old_settings_back(tmp_path, monkeypatch):
+    """config.yaml is written before project.json, and both hold the settings."""
+    store = ProjectStore(tmp_path)
+    store.create("a", "time-based")
+    stored_before = {path.name: path.read_bytes() for path in (tmp_path / "a").iterdir() if path.is_file()}
+    config_at_the_failure = []
+    real_replace = os.replace
+
+    def fail_for_project_json(source, target):
+        if Path(target).name == "project.json":
+            config_at_the_failure.append((tmp_path / "a" / "config.yaml").read_bytes())
+            raise OSError("disk full")
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", fail_for_project_json)
+    with pytest.raises(OSError, match="disk full"):
+        store.write_shared_settings("a", {"voxel_size": 3.5})
+    assert len(config_at_the_failure) == 1 and config_at_the_failure[0] != stored_before["config.yaml"]
+    assert {path.name: path.read_bytes() for path in (tmp_path / "a").iterdir() if path.is_file()} == stored_before
+
+
 def test_rename_whose_project_json_cannot_be_written_puts_the_folder_back(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     store.create("a", "time-based")
