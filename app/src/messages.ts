@@ -1359,6 +1359,7 @@ export const messages = {
   developUnitsLabel: "Floor areas in",
   developOfFar: (share: string) => `${share} of FAR`,
   developMeterLabel: "Massing",
+  developMeterLabelReceived: "Massing with floors received",
   developMeterBuiltFar: (far: string) => `FAR ${far}`,
   developMeterOf: { share: "of permitted", far: (far: string) => `of ${far} permitted`, m2: (area: string) => `of ${area} permitted` },
   developMeterMark: "Permitted",

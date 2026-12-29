@@ -35,11 +35,11 @@ test("floor areas in the unit chosen: a share of what FAR permits, FAR, or m²; 
   const noFar = developReport({ ...DEVELOPMENT, floor_area_target: null }, { ...OPTIONS, unit: "share" });
   expect([noFar.unit, noFar.units]).toEqual(["m2", ["far", "m2"]]);
   const short = developReport({ ...DEVELOPMENT, counted_short_m2: 2100 }, { ...OPTIONS, reached: 5400, unit: "share" }).meter!.figures;
-  expect(short).toEqual({ built: "72 %", of: "of permitted", status: "Limited by FAR" });
+  expect(short).toEqual({ label: "Massing", built: "72 %", of: "of permitted", status: "Limited by FAR" });
   const inM2 = developReport(DEVELOPMENT, { ...OPTIONS, reached: 5400 }).meter!.figures;
   expect([inM2.built, inM2.of].map(plain)).toEqual(["5 400", "of 7 500 m² permitted"]);
   expect(developReport({ ...DEVELOPMENT, binding: "coverage", counted_short_m2: 2100 }, { ...OPTIONS, reached: 5400, unit: "far" }).meter!.figures)
-    .toEqual({ built: "FAR 1.8", of: "of 2.5 permitted", status: "Limited by coverage" });
+    .toEqual({ label: "Massing", built: "FAR 1.8", of: "of 2.5 permitted", status: "Limited by coverage" });
   // Short by more than a module but less than half a hundredth of the plot: "<0.01", not "0"
   expect(floorAreaUnit("far", 7500, 3000).text(12)).toBe("<0.01");
 });
@@ -149,6 +149,16 @@ test("the five steps compared: the step built is the nearest to the allocation, 
   const noFar = developReport({ ...DEVELOPMENT, by_allocation: [step(0, null), step(1, null)] }, OPTIONS).steps!;
   expect(noFar.map((row) => [row.short, row.least])).toEqual([["–", false], ["–", false]]);
   expect(developReport(DEVELOPMENT, OPTIONS).steps).toBeNull();
+});
+
+test("the meter's figure counts the floors received, as its verdict does, and its label says so", () => {
+  const figures = (received: number, unit: "share" | "far" | "m2") => developReport(
+    { ...DEVELOPMENT, transfer: { short_m2: received, received_m2: received, still_short_m2: 0 } }, { ...OPTIONS, reached: 5500, unit }).meter!.figures;
+  const share = figures(2000, "share");
+  expect([share.label, share.built, share.of, share.status].map((text) => plain(text!))).toEqual(["Massing with floors received", "100 %", "of permitted", "FAR reached"]);
+  expect(figures(2000, "far").built).toBe("FAR 2.5");
+  expect(plain(figures(2000, "m2").built)).toBe("7 500");
+  expect([figures(0, "share").label, plain(figures(0, "share").built)]).toEqual(["Massing", "73 %"]);      // the transfer on, nothing to move
 });
 
 test("each storey's floor area, with the columns of the extra, the cut and the received only when one has some", () => {

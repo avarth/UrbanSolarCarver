@@ -261,6 +261,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
   site shown as reached (25 m² for a site 30 m² short of 7,230 m²). The massing now decides by both and writes the result as
   `counted_short_m2`, for all sites, each site and each of the five options compared, and the app shows that. A shortfall under
   0.5 % is no longer transferred. A massing with a FAR built before is out of date: build it again.
+- **Develop's FAR meter counts the floors received.** With a transfer between sites it gave the massing's own floor area beside
+  "FAR reached", which counts the floors received too (73 % in the brownfield example). It now gives both together, as
+  "Massing with floors received".
 - **Views of view targets: the warnings speak of targets.** When neighbors hid the targets from some test points, or no target could be seen at all, the app's warning spoke of the sky or of distant features.
 - **The voxel grid fits the maximum volume.** The grid was centred on the model, so walls on whole meters could fall in the middle of a voxel and the volume came out up to a voxel too wide: 11 m for a 10 m cube at 1 m voxels, a third more volume. It now starts at the model's lowest corner, and a volume whose sides are whole voxels is counted exactly. Every project's results change a little when it is run again, most where walls lie on whole voxels; a floor at the limit of what can be built can appear or go.
 - **Buildings that share a wall no longer change the space beside them.** Where two bodies touched, the test for inside and outside could swap from the shared wall on: a 5 m gap between plots was 3 m wide in the envelope, and neighbors standing wall to wall lost part of their volume in the context.

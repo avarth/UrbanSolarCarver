@@ -49,7 +49,7 @@ export function FarMeterView({ meter }: { meter: FarMeter }) {
   return (
     <div className={meter.short > 0 ? "develop-meter develop-meter-short" : "develop-meter"} aria-label={messages.developMeter}>
       <div className="develop-meter-figures">
-        <span className="develop-meter-label">{messages.developMeterLabel}</span>
+        <span className="develop-meter-label">{meter.figures.label}</span>
         <span className="develop-meter-built">{meter.figures.built}</span>
         <span className="develop-meter-of">{meter.figures.of}</span>
         <span className="develop-meter-status">

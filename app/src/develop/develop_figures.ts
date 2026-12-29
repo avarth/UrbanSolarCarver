@@ -205,10 +205,11 @@ export interface FarMeter {
   beyond: number;
   /** What the form misses beyond a module; 0 when FAR is met. */
   short: number;
-  /** The buildable floor area ("77 %", "FAR 2.65", "18 482"), against what ("of permitted", "of 3.42 permitted", "of 23 843 m²
-   *  permitted"), then "FAR met" or, while the form is under FAR, the limit that keeps it there ("Limited by coverage"; null
-   *  when no limit binds). How much is missing the figures already say, and the bar and the Cut row. */
-  figures: { built: string; of: string; status: string | null };
+  /** The floor area built with the floors received, as the verdict counts them ("77 %", "FAR 2.65", "18 482"), and the name of the
+   *  two, against what ("of permitted", "of 3.42 permitted", "of 23 843 m² permitted"), then "FAR reached" or, while the form is
+   *  under FAR, the limit that keeps it there ("Limited by coverage"; null when no limit binds). How much is missing the figures
+   *  already say, and the bar and the Cut row. */
+  figures: { label: string; built: string; of: string; status: string | null };
 }
 
 /** With rules per site: what the short sites miss, the extra of the others, what a transfer moved (null without one), all in m2, and
@@ -269,6 +270,7 @@ export function developReport(development: Development, options: DevelopFiguresO
   const units = DEVELOP_UNITS.filter((unit) => floorAreaUnit(unit, target, plot).used === unit);
   const transferred = development.transfer ?? null;
   const received = transferred?.received_m2 ?? 0;
+  const built = options.reached + received;
   const short = development.counted_short_m2 ?? 0;
   const limit = binding === null ? null : messages.developLimitNames[binding];
   const envelopeCut = development.envelope_cut ?? null;
@@ -278,7 +280,8 @@ export function developReport(development: Development, options: DevelopFiguresO
     cut: Math.max(0, short - beyond), beyond: short > 0 ? beyond : 0,
     short,
     figures: {
-      built: fmt.used === "far" ? messages.developMeterBuiltFar(fmt.text(options.reached)) : fmt.text(options.reached),
+      label: received > 0 ? messages.developMeterLabelReceived : messages.developMeterLabel,
+      built: fmt.used === "far" ? messages.developMeterBuiltFar(fmt.text(built)) : fmt.text(built),
       of: fmt.used === "share" ? messages.developMeterOf.share : fmt.used === "far" ? messages.developMeterOf.far(ratio(target / plot!))
         : messages.developMeterOf.m2(formatNumber(target, messages.units.squareMetres)),
       status: development.counted_short_m2 === undefined ? null : short === 0 ? messages.developFarMet

@@ -351,6 +351,7 @@ test("a transfer moves the shortfall onto sites with extra: which sites receive 
   await openStep("Floor area");
   expect(tableRows().map((row) => row[0])).not.toContain("Received from other sites");     // the received floors are a part of the meter's bar
   expect(panel().querySelector(".develop-meter .develop-bar-received")).not.toBeNull();
+  expect(panel().querySelector(".develop-meter-label")!.textContent).toBe("Massing with floors received");
   expect([...panel().querySelectorAll(".develop-sites-table tbody tr")].map((row) => row.children[3].textContent)).toEqual(["25 %", ""]);
   expect(balanceRows()).toEqual([["Below FAR", "30017 %"], ["Unused", "40022 %"], ["Received", "30017 %"]]);
   expect(FakeViewerScene.latest!.layersWithObjects()).toContain("massing_received");
