@@ -55,6 +55,15 @@ export function useViewLayers(scene: ViewerScene | null, viewBand: ViewBandDrawi
   const criterionId = viewBand?.criterionId ?? viewTargets?.criterionId ?? "";
   const stillSeenChosen = !isPainting && stillSeenOfCriterion[criterionId] === true;
 
+  const targetsOfferStillSeen = viewTargets?.shades !== undefined;
+  const targetsStillSeen = stillSeenChosen && targetsOfferStillSeen;
+  const targetShades = targetsStillSeen ? viewTargets!.shades : undefined;
+  // A patch can belong to a file that is gone from the project. It is drawn
+  // although no target has an outline.
+  const targetsAvailable = viewTargets !== null && (viewTargets.parts.length > 0 || (targetShades !== undefined && targetShades.length > 0));
+  const targetsObject = useMemo(() => (scene && targetsAvailable && viewTargets ? viewTargetsLayer(viewTargets.parts, { shades: targetShades }) : null),
+                                [scene, targetsAvailable, viewTargets, targetShades]);
+
   const bandOffersStillSeen = viewBand?.runFeatures !== undefined && viewBand.shades !== undefined;
   const bandStillSeen = stillSeenChosen && bandOffersStillSeen;
   // "View remaining" shows the squares of the run, not the features as they are
@@ -74,15 +83,6 @@ export function useViewLayers(scene: ViewerScene | null, viewBand: ViewBandDrawi
   [scene, isPainting, bandAvailable, bandHasSquares, viewBand, features, bandShades, fainterIds, northDegrees]);
   const featureOfSquare = useMemo(() => new Map((bandAvailable ? features : NO_FEATURES).flatMap(({ id, name, squares }) => squares.map(([column, row]) =>
     [`${column},${row}`, { name, picked: !(fainterIds?.includes(id) ?? false) }] as const))), [bandAvailable, features, fainterIds]);
-
-  const targetsOfferStillSeen = viewTargets?.shades !== undefined;
-  const targetsStillSeen = stillSeenChosen && targetsOfferStillSeen;
-  const targetShades = targetsStillSeen ? viewTargets!.shades : undefined;
-  // A patch can belong to a file that is gone from the project. It is drawn
-  // although no target has an outline.
-  const targetsAvailable = viewTargets !== null && (viewTargets.parts.length > 0 || (targetShades !== undefined && targetShades.length > 0));
-  const targetsObject = useMemo(() => (scene && targetsAvailable && viewTargets ? viewTargetsLayer(viewTargets.parts, { shades: targetShades }) : null),
-                                [scene, targetsAvailable, viewTargets, targetShades]);
 
   return {
     band: { object: isPainting ? paintedBand : bandObject, available: bandAvailable, featureOfSquare, shades: bandShades, stillSeenOffered: bandOffersStillSeen, stillSeen: bandStillSeen },

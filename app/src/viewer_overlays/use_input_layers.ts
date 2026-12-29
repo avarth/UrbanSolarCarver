@@ -51,8 +51,6 @@ export function useInputLayers(scene: ViewerScene | null, inputs: Inputs): Input
   const { maxVolume, baseVolume, maxVolumeAppearance, surfaceSets, testSurfacesCut, pointedSet, pointedShape, context, terrain } = inputs;
   const maxVolumeObject = useMemo(() => scene && maxVolume && maxVolumeLayer(maxVolume.clone(), maxVolumeAppearance), [scene, maxVolume, maxVolumeAppearance]);
   const baseVolumeObject = useMemo(() => scene && baseVolume && baseVolumeLayer(baseVolume.clone(), maxVolumeAppearance), [scene, baseVolume, maxVolumeAppearance]);
-  const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
-  const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
 
   const surfaceSetsObject = useMemo(() => {
     if (scene === null) return null;
@@ -63,6 +61,8 @@ export function useInputLayers(scene: ViewerScene | null, inputs: Inputs): Input
   // as the pointer moves from row to row.
   const pointedGeometry = pointedSet?.geometry ?? pointedShape;
   const highlightObject = useMemo(() => scene && pointedGeometry && setHighlightLayer(pointedGeometry.clone()), [scene, pointedGeometry]);
+  const contextObject = useMemo(() => scene && context && contextLayer(context.clone()), [scene, context]);
+  const terrainObject = useMemo(() => scene && terrain && terrainLayer(terrain.clone()), [scene, terrain]);
 
   // The cut moves two clipping planes, so the layer is not rebuilt while the
   // user drags the height.

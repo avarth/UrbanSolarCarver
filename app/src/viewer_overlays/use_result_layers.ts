@@ -99,8 +99,8 @@ export function useBuiltLayers(scene: ViewerScene | null, results: ViewerResults
     skippedSurfaces: useMemo(() => scene && skippedSurfaces && skippedSurfacesLayer(skippedSurfaces.surfaces, origin), [scene, skippedSurfaces, origin]),
     envelope: useMemo(() => scene && envelope && envelopeLayer(envelope.clone()), [scene, envelope]),
     massing: useMemo(() => scene && massing && buildingMassingLayer(massing.clone()), [scene, massing]),
+    massingOutside: useMemo(() => (scene && massingOutside ? massingOutsideLayer(massingOutside.clone()) : null), [scene, massingOutside]),
     massingRoom: useMemo(() => (scene && massingRoom ? massingRoomLayer(massingRoom.clone()) : null), [scene, massingRoom]),
     massingReceived: useMemo(() => (scene && massingReceived ? massingReceivedLayer(massingReceived.clone()) : null), [scene, massingReceived]),
-    massingOutside: useMemo(() => (scene && massingOutside ? massingOutsideLayer(massingOutside.clone()) : null), [scene, massingOutside]),
   };
 }

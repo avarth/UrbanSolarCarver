@@ -75,14 +75,16 @@ export function ViewerPane({
   const [paintedBand, setPaintedBand] = useState<THREE.Object3D | null>(null);
   const { isVisible, choose } = useLayerChoice({ shownByDefault, viewBand, isPainting, skyDomeChoiceRemembered });
 
-  // These hooks build the layers and give nothing to the scene.
+  // These hooks build the layers and give nothing to the scene. Their order
+  // matters where two layers lie on one surface: three.js then draws the object
+  // made last on top.
   const { skyDome, skippedSurfaces, envelope, massing, carvedByCriterion } = results;
   const inputs = useInputLayers(scene, { maxVolume, baseVolume, maxVolumeAppearance, surfaceSets, testSurfacesCut, pointedSet, pointedShape, context, terrain });
   const voxels = useVoxelLayers(scene, results, origin, maxVolume);
   const byCriterion = useCarvedByCriterionLayer(scene, carvedByCriterion, criteria, origin, isVisible("carved_by_criterion"));
-  const built = useBuiltLayers(scene, results, origin);
-  const { band, targets, chooseStillSeen } = useViewLayers(scene, viewBand, viewTargets, northDegrees, isPainting ? paintedBand : undefined);
   const sky = useSkyLayers(scene, { hemisphere, northDegrees, skyDome, sunPath, sunStudy });
+  const { band, targets, chooseStillSeen } = useViewLayers(scene, viewBand, viewTargets, northDegrees, isPainting ? paintedBand : undefined);
+  const built = useBuiltLayers(scene, results, origin);
   const studyLayer = useStudyLayer(scene, study, origin);
   const inspectLayer = useInspectLayer(scene, inspect);
   const isInspecting = inspect !== null;

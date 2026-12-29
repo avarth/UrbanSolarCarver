@@ -28,12 +28,12 @@ interface SkyLayers {
 
 /** Return the layers drawn on the hemisphere, all null without one. */
 export function useSkyLayers(scene: ViewerScene | null, { hemisphere, northDegrees, skyDome, sunPath, sunStudy }: Sky): SkyLayers {
-  const skyDomeObject = useMemo(() => scene && skyDome && hemisphere && skyDomeLayer(skyDome, hemisphere), [scene, skyDome, hemisphere]);
   const sunPathObject = useMemo(() => {
     // The sun path was calculated for the North stored then.
     const northTurnDegrees = sunPath === null ? 0 : northDegrees - sunPath.northDegrees;
     return scene && sunPath && hemisphere && sunPathLayer(sunPathObjects(sunPath.path, hemisphere, northTurnDegrees), hemisphere);
   }, [scene, sunPath, hemisphere, northDegrees]);
+  const skyDomeObject = useMemo(() => scene && skyDome && hemisphere && skyDomeLayer(skyDome, hemisphere), [scene, skyDome, hemisphere]);
   const chart = sunStudy?.chart ?? null;
   const sunVector = useKeyedValue(sunStudy?.sun ?? null, sunStudy?.sun?.join(",") ?? "");
   const sunStudyObject = useMemo(() => scene && chart && hemisphere && sunStudyLayer(sunStudyObjects(chart, sunVector, hemisphere), hemisphere),
