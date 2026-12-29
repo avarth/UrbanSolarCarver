@@ -36,10 +36,10 @@ def cutoff_removing(preprocessing, score_share: float) -> float:
     The scores are the ones thresholding compares under the default ``score_smoothing``, without ``carve_above``, which
     removes voxels below the cutoff as well.
     """
-    from urbansolarcarver.api_core.thresholding import _apply_score_smoothing
+    from urbansolarcarver.api_core._threshold_shared import apply_score_smoothing
     folder = Path(getattr(preprocessing, "out_dir", preprocessing))
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     occupied = np.load(folder / manifest["voxel_grid_path"]).astype(bool)
     scores = np.load(folder / manifest["scores_path"]).reshape(occupied.shape)
-    compared = _apply_score_smoothing(scores, manifest["scores_kind"], manifest["voxel_size"], None, occupied)[0][occupied]
+    compared = apply_score_smoothing(scores, manifest["scores_kind"], manifest["voxel_size"], None, occupied)[0][occupied]
     return cutoff_above_which(compared, score_share)

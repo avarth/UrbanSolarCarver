@@ -417,6 +417,25 @@ class TestScoreSmoothing:
         assert diag["score_smoothing_m"] == pytest.approx(1.0)
         assert diag["score_smoothing_sigma_voxels"] == pytest.approx(2.0)
 
+    def test_a_smoothing_radius_out_of_range_is_clipped_and_reported(self, tmp_path):
+        """The minimum radius is half a voxel, which is 0.25 m here."""
+        scores = np.random.default_rng(42).uniform(0, 100, size=(16, 16, 16)).astype(np.float32)
+        pre_dir = self._make_preprocessing_output(tmp_path, scores, voxel_size=0.5)
+        from urbansolarcarver.load_config import user_config
+        cfg = user_config(
+            max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
+            mode="irradiance", epw_path="dummy",
+            start_month=1, start_day=1, start_hour=0,
+            end_month=12, end_day=31, end_hour=23,
+            score_smoothing=0.1, threshold=50.0,
+        )
+        from urbansolarcarver.api_core.thresholding import thresholding
+        with pytest.warns(UserWarning, match="clipped to 0.5 voxels"):
+            result = thresholding(pre_dir, cfg, tmp_path / "thr_out")
+        assert [(issue.code, issue.values) for issue in result.issues] == [("smoothing_radius_clipped", {"radius_m": "0.25"})]
+        diag = json.loads((result.out_dir / "diagnostics" / "diagnostic.json").read_text())
+        assert diag["score_smoothing_m"] == pytest.approx(0.25)
+
     def test_smoothing_auto_default(self, tmp_path):
         """score_smoothing=None should auto-compute as 1.1 × voxel_size."""
         rng = np.random.default_rng(42)

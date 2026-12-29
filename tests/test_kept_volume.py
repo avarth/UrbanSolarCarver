@@ -151,6 +151,19 @@ def test_overlapping_bodies_of_the_kept_volume_keep_their_overlap(scene, tmp_pat
     assert not (kept & ~mask).any()
 
 
+def test_a_kept_volume_with_an_open_side_is_used_and_reported(scene, tmp_path):
+    box = trimesh.load(_kept_box(tmp_path))
+    box.update_faces(box.face_normals[:, 0] < 0.5)          # without its east side
+    box.export(tmp_path / "open.ply")
+    conf = scene.config(tmp_path / "a", kept_volume_path=tmp_path / "open.ply")
+    pre = preprocessing(conf, tmp_path / "a/pre")
+    with pytest.warns(UserWarning, match="not closed"):
+        thr = thresholding(pre, conf, tmp_path / "a/thr")
+    assert [issue.code for issue in thr.issues] == ["kept_volume_not_closed"]
+    kept, _ = _kept_cells(pre)
+    assert np.load(thr.mask_path)[kept].all()
+
+
 def test_a_chain_config_gives_its_kept_volume_to_every_criterion_and_its_run_keeps_it(scene, tmp_path):
     import yaml
 

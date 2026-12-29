@@ -256,6 +256,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A warning whenever a carving removes everything.** With a cutoff you type, or a share of the view to keep, a criterion could
+  remove the whole volume without a warning, when **Remove everything above a carved voxel** or the slope limit took the last
+  of it. The check now looks at the final result.
 - **Massing: one rule for when a site reaches its FAR.** The app counted FAR as reached when at most one grid module or less than
   0.5 % of the permitted floor area was missing; the massing allowed the module only, so a transfer could take floor area for a
   site shown as reached (25 m² for a site 30 m² short of 7,230 m²). The massing now decides by both and writes the result as

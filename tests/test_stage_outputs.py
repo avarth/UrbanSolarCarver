@@ -168,7 +168,7 @@ def test_failed_thresholding_diagnostics_leave_no_manifest(tmp_path, thresholded
     def failing_statistics(*args, **kwargs):
         raise RuntimeError("simulated diagnostics failure")
 
-    monkeypatch.setattr(thresholding_module, "score_statistics", failing_statistics)
+    monkeypatch.setattr(importlib.import_module("urbansolarcarver.api_core._threshold_shared"), "score_statistics", failing_statistics)
     with pytest.raises(RuntimeError, match="simulated diagnostics failure"):
         _quietly(thresholding_module.thresholding, thr.upstream_manifest, conf, thr.out_dir)
     assert not thr.manifest_path.exists()

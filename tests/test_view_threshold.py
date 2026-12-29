@@ -706,6 +706,35 @@ def test_a_share_out_of_reach_carves_the_least_that_keeps_the_most_view(tmp_path
 
 
 @pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:thresholding. the view kept is", "ignore:Keeping the view asked for carves every voxel")
+def test_a_share_out_of_reach_still_carves_what_opens_view(tmp_path, thresholding_summary):
+    """If the requested share is out of reach, keep as much view as possible.
+
+    The kept box permanently blocks part of the view; carving the rest opens
+    the other part.
+    """
+    quarter = tmp_path / "quarter.ply"
+    trimesh.creation.box(bounds=[[-8.0, 0.0, -1.0], [0.0, 8.0, 20.0]]).export(quarter)
+    summary = thresholding_summary(threshold={"method": "view_kept", "value": 0.95}, kept_volume_path=quarter)
+    view = summary["view"]
+    assert summary["issues"] == ["view_kept_not_reached", "everything_carved"]
+    assert view["view_kept_start"] + 0.05 < view["view_kept"] < 0.95
+    assert view["view_kept"] == pytest.approx(max(point["view_kept"] for point in view["curve"]["points"]), abs=1e-6)
+    assert summary["kept_volume"]["decided_voxels_kept"] == 0
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:Keeping the view asked for removes the whole volume")
+def test_the_share_rule_says_when_it_removes_the_whole_volume(tmp_path):
+    """The region is tall enough for every voxel to block some of the view."""
+    high = {"name": "High", "outline": [[170, 0], [190, 0], [190, 65], [170, 65]]}
+    kept, view, issues = _view(tmp_path, view_regions=[high], threshold={"method": "view_kept", "value": 1.0}, score_smoothing=0,
+                               carve_above=False)
+    assert kept == 0 and view["view_kept"] == pytest.approx(1.0, abs=1e-6)
+    assert [(issue.code, issue.values) for issue in issues] == [("everything_carved", {"rule": "view_kept", "others_remain": False})]
+
+
+@pytest.mark.slow
 @pytest.mark.filterwarnings("ignore")
 def test_a_share_out_of_reach_never_says_the_view_is_already_kept(tmp_path):
     """A region below the horizon and a kept box up to above the facade's top: every voxel on a sight line is kept, the
@@ -865,7 +894,7 @@ def test_under_the_height_rule_regions_no_point_faces_carve_nothing_and_say_only
 
 
 def test_a_share_short_of_all_never_reads_100_percent():
-    from urbansolarcarver.api_core.thresholding import _percent_short_of_all
+    from urbansolarcarver.api_core._threshold_view import _percent_short_of_all
     assert _percent_short_of_all(0.805) == "80.5"
     assert _percent_short_of_all(1.0 - 2e-6) == "99.9998"
     assert _percent_short_of_all(0.99996) == "99.996"
