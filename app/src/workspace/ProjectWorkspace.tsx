@@ -15,7 +15,7 @@
 // picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts). So have the base image under the model
 // (use_base_image.ts, edited in Inputs, Base image) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
 // (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), the setting to focus
-// (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and the layers shown by default (workspace_layers.ts).
+// (use_setting_to_focus.ts), the carving's reruns switch (use_carving_updates.tsx) and what the 3D view shows in each mode (view_of_mode.ts).
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { failureTextOf, markModeChosen, reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
@@ -51,7 +51,7 @@ import { useStudyView } from "../simulate/use_study_view";
 import { featuresPickedBy, obstaclesBlockStudy } from "../simulate/study_features";
 import { useSunStudy } from "../simulate/use_sun_study";
 import { SunPanel } from "../simulate/SunPanel";
-import { NO_VIEWER_RESULTS, type PictureView } from "../viewer_overlays/viewer_pane_types";
+import type { PictureView } from "../viewer_overlays/viewer_pane_types";
 import { ViewerPane } from "../viewer_overlays/ViewerPane";
 import { useColdPeriod } from "../settings_form/cold_period_request";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
@@ -100,9 +100,7 @@ import { DEFAULT_SITE_HEIGHT, useSiteEditing } from "./use_site_editing";
 import { useSurfacePicking } from "./use_surface_picking";
 import { useViewTargets } from "./use_view_targets";
 import { useViewBand, useWorkspaceViewFeatures } from "./use_workspace_view_features";
-import {
-  LAYERS_SHOWN_IN_INPUTS, LAYERS_SHOWN_IN_INSPECT, LAYERS_SHOWN_IN_OUTPUTS, LAYERS_SHOWN_IN_SIMULATE, LAYERS_SHOWN_IN_STEP, layersShownInDevelop,
-} from "./workspace_layers";
+import { viewOfMode } from "./view_of_mode";
 
 // The id the service gives the first criterion of a project (a new one's, or an earlier version's made a chain of one).
 const FIRST_CRITERION_ID = "1";
@@ -839,10 +837,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
     </div>
   );
 
-  // Simulate draws the selected study's values with the geometry the study stands on the plot, Design's layer of that geometry: the
-  // maximum volume solid (a ghost for a study on nothing), the envelope see-through; the criteria's test surfaces off, the surroundings
-  // on. The sky dome is the selected study's, not Design's (none for sun hours). A study out of date is dimmed with the stamp, and its
-  // dome with it; Design's out of date parts are not.
   const simulating = props.mode === "simulate";
   const designResults = resultSteps.viewer.results;
   const studyView = useStudyView({
@@ -854,17 +848,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const simulateView = (theme: ViewportTheme) => (
     <SimulateView studies={studies} criteria={criteria.criteria} storedTestSurfaces={files.test_surfaces} runs={runs}
                   hasSurroundings={hasContext} hasTerrain={files.terrain.length > 0}
-                  envelopeBuilt={designResults?.envelope != null} massingBuilt={designResults?.massing != null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing}
+                  envelopeBuilt={designResults.envelope !== null} massingBuilt={designResults.massing !== null} hasBaseVolume={baseVolume.geometry !== null} carvingSpacing={carvingSpacing}
                   person={standingPersonOf((name) => shownValue(form, name))} viewFeatures={viewFeatures.features}
                   onStoredFilesChange={() => { void testSurfaceCalls.reloadStoredFiles(); refreshStageStatus(); }} studyView={studyView}
                   theme={theme} notice={inputChangesNotice} />
   );
-  const simulateViewer = { overlayContent: simulateView, study: studyView.view, studyOutOfDate: studyView.studyOutOfDate,
-                           envelopeSeeThrough: studyView.geometry === "envelope",
-                           results: { ...(designResults ?? NO_VIEWER_RESULTS), skyDome: studyView.skyDome }, skyDomeTitle: studyView.skyDomeTitle,
-                           dimmedLayers: studyView.studyOutOfDate ? ["sky_dome" as const] : [],
-                           missingLayers: studyView.skyDomeMissing ? ["sky_dome" as const] : [],
-                           missingLayerNotes: { sky_dome: messages.studySkyDomeNeedsRun }, testSurfacesCut: null };
   const criteriaOutOfDate = activeCriteria(criteria.criteria).filter((criterion) => criterionStages[criterion.id]?.preprocessing === "out_of_date").length;
   const inspectNotice = (
     <>
@@ -872,20 +860,13 @@ function OpenProject(props: ProjectWorkspaceProps) {
       {surfacesChanged && criteriaOutOfDate > 0 && <AnalysisOutOfDateNotice criteria={criteriaOutOfDate} onGoToEnvelope={props.onGoToEnvelope} />}
     </>
   );
-  // Inspect draws the inputs as Design does, the orientation of the test surfaces in place of the test surfaces, and no results.
-  const inspectViewer = {
-    overlayContent: <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={backToInputsFromCheck} />,
-    dimmedLayers: [],
-  };
+  const inspectOverlay = <InspectView inspection={inspection} origin={origin} saveDisabledReason={inputsDisabledReason} notice={inspectNotice} onBack={backToInputsFromCheck} />;
   // Develop has a left panel of its own, in steps as Envelope's, and draws the massing with Design's results.
   const developing = props.mode === "develop";
   const developPanel = developing && resultSteps.develop({
     sites: siteInput.source === "sites" ? siteInput.sites.map((site) => ({ name: site.name, area: siteArea(site) })) : null,
     terrain: files.terrain.length > 0,
   });
-  // The cut of a view criterion's test surfaces belongs to its carving rule in Envelope: Simulate and Develop draw them whole. Develop
-  // keeps Design's dimmed layers, so an out-of-date massing (with its room, received floors and cut by the envelope) is drawn dimmed.
-  const developViewer = { overlayContent: null, massingLegend: true, testSurfacesCut: null };
   // Outputs has a panel of its own too: the mesh format and every file to take away, with the envelope in the view.
   const outputting = props.mode === "outputs";
   const reportOptions: OutputsOptions = {
@@ -899,16 +880,15 @@ function OpenProject(props: ProjectWorkspaceProps) {
     reportView, onReportViewChange: changeReportView, viewOnScreen: pictureView === null ? null : () => pictureView(PICTURE_WIDTH / PICTURE_HEIGHT),
   };
   // The project's picture on the start screen, from the same meshes as the report's
-  const { envelope = null, massing = null, massingReceived = null } = resultSteps.viewer.results ?? {};
+  const { envelope, massing, massingReceived = null } = designResults;
   useProjectPicture({
     ...reportOptions.geometry, envelope, massing, massingReceived, origin, northDegrees, massingRoom: null, massingOutside: null, carvedByCriterion: null,
     view: reportView === null ? null : sceneViewOf(reportView, origin),
   }, project.picture ?? null, runActive || reportOptions.modelReading || resultSteps.resultsReading, (siteLocation?.latitude ?? 0) < 0);
-  const outputsViewer = { overlayContent: resultSteps.outputsOverlay, testSurfacesCut: null };
-  const shownByDefault = props.mode === "inputs" ? LAYERS_SHOWN_IN_INPUTS : simulating ? LAYERS_SHOWN_IN_SIMULATE[studyView.geometry] : inspecting ? LAYERS_SHOWN_IN_INSPECT
-    : developing ? layersShownInDevelop(designResults?.massing != null) : outputting ? LAYERS_SHOWN_IN_OUTPUTS : LAYERS_SHOWN_IN_STEP[viewStep];
-  // The maximum volume is solid in Inputs, and in Simulate under a study that stands on it; a ghost elsewhere.
-  const maxVolumeSolid = props.mode === "inputs" || (simulating && studyView.geometry !== "none");
+  const view = viewOfMode(props.mode, {
+    results: resultSteps.viewer, step: viewStep, hasCriterion: criterion !== null, emptyView: emptyViewContent, stampAction: resultSteps.stampAction,
+    studyView, simulateOverlay: simulateView, inspectOverlay, outputsOverlay: resultSteps.outputsOverlay,
+  });
 
   // The Settings button, drawn in the top bar, and its window.
   const settingsButtonElement = props.settingsButtonSlot != null && createPortal(
@@ -992,15 +972,9 @@ function OpenProject(props: ProjectWorkspaceProps) {
                     viewBandNote={bandNeedsVolume ? messages.backdropDistantFeaturesNeedVolume : null} viewTargets={targetsDrawn}
                     criteria={active.map(({ id, name, colour }) => ({ id, name, colour }))} context={contextGeometry} terrain={terrainMesh.geometry} sunPath={sunPath}
                     baseImage={baseImage.layer} baseImageAlignment={baseImagePlaced} baseImageOpacity={baseImage.opacity} onBaseImageOpacityChange={baseImage.setOpacity}
-                    hemisphere={sceneSphere} skyDomeChoiceRemembered={props.mode === "design"}
-                    maxVolumeAppearance={maxVolumeSolid ? "solid" : "ghost"}
-                    shownByDefault={shownByDefault} northDegrees={northDegrees} framingRequest={framingRequest}
-                    centreContent={(props.mode === "inputs" || props.mode === "design") && emptyViewContent} localOrigin={origin} mode={form.mode}
-                    analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} {...resultSteps.viewer} inspect={inspectView}
-                    {...(criterionInQuestion === null ? { testSurfacesCut: null } : {})}
-                    stampAction={props.mode === "design" ? resultSteps.stampAction : null} outOfDateNote={messages.viewerStampOutOfDateNotes[props.mode]}
-                    {...(props.mode === "inputs" ? { overlayContent: null } : {})        /* the run report is Envelope's: not over the drawing tools */}
-                    {...(simulating ? simulateViewer : {})} {...(inspecting ? inspectViewer : {})} {...(developing ? developViewer : {})} {...(outputting ? outputsViewer : {})}
+                    hemisphere={sceneSphere} northDegrees={northDegrees} framingRequest={framingRequest} localOrigin={origin} mode={form.mode}
+                    analysisCurrent={(ownStages ?? shownStages).preprocessing === "current"} runProgress={resultSteps.viewer.runProgress} inspect={inspectView}
+                    {...view}
                     sceneTool={surfacePicking.pickerTool ?? sceneTool} painting={viewFeaturesEditor.painting} />
       </section>
     </div>
