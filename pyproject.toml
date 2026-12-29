@@ -117,6 +117,29 @@ layers = [
   "weather_file",
 ]
 
+# server.py puts the request handlers together, and nothing below them may call them.
+[[tool.importlinter.contracts]]
+name = "Local web service: server, request handlers, project store"
+type = "layers"
+containers = ["urbansolarcarver.local_web_service"]
+layers = ["server", "request_handlers", "projects"]
+
+[[tool.importlinter.contracts]]
+name = "The request handlers of one subject do not use those of another"
+type = "independence"
+modules = [
+  "urbansolarcarver.local_web_service.request_handlers.criteria",
+  "urbansolarcarver.local_web_service.request_handlers.engine_facts",
+  "urbansolarcarver.local_web_service.request_handlers.inputs",
+  "urbansolarcarver.local_web_service.request_handlers.inspect",
+  "urbansolarcarver.local_web_service.request_handlers.location",
+  "urbansolarcarver.local_web_service.request_handlers.projects",
+  "urbansolarcarver.local_web_service.request_handlers.runs",
+  "urbansolarcarver.local_web_service.request_handlers.site",
+  "urbansolarcarver.local_web_service.request_handlers.studies",
+  "urbansolarcarver.local_web_service.request_handlers.typical_building",
+]
+
 [[tool.importlinter.contracts]]
 name = "Settings modules load without torch, Warp or the web server"
 type = "forbidden"

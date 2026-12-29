@@ -32,7 +32,7 @@ from urbansolarcarver.local_web_service.project_removal import ProjectRemovalRef
 from urbansolarcarver.local_web_service.projects import (
     CriterionConfigError, ProjectError, ProjectStore, mesh_extension_refusal, sanitize_file_name,
 )
-from urbansolarcarver.local_web_service.server import _example_input_files
+from urbansolarcarver.local_web_service.request_handlers.projects import example_input_files
 from urbansolarcarver.local_web_service.stage_records import stage_status
 
 
@@ -723,7 +723,7 @@ INFILL = example_by_name("apartment_infill")
 
 def create_example_project(store, project_name, example_name="apartment_infill"):
     example = example_by_name(example_name)
-    store.create_example_project(project_name, example, _example_input_files(example))
+    store.create_example_project(project_name, example, example_input_files(example))
     return example
 
 
@@ -795,6 +795,27 @@ def test_rename_that_cannot_move_the_folder_is_422_and_changes_nothing(tmp_path,
         store.rename_project("a", "b")
     assert err.value.status_code == 422 and "open in another program" in str(err.value)
     assert store.read_project_json("a").name == "a"
+
+
+def test_a_save_that_fails_between_the_two_files_puts_the_old_settings_back(tmp_path, monkeypatch):
+    """config.yaml is written before project.json, and both hold the settings."""
+    store = ProjectStore(tmp_path)
+    store.create("a", "time-based")
+    stored_before = {path.name: path.read_bytes() for path in (tmp_path / "a").iterdir() if path.is_file()}
+    config_at_the_failure = []
+    real_replace = os.replace
+
+    def fail_for_project_json(source, target):
+        if Path(target).name == "project.json":
+            config_at_the_failure.append((tmp_path / "a" / "config.yaml").read_bytes())
+            raise OSError("disk full")
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", fail_for_project_json)
+    with pytest.raises(OSError, match="disk full"):
+        store.write_shared_settings("a", {"voxel_size": 3.5})
+    assert len(config_at_the_failure) == 1 and config_at_the_failure[0] != stored_before["config.yaml"]
+    assert {path.name: path.read_bytes() for path in (tmp_path / "a").iterdir() if path.is_file()} == stored_before
 
 
 def test_rename_whose_project_json_cannot_be_written_puts_the_folder_back(tmp_path, monkeypatch):
@@ -949,7 +970,7 @@ def test_reset_gives_a_fresh_copy_of_the_example_under_the_same_name(tmp_path, r
     store.write_config_from_values("My copy", {"mode": "daylight" if example.mode != "daylight" else "time-based"}, "1")
     store.remove_criterion_test_surface("My copy", "1", example.test_surfaces[0])
     (tmp_path / "My copy" / "run" / "old_result.txt").write_text("old", encoding="utf-8")
-    store.reset_project_to_example("My copy", example, _example_input_files(example))
+    store.reset_project_to_example("My copy", example, example_input_files(example))
     assert recycle_bin.folders == [(tmp_path / "My copy").resolve()]
     assert [row.name for row in store.list()] == ["My copy"]
     assert store.read_settings("My copy")["mode"] == example.mode
@@ -963,11 +984,11 @@ def test_reset_refuses_a_project_that_did_not_come_from_the_example(tmp_path, re
     store.create("plain", "time-based")
     example = example_by_name("apartment_infill")
     with pytest.raises(ProjectError) as err:
-        store.reset_project_to_example("plain", example, _example_input_files(example))
+        store.reset_project_to_example("plain", example, example_input_files(example))
     assert err.value.status_code == 422 and recycle_bin.folders == []
     example_project_templates.copy_example_project(store, "other", "new_urban_block")
     with pytest.raises(ProjectError):       # recorded as from another example
-        store.reset_project_to_example("other", example, _example_input_files(example))
+        store.reset_project_to_example("other", example, example_input_files(example))
     assert recycle_bin.folders == []
 
 
@@ -978,7 +999,7 @@ def test_reset_counts_a_project_without_the_example_field_as_from_the_example_wh
     project_json = store.read_project_json(example.title)
     project_json.example = None     # a project made before the field existed
     store.write_project_json(example.title, project_json)
-    store.reset_project_to_example(example.title, example, _example_input_files(example))
+    store.reset_project_to_example(example.title, example, example_input_files(example))
     assert store.read_project_json(example.title).example == "apartment_infill" and len(recycle_bin.folders) == 1
 
 
@@ -988,7 +1009,7 @@ def test_reset_checks_the_guardrails_before_it_moves_anything(tmp_path, recycle_
     (tmp_path / "outside").mkdir()
     make_link_to_folder(tmp_path / "projects" / "p" / "run" / "linked", tmp_path / "outside", link_kind_of_this_platform())
     with pytest.raises(ProjectRemovalRefused):
-        store.reset_project_to_example("p", example, _example_input_files(example))
+        store.reset_project_to_example("p", example, example_input_files(example))
     assert recycle_bin.folders == [] and [file.name for file in store.input_files("p", "context")] == example.context
 
 
@@ -998,7 +1019,7 @@ def test_reset_with_a_recycle_bin_that_fails_changes_nothing(tmp_path, monkeypat
     example = example_project_templates.copy_example_project(store, "p", "apartment_infill")
     (tmp_path / "p" / "run" / "result.txt").write_text("keep", encoding="utf-8")
     with pytest.raises(ProjectRemovalRefused):
-        store.reset_project_to_example("p", example, _example_input_files(example))
+        store.reset_project_to_example("p", example, example_input_files(example))
     assert (tmp_path / "p" / "run" / "result.txt").is_file()
 
 
@@ -1048,7 +1069,7 @@ def test_an_example_with_several_criteria_gets_them_in_order_with_their_settings
 def test_an_example_with_a_base_height_keeps_what_stands_below_it(tmp_path):
     store = ProjectStore(tmp_path)
     example = INFILL.model_copy(update={"base_height_m": 9.0})
-    store.create_example_project("p", example, _example_input_files(example))
+    store.create_example_project("p", example, example_input_files(example))
     assert store.read_project_json("p").heights.base.value == 9.0
     config = yaml.safe_load((tmp_path / "p" / "config.yaml").read_text(encoding="utf-8"))
     kept = trimesh.load(str(tmp_path / "p" / config["kept_volume_path"]), force="mesh")
@@ -1374,7 +1395,7 @@ def test_delete_and_reset_leave_a_project_on_a_removable_volume_in_place(tmp_pat
     with pytest.raises(ProjectRemovalRefused):
         store.delete_project("p")
     with pytest.raises(ProjectRemovalRefused):
-        store.reset_project_to_example("p", example, _example_input_files(example))
+        store.reset_project_to_example("p", example, example_input_files(example))
     assert recycle_bin.folders == [] and (tmp_path / "p" / "project.json").is_file()
 
 
@@ -1386,7 +1407,7 @@ def test_reset_refuses_a_project_json_that_names_another_project_before_it_moves
     project_json.name = "b"     # a hand edit
     store.write_project_json("a", project_json)
     with pytest.raises(ProjectRemovalRefused) as err:
-        store.reset_project_to_example("a", example, _example_input_files(example))
+        store.reset_project_to_example("a", example, example_input_files(example))
     assert err.value.status_code == 422 and "'b'" in str(err.value)
     assert recycle_bin.folders == [] and sorted(folder.name for folder in tmp_path.iterdir()) == ["a", "b"]
     assert [file.name for file in store.input_files("a", "context")] == example.context
@@ -1396,7 +1417,7 @@ def test_reset_refuses_a_project_json_that_names_another_project_before_it_moves
 def test_reset_works_when_the_name_in_the_address_differs_from_the_stored_name_in_letter_case_only(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
     example = example_project_templates.copy_example_project(store, "Mine", "apartment_infill")
-    store.reset_project_to_example("mine", example, _example_input_files(example))
+    store.reset_project_to_example("mine", example, example_input_files(example))
     assert [row.name for row in store.list()] == ["Mine"] and len(recycle_bin.folders) == 1
 
 

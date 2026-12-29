@@ -125,11 +125,11 @@ class ExampleProjectTemplates:
 
     def copy_example_project(self, store: ProjectStore, project_name: str, example_name: str):
         """The project *project_name* in *store*, made from the example *example_name*; returns the example."""
-        from urbansolarcarver.local_web_service.server import _example_input_files
+        from urbansolarcarver.local_web_service.request_handlers.projects import example_input_files
         example = next(candidate for candidate in read_examples() if candidate.name == example_name)
         template_folder = self._templates.projects_folder / example_name
         if not template_folder.is_dir():
-            self._templates.create_example_project(example_name, example, _example_input_files(example))
+            self._templates.create_example_project(example_name, example, example_input_files(example))
         project_folder = store.projects_folder / project_name
         shutil.copytree(template_folder, project_folder, copy_function=shutil.copy)     # shutil.copy gives new file times
         template_json = self._templates.read_project_json(example_name)

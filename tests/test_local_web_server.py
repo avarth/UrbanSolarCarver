@@ -33,8 +33,9 @@ from urbansolarcarver.local_web_service.folder_picker import FolderPickerUnavail
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from urbansolarcarver.local_web_service.gpu_warm_up import GpuWarmUp
 from urbansolarcarver.local_web_service.projects import ProjectStore
+from urbansolarcarver.local_web_service.request_handlers.runs import WEBSOCKET_CLOSE_UNKNOWN_RUN
 from urbansolarcarver.local_web_service.server import (
-    WEBSOCKET_CLOSE_FORBIDDEN, WEBSOCKET_CLOSE_UNAUTHORIZED, WEBSOCKET_CLOSE_UNKNOWN_RUN, openapi_document,
+    WEBSOCKET_CLOSE_FORBIDDEN, WEBSOCKET_CLOSE_UNAUTHORIZED, openapi_document,
 )
 from urbansolarcarver.mode_registry import MODES
 from urbansolarcarver.stage_settings import PIPELINE_STAGES
@@ -718,6 +719,22 @@ def test_after_choosing_a_folder_new_projects_and_runs_use_it(projects_folder, t
     run_id = start_run(client, "fresh")["run_id"]
     assert read_events(client, run_id)[-1]["type"] == "run_finished"
     assert (new_folder / "fresh" / "run").is_dir()
+
+
+def test_after_choosing_a_folder_every_read_of_a_project_uses_it(projects_folder, tmp_path, home_folder):
+    """No file of request_handlers/ may keep the store of the folder used before."""
+    new_folder = tmp_path / "new"
+    create_project_with_inputs(build_client(new_folder)[0])
+    client, _ = build_client(projects_folder, choose_folder_function=FakeFolderPicker(new_folder))
+    no_such_project = client.get("/api/projects/p")
+    assert no_such_project.status_code == 404
+    assert client.post("/api/projects-folder/choose").json()["status"] == "changed"
+    in_the_address = {"name": "p", "role": "max_volume", "file_name": "volume.ply", "criterion_id": "1", "study_id": "1", "path": "x"}
+    reads = [address for address, operations in openapi_document()["paths"].items() if "get" in operations and "{name}" in address]
+    assert len(reads) > 30
+    for address in reads:
+        reply = client.get(address.format(**in_the_address), params={"base_temperature": 15, "from": "06-21", "to": "06-21", "start": 0, "end": 60})
+        assert reply.content != no_such_project.content, address
 
 
 def test_choosing_the_same_folder_again_keeps_the_projects(projects_folder, home_folder):

@@ -39,7 +39,7 @@ layer above. The layers, top first:
 | Layer | What it holds |
 |---|---|
 | 1. Front end | `carver_cli` (the `usc` command) |
-| 2. Browser UI service | `local_web_service/`: projects, criteria, studies, runs and the HTTP routes the app calls; `view_features.py` keeps a project's distant features and writes each Views criterion's `view_regions` from them |
+| 2. Browser UI service | `local_web_service/`: projects, criteria, studies and runs. `server.py` starts the service, and `request_handlers/` holds the functions that answer the app's requests, one file for each subject; `view_features.py` keeps a project's distant features and writes each Views criterion's `view_regions` from them |
 | 3. Requests | `engine_requests`: one entry point that runs a stage chain or a Simulate study for the service |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
 | 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains; `thresholding.py` runs its stage, `_threshold_shared.py` holds what every mode uses, `_threshold_performance.py` the weighted modes and `_threshold_view.py` the view mode), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
@@ -48,7 +48,8 @@ layer above. The layers, top first:
 
 The exact list of modules in each layer is the `[tool.importlinter]` section of `pyproject.toml`. A second rule there
 keeps the settings modules free of torch, Warp and the web server, so the CLI and the service can read configs without
-starting the GPU stack.
+starting the GPU stack. Two more order the service: the project store may not use the request handlers, and the handlers of one
+subject may not use those of another.
 
 `tests/test_architecture.py` runs these rules with every test run (`lint-imports` from the repository gives the same
 report). A new module must be added to a layer, or the test fails. An exception would be listed with
