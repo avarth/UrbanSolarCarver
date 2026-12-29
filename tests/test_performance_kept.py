@@ -424,8 +424,7 @@ def test_a_share_no_cut_reaches_says_so_and_names_a_kept_volume_only_when_there_
 def test_the_most_a_cut_gives_never_reads_as_the_share_asked(tmp_path, monkeypatch):
     def not_reached(asked, curve, measure, mask_at, **_):
         return Taken(float(curve.cutoffs[0]), 0.8248 * float(measure.open_empty.sum()), 0, "not_reached", 0)
-    # By its module name: the package gives the function thresholding under the same name.
-    monkeypatch.setattr(importlib.import_module("urbansolarcarver.api_core.thresholding"), "cutoff_keeping", not_reached)
+    monkeypatch.setattr(importlib.import_module("urbansolarcarver.api_core._threshold_performance"), "cutoff_keeping", not_reached)
     result, _ = _carved(tmp_path, performance_kept=0.825)
     assert [issue.message for issue in result.issues] == [
         "thresholding: the performance is 82.48% at most, less than the 82.5% asked for. "
