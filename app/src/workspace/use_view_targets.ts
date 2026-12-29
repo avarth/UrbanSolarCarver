@@ -7,7 +7,7 @@ import type { BufferGeometry } from "three";
 import type { InputFileInfo, ViewLookAt, ViewTargetsResult } from "../api_client/client";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 import type { Point3 } from "../viewer/local_origin";
-import type { ViewTargets } from "../viewer_overlays/ViewerPane";
+import type { ViewTargets } from "../viewer_overlays/viewer_pane_types";
 
 interface ViewTargetsOptions {
   /** What the shown criterion looks at; only a criterion that looks at targets has any to draw (and only in a mode the caller shows them in). */

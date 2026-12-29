@@ -13,7 +13,10 @@ import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene
 import { click, movePointer, renderForTest, type, type RenderedOverlay } from "./render_for_test";
 import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
-import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
+import { NO_VIEWER_RESULTS, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./viewer_pane_types";
+import { leftInsetOf } from "./panels_over_view";
+import { skippedSurfacesLine } from "./pane_menus";
+import { ViewerPane } from "./ViewerPane";
 import type { BandPainting } from "../view_features/painting";
 import { BandPainter } from "../view_features/use_band_painting";
 
@@ -113,6 +116,8 @@ function keptVoxelColour(): string {
 }
 /** The colour of a value over 0 to *high*, binned as the kept voxels layer bins it. */
 const rampColour = (value: number, high: number) => new THREE.Color(cividis((Math.floor((value / high) * 256) + 0.5) / 256)).getHexString();
+
+const VIEW_RESULTS = { ...NO_VIEWER_RESULTS, scorePoints: VIEW_SCORE_POINTS, carving: { ...VIEW_CARVING, view: { ...VIEW_SUMMARY, curve: null, counted: null } } };
 
 test("under Whole view the kept voxels are coloured by the highest test point they block, over 0 to the height, and the legend says so", () => {
   const text = viewCarvingLegend(heightRule(12));
@@ -595,6 +600,45 @@ test("the line under the skipped surfaces counts them by reason", () => {
   const surface = (reason: "non-planar" | "no samples") => ({ reason, vertices: [] });
   expect(skippedSurfacesLine({ surface_count: 43, surfaces: [surface("non-planar"), surface("non-planar"), surface("no samples")] }))
     .toBe("3 of 43 surfaces not protected: 2 not flat, 1 too small for the grid.");
+});
+
+test("the skipped surfaces are drawn in the local origin, with their count by reason in the layers menu", () => {
+  const skippedSurfaces = { surface_count: 4, surfaces: [{ reason: "non-planar" as const, vertices: [[10, 20, 0], [11, 20, 0], [10, 21, 3]] }] };
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("daylight")} shownByDefault={["skipped_surfaces"]} localOrigin={[10, 20, 0]}
+                                       results={{ ...NO_VIEWER_RESULTS, skippedSurfaces }} />);
+  const layer = FakeViewerScene.latest!.layers.get("skipped_surfaces") as THREE.Mesh<THREE.BufferGeometry>;
+  expect([...layer.geometry.getAttribute("position").array]).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 3]);
+  expect(FakeViewerScene.latest!.visibleLayers.has("skipped_surfaces")).toBe(true);
+  click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
+  expect(layerRow("Skipped test surfaces").querySelector<HTMLElement>(".viewer-layer-info")!.title).toBe("1 of 4 surfaces not protected: 1 not flat.");
+});
+
+test("the removed voxels are drawn apart from the kept ones, and shown once ticked", () => {
+  const scorePoints: ScorePoints = {
+    ...VIEW_SCORE_POINTS, header: { ...VIEW_SCORE_POINTS.header, shape: [3, 1, 1], occupied_count: 3, point_count: 3 }, indices: Uint32Array.from([0, 1, 2]),
+    scores: Float32Array.from([0.5, 20, 30]), kept: Uint8Array.from([1, 0, 0]), comparedScores: Float32Array.from([5, 20, 30]),
+  };
+  rendered = renderForTest(<ViewerPane {...viewWithSkyDome("view")} shownByDefault={["kept_voxels"]} results={{ ...NO_VIEWER_RESULTS, scorePoints,
+    carving: { ...VIEW_CARVING, voxels_occupied: 3, voxels_removed: 2 } }} />);
+  const scene = FakeViewerScene.latest!;
+  expect((scene.layers.get("kept_voxels") as THREE.InstancedMesh).count).toBe(1);
+  expect(scene.layers.get("carved_voxels")).not.toBeNull();
+  expect(scene.visibleLayers.has("carved_voxels")).toBe(false);
+  click(rendered.container.querySelector<HTMLButtonElement>(".viewer-layers-menu > button")!);
+  click(layerRow("Removed voxels").querySelector("input")!);
+  expect(scene.visibleLayers.has("carved_voxels")).toBe(true);
+});
+
+test("the voxels are not built again for a new array with the same local origin", () => {
+  const view = (localOrigin: [number, number, number]) => <ViewerPane {...viewWithSkyDome("view")} shownByDefault={["kept_voxels"]} localOrigin={localOrigin}
+                                                                      results={VIEW_RESULTS} />;
+  rendered = renderForTest(view([1, 2, 0]));
+  const builds = () => FakeViewerScene.latest!.layerSets.get("kept_voxels");
+  const before = builds();
+  rendered.rerender(view([1, 2, 0]));
+  expect(builds()).toBe(before);
+  rendered.rerender(view([3, 2, 0]));
+  expect(builds()).toBe(before! + 1);
 });
 
 // The view features' band ---------------------------------------------------------
@@ -1171,6 +1215,18 @@ test("the pointer text of the distant features' band still works beside the targ
   const scene = FakeViewerScene.latest!;
   act(() => scene.sendPointerRay(rayToBand(201, -3)));
   expect(scene.pointerText).toBe("Sea, bearing 200 to 202, altitude -4 to -2");
+});
+
+test("a target in front of a set is named, not the set", () => {
+  const surfaceSets = surfaceSetDrawingOf(SETS, VIEWS, new Set(), { "daylight.obj": targetWall().translate(0, 2, 0) });
+  const view = (viewTargets: ViewerPaneProps["viewTargets"]) => <ViewerPane {...viewWithTargets(viewTargets)} surfaceSets={surfaceSets} />;
+  rendered = renderForTest(view({ parts: [CHURCH()], criterionId: "1" }));
+  const scene = FakeViewerScene.latest!;
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
+  expect(scene.pointerText).toBe("View target: Church");
+  rendered.rerender(view(null));
+  act(() => scene.sendPointerRay(towardsTheWall(1)));
+  expect(scene.pointerText).toBe("daylight: test surface of Views");
 });
 
 // The set whose row is pointed at --------------------------------------------------------------------------------------------

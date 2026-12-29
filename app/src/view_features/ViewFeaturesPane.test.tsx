@@ -8,7 +8,7 @@ import type { PointerRay, ViewerScene } from "../viewer/scene";
 import { landingOf, squareUnderRay, viewBandOf } from "../viewer/view_band";
 import type { Square } from "../viewer/view_squares";
 import { useSceneLayers } from "../viewer_overlays/use_scene_layers";
-import type { ViewPainting } from "../viewer_overlays/ViewerPane";
+import type { ViewPainting } from "../viewer_overlays/viewer_pane_types";
 import { messages } from "../messages";
 import { useViewFeatures } from "./use_view_features";
 import { useViewFeaturesEditor } from "./use_view_features_editor";

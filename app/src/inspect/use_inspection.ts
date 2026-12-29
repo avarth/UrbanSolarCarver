@@ -25,7 +25,7 @@ import { useLatest } from "../hooks/use_latest";
 import { messages } from "../messages";
 import type { InspectLayerFile } from "../viewer/layers";
 import { toLocal, type Point3 } from "../viewer/local_origin";
-import type { InspectView } from "../viewer_overlays/ViewerPane";
+import type { InspectView } from "../viewer_overlays/viewer_pane_types";
 import { useKeyedValue } from "../hooks/use_keyed_value";
 
 /** A save or a restore of Inspect under way, or neither. */

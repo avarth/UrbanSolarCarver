@@ -66,7 +66,7 @@ and from the layers below, not from a layer above and not from another folder of
 | 3. Screens | `steps/`, `criteria/`, `simulate/`, `inspect/`, `view_features/` | the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect; the Distant features section of Inputs (the list, the panel, the tools and the 3D view of the band) |
 | 4. Shared parts | `common/` | what several screens use: the dialog frame, the floating window, menus, the input box, the run's state and progress, the test-surfaces box |
 | 5. Settings | `settings_form/` | the settings fields and their state, the analysis settings (SettingsStep), the cold period |
-| 6. Over the 3D view | `viewer_overlays/` | the view pane, legends, compass, layers menu |
+| 6. Over the 3D view | `viewer_overlays/` | the 3D pane (`ViewerPane.tsx`), whose layers are built in one file for each group (`use_input_layers.ts`, `use_result_layers.ts`, `use_view_layers.ts`, `use_sky_layers.ts`, `use_study_layer.ts`, `use_inspect_layer.ts`); which layers show (`use_layer_choice.ts`); the menus, the legend, the compass |
 | 7. Theme | `theme/` | colours and sizes (`tokens.css`), the panels' stylesheet (`panels.css`), light and dark |
 | 8. 3D scene | `viewer/` | the three.js scene, its loaders and decoders; the band of distant features and its squares (`view_band.ts`, `view_squares.ts`) and the grey picture drawn on it (`skyline.ts`) |
 | 9. Service client | `api_client/` | the typed client of the service, and the open project's session (token, project, failure handler) |

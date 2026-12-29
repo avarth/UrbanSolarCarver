@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { BufferGeometry } from "three";
 import type { CriterionEntry, InputFileInfo } from "../api_client/client";
 import { surfaceSetDrawingOf } from "../steps/surface_set_drawing";
-import type { PointedSet, SurfaceSetsDrawing } from "../viewer_overlays/ViewerPane";
+import type { PointedSet, SurfaceSetsDrawing } from "../viewer_overlays/viewer_pane_types";
 
 const NO_MESHES: Record<string, BufferGeometry> = {};
 

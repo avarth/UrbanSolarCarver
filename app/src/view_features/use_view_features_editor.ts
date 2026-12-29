@@ -24,7 +24,7 @@ import { eyeIsEnclosed, eyeOf } from "../viewer/skyline";
 import type { Hemisphere } from "../viewer/sky_dome";
 import { viewBandOf } from "../viewer/view_band";
 import { GRID, isBelowHorizon, withoutSquares, withSquares, type Square } from "../viewer/view_squares";
-import type { ViewPainting } from "../viewer_overlays/ViewerPane";
+import type { ViewPainting } from "../viewer_overlays/viewer_pane_types";
 import { newFeature } from "./new_feature";
 import {
   heldByOthers, history, restoreSquares, squaresChanged, squaresOfFeatures, strokeApplied, type BandPainting, type PointerState,
