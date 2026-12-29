@@ -13,14 +13,14 @@ from __future__ import annotations
 
 from ..errors import StageChainError
 from ..performance_measure import PerformanceMeasure
-from ..run_context import report_issue, report_progress
+from ..run_context import report_issue
 from ._performance_readout import (
     EarlierCurve, Taken, curve_key, cutoff_carving_nothing, cutoff_keeping, figures_at, parts_of, performance_block,
     performance_curve,
 )
 from ._stage_io import LoadedManifest
 from ._threshold_shared import (
-    PROGRESS_UNITS, Carving, Criterion, Masks, Voxels, carve_at_cutoff, carves_everything, carves_nothing, warn_of_cutoff,
+    Carving, Criterion, Masks, Voxels, carve_at_cutoff, carves_everything, carves_nothing, report_share, warn_of_cutoff,
 )
 from ._util import asked_percent, percent_below
 
@@ -121,7 +121,7 @@ def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: E
         effective_values=criterion.effective, kept_volume_path=criterion.settings.kept_volume_path)
     reused = earlier if earlier is not None and earlier.key == key else None
     curve_part = _CURVE_PART if reused is None else 0.0
-    progress = parts_of(lambda share: report_progress(int(PROGRESS_UNITS * share), PROGRESS_UNITS))
+    progress = parts_of(report_share)
     curve = performance_curve(
         measure, received=voxels.received, decide=voxels.decide, compared=masking.compared, mask_at=masking.at,
         device=options.device, progress=progress(0.0, curve_part), earlier=reused)

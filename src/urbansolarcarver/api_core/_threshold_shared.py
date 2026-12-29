@@ -27,7 +27,7 @@ from ..errors import StageChainError
 from ..io import load_optional_mesh
 from ..mode_registry import MODES
 from ..pydantic_schemas import ThresholdSpec
-from ..run_context import report_issue
+from ..run_context import report_issue, report_progress
 from ..stage_settings import (
     RunOptions, ThresholdingSettings, applied_smoothing_radius_m, requested_smoothing_radius_m,
 )
@@ -36,7 +36,12 @@ from ._stage_io import LoadedManifest, load_upstream
 from ._util import load_occupancy
 
 # Total number of progress units reported by the stage.
-PROGRESS_UNITS = 1000
+_PROGRESS_UNITS = 1000
+
+
+def report_share(share: float) -> None:
+    """Report which share of the stage is done, from 0 to 1."""
+    report_progress(int(_PROGRESS_UNITS * share), _PROGRESS_UNITS)
 
 
 @dataclass(frozen=True)

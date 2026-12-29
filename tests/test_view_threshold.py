@@ -894,7 +894,7 @@ def test_under_the_height_rule_regions_no_point_faces_carve_nothing_and_say_only
 
 
 def test_a_share_short_of_all_never_reads_100_percent():
-    from urbansolarcarver.api_core.thresholding import _percent_short_of_all
+    from urbansolarcarver.api_core._threshold_view import _percent_short_of_all
     assert _percent_short_of_all(0.805) == "80.5"
     assert _percent_short_of_all(1.0 - 2e-6) == "99.9998"
     assert _percent_short_of_all(0.99996) == "99.996"
