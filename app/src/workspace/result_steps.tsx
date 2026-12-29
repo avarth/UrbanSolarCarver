@@ -17,7 +17,7 @@ import { shownValue, type FormState, type SaveOutcome } from "../settings_form/f
 import type { StepFormAction } from "../settings_form/two_forms";
 import type { Point3 } from "../viewer/local_origin";
 import type { LayerName } from "../viewer/scene";
-import type { ViewerPaneProps } from "../viewer_overlays/ViewerPane";
+import type { ViewerPaneProps } from "../viewer_overlays/viewer_pane_types";
 import { CarvingStep, testPointHeightsOf, thresholdControlOf } from "../criteria/CarvingStep";
 import { CriteriaRunBar } from "../criteria/CriteriaRunBar";
 import { carvingUpdatedText, runActionOf } from "../criteria/criteria_state";

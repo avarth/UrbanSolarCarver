@@ -12,31 +12,23 @@
 // Without WebGL (a remote desktop, a blocked graphics card) the scene cannot start: the view says so, and the steps go on working.
 // Framing leaves out the part of the view a panel lies over (leftInsetOf), so the model is never hidden behind it; the picture shifts and the camera still orbits about the centre of the compass ring.
 // The shift follows the panels as they open, close or resize, and the window as it resizes (watchPanelsCoveringView), so that point stays in the middle of the free part of the view.
-import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type * as THREE from "three";
-import type { RunSummary, SkippedSurfaces, SkyDome } from "../api_client/client";
-import type { Alignment } from "../base_image/alignment";
+import type { SkippedSurfaces } from "../api_client/client";
 import { useChangedDuringRender } from "../hooks/use_changed_during_render";
 import { messages } from "../messages";
-import { carvedVoxelsByCriterion, type CarvedByCriterion } from "../viewer/carved_by_criterion_decoder";
+import { carvedVoxelsByCriterion } from "../viewer/carved_by_criterion_decoder";
 import { colourToken } from "../viewer/colour_scales";
-import type { StudyView } from "../viewer/study_values";
 import { patchCorners } from "../viewer/study_values_decoder";
-import {
-  buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer,
-  skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, nearestMeshDistance, setHighlightLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline,
-  type BandFeature, type InspectLayerFile, type MaxVolumeAppearance, type SetLabel, type TestSurfacesPart, type ViewTargetPart, type ViewTargetShade, type VolumeOutline,
-} from "../viewer/layers";
+import { buildingMassingLayer, massingOutsideLayer, massingReceivedLayer, massingRoomLayer, carvedByCriterionLayer, carvedVoxelsLayer, contextLayer, envelopeLayer, inspectSurfacesLayer, keptColumnTops, keptVoxelColouring, keptVoxelsLayer, maxVolumeLayer, skippedSurfacesLayer, skyDomeLayer, baseVolumeLayer, splitScorePoints, studyValuesLayer, sunPathLayer, sunStudyLayer, nearestMeshDistance, setHighlightLayer, terrainLayer, testSurfacesLayer, viewBandLayer, viewTargetsLayer, volumeOutline, type BandFeature, type SetLabel, type TestSurfacesPart, type VolumeOutline } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
 import type { Point3 } from "../viewer/local_origin";
-import { DEFAULT_SKY_DOME_OPACITY, ViewerScene, type CameraState, type CameraView, type GroundAid, type LayerName, type PointerRay, type ViewportTheme } from "../viewer/scene";
-import { voxelCentres, type ScorePoints } from "../viewer/score_points_decoder";
-import type { Hemisphere } from "../viewer/sky_dome";
-import { sunPathLegend, sunPathObjects, type SunPathWithNorth } from "../viewer/sun_path";
+import { DEFAULT_SKY_DOME_OPACITY, ViewerScene, type CameraState, type GroundAid, type LayerName, type PointerRay, type ViewportTheme } from "../viewer/scene";
+import { voxelCentres } from "../viewer/score_points_decoder";
+import { sunPathLegend, sunPathObjects } from "../viewer/sun_path";
 import { sunStudyObjects } from "../viewer/sun_study";
-import { squareUnderRay, type ViewBand } from "../viewer/view_band";
+import { squareUnderRay } from "../viewer/view_band";
 import { squareRanges } from "../viewer/view_squares";
-import type { SunStudyView } from "../viewer/sun_study";
 import { useAppTheme } from "../theme/app_theme";
 import { AxisGizmo } from "./AxisGizmo";
 import { Compass } from "./Compass";
@@ -45,67 +37,11 @@ import { LayersMenu, type LayersMenuEntry, type LayersMenuPart } from "./LayersM
 import { Legend, type LegendContent } from "./Legend";
 import { ScaleBar } from "./ScaleBar";
 import { useKeyedValue } from "../hooks/use_keyed_value";
+import { COVERED_LEFT_VARIABLE, leftInsetOf, overlayInsetOf, watchPanelsCoveringView } from "./panels_over_view";
 import { useSceneLayers } from "./use_scene_layers";
 import { rememberedGroundAid, ViewToolbar } from "./ViewToolbar";
+import { NO_VIEWER_RESULTS, type CriterionSwatch, type JoinedFile, type SetUse, type ViewerPaneProps } from "./viewer_pane_types";
 import "./overlays.css";
-
-const PANELS_COVERING_VIEW = "[data-covers-view-left], .workspace-panel";
-// What the overlays along the bottom (Simulate's legend) keep clear of: the panels, and the popover of a study's settings beside
-// them, which the framing does not count (the picture does not move when a popover opens).
-const PANELS_COVERING_OVERLAYS = `${PANELS_COVERING_VIEW}, .study-popover`;
-/** The CSS variable on the viewer pane: how many pixels of its left side those panels cover (overlays.css, .target-legend). */
-export const COVERED_LEFT_VARIABLE = "--viewer-covered-left";
-
-/** How many pixels of *view*'s left side the panels found by *selector* lie over; a panel beside the view, or in its right half, covers nothing. */
-function insetOf(view: HTMLElement, selector: string): number {
-  const viewRect = view.getBoundingClientRect();
-  let inset = 0;
-  for (const panel of document.querySelectorAll<HTMLElement>(selector)) {
-    if (panel.hidden) continue;
-    const rect = panel.getBoundingClientRect();
-    if (rect.width === 0 || rect.bottom <= viewRect.top || rect.top >= viewRect.bottom || rect.left > viewRect.left + viewRect.width / 2) continue;
-    inset = Math.max(inset, rect.right - viewRect.left);
-  }
-  return inset;
-}
-
-/**
- * How many pixels of *view*'s left side a panel lies over: a floating panel marked data-covers-view-left (Simulate's studies, Inspect's
- * files), or the step panel when a narrow window lays it over the view.
- */
-export function leftInsetOf(view: HTMLElement): number {
-  return insetOf(view, PANELS_COVERING_VIEW);
-}
-
-/**
- * Calls *changed*, at most once a frame, when what the panels cover of *view* may have changed: the view or a panel resized, a panel
- * opened, closed or shown (another workspace). Returns the function that stops watching.
- */
-export function watchPanelsCoveringView(view: HTMLElement, changed: () => void): () => void {
-  let frame: number | null = null;
-  const queue = () => {
-    if (frame === null) frame = requestAnimationFrame(() => { frame = null; changed(); });
-  };
-  // Every browser the app supports has ResizeObserver; the test environment (jsdom) does not, and there only the mutations are watched
-  const resizes = typeof ResizeObserver === "function" ? new ResizeObserver(queue) : null;
-  const watched = new Set<Element>();
-  const watchPanels = () => {
-    for (const panel of document.querySelectorAll(PANELS_COVERING_VIEW)) {
-      if (watched.has(panel)) continue;
-      watched.add(panel);
-      resizes?.observe(panel);
-    }
-  };
-  resizes?.observe(view);
-  watchPanels();
-  const mutations = new MutationObserver(() => { watchPanels(); queue(); });
-  mutations.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
-  return () => {
-    mutations.disconnect();
-    resizes?.disconnect();
-    if (frame !== null) cancelAnimationFrame(frame);
-  };
-}
 
 const SKY_DOME_HIDDEN_KEY = "usc.skyDomeHidden";
 
@@ -133,233 +69,6 @@ export function skippedSurfacesLine({ surface_count, surfaces }: SkippedSurfaces
   for (const { reason } of surfaces) counts.set(reason, (counts.get(reason) ?? 0) + 1);
   const why = [...counts].map(([reason, count]) => `${count} ${messages.skippedSurfaceReasons[reason] ?? reason}`).join(", ");
   return messages.skippedSurfacesLine(surfaces.length, surface_count, why);
-}
-
-/** What the runs have produced for the view; each is null until its stage has written it. */
-export interface ViewerResults {
-  scorePoints: ScorePoints | null;
-  carving: RunSummary["carving"];
-  skyDome: SkyDome | null;
-  /** The test surfaces of the criterion shown that the run left out; null when it left none out. */
-  skippedSurfaces: SkippedSurfaces | null;
-  envelope: THREE.BufferGeometry | null;
-  massing: THREE.BufferGeometry | null;
-  /** The part of the form FAR asks that lies outside the envelope (Develop); null or absent when there is none. */
-  massingOutside?: THREE.BufferGeometry | null;
-  /** The modules of the envelope the form leaves unused (Develop); null or absent when there are none. */
-  massingRoom?: THREE.BufferGeometry | null;
-  /** The floors received from sites short of FAR (Develop); null or absent when there are none. */
-  massingReceived?: THREE.BufferGeometry | null;
-  /** Which criterion removed each voxel; null with fewer than two criteria on, or until every one has run. */
-  carvedByCriterion: CarvedByCriterion | null;
-}
-
-export const NO_VIEWER_RESULTS: ViewerResults = { scorePoints: null, carving: null, skyDome: null, skippedSurfaces: null, envelope: null, massing: null, carvedByCriterion: null };
-
-/** What the carved-by-criterion layer and its legend need of a criterion. */
-export interface CriterionSwatch {
-  id: string;
-  name: string;
-  colour: string;       // "#RRGGBB"
-}
-
-// The surface sets as the criterion in question uses them, which steps/surface_set_drawing.ts works out.
-/** How the criterion in question uses a set. "plain": there is no criterion in question. */
-export type SetUse = "test_surface" | "view_target" | "unused" | "plain";
-
-export interface SurfaceSetRow {
-  file: string;
-  /** The name the app shows for the set. */
-  name: string;
-  use: SetUse;
-  shown: boolean;
-}
-
-/** A set joined in one of the drawing's geometries, with how many of its triangles are the set's. */
-export interface JoinedFile {
-  file: string;
-  triangles: number;
-}
-
-/** The set whose row is pointed at in a list, with its mesh. */
-export interface PointedSet {
-  file: string;
-  geometry: THREE.BufferGeometry;
-}
-
-export interface SurfaceSetsDrawing {
-  /** The sets, in the order of the sets given. */
-  rows: SurfaceSetRow[];
-  /** The criterion in question; null when there is none. */
-  criterion: { id: string; name: string; colour: string } | null;
-  /** The shown test surfaces of the criterion, joined. */
-  used: THREE.BufferGeometry | null;
-  /** The shown sets the criterion does not use, joined. */
-  unused: THREE.BufferGeometry | null;
-  /** Every shown set, joined, when there is no criterion in question. */
-  plain: THREE.BufferGeometry | null;
-  /** The shown view targets of the criterion, in the order of the sets given. */
-  targetFiles: string[];
-  /** The sets joined in used, unused and plain, in the order they were joined; a set without a mesh is not among them. */
-  joinedFiles: { used: JoinedFile[]; unused: JoinedFile[]; plain: JoinedFile[] };
-}
-
-/**
- * The targets of the shown Views criterion, drawn in the slot "view_targets", shown and hidden with the Surface sets entry: its *parts*
- * (the meshes of the sets it picks that are ticked, in the criterion's colour) as outlines and, with the criterion's carving, its *shades*
- * (the patches of each target and the share of each still seen), which the Surface sets entry offers to show in their place, as for the
- * features' squares. *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'.
- */
-export interface ViewTargets {
-  parts: ViewTargetPart[];
-  shades?: ViewTargetShade[];
-  criterionId: string;
-}
-
-/** What Inspect shows: the files as the surface orientation layer draws them, and what the view reports back. */
-export interface InspectView {
-  files: InspectLayerFile[];
-  arrows: boolean;
-  /** A click on a surface of a file. */
-  onSurfaceClick: (fileName: string, surface: number) => void;
-  /** The box to bring into view (local coordinates); a new *request* number moves the camera, the same one does not. */
-  frame: { min: Point3; max: Point3; request: number } | null;
-}
-
-/**
- * The view features being painted (Inputs shows the Distant features section). *painter* gives the element that draws and works the band in the
- * scene (view_features/use_band_painting.ts) and tells the band to put in the slot "view_features"; *skylineSources* are the layers the
- * band's grey picture shows (the maximum volume, the context, the terrain).
- */
-export interface ViewPainting {
-  fade: boolean;
-  painter: (scene: ViewerScene, skylineSources: readonly (THREE.Object3D | null)[], onBand: (band: THREE.Object3D | null) => void) => ReactNode;
-}
-
-/** The view on screen for a picture of the given shape (width over height). */
-export type PictureView = (aspect: number) => CameraView;
-
-export interface ViewerPaneProps {
-  /** Filled with what gives the view on screen for a picture of the given shape (the project report's), while there is a 3D view. */
-  pictureViewRef?: Ref<PictureView>;
-  maxVolume: THREE.BufferGeometry | null;
-  /** The part of the maximum volume below the base heights: drawn solid, the rest dotted. */
-  baseVolume?: THREE.BufferGeometry | null;
-  /** The project's surface sets, each with how the criterion in question uses it, and the ticked ones joined by use (one row each in Layers). */
-  surfaceSets: SurfaceSetsDrawing;
-  /** The sets whose rows were ticked or unticked in the layers menu, by file (the pane does not keep which are shown). */
-  onSurfaceSetsShownChange?: (files: readonly string[], shown: boolean) => void;
-  /** The set whose row is pointed at in a list: drawn in magenta whatever its tick; null when none is. */
-  pointedSet?: PointedSet | null;
-  /** The site or block whose row is pointed at, drawn in the same magenta; null when none is. */
-  pointedShape?: THREE.BufferGeometry | null;
-  /** The pointer or the focus entered a set's row in the layers menu (its file), or left it (null). */
-  onSurfaceSetPointed?: (file: string | null) => void;
-  /** The criteria that are on, for the colours and names of the carved-by-criterion layer. */
-  criteria?: readonly CriterionSwatch[];
-  /** The existing surroundings and the terrain, when the project has them. */
-  context?: THREE.BufferGeometry | null;
-  terrain?: THREE.BufferGeometry | null;
-  /** The sun path of the stored settings; it turns by the North shown since (*northDegrees*), as the compass ring does. */
-  sunPath: SunPathWithNorth | null;
-  /**
-   * Where the sun path and the sky dome are drawn, and the compass ring lies: around the maximum volume and the test surfaces
-   * together.
-   */
-  hemisphere: Hemisphere | null;
-  maxVolumeAppearance: MaxVolumeAppearance;
-  /** The layers the open step shows; a change of step brings these back. */
-  shownByDefault: readonly LayerName[];
-  northDegrees: number;
-  /** Changing this number frames everything visible (the inputs changed). */
-  framingRequest: number;
-  /** Shown in the middle of the view, over the grid (the empty state). */
-  centreContent: ReactNode;
-  results?: ViewerResults;
-  /** The local origin the score points are placed in, as the meshes are. */
-  localOrigin?: Point3;
-  /** Result layers drawn dimmed: out of date, or waiting for the run under way. */
-  dimmedLayers?: readonly LayerName[];
-  /** Result layers listed in the layers menu without data: the last run stopped before their stage. */
-  missingLayers?: readonly LayerName[];
-  /** What the layers menu says under a missing layer, where it is not the run stopping before its stage (Simulate's sky dome). */
-  missingLayerNotes?: Partial<Record<LayerName, string>>;
-  /** How far the run under way is, 0 to 1; null without a run. */
-  runProgress?: number | null;
-  /**
-   * Whether the sky dome shown is the analysis' (Envelope), whose choice to hide it is remembered on this computer and applies; false
-   * for Simulate's study dome, which neither reads nor writes that choice. Absent: true.
-   */
-  skyDomeChoiceRemembered?: boolean;
-  /** The legend says what the massing's parts are (Develop): this form, the room left, the floors cut by the envelope. */
-  massingLegend?: boolean;
-  /** Shown over the view (the run report). A function is given the viewport theme (Simulate's legend colours follow it). */
-  overlayContent?: ReactNode | ((theme: ViewportTheme) => ReactNode);
-  /** The mode the form shows. */
-  mode?: string | null;
-  /** The analysis (preprocessing) is current: it was made in the mode the form shows. */
-  analysisCurrent?: boolean;
-  /** The sky dome legend's title for a dome that is not Design's (Simulate's study dome); Design's names the mode it was made in. */
-  skyDomeTitle?: string;
-  /** The base image's plane (workspace/use_base_image.ts makes, places and fades it); null: none. */
-  baseImage?: THREE.Object3D | null;
-  /** Where the base image lies: its plane is moved in place, so a new alignment draws the view again. */
-  baseImageAlignment?: Alignment | null;
-  /** The base image's opacity, 0 to 1, and the Layers menu's slider changing it; absent: 1 and nothing to change. */
-  baseImageOpacity?: number;
-  onBaseImageOpacityChange?: (opacity: number) => void;
-  /** The study Simulate shows, drawn as the study_values layer (dimmed when out of date); null for none. */
-  study?: StudyView | null;
-  /** The study selected in Simulate is out of date: the stamp shows, whether or not its values are drawn. */
-  studyOutOfDate?: boolean;
-  /** On the Out of date stamp, under its line: the run that brings the results up to date (Envelope only); null for none. */
-  stampAction?: ReactNode;
-  /** The line of the Out of date stamp: what brings the result up to date. */
-  outOfDateNote?: string;
-  /** The envelope is drawn see-through even without the building massing (Simulate's envelope). */
-  envelopeSeeThrough?: boolean;
-  /** Inspect: while set, the test surfaces are hidden and the surface orientation layer is shown in their place. */
-  inspect?: InspectView | null;
-  /** The sun tool: the sun path, the sun and its shadows; null: none. */
-  sunStudy?: SunStudyView | null;
-  /** The sun tool's button in the toolbar and, while open, its panel under it; null: no sun tool (no project open). */
-  sunTool?: { open: boolean; onToggle: () => void; panel: ReactNode } | null;
-  /**
-   * The features drawn on the band round the model (the layer "View features"): those the shown Views criterion picks or, for the
-   * other modes and in Simulate, those ticked "Blocks sun and sky"; the pane draws the band whenever it has squares, and the workspace
-   * decides what it holds (useViewBand). The one active in the Distant features section, if it is open, drawn stronger, and the project's other features
-   * (*unpicked*) at about a third of the strength; null: none. With the criterion's carving,
-   * also the features of its run with their squares (*runFeatures*) and the share of each square still seen (*shades*, keyed
-   * "column,row"; null: no test point sees it on an empty site): the layers menu then offers to show those in place of the features.
-   * *criterionId*: the criterion shown, whose choice between the two is kept apart from the others'. *startsHidden*: the layer is
-   * listed switched off until the user switches it on (the ticked features in Develop and Inspect). *ofObstacles*: the band of the
-   * features that block sun and sky, its fainter features (*unpicked*) those that do not, as the pointer says.
-   */
-  viewBand?: { features: BandFeature[]; unpicked?: BandFeature[]; band: ViewBand; activeId?: number; runFeatures?: BandFeature[];
-               shades?: Map<string, number | null>; criterionId?: string; startsHidden?: boolean; ofObstacles?: boolean } | null;
-  /**
-   * Set while there is no band but the project has painted features whose band is built on request (useViewBand): Backdrop's Distant
-   * features row can then be ticked, which calls it; null: no band to ask for.
-   */
-  requestViewBand?: (() => void) | null;
-  /** Why no band of distant features is drawn although some are painted; null or absent: none are painted, which the row says. */
-  viewBandNote?: string | null;
-  /** The targets of the shown Views criterion; null: none. */
-  viewTargets?: ViewTargets | null;
-  /** A tool drawn over the view that needs the scene (drawing and editing sites, sites/SiteEditor.tsx); null: none. */
-  sceneTool?: ((scene: ViewerScene) => ReactNode) | null;
-  /**
-   * The test surfaces of one criterion cut at an elevation (local coordinates, m): in its colour at and above, grey below, for a view
-   * criterion that counts its test points from a height; applied while that criterion is the one in question; null: none cut.
-   */
-  testSurfacesCut?: { groupId: string; z: number } | null;
-  /**
-   * The view features being painted (Inputs shows the Distant features section): the band is drawn with its grid and grey picture whatever the mode
-   * (by the painter), its Layers row shown and locked, without Still seen; the sky dome and the sun path, which stand on the band's
-   * circle, hidden and locked; the context and the terrain dimmed while *fade*. The choices of the Layers menu are kept, and come back
-   * when the painting ends. Null or absent: not painting.
-   */
-  painting?: ViewPainting | null;
 }
 
 const NO_CAMERA: CameraState = { yawDegrees: 0, elevationDegrees: 90, metresPerPixel: 0 };
@@ -437,7 +146,7 @@ export function ViewerPane({ maxVolume, baseVolume = null, surfaceSets, onSurfac
     const stopListening = viewer.onCameraChange(setCamera);
     // The width the panels and a study's popover cover, for the legend to keep clear of (the camera's framing is apart)
     const pane = container.current!.parentElement!;
-    const coverOverlays = () => pane.style.setProperty(COVERED_LEFT_VARIABLE, `${Math.round(insetOf(container.current!, PANELS_COVERING_OVERLAYS))}px`);
+    const coverOverlays = () => pane.style.setProperty(COVERED_LEFT_VARIABLE, `${Math.round(overlayInsetOf(container.current!))}px`);
     coverOverlays();
     const stopWatchingOverlays = watchPanelsCoveringView(container.current!, coverOverlays);
     viewer.setLeftInsetSource(() => leftInsetOf(container.current!));

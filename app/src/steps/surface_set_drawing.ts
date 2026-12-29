@@ -3,7 +3,7 @@
 // date mark says that the two differ.
 import type * as THREE from "three";
 import type { CriterionEntry, InputFileInfo } from "../api_client/client";
-import type { JoinedFile, SetUse, SurfaceSetRow, SurfaceSetsDrawing } from "../viewer_overlays/ViewerPane";
+import type { JoinedFile, SetUse, SurfaceSetRow, SurfaceSetsDrawing } from "../viewer_overlays/viewer_pane_types";
 import { joinedGeometryOf } from "./input_meshes";
 
 /** The view targets *criterion* looks at: none unless it is a Views criterion looking at targets (the picks of the other kind are

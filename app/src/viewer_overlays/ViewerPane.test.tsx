@@ -13,7 +13,9 @@ import { FakeViewerScene, pretendTheBrowserHasWebGl } from "../viewer/fake_scene
 import { click, movePointer, renderForTest, type, type RenderedOverlay } from "./render_for_test";
 import { FAINT_SET_OPACITY, type InspectLayerFile } from "../viewer/layers";
 import { layerHooks } from "../viewer/layer_hooks";
-import { leftInsetOf, NO_VIEWER_RESULTS, skippedSurfacesLine, ViewerPane, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./ViewerPane";
+import { NO_VIEWER_RESULTS, type InspectView, type SurfaceSetsDrawing, type ViewerPaneProps, type ViewPainting } from "./viewer_pane_types";
+import { leftInsetOf } from "./panels_over_view";
+import { skippedSurfacesLine, ViewerPane } from "./ViewerPane";
 import type { BandPainting } from "../view_features/painting";
 import { BandPainter } from "../view_features/use_band_painting";
 
