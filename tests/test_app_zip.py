@@ -86,9 +86,13 @@ def test_the_linux_scripts_are_executable_and_keep_unix_line_endings_in_the_arch
 
 
 def test_the_downloads_are_built_from_the_tag_of_the_released_version():
-    assert build_app_zip.tag_of("0.13.0") == "v0.13.0"
+    assert build_app_zip.tag_of("0.13.0", last_release="0.13.0") == "v0.13.0"
 
 
 def test_between_releases_there_is_no_tag_to_build_from_and_the_message_says_what_to_do():
-    with pytest.raises(SystemExit, match=r"0\.14\.0\.dev0 is not a release.*--ref"):
-        build_app_zip.tag_of("0.14.0.dev0")
+    with pytest.raises(SystemExit, match=r"0\.13\.1 is not a release.*--ref v0\.13\.0"):
+        build_app_zip.tag_of("0.13.1", last_release="0.13.0")
+
+
+def test_the_last_release_is_the_one_the_citation_file_names():
+    assert f'version: "{build_app_zip.last_release()}"' in (REPOSITORY / "CITATION.cff").read_text(encoding="utf-8")

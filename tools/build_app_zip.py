@@ -13,6 +13,7 @@ keeps the scripts executable, which a zip extracted on Linux often does not. The
 releases/latest/download/<name>, so every release needs both files under these names.
 """
 import argparse
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -26,11 +27,18 @@ APP_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.bat", "start-urbansolarcarve
 LINUX_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.sh", "start-urbansolarcarver.sh")
 
 
-def tag_of(version: str) -> str:
-    """The tag of a released *version*: "v0.12.0"; SystemExit for a development version, which has no tag."""
-    if ".dev" in version:
-        raise SystemExit(f"pyproject.toml is at {version}, and {version} is not a release: name the tag to build from, --ref v0.12.0")
+def tag_of(version: str, last_release: str) -> str:
+    """The tag of a released *version*: "v0.12.0"; SystemExit for a version between two releases, which has no tag."""
+    if version != last_release:
+        raise SystemExit(f"pyproject.toml is at {version}, and {version} is not a release: name the tag to build from, "
+                         f"--ref v{last_release}")
     return f"v{version}"
+
+
+def last_release() -> str:
+    """The version of the last release, which CITATION.cff names."""
+    citation = (REPOSITORY / "CITATION.cff").read_text(encoding="utf-8")
+    return re.search(r'^version:\s*"([^"]+)"', citation, re.MULTILINE).group(1)
 
 
 def pyproject_version() -> str:
@@ -60,7 +68,7 @@ def main() -> None:
     parser.add_argument("--ref", help="the tag, branch or commit to build from (default: the tag of the pyproject.toml version)")
     parser.add_argument("--output-folder", type=Path, default=REPOSITORY / "build")
     arguments = parser.parse_args()
-    ref = arguments.ref or tag_of(pyproject_version())
+    ref = arguments.ref or tag_of(pyproject_version(), last_release())
     for written in (build_app_zip(ref, arguments.output_folder / ZIP_NAME),
                     build_linux_archive(ref, arguments.output_folder / LINUX_ARCHIVE_NAME)):
         print(f"{written} ({written.stat().st_size / 1e6:.1f} MB)")
