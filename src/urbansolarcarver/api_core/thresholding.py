@@ -10,38 +10,32 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Optional, Union, overload
+from typing import TYPE_CHECKING, Optional, Union, overload
 import numpy as np
 from ..load_config import user_config
 from ..errors import StageChainError
 from ..pydantic_schemas import ThresholdingManifest, ThresholdSpec
 from ..run_context import Issue, RunContext, report_issue, report_progress, stage_context
-from ..column_postprocessing import carve_above_scores, limit_column_slope
-from ..mode_registry import MODES
-from ..compute_device import resolve_compute_device
-from ..context_geometry import context_occupancy
-from ..io import load_optional_mesh
 from ..performance_measure import PerformanceMeasure
 from ..view_curve import bins_of, candidate_cutoffs, view_kept_per_candidate, volume_kept_per_candidate
 from ..view_measure import ViewMeasure, view_summary
-
-if TYPE_CHECKING:
-    from .preprocessing import PreprocessingResult
-from ..stage_settings import (
-    RunOptions, ThresholdingSettings, applied_smoothing_radius_m, requested_smoothing_radius_m,
-)
+from ..stage_settings import RunOptions, ThresholdingSettings
 from ._performance_readout import (
-    EarlierCurve, curve_key, cutoff_carving_nothing, cutoff_keeping, earlier_curve, figures_at, parts_of, performance_block,
-    performance_curve,
+    EarlierCurve, Taken, curve_key, cutoff_carving_nothing, cutoff_keeping, earlier_curve, figures_at, parts_of,
+    performance_block, performance_curve,
 )
-from ._util import _resolve_cfg, asked_percent, ensure_diag, load_occupancy, percent_below
+from ._util import _resolve_cfg, asked_percent, ensure_diag, percent_below
 from ._stage_io import (
     LoadedManifest, _manifest_path_of, begin_stage, commit_manifest, load_upstream, new_run_id, stored_path,
 )
-from ._diagnostics import (
-    ThresholdingPlotInputs, score_statistics, warn_score_anomalies,
-    write_thresholding_diagnostics,
+from ._diagnostics import ThresholdingPlotInputs, write_thresholding_diagnostics
+from ._threshold_shared import (
+    PROGRESS_UNITS, Carving, Criterion, Masking, Masks, Voxels, apply_score_smoothing, carve_at_cutoff, carves_everything,
+    carves_nothing, load_scores, load_voxels, run_summary, warn_of_cutoff,
 )
+
+if TYPE_CHECKING:
+    from .preprocessing import PreprocessingResult
 
 # Everything thresholding writes into its folder, besides manifest.json.
 _THRESHOLDING_OUTPUTS = (
@@ -81,97 +75,8 @@ class ThresholdingResult:
     def __fspath__(self) -> str:
         return str(self.manifest_path)
 
-def _apply_score_smoothing(raw, kind, voxel_size, score_smoothing, occ=None):
-    """Gaussian-blur the continuous score volume before thresholding.
-
-    Smooths resolution-dependent noise so the binary mask (and carved mesh)
-    is cleaner at fine voxel sizes.  Only applied to weighted-score modes;
-    violation-count modes (time-based, tilted_plane) are left untouched.
-
-    With an occupancy grid *occ*, the blur is a normalized convolution over
-    occupied voxels only: G*(s·occ) / G*occ, and empty cells are set to 0.
-    Empty cells carry the scores of every ray crossing the street or
-    courtyard in front of a facade; a plain blur would leak that air into
-    the building's boundary voxels.
-
-    ``score_smoothing``: None means auto (1.1 × voxel_size), 0 disables
-    smoothing, and a positive value is the radius in meters.  The radius is
-    used as the Gaussian sigma and clipped to 0.5-8 voxels (with a warning).
-
-    Returns (scores, applied, radius_m, sigma_voxels), where radius_m is the
-    radius after clipping.
-    """
-    if kind != "weighted_sum":
-        return raw, False, 0.0, 0.0
-
-    requested_m = requested_smoothing_radius_m(kind, voxel_size, score_smoothing)
-    if requested_m <= 0:
-        return raw, False, 0.0, 0.0
-
-    from scipy.ndimage import gaussian_filter
-    radius_m = applied_smoothing_radius_m(kind, voxel_size, score_smoothing)
-    sigma_voxels = radius_m / voxel_size
-    if radius_m != requested_m:
-        report_issue(
-            "smoothing_radius_clipped",
-            f"score_smoothing={requested_m:g} m is {requested_m / voxel_size:.2g} voxels; clipped to "
-            f"{sigma_voxels:g} voxels ({radius_m:g} m).",
-            radius_m=f"{radius_m:g}",
-        )
-    # A NaN or Inf score has no score mass (it is carved on its own, as check_finite_scores warns): it adds 0 to the blur of
-    # its neighbours and keeps its own value, instead of spreading to every voxel the kernel reaches.
-    finite = np.isfinite(raw)
-    blurred = np.where(finite, raw, 0.0).astype(np.float32)
-    if occ is None:
-        smoothed = gaussian_filter(blurred, sigma=sigma_voxels)
-        return np.where(finite, smoothed, raw).astype(np.float32), True, radius_m, sigma_voxels
-    w = occ.astype(np.float32)
-    num = gaussian_filter(np.where(occ, blurred, 0.0).astype(np.float32), sigma=sigma_voxels)
-    den = gaussian_filter(w, sigma=sigma_voxels)
-    smoothed = np.where(occ, num / np.maximum(den, 1e-12), 0.0)
-    return np.where(occ & ~finite, raw, smoothed).astype(np.float32), True, radius_m, sigma_voxels
-
-
-def _kept_voxels(path, origin, voxel_size: float, grid_shape, device_name: str):
-    """The cells of the grid whose centre lies inside the kept volume mesh at *path*, or None without one.
-
-    *origin* is the grid's lowest corner in the files' coordinates (the preprocessing manifest's ``origin``). The mesh is
-    moved by it before voxelizing, so far-off coordinates keep their precision. An empty file counts as none.
-    """
-    if path is None:
-        return None
-    mesh = load_optional_mesh(path, "kept_volume")
-    if mesh is None:
-        return None
-    if not mesh.is_watertight:
-        report_issue(
-            "kept_volume_not_closed",
-            "thresholding: the kept volume mesh is not closed (watertight), so the voxels kept where an open body "
-            "meets the grid may be too few or too many",
-        )
-    resolution = int(grid_shape[0])
-    if tuple(grid_shape) != (resolution,) * 3:
-        raise StageChainError(f"thresholding: a kept volume needs a cubic grid, not {tuple(grid_shape)}")
-    # Each body on its own: the parity rule would count the overlap of two bodies (two sites' prisms) as outside.
-    device = resolve_compute_device(device_name)
-    inside = np.zeros((resolution,) * 3, dtype=bool)
-    for body in mesh.split(only_watertight=False):
-        vertices = np.asarray(body.vertices, dtype=np.float64) - np.asarray(origin, dtype=np.float64)
-        inside |= context_occupancy(vertices, np.asarray(body.faces), np.zeros(3), voxel_size, resolution, device)
-    return inside
-
-
-class _Masks(NamedTuple):
-    """The masks one cutoff gives: after the comparison with the cutoff, after carve_above, and the final one."""
-    by_cutoff: np.ndarray
-    before_slope: np.ndarray
-    final: np.ndarray
-
-
 # The view kept counts as reached within this much: the open weights are summed in varying order.
 _VIEW_KEPT_TOLERANCE = 1e-9
-# Under the two view rules the curve trace is the first half of the stage's progress, the final measuring trace the second.
-_PROGRESS_UNITS = 1000
 # Under view_from_height the counted test points keep their whole view within this much.
 _COUNTED_VIEW_TOLERANCE = 1e-6
 # The part of a new performance curve in the stage's progress; the traces of the final masks have the rest (about their times
@@ -281,16 +186,6 @@ def _thinned(count: int, chosen: int) -> np.ndarray:
         return np.arange(count)
     steps = np.round(np.linspace(0, count - 1, _CURVE_POINTS - 1)).astype(np.int64)
     return np.union1d(steps, [chosen])
-
-
-def _resolve_threshold(spec: ThresholdSpec) -> float:
-    """The cutoff of a :class:`ThresholdSpec` that gives it as a number (``cutoff``).
-
-    The other methods find theirs in :func:`_run_thresholding`, from the performance or the view measured there.
-    """
-    if spec.method == "cutoff":
-        return float(spec.value)
-    raise ValueError(f"Unknown threshold method: {spec.method!r}")
 
 
 @overload
@@ -548,26 +443,6 @@ def thresholding(
             pre, out_path, context, previous, earlier)
 
 
-def _check_same_grid(pre: LoadedManifest, previous_pre: LoadedManifest, occ: np.ndarray) -> None:
-    """Raise StageChainError unless *previous_pre* (the preprocessing run of the
-    previous criterion) has the voxel grid of *pre*: voxel size, origin,
-    shape and occupancy (*occ* is the occupancy of *pre*)."""
-    a, b = pre.manifest, previous_pre.manifest
-    if a.voxel_size != b.voxel_size:
-        reason = f"voxel size {b.voxel_size:g} m, this run has {a.voxel_size:g} m"
-    elif not np.allclose(a.origin, b.origin, rtol=0.0, atol=1e-9):
-        reason = f"grid origin {tuple(b.origin)}, this run has {tuple(a.origin)}"
-    elif tuple(a.shape) != tuple(b.shape):
-        reason = f"grid shape {tuple(b.shape)}, this run has {tuple(a.shape)}"
-    elif not np.array_equal(occ, load_occupancy(previous_pre)):
-        reason = "another maximum volume (its occupied voxels differ from this run's)"
-    else:
-        return
-    raise StageChainError(
-        f"The previous criterion was built on a different grid: {reason}. Every criterion of a "
-        f"chain must share the max volume, context, terrain, voxel size and margin.")
-
-
 def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstream: LoadedManifest,
                       out_path: Path, context: RunContext,
                       previous: LoadedManifest | None = None,
@@ -581,135 +456,105 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     performance curve the run before left in that folder, or None; it is
     reused when only the threshold changed.
     """
-    t0_wall = time.perf_counter()
-    t0_cpu = time.process_time()
-    pre = upstream
-    pre_manifest, pre_manifest_path = pre.manifest, pre.manifest_path
-    scores_path = pre.resolve(pre_manifest.scores_path)
-    grid_shape = tuple(pre_manifest.shape)
-    kind = pre_manifest.scores_kind
+    t0_wall, t0_cpu = time.perf_counter(), time.process_time()
+    pre = upstream.manifest
+    raw = load_scores(upstream)
+    voxels = load_voxels(upstream, previous, settings, options)
 
-    # Load scores and check them against the manifest so a stale or mismatched
-    # artifact fails here with a clear message instead of deep in numpy.
-    if not scores_path.is_file():
-        raise StageChainError(
-            f"Scores file not found: {scores_path} (referenced by manifest "
-            f"{pre_manifest_path}). Re-run preprocessing."
-        )
-    raw = np.load(scores_path, allow_pickle=False)
-    if raw.ndim == 1:
-        raw = raw.reshape(grid_shape)
-    elif tuple(raw.shape) != grid_shape:
-        raise StageChainError(
-            f"Scores array shape {tuple(raw.shape)} does not match the grid shape "
-            f"{grid_shape} recorded in {pre_manifest_path}; the scores file and "
-            f"manifest are from different runs. Re-run preprocessing."
-        )
-
-    # Guard the consumer side too: thresholding can run standalone (CLI,
-    # Python) on a scores.npy that never went through this
-    # process's preprocessing, and `score <= thr` silently carves every
-    # NaN voxel.
-    warn_score_anomalies(raw, context="thresholding")
-
-    # Only occupied voxels can be kept or carved. Empty cells still hold
-    # score (rays cross streets and courtyards), and 60-80% of the total
-    # score mass can sit there, so every statistic below is taken over the
-    # building alone; otherwise the figures and the candidate cutoffs would
-    # depend on how much air the grid happens to contain.
-    occ = load_occupancy(pre)
-    max_volume = occ
-    if previous is not None:
-        previous_pre = load_upstream(previous.resolve(previous.manifest.upstream_manifest), "preprocessing")
-        _check_same_grid(pre, previous_pre, occ)
-        previous_mask_path = previous.resolve(previous.manifest.mask_path)
-        if not previous_mask_path.is_file():
-            raise StageChainError(
-                f"Mask not found: {previous_mask_path} (named by the previous criterion's "
-                f"manifest). Re-run thresholding of the previous criterion.")
-        # This criterion decides only among the voxels the previous one kept.
-        occ = occ & np.load(previous_mask_path, allow_pickle=False).astype(bool)
-    nothing_left = previous is not None and not occ.any()
-    if nothing_left:
-        report_issue(
-            "nothing_left_to_carve",
-            "thresholding: the previous criterion kept no voxel, so this criterion has nothing to "
-            "decide; the mask is empty",
-        )
-    # The kept volume: its voxels are never carved, and the cutoff is taken over the others (`decide`).
-    kept_cells = _kept_voxels(settings.kept_volume_path, pre_manifest.origin, pre_manifest.voxel_size, grid_shape,
-                              options.device)
-    kept_voxels = np.zeros(grid_shape, dtype=bool) if kept_cells is None else occ & kept_cells
-    decide = occ & ~kept_voxels
-    all_kept = bool(kept_voxels.any()) and not decide.any()
-    if all_kept:
-        report_issue(
-            "nothing_left_to_decide",
-            "thresholding: the kept volume holds every occupied voxel, so there is nothing left to decide; "
-            "the mask is the whole maximum volume",
-        )
-    no_decision = nothing_left or all_kept
-
-    effective = settings.effective_values(pre_manifest.mode, pre_manifest.voxel_size)
-    spec = ThresholdSpec.model_validate(effective["threshold"])
-    # view_from_height cuts the height field, not the scores: neither is smoothed.
-    height_rule = spec.method == "view_from_height"
-    raw, _smooth_applied, _smooth_radius_m, _sigma_voxels = _apply_score_smoothing(
-        raw, kind, pre_manifest.voxel_size, 0.0 if height_rule else settings.score_smoothing, occ=occ
-    )
-
-    scores = raw.astype(np.float32, copy=False)
-    occ_scores = scores[occ]
-    # The values the cutoff is compared with: the scores, or under view_from_height the height field.
-    cut_values = _load_view_heights(pre, grid_shape) if height_rule else scores.reshape(grid_shape)
-    if kind == "violation_count" and spec.method != "cutoff":
+    effective = settings.effective_values(pre.mode, pre.voxel_size)
+    threshold = ThresholdSpec.model_validate(effective["threshold"])
+    if pre.scores_kind == "violation_count" and threshold.method != "cutoff":
         raise ValueError(
-            f"Scores in {scores_path} are violation counts (preprocessing mode "
-            f"'{pre_manifest.mode}'), but the config requests threshold method "
-            f"'{spec.method}'. Use a numeric threshold (a raw-score cutoff) "
+            f"Scores in {upstream.resolve(pre.scores_path)} are violation counts (preprocessing mode "
+            f"'{pre.mode}'), but the config requests threshold method "
+            f"'{threshold.method}'. Use a numeric threshold (a raw-score cutoff) "
             f"or match the config mode to the preprocessing run."
         )
-    # With carve_above, each voxel goes at the cutoff of the lowest
-    # carved run below it; comparing that value with the cutoff gives the
-    # mask after carve_above.
-    # With no voxel left to decide about there is nothing to resolve a cutoff
-    # from or to carve: the mask stays empty.
-    # A kept voxel never starts a carved run: its score is -inf for the column scan.
-    carve_above = effective["carve_above"] and not no_decision
-    run_scores = cut_values
-    if kept_voxels.any():
-        run_scores = np.where(kept_voxels, np.float32(-np.inf), run_scores)
-    removal_scores = (carve_above_scores(run_scores, occ, effective["carve_above_min_consecutive"])
-                      if carve_above else None)
-    max_slope = effective["max_slope_deg"]
+    # view_from_height cuts a field of heights, not the scores: then neither is smoothed.
+    heights = _load_view_heights(upstream, tuple(pre.shape)) if threshold.method == "view_from_height" else None
+    scores, smoothing = apply_score_smoothing(
+        raw, pre.scores_kind, pre.voxel_size, settings.score_smoothing if heights is None else 0.0, voxels.received)
+    scores = scores.astype(np.float32, copy=False)
+    masking = Masking.of(voxels, scores if heights is None else heights, effective)
+    # For tools that show the cutoff against the values it is applied to (the histogram of the app).
+    compared_path = out_path / "scores_compared_with_cutoff.npy"
+    np.save(compared_path, masking.compared, allow_pickle=False)
 
-    def mask_at(cutoff: float) -> _Masks:
-        """The mask a cutoff gives: the comparison with the cutoff, then carve_above, then the slope limit.
+    criterion = Criterion(upstream, previous, settings, options, effective, threshold, voxels, masking, out_path)
+    if pre.mode == "view":
+        carving = _carve_view(criterion)
+    elif pre.scores_kind == "weighted_sum":
+        carving = _carve_weighted(criterion, earlier)
+    else:
+        carving = carve_at_cutoff(criterion)
 
-        Empty cells are False: there is nothing to keep. Column post-processing belongs to the mask, so that mask.npy
-        and the retention reported below describe the envelope that gets exported. The slope limit turns cliffs and
-        spires left by per-voxel cutoffs into ramps.
-        """
-        by_cutoff = (occ if all_kept else occ & (cut_values <= cutoff)) | kept_voxels
-        before_slope = (occ & (removal_scores <= cutoff)) | kept_voxels if carve_above else by_cutoff
-        final = before_slope
-        if max_slope is not None and not no_decision:
-            final = limit_column_slope(before_slope, occ, max_slope) | kept_voxels
-        return _Masks(by_cutoff, before_slope, final)
+    mask_path = out_path / "mask.npy"
+    np.save(mask_path, carving.masks.final, allow_pickle=False)
+    summary = run_summary(criterion, scores, smoothing, carving)
+    summary["timings"] = {
+        "wall_seconds": float(time.perf_counter() - t0_wall),
+        "cpu_seconds": float(time.process_time() - t0_cpu),
+    }
+    # One diagnostic file per stage; the writer also draws the histogram
+    # with the threshold line when diagnostic plots are enabled.
+    write_thresholding_diagnostics(
+        summary, ensure_diag(out_path),
+        ThresholdingPlotInputs(
+            occupied_scores=masking.values[voxels.received], threshold_value=carving.value, method=threshold.method,
+            score_unit=carving.value_unit or summary["score_unit"]),
+        options.diagnostic_plots and not voxels.nothing_left,
+    )
 
-    # The values the cutoff is applied to, for tools that show the cutoff
-    # against them (the UI histogram). Saved before the slope limit, which
-    # removes voxels without looking at scores.
-    compared_with_cutoff = (cut_values if removal_scores is None
-                            else removal_scores).astype(np.float32, copy=False)
-    compared_with_cutoff_path = out_path / "scores_compared_with_cutoff.npy"
-    np.save(compared_with_cutoff_path, compared_with_cutoff, allow_pickle=False)
+    # Manifest last (see begin_stage at the start).
+    run_id = new_run_id()
+    commit_manifest(out_path, ThresholdingManifest(
+        run_id=run_id,
+        mask_path=stored_path(mask_path, out_path),
+        scores_compared_with_cutoff_path=stored_path(compared_path, out_path),
+        upstream_manifest=stored_path(upstream.manifest_path, out_path),
+        upstream_run_id=pre.run_id,
+        resolved_threshold=threshold,
+        score_smoothing_m=smoothing.radius_m,
+        max_slope_deg=masking.max_slope_deg,
+        after_manifest=None if previous is None else stored_path(previous.manifest_path, out_path),
+        after_run_id=None if previous is None else previous.manifest.run_id,
+        kept_volume_path=settings.kept_volume_path if voxels.has_kept_volume else None,
+        view_cells_open_path=(None if carving.view_cells_open_path is None
+                              else stored_path(carving.view_cells_open_path, out_path)),
+    ))
+
+    return ThresholdingResult(
+        out_dir=out_path,
+        mask_path=mask_path,
+        run_id=run_id,
+        upstream_run_id=pre.run_id,
+        upstream_manifest=upstream.manifest_path,
+        threshold_method=threshold.method,
+        threshold_value=carving.value,
+        voxels_kept=summary["voxels_kept"],
+        voxels_removed=summary["voxels_removed"],
+        retention_pct=summary["retention_pct"],
+        issues=context.issues_of("thresholding"),
+        performance=carving.performance,
+        volume=carving.volume,
+    )
+
+
+def _carve_view(criterion: Criterion) -> Carving:
+    """The carving of a view criterion under any of its rules, and the view it keeps."""
+    pre, options, spec, voxels, masking = (
+        criterion.pre, criterion.options, criterion.threshold, criterion.voxels, criterion.masking)
+    pre_manifest, grid_shape = pre.manifest, tuple(pre.manifest.shape)
+    occ, kept_voxels, decide = voxels.received, voxels.protected, voxels.decide
+    no_decision, compared_with_cutoff = voxels.nothing_to_decide, masking.compared
+    max_slope = masking.max_slope_deg
+    height_rule = spec.method == "view_from_height"
     points_top_m = pre_manifest.view_points_top_m
 
     # The view mode measures the view kept for every method. Under the two view rules one trace gives the view kept at
     # every candidate cutoff (the curve) and the view at the start; view_kept reads its cutoff from it.
-    view_measure = _load_view_measure(pre) if pre_manifest.mode == "view" else None
-    curve_rule = view_measure is not None and spec.method in ("view_kept", "view_from_height")
+    view_measure = _load_view_measure(pre)
+    curve_rule = spec.method in ("view_kept", "view_from_height")
     last_units = [0]
 
     def half_of_progress(half: int):
@@ -719,36 +564,35 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             return None
 
         def report(share):
-            last_units[0] = max(last_units[0], int(_PROGRESS_UNITS * (half + share) / 2))
-            report_progress(last_units[0], _PROGRESS_UNITS)
+            last_units[0] = max(last_units[0], int(PROGRESS_UNITS * (half + share) / 2))
+            report_progress(last_units[0], PROGRESS_UNITS)
         return report
 
     candidates = np.zeros(0, dtype=np.float32)
     histogram = curve_heights = None
-    if view_measure is not None:
-        # Preprocessing measured the empty site; a measure written before it did is measured here, silently under the
-        # two rules so that their bar does not restart.
-        open_empty = (view_measure.open_empty if view_measure.open_empty is not None
-                      else view_measure.open_weight(np.zeros(grid_shape, dtype=np.uint8), device=options.device,
-                                                    progress=(lambda share: None) if curve_rule else None))
-        open_empty_total = float(open_empty.sum())
-        if curve_rule and not no_decision and open_empty_total > 0.0:
-            if height_rule:
-                # A height h keeps the voxels at or below the float32 just below it.
-                curve_heights = _curve_heights(points_top_m, float(spec.value))
-                candidates = np.nextafter(curve_heights.astype(np.float32), np.float32(-np.inf))
-            else:
-                candidates = candidate_cutoffs(compared_with_cutoff[decide])
-        if candidates.size:
-            # The field the cut compares; a voxel of the kept volume is never carved, so its sight lines never open.
-            field = np.where(kept_voxels, np.float32(-np.inf), compared_with_cutoff)
-            histogram, open_start = view_measure.open_curve(
-                bins_of(field, occ, candidates), len(candidates) + 1, device=options.device,
-                progress=half_of_progress(0))
-            view_kept_at = view_kept_per_candidate(histogram, open_empty_total)
-            volume_kept_at = volume_kept_per_candidate(field, occ, candidates)
+    # Preprocessing measured the empty site; a measure written before it did is measured here, silently under the
+    # two rules so that their bar does not restart.
+    open_empty = (view_measure.open_empty if view_measure.open_empty is not None
+                  else view_measure.open_weight(np.zeros(grid_shape, dtype=np.uint8), device=options.device,
+                                                progress=(lambda share: None) if curve_rule else None))
+    open_empty_total = float(open_empty.sum())
+    if curve_rule and not no_decision and open_empty_total > 0.0:
+        if height_rule:
+            # A height h keeps the voxels at or below the float32 just below it.
+            curve_heights = _curve_heights(points_top_m, float(spec.value))
+            candidates = np.nextafter(curve_heights.astype(np.float32), np.float32(-np.inf))
         else:
-            open_start = view_measure.open_weight(occ, device=options.device, progress=half_of_progress(0))
+            candidates = candidate_cutoffs(compared_with_cutoff[decide])
+    if candidates.size:
+        # The field the cut compares; a voxel of the kept volume is never carved, so its sight lines never open.
+        field = np.where(kept_voxels, np.float32(-np.inf), compared_with_cutoff)
+        histogram, open_start = view_measure.open_curve(
+            bins_of(field, occ, candidates), len(candidates) + 1, device=options.device,
+            progress=half_of_progress(0))
+        view_kept_at = view_kept_per_candidate(histogram, open_empty_total)
+        volume_kept_at = volume_kept_per_candidate(field, occ, candidates)
+    else:
+        open_start = view_measure.open_weight(occ, device=options.device, progress=half_of_progress(0))
     # Under either view rule, no test point that sees a region on an empty site leaves no view to keep.
     no_open_rays = curve_rule and not no_decision and open_empty_total <= 0.0
     if no_open_rays:
@@ -765,61 +609,10 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 "keep. Nothing is carved. A test surface facing up sees no region below the horizon.",
                 looking_at="regions")
 
-    # The other weighted modes measure the performance: its curve comes before the cutoff, which performance_kept reads from it.
-    measure = curve_of_performance = performance_key = None
-    curve_part = 0.0            # a new curve's part of the stage's progress; none without a curve, or with one that is reused
-    keeps_performance = spec.method == "performance_kept"
-    if kind == "weighted_sum" and pre_manifest.mode != "view" and decide.any():
-        measure = _load_performance_measure(pre)
-        if keeps_performance and measure is None:
-            raise StageChainError(
-                f"The preprocessing run {pre_manifest_path} wrote no performance measure (performance_readout was off, or the "
-                f"run is from an earlier version); the threshold 'performance_kept' needs it. Re-run preprocessing with "
-                f"performance_readout on, or give a numeric threshold.")
-    performance_part = parts_of(lambda share: report_progress(int(_PROGRESS_UNITS * share), _PROGRESS_UNITS))
-    if measure is not None:
-        performance_key = curve_key(
-            preprocessing_run_id=pre_manifest.run_id, after_run_id=None if previous is None else previous.manifest.run_id,
-            effective_values=effective, kept_volume_path=settings.kept_volume_path)
-        reused = earlier if earlier is not None and earlier.key == performance_key else None
-        if reused is None:
-            curve_part = _PERFORMANCE_CURVE_PART
-        curve_of_performance = performance_curve(
-            measure, received=occ, decide=decide, compared=compared_with_cutoff, mask_at=mask_at, device=options.device,
-            progress=performance_part(0.0, curve_part), earlier=reused)
-    # Under performance_kept, nothing that reaches the test surfaces on an empty site leaves no performance to keep.
-    no_performance = keeps_performance and measure is not None and curve_of_performance is None
-    if no_performance:
-        report_issue(
-            "performance_no_open_rays",
-            "thresholding: nothing reaches the test surfaces on an empty site, so there is no performance to keep. "
-            "No score is cut.",
-        )
-    taken = None                # the cutoff taken with the figures of its final mask, when there is a performance curve
-
     chosen_index = None         # the candidate whose cutoff is taken
     share_not_reached = False   # view_kept: no cutoff keeps the share asked for (view_kept_not_reached is reported)
     if no_decision:
         thr_val = 0.0
-    elif keeps_performance and curve_of_performance is None:
-        thr_val = cutoff_carving_nothing(compared_with_cutoff[decide])
-    elif keeps_performance:
-        taken = cutoff_keeping(float(spec.value), curve_of_performance, measure, mask_at,
-                               decided_values=compared_with_cutoff[decide], device=options.device,
-                               progress=performance_part(curve_part, 1.0))
-        thr_val = taken.cutoff
-        if taken.outcome == "not_reached":
-            asked = asked_percent(float(spec.value))
-            most = percent_below(taken.open_now / float(measure.open_empty.sum()), float(asked))
-            kept_volume_in_the_way = bool(kept_voxels.any())
-            in_the_way = (" The kept volume holds voxels that stand in the way and are never carved." if kept_volume_in_the_way
-                          else "")
-            report_issue(
-                "performance_kept_not_reached",
-                f"thresholding: the performance is {most}% at most, less than the {asked}% "
-                f"asked for. The result carves the least that keeps this much.{in_the_way}",
-                most_percent=most, kept_volume_in_the_way=kept_volume_in_the_way,
-            )
     elif spec.method == "view_kept":
         target = float(spec.value)
         decided_values = compared_with_cutoff[decide]
@@ -857,8 +650,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         # the "kept when at or below" comparison.
         thr_val = float(np.nextafter(np.float32(spec.value), np.float32(-np.inf)))
     else:
-        thr_val = _resolve_threshold(spec)
-
+        thr_val = float(spec.value)
     # The curve for the results: view kept and volume kept against the height (every height of the curve) or against
     # the view kept (a thinning of the candidates, the one taken among them, in ascending view kept).
     curve = None
@@ -883,27 +675,21 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             f"({points_top_m:g} m above the lowest), so no test point is counted and no voxel is carved for the views.",
             from_height_m=f"{float(spec.value):g}", highest_point_m=f"{points_top_m:g}",
         )
-    if curve_of_performance is not None and taken is None:
-        taken = figures_at(thr_val, curve_of_performance, measure, mask_at, device=options.device,
-                           progress=performance_part(curve_part, 1.0))
-    masks = mask_at(thr_val)
-    mask = masks.by_cutoff
-    if no_decision or above_points or no_open_rays or no_performance:
+    masks = masking.at(thr_val)
+    if no_decision or above_points or no_open_rays:
         pass    # already reported
-    elif share_not_reached and (mask & decide).sum() == decide.sum():
-        pass    # view_kept_not_reached says it: the view is not "already kept"
-    elif taken is not None and taken.outcome == "not_reached":
-        pass    # performance_kept_not_reached says it, also when every voxel is carved: the performance asked is not kept
-    elif keeps_performance and (mask & decide).sum() == decide.sum():
-        pass    # the performance block says it: the share asked is already there
-    elif (mask & decide).sum() == decide.sum():
-        if spec.method == "view_kept":
+    elif not curve_rule:
+        warn_of_cutoff(thr_val, masks, voxels)
+    elif carves_nothing(masks.by_cutoff, voxels):
+        if share_not_reached:
+            pass    # view_kept_not_reached says it: the view is not "already kept"
+        elif spec.method == "view_kept":
             report_issue(
                 "nothing_carved",
                 f"The view asked for is already kept without carving: "
                 f"{100 * float(open_start.sum()) / max(float(open_empty.sum()), 1e-30):.0f}% of the view is kept.",
                 rule="view_kept")
-        elif height_rule:
+        else:
             # With a kept volume, voxels may stand on the sight lines and stay (view_counted_points_lose_view says so)
             beside_kept_volume = bool(kept_voxels.any())
             which = "No voxel this criterion decides stands" if beside_kept_volume else "No voxel stands"
@@ -912,16 +698,10 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 f"{which} on a sight line of the test points from {float(spec.value):g} m up, so "
                 f"nothing is carved.",
                 rule="view_from_height", from_height_m=f"{float(spec.value):g}", beside_kept_volume=beside_kept_volume)
-        else:
-            report_issue(
-                "nothing_carved",
-                f"Thresholding produced an all-True mask (nothing carved). Threshold value {thr_val:.4g} "
-                f"may be too high.",
-                rule="cutoff")
-    elif not ((masks.final if height_rule or keeps_performance else mask) & decide).any():
-        # Under the height rule and performance_kept the envelope is what the user gets, after carve-above and the slope
-        # limit; the other methods report the cut of the cutoff itself.
-        if spec.method == "view_kept" and mask.any():
+    # Under the height rule the envelope is what the user gets, after carve-above and the slope limit; the share rule reports
+    # the cut of the cutoff itself.
+    elif carves_everything(masks.final if height_rule else masks.by_cutoff, voxels):
+        if spec.method == "view_kept" and masks.by_cutoff.any():
             # Voxels this criterion does not decide (a kept volume, another criterion's) stay
             report_issue(
                 "everything_carved",
@@ -933,27 +713,13 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 "everything_carved",
                 "Keeping the view asked for removes the whole volume. Every voxel is carved.",
                 rule="view_kept", others_remain=False)
-        elif keeps_performance:
-            report_issue(
-                "everything_carved",
-                "Keeping the performance asked for carves every voxel this criterion decides.",
-                rule="performance_kept")
-        elif height_rule:
+        else:
             report_issue(
                 "everything_carved",
                 f"Keeping every view from {float(spec.value):g} m up removes the whole volume. "
                 f"Every voxel is carved. A greater height counts fewer test points and keeps more.",
                 rule="view_from_height", from_height_m=f"{float(spec.value):g}")
-        else:
-            report_issue(
-                "everything_carved",
-                f"Thresholding produced an all-False mask (everything carved). Threshold value {thr_val:.4g} "
-                f"may be too low.",
-                rule="cutoff")
-    carve_above_removed = int(masks.by_cutoff.sum()) - int(masks.before_slope.sum()) if carve_above else 0
-    mask_before_slope, mask = masks.before_slope, masks.final
-    slope_removed = int(mask_before_slope.sum()) - int(mask.sum())
-    view = None
+    mask = masks.final
     # The final measure also gives the open weight per view cell, kept beside the mask when preprocessing stored the
     # empty site's and north; a measure written before it did gives no cell file.
     with_cells = (view_measure is not None and view_measure.open_empty_of_cell is not None
@@ -969,7 +735,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
             open_now, open_now_of_cell = view_measure.open_by_cell(mask, device=options.device,
                                                                    progress=half_of_progress(1))
         if curve_rule:
-            report_progress(_PROGRESS_UNITS, _PROGRESS_UNITS)     # the end, also when the final trace was not needed
+            report_progress(PROGRESS_UNITS, PROGRESS_UNITS)     # the end, also when the final trace was not needed
         view = view_summary(open_empty, open_start, open_now, view_measure.points[:, 2], view_measure.region_names,
                             counted_from_m=float(spec.value) if height_rule else None)
         view["curve"] = curve
@@ -986,143 +752,91 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
                 from_height_m=f"{float(spec.value):g}", kept_percent=_percent_short_of_all(counted_kept),
             )
 
-    performance = None
-    if taken is not None:
-        performance = performance_block(
-            measure, curve_of_performance, taken, asked=float(spec.value) if keeps_performance else None,
-            max_volume=max_volume, received=occ, slope_limit_voxels=slope_removed)
-
-    mask_path = out_path / "mask.npy"
-    np.save(mask_path, mask, allow_pickle=False)
     view_cells_open_path = None
     if with_cells:
-        view_cells_open_path = out_path / "view_cells_open.npz"
+        view_cells_open_path = criterion.out_path / "view_cells_open.npz"
         _save_view_cells_open(view_cells_open_path, view_measure, open_now_of_cell)
 
-    # Per-stage diagnostics
-    diag_dir = ensure_diag(out_path)
-    nn = occ_scores
-    occupied = int(occ.sum())
-    kept = int(mask.sum())
-    removed = occupied - kept
-    threshold_method = spec.method
-    # Under view_from_height the value reported is the height asked for, in metres; the float32 just below it is the
-    # cutoff of the comparison only.
-    reported_value = float(spec.value) if height_rule else float(thr_val)
-    summary = {
-        "threshold_method": threshold_method,
-        "threshold_value": reported_value,
-        "voxels_grid": int(np.prod(grid_shape)),
-        "voxels_occupied": occupied,
-        # The occupied voxels of the maximum volume, which the volumes of the performance block are shares of.
-        "voxels_max_volume": int(max_volume.sum()),
-        "voxels_kept": kept,
-        "voxels_removed": removed,
-        "retention_pct": round(100.0 * kept / max(occupied, 1), 2),
-        "mask_shape": [int(x) for x in grid_shape],
-        "upstream_run_id": pre_manifest.run_id,
-        "after_run_id": None if previous is None else previous.manifest.run_id,
-        # The occupied voxels this criterion decides about (the ones the previous criterion kept).
-        "voxels_at_start": occupied,
-        "carve_above_applied": carve_above,
-        "carve_above_min_consecutive": effective["carve_above_min_consecutive"] if carve_above else None,
-        "carve_above_extra_voxels_removed": carve_above_removed,
-        "max_slope_deg": max_slope,
-        "slope_limit_extra_voxels_removed": slope_removed,
-        "score_smooth_applied": _smooth_applied,
-        "score_smoothing_m": _smooth_radius_m,
-        "score_smoothing_sigma_voxels": _sigma_voxels,
-        # The voxels the kept volume held (never carved) and the ones decided; None without a kept volume.
-        "kept_volume": None if kept_cells is None else {
-            "path": settings.kept_volume_path,
-            "voxels": int(kept_voxels.sum()),
-            "volume_m3": float(kept_voxels.sum()) * float(pre_manifest.voxel_size) ** 3,
-            "score_mass_share": round(float(scores[kept_voxels].sum()) / max(float(occ_scores.sum()), 1e-30), 4),
-            "decided_voxels": int(decide.sum()),
-            "decided_voxels_kept": int((mask & decide).sum()),
-            "decided_volume_m3": float(decide.sum()) * float(pre_manifest.voxel_size) ** 3,
-            "decided_volume_kept_m3": float((mask & decide).sum()) * float(pre_manifest.voxel_size) ** 3,
-        },
-        # Scores the threshold was compared with: occupied voxels only, after
-        # score smoothing when it is applied.
-        "occupied_score_stats": score_statistics(nn, detailed=options.diagnostics),
-    }
-    if view is not None:
+    return Carving(
+        # Under view_from_height the value reported is the height asked for, in metres; the float32 just below it is the
+        # cutoff of the comparison only.
+        value=float(spec.value) if height_rule else float(thr_val), masks=masks, value_unit="m" if height_rule else None,
         # The view kept now, at the start and per region and height band, and the curve of the two view rules.
-        summary["view"] = view
-    if performance is not None:
-        summary["performance"] = performance
-        summary["performance_curve_key"] = performance_key
-    # The scores' share removed, with the units from the mode registry
-    weight_unit, score_unit = MODES[pre_manifest.mode].weight_unit, MODES[pre_manifest.mode].score_unit
-    summary["score_unit"] = score_unit
-    # Load patch weights if available
-    pw_path = pre_manifest.patch_weights_path
-    n_samples = pre_manifest.sample_point_count
-    if pw_path and pre.resolve(pw_path).is_file():
-        patch_weights = np.load(pre.resolve(pw_path), allow_pickle=False)
-        total_weight = float(patch_weights.sum())
-        summary["total_patch_weight"] = total_weight
-        summary["weight_unit"] = weight_unit
-        # Obstruction removed: score mass of carved voxels / building score mass
-        carved_mask = ~mask[occ]  # aligned with nn (occupied voxels)
-        score_mass_carved = float(nn[carved_mask].sum())
-        score_mass_total = float(nn.sum())
-        if score_mass_total > 0:
-            summary["obstruction_fraction_carved"] = round(score_mass_carved / score_mass_total, 4)
-            by_slope = float(nn[mask_before_slope[occ] & ~mask[occ]].sum())
-            summary["obstruction_fraction_carved_by_slope_limit"] = round(
-                by_slope / score_mass_total, 4)
-        if n_samples and n_samples > 0:
-            # Score mass divided by the number of sample points
-            summary["mean_obstruction_per_sample"] = round(score_mass_total / n_samples, 2)
-            summary["mean_obstruction_carved_per_sample"] = round(score_mass_carved / n_samples, 2)
-            summary["sample_point_count"] = n_samples
+        summary={"view": view}, view_cells_open_path=view_cells_open_path)
 
-    # One diagnostic file per stage; the writer also draws the histogram
-    # with the threshold line when diagnostic plots are enabled.
-    summary["timings"] = {
-        "wall_seconds": float(time.perf_counter() - t0_wall),
-        "cpu_seconds": float(time.process_time() - t0_cpu),
-    }
-    write_thresholding_diagnostics(
-        summary, diag_dir,
-        ThresholdingPlotInputs(
-            # Under view_from_height the line marks a height, so the histogram is of the heights it cut.
-            occupied_scores=cut_values[occ] if height_rule else nn, threshold_value=reported_value,
-            method=threshold_method, score_unit="m" if height_rule else score_unit),
-        options.diagnostic_plots and not nothing_left,
+
+def _carve_weighted(criterion: Criterion, earlier: EarlierCurve | None) -> Carving:
+    """The carving of a weighted criterion, at a cutoff or at the one that keeps the performance asked, and the performance it
+    keeps when preprocessing wrote the measure. *earlier* is the curve the run before left in the folder, or None."""
+    voxels, masking, options = criterion.voxels, criterion.masking, criterion.options
+    if voxels.nothing_to_decide:
+        return Carving(0.0, masking.at(0.0))
+    asked = float(criterion.threshold.value) if criterion.threshold.method == "performance_kept" else None
+    measure = _load_performance_measure(criterion.pre)
+    if measure is None:
+        if asked is None:
+            return carve_at_cutoff(criterion)
+        raise StageChainError(
+            f"The preprocessing run {criterion.pre.manifest_path} wrote no performance measure (performance_readout was off, or the "
+            f"run is from an earlier version); the threshold 'performance_kept' needs it. Re-run preprocessing with "
+            f"performance_readout on, or give a numeric threshold.")
+
+    key = curve_key(
+        preprocessing_run_id=criterion.pre.manifest.run_id,
+        after_run_id=None if criterion.previous is None else criterion.previous.manifest.run_id,
+        effective_values=criterion.effective, kept_volume_path=criterion.settings.kept_volume_path)
+    reused = earlier if earlier is not None and earlier.key == key else None
+    curve_part = _PERFORMANCE_CURVE_PART if reused is None else 0.0
+    progress = parts_of(lambda share: report_progress(int(PROGRESS_UNITS * share), PROGRESS_UNITS))
+    curve = performance_curve(
+        measure, received=voxels.received, decide=voxels.decide, compared=masking.compared, mask_at=masking.at,
+        device=options.device, progress=progress(0.0, curve_part), earlier=reused)
+    if curve is None:
+        return carve_at_cutoff(criterion) if asked is None else _nothing_to_keep(criterion)
+
+    if asked is None:
+        taken = figures_at(float(criterion.threshold.value), curve, measure, masking.at, device=options.device,
+                           progress=progress(curve_part, 1.0))
+        masks = masking.at(taken.cutoff)
+        warn_of_cutoff(taken.cutoff, masks, voxels)
+    else:
+        taken = cutoff_keeping(asked, curve, measure, masking.at, decided_values=masking.compared[voxels.decide],
+                               device=options.device, progress=progress(curve_part, 1.0))
+        masks = masking.at(taken.cutoff)
+        _warn_of_share(asked, taken, taken.open_now / float(measure.open_empty.sum()), masks, voxels)
+    block = performance_block(measure, curve, taken, asked=asked, max_volume=voxels.maximum, received=voxels.received,
+                              slope_limit_voxels=masks.taken_by_slope_limit)
+    return Carving(taken.cutoff, masks, summary={"performance": block, "performance_curve_key": key},
+                   performance=block["performance"], volume=block["volume"])
+
+
+def _nothing_to_keep(criterion: Criterion) -> Carving:
+    """performance_kept when nothing reaches the test surfaces on an empty site: no score is cut."""
+    report_issue(
+        "performance_no_open_rays",
+        "thresholding: nothing reaches the test surfaces on an empty site, so there is no performance to keep. "
+        "No score is cut.",
     )
+    cutoff = cutoff_carving_nothing(criterion.masking.compared[criterion.voxels.decide])
+    return Carving(cutoff, criterion.masking.at(cutoff))
 
-    # Manifest last (see begin_stage at the start).
-    run_id = new_run_id()
-    commit_manifest(out_path, ThresholdingManifest(
-        run_id=run_id,
-        mask_path=stored_path(mask_path, out_path),
-        scores_compared_with_cutoff_path=stored_path(compared_with_cutoff_path, out_path),
-        upstream_manifest=stored_path(pre_manifest_path, out_path),
-        upstream_run_id=pre_manifest.run_id,
-        resolved_threshold=spec,
-        score_smoothing_m=_smooth_radius_m,
-        max_slope_deg=max_slope,
-        after_manifest=None if previous is None else stored_path(previous.manifest_path, out_path),
-        after_run_id=None if previous is None else previous.manifest.run_id,
-        kept_volume_path=settings.kept_volume_path if kept_cells is not None else None,
-        view_cells_open_path=stored_path(view_cells_open_path, out_path) if view_cells_open_path else None,
-    ))
 
-    return ThresholdingResult(
-        out_dir=out_path,
-        mask_path=mask_path,
-        run_id=run_id,
-        upstream_run_id=pre_manifest.run_id,
-        upstream_manifest=pre_manifest_path,
-        threshold_method=threshold_method,
-        threshold_value=reported_value,
-        voxels_kept=kept,
-        voxels_removed=removed,
-        retention_pct=round(100.0 * kept / max(occupied, 1), 2),
-        issues=context.issues_of("thresholding"),
-        performance=None if performance is None else performance["performance"],
-        volume=None if performance is None else performance["volume"],
-    )
+def _warn_of_share(asked: float, taken: Taken, kept: float, masks: Masks, voxels: Voxels) -> None:
+    """Report when the share *asked* is out of reach (*kept* is the most), or takes every voxel. That nothing had to be carved
+    is no issue: the performance block says the share was already there."""
+    if taken.outcome == "not_reached":
+        most = percent_below(kept, float(asked_percent(asked)))
+        kept_volume_in_the_way = bool(voxels.protected.any())
+        in_the_way = (" The kept volume holds voxels that stand in the way and are never carved." if kept_volume_in_the_way
+                      else "")
+        report_issue(
+            "performance_kept_not_reached",
+            f"thresholding: the performance is {most}% at most, less than the {asked_percent(asked)}% "
+            f"asked for. The result carves the least that keeps this much.{in_the_way}",
+            most_percent=most, kept_volume_in_the_way=kept_volume_in_the_way,
+        )
+    elif carves_everything(masks.final, voxels) and not carves_nothing(masks.by_cutoff, voxels):
+        report_issue(
+            "everything_carved",
+            "Keeping the performance asked for carves every voxel this criterion decides.",
+            rule="performance_kept")
