@@ -62,7 +62,7 @@ and from the layers below, not from a layer above and not from another folder of
 | Layer | Folders | What they hold |
 |---|---|---|
 | 1. Page | `App.tsx`, `main.tsx` | the top bar with the device status, then the start screen or the open project |
-| 2. Workspace | `workspace/` | the start screen, the open project with its top bar and step list, the project dialogs, the result steps that put the screens together |
+| 2. Workspace | `workspace/` | the start screen, the open project with its top bar and step list, the project dialogs, the result steps that put the screens together. `ProjectWorkspace.tsx` holds what the modes share; the panels (`InputsPanel.tsx`, `EnvelopePanel.tsx`), where links lead (`use_navigation.ts`), the drawing tools (`use_inputs_tools.tsx`) and what the 3D view shows in each mode (`view_of_mode.ts`) have files of their own |
 | 3. Screens | `steps/`, `criteria/`, `simulate/`, `inspect/`, `view_features/` | the Design steps other than Criteria; the Criteria step (list, panel, mode, settings, carving rule, typical building); Simulate; Inspect; the Distant features section of Inputs (the list, the panel, the tools and the 3D view of the band) |
 | 4. Shared parts | `common/` | what several screens use: the dialog frame, the floating window, menus, the input box, the run's state and progress, the test-surfaces box |
 | 5. Settings | `settings_form/` | the settings fields and their state, the analysis settings (SettingsStep), the cold period |

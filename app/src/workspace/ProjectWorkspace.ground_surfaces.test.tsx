@@ -3,6 +3,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { InputFileInfo } from "../api_client/client";
+import { FakeWebSocket } from "../api_client/fake_websocket_for_test";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { byRole } from "../viewer_overlays/render_for_test";
 import {
@@ -278,3 +279,33 @@ test("removing the set being edited closes the editor", async () => {
   expect(editor()).toBeNull();
 });
 
+test("Draw in the Test surfaces box ends the drawing of a site", async () => {
+  const service = new FakeService(NOTHING_RUN, null);
+  service.siteSource = "sites";
+  await openWith(service);
+  const sitesBox = [...container().querySelectorAll<HTMLElement>(".inputs-panel .input-box")]
+    .find((candidate) => candidate.querySelector(".input-box-title-row h3")?.textContent === "Sites")!;
+  await press(buttonIn(sitesBox, "Draw"));
+  expect(editor()!.textContent).toContain("Drawing Site 1");
+  await press(buttonIn(box(), "Draw"));
+  expect(editor()!.textContent).toContain("Drawing Ground 1");
+  await press(buttonIn(sitesBox, "Draw"));
+  expect(editor()!.textContent).toContain("Drawing Site 1");
+});
+
+test("a run that starts ends the drawing on the ground, which stays ended after the run", async () => {
+  const analysisOutOfDate = { ...CARVED, preprocessing: "out_of_date" as const };
+  const service = new FakeService(analysisOutOfDate, null);
+  await openWorkspace(service, project(analysisOutOfDate));
+  openStep("Criteria");
+  openStep("Site");
+  await press(buttonIn(box(), "Draw"));
+  expect(editor()!.textContent).toContain("Drawing Ground 1");
+  await pressRunAnalysis();
+  expect(service.runsStarted).toHaveLength(1);
+  expect(editor()).toBeNull();
+  FakeWebSocket.opened[0].send({ type: "run_finished", stages: ["preprocessing", "thresholding"], files: [] });
+  await settle();
+  expect(buttonIn(box(), "Draw").disabled).toBe(false);
+  expect(editor()).toBeNull();
+});

@@ -254,3 +254,19 @@ test("Simulate: a study picks nothing itself; a set picked in the Site step is o
   const picked = [...studyPopover()!.querySelectorAll<HTMLElement>(".study-switches label")].find((label) => label.textContent!.includes("Picked 1"))!;
   expect(picked.querySelector("input")!.checked).toBe(false);
 });
+
+test("Pick ends the drawing on the ground, and Draw ends the picking", async () => {
+  await openCarve([FACADES]);
+  const drawButton = () => buttonIn(box(), "Draw");
+  const groundEditor = () => container().querySelector(".site-editor");
+  await press(drawButton());
+  expect(groundEditor()!.textContent).toContain("Drawing Ground 1");
+  await press(pickButton()!);
+  expect(bar()).not.toBeNull();
+  await press(buttonIn(bar()!, "Cancel"));
+  expect(groundEditor()).toBeNull();
+  await press(pickButton()!);
+  await press(drawButton());
+  expect(bar()).toBeNull();
+  expect(groundEditor()!.textContent).toContain("Drawing Ground 1");
+});

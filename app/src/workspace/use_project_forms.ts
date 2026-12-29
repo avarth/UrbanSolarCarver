@@ -17,6 +17,8 @@ interface ProjectFormsContext {
   formCriterionId: string;
 }
 
+export type ProjectForms = ReturnType<typeof useProjectForms>;
+
 export function useProjectForms({ token, project, schema, modes, criterionKeys, criteria, formCriterionId }: ProjectFormsContext) {
   // The project's settings are the shared ones with the first criterion's: each form starts from its own. The shared form takes
   // the criterion's mode, which decides the settings it shows, but does not save it. The forms read their start once, when made.

@@ -11,7 +11,7 @@ import {
   type CriterionStages,
 } from "./chain_service_for_test";
 import {
-  buildPart, buttonIn, container, endWorkspaceTest, NO_LOCATION, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, stepIsOpen, settle, showCriterionCards,
+  buildPart, buttonIn, container, endWorkspaceTest, NO_LOCATION, openPanelSection, openStep, closeProjectSettings, projectSettings, settingsButton, panelSectionOpen, pinnedBar, pressRunAnalysis, reasonOf, stepIsOpen, settle, showCriterionCards,
   showCriterionEditor, startWorkspaceTest, switchMode, thresholdField, thresholdOf, togglePanelSection, typeAndLeave, voxelSizeField, waitForTheSave,
 } from "./project_workspace_for_test";
 
@@ -386,6 +386,14 @@ test("a criterion that is off is not flagged for a missing weather file", async 
   expect(panelSectionOpen("Settings")).toBe(false);
   expect(panel().querySelector(".panel-section-summary-problem")).toBeNull();
   expect(pinnedBar().textContent).not.toContain("weather file");
+  // The panel of a criterion that is on asks for the weather file.
+  openPanelSection("Settings");
+  const weatherBox = () => panel().querySelector(".input-box");
+  expect(weatherBox()).toBeNull();
+  showCriterionCards();
+  await bypass("Winter sun on facades");
+  await select("Winter sun on facades");
+  expect(weatherBox()).not.toBeNull();
 });
 
 test("a shared setting refused by another criterion's settings is said in the project settings with that criterion's name, on no criterion field", async () => {
@@ -557,4 +565,15 @@ test("in Simulate the stamp offers no run, though the carving is out of date", a
   await switchMode("design");
   await settle();
   expect(stampButton()!.textContent).toBe("Update carving");
+});
+
+test("a change of which hours count is saved and asks for the stage status again", async () => {
+  await openChain([{ ...FACADES, settings: { mode: "benefit" } }]);
+  showCriterionEditor();
+  openPanelSection("Settings");
+  const readsBefore = chainService.count("GET /stage-status");
+  await act(async () => buttonIn(panel(), "Energy-weighted").click());
+  await settle();
+  expect(chainService.patches).toEqual([{ id: "1", body: { energy_weighted: true } }]);
+  expect(chainService.count("GET /stage-status")).toBe(readsBefore + 1);
 });

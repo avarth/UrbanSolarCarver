@@ -1,41 +1,36 @@
-// An open project: in Inputs, the sections of the inputs in the left panel (Location, Site, Base image, Distant features);
-// in Envelope, the step accordion (Criteria, Result); the 3D view beside either. It holds what the steps share: the input files and their meshes (use_input_files.ts), the criteria (useCriteria)
-// and their cards' requests, the two settings forms (the shared settings, shown in the project settings window that the Settings
-// button in the top bar opens, ProjectSettingsDialog, and the selected criterion's, shown in its panel; the steps read them as one),
-// the stage status the step summaries read
-// (use_stage_status.ts, workspace_view_state.ts), and the sun path (sun_path_request.ts) the 3D view draws. The criteria's selection,
-// run conditions and cards are in use_workspace_criteria.ts. The parts that start runs and show their results (the criterion's
-// carving rule, Envelope and massing, Export) are put together in result_steps.tsx from these and the app's run loop. In Simulate the
-// steps are hidden and the studies (use_studies.ts) are shown over the view (SimulateView), the selected one's values drawn on the
-// geometry Simulate shows (use_study_view.ts). In Inspect the steps are hidden too and the Geometries panel (InspectView) is shown over the
-// view, which draws the orientation of the test surfaces (use_inspection.ts); turns not saved are reported to the app, which asks
-// before Inspect is left. The project's typical building (use_typical_building.ts) is read once the shown criterion counts its hours
-// by it (Energy-weighted, in Solar heating).
-// The parts of the Site section have files of their own: the sites and the drawn context blocks (use_site_editing.tsx), test surfaces
-// picked on the surroundings (use_surface_picking.tsx) or drawn on the ground (use_ground_surfaces.ts). So have the base image under the model
-// (use_base_image.ts, edited in Inputs, Base image) and its alignment tools in the view (use_base_image_tool.tsx), and the prompt to check face directions in Inspect
-// (use_inspect_prompt.tsx). So do the view features and their band (use_workspace_view_features.ts), where the user is
-// and where links lead (use_navigation.ts, RunBlockerAction.tsx), the carving's reruns switch (use_carving_updates.tsx) and what the 3D view shows in each mode (view_of_mode.ts).
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// An open project: the panel of the mode on the left, and the 3D view.
+//
+// This file keeps what several modes need: the input files, the criteria, the
+// settings, the state of the stages, the results and the studies. It hands
+// them to the parts, and the parts are in files of their own:
+//
+// - Navigation: use_navigation.ts says which step and section are open and where
+//   links lead. RunBlockerAction.tsx is the link beside a run's reason.
+// - Inputs: InputsPanel.tsx, with the weather file and the location in
+//   use_location_inputs.tsx and the drawing tools in use_inputs_tools.tsx.
+// - Envelope: EnvelopePanel.tsx. use_weather_change_notice.ts offers another
+//   period after a new weather file.
+// - Results: result_steps.tsx starts the runs and shows what they give, also in
+//   Develop and Outputs.
+// - 3D view: view_of_mode.ts says what each mode shows.
+//
+// The panels of Inputs and Envelope stay in the page while another mode shows.
+// The panels of Develop and Outputs do not.
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { failureTextOf, markModeChosen, reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
+import { reportServiceProblem, type HealthReply, type ModeInfo, type ProjectDetail } from "../api_client/client";
 import { ProjectSessionContext } from "../api_client/project_session";
 import { activeCriteria } from "../criteria/criteria_state";
 import { LastRemovalContext } from "../common/last_removal";
 import { SurfaceSetPointingContext } from "../common/surface_set_pointing";
 import { SettingToFocusContext } from "../settings_form/setting_to_focus";
-import { CriteriaStep } from "../criteria/CriteriaStep";
-import { CriterionPanel } from "../criteria/CriterionPanel";
-import { FirstMode } from "../criteria/FirstMode";
 import { useTestSurfaceCalls } from "../criteria/test_surface_calls";
 import { useCriteria } from "../criteria/use_criteria";
-import { useTypicalBuilding } from "../criteria/use_typical_building";
 import { useWorkspaceCriteria } from "../criteria/use_workspace_criteria";
 import { AnalysisOutOfDateNotice, InspectView } from "../inspect/InspectView";
 import type { InspectTurns } from "../inspect/UnsavedTurnsDialog";
 import { useInspectView } from "../inspect/use_inspection";
 import { messages } from "../messages";
-import { hemisphereOfLatitude } from "../settings_form/analysis_period";
 import { shownValue, storedValue, type SaveOutcome } from "../settings_form/form_state";
 import { fieldSettingOf } from "../settings_form/presentation";
 import type { ViewportTheme } from "../viewer/scene";
@@ -50,17 +45,16 @@ import { SunPanel } from "../simulate/SunPanel";
 import type { PictureView } from "../viewer_overlays/viewer_pane_types";
 import { ViewerPane } from "../viewer_overlays/ViewerPane";
 import { boundsOf, joinedOrNull } from "../steps/input_meshes";
-import { type InputRole } from "../common/InputBox";
+import type { InputRole } from "../common/InputBox";
 import { useResultSteps, type OutputsOptions } from "./result_steps";
 import type { RunLoop } from "../common/run_state";
-import { SaveFailureNotice, saveFailureTextOf, SettingsToFix } from "../settings_form/SettingsStep";
+import { SaveFailureNotice, saveFailureTextOf } from "../settings_form/SettingsStep";
 import { ProjectSettingsButton, ProjectSettingsDialog } from "./ProjectSettingsDialog";
-import { StepAccordion, type AccordionStep } from "./StepAccordion";
-import { projectSettingsSummary, settingsToFixIn, stepMark, stepNotUsableYet, stepSummary } from "./step_summaries";
-import { STEP_NAMES, type StepName } from "../stages";
+import { projectSettingsSummary, settingsToFixIn } from "./step_summaries";
 import { useSunPathOfStoredPeriod } from "../steps/sun_path_request";
 import { useInputFiles } from "./use_input_files";
 import { InputsPanel } from "./InputsPanel";
+import { EnvelopePanel } from "./EnvelopePanel";
 import { useInputsTools } from "./use_inputs_tools";
 import { useLocationInputs } from "./use_location_inputs";
 import { useWeatherChangeNotice } from "./use_weather_change_notice";
@@ -178,9 +172,10 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const criterion = criteria.criteria.find((entry) => entry.id === shownCriterionId) ?? criteria.criteria.find((entry) => entry.id === criteria.selectedId) ?? null;
   const criterionId = criterion?.id ?? FIRST_CRITERION_ID;
   const resultsCriterionId = criteria.criteria.length > 0 ? formCriterionId : undefined;
-  const { sharedForm, criterionForm, form, dispatch, flushSave, cancelSave, changeAndSave, currentForm } = useProjectForms({
+  const forms = useProjectForms({
     token, project, schema: props.schema, modes, criterionKeys, criteria, formCriterionId,
   });
+  const { sharedForm, criterionForm, form, dispatch, flushSave, cancelSave, changeAndSave, currentForm } = forms;
   const runActive = runs.activeRun?.project === project.name;
   // Files changed in the project folder, found by a stage status read: their lists and meshes are asked for again (the input files'
   // hook, set below), and so are the studies, which may now be out of date.
@@ -228,7 +223,7 @@ function OpenProject(props: ProjectWorkspaceProps) {
     criterionCount: criteria.criteria.length, criterionKeys, onGoToInputs: props.onGoToInputs, onGoToEnvelope: props.onGoToEnvelope,
     onGoToDevelop: props.onGoToDevelop, onGoToOutputs: props.onGoToOutputs,
   });
-  const { openStep, goToInputs, focusSettingInPanel } = navigation;
+  const { goToInputs, focusSettingInPanel } = navigation;
   const { inputsPanel, envelopePanel, developPanel, outputsPanel, outputsTitle, checkGeometryButton, settingsButton, settingsContent } = elements;
   const [setupOpen, setSetupOpen] = useState(props.startsWithSetup === true);
   // The carving reruns as its settings change: the project's choice (project.json), in Settings > Carving.
@@ -246,7 +241,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
   // The site's location, typed or from the weather file: the Sun tool and Sun hours, which read only the sun's position, need it and not the file.
   const siteLocation = weather.site.location;
   const hasLocation = siteLocation !== null;
-  const modeLacksWeatherInput = modeNeedsWeatherFile && !(modeSunPositionOnly ? hasLocation : hasWeatherFile);
   const maxVolumeMesh = meshes.max_volume, testSurfacesMesh = meshes.test_surfaces, contextMesh = meshes.context, terrainMesh = meshes.terrain;
   // The Context layer draws the context files and the drawn blocks together
   const contextGeometry = useMemo(() => joinedOrNull([contextMesh.geometry, contextBlocksMesh.geometry]), [contextMesh.geometry, contextBlocksMesh.geometry]);
@@ -301,10 +295,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
     reloadInputRoles.current = reloadRoles;
   });
 
-  // The criterion's files as stored, in its order; a file just added shows once the stored files have been asked for again.
-  const criterionTestSurfaces = criterion === null ? files.test_surfaces
-    : (criterion.test_surface_files ?? []).flatMap((name) => files.test_surfaces.filter((file) => file.name === name));
-
   // The project's view features, read once here: Inputs' Distant features section shows them, and the criteria's panels tick them.
   // Which feature is active is kept here for the same reason; the section is open while Inputs shows it.
   const workspaceFeatures = useWorkspaceViewFeatures({
@@ -339,7 +329,6 @@ function OpenProject(props: ProjectWorkspaceProps) {
     ),
     goToSetting: workspaceCriteria.goToSetting,
   });
-  const cards = workspaceCriteria.cardsOf(resultSteps, inputsDisabledReason);
   useLayoutEffect(() => {
     reloadFeatureNamesRef.current = resultSteps.reloadFeatureNames;
   });
@@ -380,86 +369,11 @@ function OpenProject(props: ProjectWorkspaceProps) {
   const location = useLocationInputs({
     inputFiles, modes, form, sharedStepErrors: sharedForm.form.stepErrors, onChange: changeSettings, disabledReason: inputsDisabledReason, inputRoles: inputRolesWithFiles,
   });
-  // A new project asks for the mode of its first criterion once: the mode goes with the criterion's settings, its editor opens.
-  const [modeToChoose, setModeToChoose] = useState(project.mode_to_choose);
-  const chooseFirstMode = (mode: string) => {
-    dispatch({ type: "mode_chosen", mode });
-    setModeToChoose(false);
-    navigation.showInCriteria("editor");
-    markModeChosen(token, project.name).catch(onServiceProblem);
-  };
-  // A criterion that is off (the chain skips it) needs no test surfaces nor weather file: its panel asks for neither.
-  const criterionOn = !(criterion?.bypassed ?? false);
-  // Which hours count of a Solar heating criterion; the switch changes its config, so its stages are read again.
-  const energyWeighted = criterion?.energy_weighted ?? false;
-  const typicalBuilding = useTypicalBuilding({
-    active: form.mode === "benefit" && energyWeighted, runActive, weatherRevision: weather.fileRevision, onSaved: refreshStageStatus,
-  });
-  const changeEnergyWeighted = async (on: boolean): Promise<string | null> => {
-    try {
-      await criteria.setEnergyWeighted(criterionId, on);
-      refreshStageStatus();
-      return null;
-    } catch (error) {
-      return reportServiceProblem(error, onServiceProblem) ? null : failureTextOf(error);
-    }
-  };
   const tools = useInputsTools({
     project, section: props.mode === "inputs" ? navigation.inputsSection : null, disabledReason: inputsDisabledReason, inputFiles, context: contextGeometry,
     northDegrees, baseImage, viewFeatures: workspaceFeatures, hemisphere: sceneSphere, defaultEyeHeight, reloadStoredFiles: testSurfaceCalls.reloadStoredFiles,
     refreshStageStatus, onSitesImported: frameAllInputs,
   });
-  const stepContent: Record<StepName, ReactNode> = {
-    criteria: (
-      <CriteriaStep list={cards.list} load={selection.load} chainLine={cards.chainLine} shows={navigation.criteriaShows} onShowsChange={navigation.showInCriteria}
-                    firstMode={modeToChoose ? <FirstMode onChoose={chooseFirstMode} disabledReason={inputsDisabledReason} /> : null}
-                    panelProblem={workspaceCriteria.panelProblem} panel={
-        <CriterionPanel key={criterionId} {...navigation.panelSections} testSurfaces={criterionTestSurfaces} criterionOn={criterionOn} testSurfaceDrawingProblems={testSurfacesMesh.drawingProblems}
-                        surfaceSets={files.test_surfaces} onOpenSite={() => goToInputs("site")}
-                        onToggleTestSurface={(fileName, on) => (on ? testSurfaceCalls.use(fileName) : testSurfaceCalls.remove(fileName))} form={form}
-                        stepErrors={criterionForm.form.stepErrors} criterionKeys={criterionKeys}
-                        onChange={changeSettings} disabledReason={inputsDisabledReason}
-                        weatherDropZone={criterionOn && modeLacksWeatherInput ? location.weatherBoxOfCriterion : null} inputRoles={inputRolesWithFiles}
-                        coldPeriod={coldPeriod} hemisphere={hemisphereOfLatitude(siteLocation?.latitude ?? null)}
-                        weatherChangeNotice={weatherChangeNotice}
-                        carvingRule={resultSteps.carvingRule} scoreUnit={modeInfo?.score_unit}
-                        viewFeatures={{ features: viewFeatures.features, loaded: viewFeatures.loaded, picked: viewFeaturePicks.picksOf(criterionId, criterion?.view_feature_ids ?? []), onPick: (ids) => viewFeaturePicks.pick(criterionId, ids),
-                                        onDraw: () => openViewFeatures(), disabled: inputsDisabledReason !== null,
-                                        problem: viewFeaturePicks.problem ?? (viewFeatures.loaded ? null : viewFeatures.problem) }}
-                        viewTargets={{ lookAt: viewTargets.lookAt, onLookAt: (lookAt) => viewFeaturePicks.pickTargets(criterionId, { lookAt, files: viewTargets.files }),
-                                       picked: viewTargets.files, onPick: (picked) => viewFeaturePicks.pickTargets(criterionId, { lookAt: viewTargets.lookAt, files: picked }),
-                                       problem: viewFeaturePicks.problem }}
-                        hoursCounted={{ energyWeighted, onChange: changeEnergyWeighted, building: typicalBuilding, hasWeatherFile }} />
-      } />
-    ),
-    ...resultSteps.content,
-  };
-  const summaryOf = (name: StepName) => {
-    const warnings = resultSteps.warningsOf[name];
-    const summary = name === "criteria" && modeToChoose ? messages.chooseModeSummary : stepSummary(name, viewState);
-    return warnings === undefined ? summary : messages.summaryWithWarnings(summary, messages.warningCount(warnings));
-  };
-  const steps: AccordionStep[] = STEP_NAMES.map((name) => ({
-    name,
-    title: messages.stepTitles[name],
-    summary: summaryOf(name),
-    mark: stepMark(name, viewState),
-    notUsableYet: stepNotUsableYet(name, viewState),
-    content: stepContent[name],
-    // A step that cannot be used yet shows the fields it holds with an error, so a setting to fix is never out of reach.
-    feedbackWhenNotUsable: (
-      <>
-        {resultSteps.feedbackWhenNotUsable[name]}
-        {name === "envelope_and_massing" && (
-          <SettingsToFix step={name} form={form} onChange={changeSettings} disabledReason={inputsDisabledReason} />
-        )}
-      </>
-    ),
-  }));
-
-  const pinnedActions: Partial<Record<StepName, ReactNode>> = resultSteps.pinnedAction;
-  const openStepUsable = openStep !== null && stepNotUsableYet(openStep, viewState) === null;
-  const openStepAction = openStep !== null && openStepUsable ? (pinnedActions[openStep] ?? null) : null;
   // A save that failed without field errors leaves the form showing values the service did not store: said whichever step is open.
   const saveFailureText = saveFailureTextOf(form.saveFailure);
   const saveFailureNotice = saveFailureText === null ? null : <SaveFailureNotice text={saveFailureText} onSaveAgain={() => void flushSave()} />;
@@ -596,11 +510,12 @@ function OpenProject(props: ProjectWorkspaceProps) {
           {resultSteps.outputs(reportOptions)}
         </aside>
       )}
-      <aside ref={envelopePanel} className="workspace-panel steps-panel" hidden={props.mode !== "design"} onScrollCapture={navigation.keepEnvelopeScroll}>
-        {inputChangesNotice}
-        <StepAccordion steps={steps} openStep={openStep} onOpenStep={navigation.openTheStep}
-                       pinnedAction={saveFailureNotice === null && openStepAction === null ? null : <>{saveFailureNotice}{openStepAction}</>} />
-      </aside>
+      <EnvelopePanel panelRef={envelopePanel} isShown={props.mode === "design"} project={project} navigation={navigation} inputFiles={inputFiles}
+                     inputRoles={inputRolesWithFiles} forms={forms} criterionKeys={criterionKeys} modeInfo={modeInfo} criteria={criteria} criterion={criterion}
+                     criterionId={criterionId} workspaceCriteria={workspaceCriteria} testSurfaceCalls={testSurfaceCalls} resultSteps={resultSteps}
+                     viewFeatures={workspaceFeatures} viewTargets={viewTargets} weatherBox={location.weatherBoxOfCriterion} coldPeriod={coldPeriod}
+                     weatherChangeNotice={weatherChangeNotice} viewState={viewState} disabledReason={inputsDisabledReason} runActive={runActive}
+                     refreshStageStatus={refreshStageStatus} inputChangesNotice={inputChangesNotice} saveFailureNotice={saveFailureNotice} />
       <section className="workspace-view">
         <ViewerPane pictureViewRef={keepPictureView} maxVolume={maxVolume} baseVolume={baseVolume.geometry} surfaceSets={surfaceSets} onSurfaceSetsShownChange={setSurfaceSetsShown}
                     pointedSet={pointedSet} pointedShape={tools.siteEditing.pointedShape} onSurfaceSetPointed={pointSurfaceSet}
