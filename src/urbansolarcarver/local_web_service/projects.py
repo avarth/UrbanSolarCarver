@@ -293,16 +293,20 @@ class ProjectStore:
     def read_project_json(self, name: str) -> ProjectJson:
         """project.json of a project, read under the project lock.
 
+        The project's name is the name of its folder. The name in the file is an old one when the folder was renamed or
+        copied outside the app; the next write replaces it.
+
         On Windows a file that is open cannot be replaced, so a read without the lock can make a concurrent
         write_project_json fail with PermissionError (for example the record a finished run writes).
         ProjectFromNewerVersion when a later version saved it: its file is not touched.
         """
         with self.project_lock(name):
-            project_json_path = self.open(name) / PROJECT_JSON_FILE_NAME
+            project_folder = self.open(name)
             try:
-                project_json = parse_project_json(project_json_path.read_text(encoding="utf-8"), name)
+                project_json = parse_project_json((project_folder / PROJECT_JSON_FILE_NAME).read_text(encoding="utf-8"), name)
             except (ValidationError, OSError, UnicodeDecodeError) as error:
                 raise ProjectError(f"{PROJECT_JSON_FILE_NAME} of '{name}' cannot be read: {error}", status_code=422) from error
+            project_json.name = project_folder.name
             return project_json
 
     def write_project_json(self, name: str, data: ProjectJson) -> None:

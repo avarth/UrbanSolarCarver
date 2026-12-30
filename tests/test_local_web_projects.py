@@ -872,8 +872,8 @@ def test_check_refuses_a_folder_without_project_json(tmp_path):
     assert err.value.status_code == 422 and "project.json" in str(err.value)
 
 
-@pytest.mark.parametrize("content", ["not json", "{}", '{"name": "other", "created": "2026-01-01T00:00:00+00:00"}'])
-def test_check_refuses_a_project_json_that_does_not_read_as_a_project_of_that_name(tmp_path, content):
+@pytest.mark.parametrize("content", ["not json", "{}"])
+def test_check_refuses_a_project_json_that_does_not_read_as_a_project(tmp_path, content):
     (tmp_path / "p").mkdir()
     (tmp_path / "p" / "project.json").write_text(content, encoding="utf-8")
     with pytest.raises(ProjectRemovalRefused):
@@ -1403,17 +1403,16 @@ def test_delete_and_reset_leave_a_project_on_a_removable_volume_in_place(tmp_pat
     assert recycle_bin.folders == [] and (tmp_path / "p" / "project.json").is_file()
 
 
-def test_reset_refuses_a_project_json_that_names_another_project_before_it_moves_anything(tmp_path, recycle_bin, example_project_templates):
+def test_reset_of_a_folder_whose_project_json_names_another_project_leaves_the_other_alone(tmp_path, recycle_bin, example_project_templates):
     store = ProjectStore(tmp_path)
     example = example_project_templates.copy_example_project(store, "a", "apartment_infill")
     new_projects.create_project(store, "b", "time-based")
     project_json = store.read_project_json("a")
     project_json.name = "b"     # a hand edit
     store.write_project_json("a", project_json)
-    with pytest.raises(ProjectRemovalRefused) as err:
-        new_projects.reset_project_to_example(store, "a", example, example_input_files(example))
-    assert err.value.status_code == 422 and "'b'" in str(err.value)
-    assert recycle_bin.folders == [] and sorted(folder.name for folder in tmp_path.iterdir()) == ["a", "b"]
+    new_projects.reset_project_to_example(store, "a", example, example_input_files(example))
+    assert [folder.name for folder in recycle_bin.folders] == ["a"]
+    assert [row.name for row in store.list()] == ["a", "b"] and store.read_project_json("b").example is None
     assert [file.name for file in input_file_changes.input_files(store, "a", "context")] == example.context
 
 
