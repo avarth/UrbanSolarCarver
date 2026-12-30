@@ -250,8 +250,8 @@ def tilted_corner_rays(run: Run):
     Specification (from carving._corner_fan_rays): neighbouring sample
     points, at most 1.5 grid steps apart in plan and 0.5 apart in z, whose
     horizontal normals turn by more than one angular step and less than
-    179 degrees, and either lie within 0.25 grid steps of each other or move
-    apart ((n_j - n_i) . (p_j - p_i) > 0). Headings at m / k of the turn
+    179 degrees, lie more than 1 mm apart in plan and move apart
+    ((n_j - n_i) . (p_j - p_i) > 0). Headings at m / k of the turn
     from n_i for m = 1 .. k-1, with k = ceil(|turn| / step),
     step = 0.9 voxel / reach, and reach the horizontal distance from p_i to
     the grid top at the smallest tilt angle, capped by
@@ -276,7 +276,7 @@ def tilted_corner_rays(run: Run):
     th = np.arctan2(nxy[:, 1], nxy[:, 0])
     turn = (th[j] - th[i] + math.pi) % (2 * math.pi) - math.pi
     off = p[j, :2] - p[i, :2]
-    ok = (np.hypot(off[:, 0], off[:, 1]) <= 0.25 * step_m) | (np.einsum("ij,ij->i", nxy[j] - nxy[i], off) > 0)
+    ok = (np.hypot(off[:, 0], off[:, 1]) > 0.001) & (np.einsum("ij,ij->i", nxy[j] - nxy[i], off) > 0)
     a_min = float(np.min(np.atleast_1d(spec)))
     extent = run.shape[0] * run.vs
     top = run.origin[2] + run.shape[2] * run.vs

@@ -1287,9 +1287,8 @@ def _tilted_directions(horizontal_dirs, alpha_deg) -> np.ndarray:
 # are neighbours on the test-surface outline; a pair whose normals differ is
 # a turn of the outline.
 _CORNER_NEIGHBOUR_STEPS = 1.5
-# Neighbours closer than this many grid steps lie on the same corner edge
-# (both panels seed sample points along their shared edge).
-_CORNER_SAME_EDGE_STEPS = 0.25
+# Two sample points closer than this, in metres, are in the same place.
+_SAME_PLACE_M = 0.001
 # Normals this close to opposite (back-to-back faces of a thin wall) have no
 # corner to rotate around.
 _CORNER_MAX_TURN_DEG = 179.0
@@ -1311,9 +1310,10 @@ def _corner_fan_rays(points, horizontal_normals, usable, spec, north_deg,
     rest at its neighbour, and each skips the voxels its source facade's
     plane passes through (the same own-skin rule as the sample points' own
     rays). Each ray takes the tilt angle of its own heading. Concave
-    turns (rays converge) are skipped, except for neighbours on the same
-    corner edge, whose offset cannot tell the two apart: on a concave
-    corner their swept rays lie above the two planes and carve nothing more.
+    turns (rays converge) are skipped. Two walls can each have a sample point
+    on their common edge. Such a pair is in the same place and does not show
+    which kind of turn it is, so it is skipped too. The next points along the
+    walls show the turn.
     A swept ray from point p caps a column at distance t at
     z_p + tan(angle) * t, never lower than the same angle measured from the
     nearest sample point.
@@ -1349,9 +1349,10 @@ def _corner_fan_rays(points, horizontal_normals, usable, spec, north_deg,
     heading = np.arctan2(horizontal_normals[:, 1], horizontal_normals[:, 0])
     turn = (heading[second] - heading[first] + np.pi) % (2.0 * np.pi) - np.pi
     offset = points[second, :2] - points[first, :2]
-    same_edge = np.linalg.norm(offset, axis=1) <= _CORNER_SAME_EDGE_STEPS * grid_step
-    # Convex: the two rays move apart, i.e. the normals turn toward the side
-    # the neighbour lies on.
+    # For two points in the same place, the offset is only a rounding error. Its
+    # direction means nothing.
+    apart = np.linalg.norm(offset, axis=1) > _SAME_PLACE_M
+    # True at an outside corner: each wall faces away from the other point.
     diverging = ((horizontal_normals[second] - horizontal_normals[first]) * offset).sum(axis=1) > 0.0
 
     # Horizontal reach of a ray before it leaves the grid (its top, its
@@ -1366,7 +1367,7 @@ def _corner_fan_rays(points, horizontal_normals, usable, spec, north_deg,
         reach = np.minimum(reach, (grid_top_z - points[first, 2]) / tan_min)
     angular_step = 0.9 * cell_size / np.maximum(reach, 1e-9)
 
-    keep = ((same_edge | diverging)
+    keep = (apart & diverging
             & (np.abs(turn) < np.radians(_CORNER_MAX_TURN_DEG))
             & (np.abs(turn) > angular_step)
             & (reach > 0.0))

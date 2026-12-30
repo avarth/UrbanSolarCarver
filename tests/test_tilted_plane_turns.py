@@ -113,8 +113,7 @@ def test_plane_rotates_around_a_convex_right_angle_corner():
 def test_concave_corner_is_carved_by_the_two_planes_only():
     """Inside a concave 90 degree corner (panels facing +y and +x, the
     envelope in the quadrant between them) the nearer panel's plane sets
-    each column: height = min(x, y). Rays swept around the corner lie above
-    both planes and must not lower anything."""
+    each column: height = min(x, y)."""
     panels = [
         _vertical_panel((15.0, 0.0), (0.0, 0.0)),    # faces +y
         _vertical_panel((0.0, 0.0), (0.0, 15.0)),    # faces +x
@@ -124,3 +123,31 @@ def test_concave_corner_is_carved_by_the_two_planes_only():
     inside = heights > 0
     error = heights[inside] - distance_to_nearer_panel[inside]
     assert np.abs(error).max() <= 1.5
+
+
+@pytest.mark.parametrize("turned_deg", [0.0, 17.0, 33.0])
+def test_the_angle_between_two_walls_does_not_count_at_an_inside_corner(turned_deg):
+    """Two walls at 60 degrees meet at an inside corner. The angle for the
+    direction between them is 20 degrees, but no wall faces that way, so the
+    result is the same as with 60 degrees everywhere.
+
+    Both walls have test points on the common edge. In a turned building,
+    rounding leaves a tiny distance between these points.
+    """
+    cos, sin = np.cos(np.radians(turned_deg)), np.sin(np.radians(turned_deg))
+
+    def turned(x, y):
+        return (cos * x - sin * y, sin * x + cos * y)
+
+    panels = [
+        _vertical_panel(turned(15.0, 0.0), turned(0.0, 0.0)),
+        _vertical_panel(turned(0.0, 0.0), turned(0.0, 15.0)),
+    ]
+    # The walls face north and east. Turned by 33 degrees, they face north-west
+    # and north-east, and north lies between them.
+    angles = dict.fromkeys(["N", "NE", "E", "SE", "S", "SW", "W", "NW"], 60.0)
+    angles["N" if turned_deg == 33.0 else "NE"] = 20.0
+    box = ((-6.0, 1.0), (14.0, 18.0))
+    heights, *_ = _carved_column_heights(panels, *box, list(angles.values()))
+    expected, *_ = _carved_column_heights(panels, *box, 60.0)
+    np.testing.assert_array_equal(heights, expected)
