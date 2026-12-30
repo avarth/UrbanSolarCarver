@@ -95,13 +95,13 @@ Each change is saved as it is made; nothing is required but the way in, before t
 Each project in the list, and the project name in the top bar, has a menu:
 
 - **Open folder** opens the project's folder in Explorer (Finder, or the file manager on Linux) on this computer. It works during a run.
-- **Rename** asks for a new name, checked by the same rule as a new project's name, and renames the folder.
+- **Rename** asks for a new name, checked by the same rule as a new project's name, and renames the folder. You can also rename or copy a project folder in the file manager: the folder's name is the project's name, and a copy is a project of its own.
 - **Delete** names the project and its folder and asks you to type the project name to confirm.
 - **Reset to the example** (projects made from an example) replaces the project's inputs, settings and results with a fresh copy of the example, after a confirmation. The project keeps its name.
 
 Rename, delete and reset wait while the project's run is active.
 
-Delete and Reset send the project folder to the recycle bin (Windows) or trash (macOS, Linux), so a mistake can be undone; UrbanSolarCarver does not delete it for good. They remove only that one project folder, and refuse when the folder is not a direct child of the projects folder, has no `project.json` of that project, or is or holds a symbolic link or junction. On Windows they work only for a folder on a fixed disk of this computer: on a network, removable or other drive they are refused, and you can delete the folder in the file manager. A folder larger than the recycle bin's size limit may be deleted for good by Windows, and the app cannot check this beforehand.
+Delete and Reset send the project folder to the recycle bin (Windows) or trash (macOS, Linux), so a mistake can be undone; UrbanSolarCarver does not delete it for good. They remove only that one project folder, and refuse when the folder is not a direct child of the projects folder, has no readable `project.json`, or is or holds a symbolic link or junction. On Windows they work only for a folder on a fixed disk of this computer: on a network, removable or other drive they are refused, and you can delete the folder in the file manager. A folder larger than the recycle bin's size limit may be deleted for good by Windows, and the app cannot check this beforehand.
 
 ## Inputs
 

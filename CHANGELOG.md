@@ -256,6 +256,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A project folder renamed or copied in the file manager.** The start screen showed the project under its old name,
+  and it did not open. A copy had the name of its original, and deleting the copy removed the original. The folder's
+  name is now the project's name.
 - **A warning whenever a carving removes everything.** With a cutoff you type, or a share of the view to keep, a criterion could
   remove the whole volume without a warning, when **Remove everything above a carved voxel** or the slope limit took the last
   of it. The check now looks at the final result.

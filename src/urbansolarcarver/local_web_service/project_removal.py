@@ -101,7 +101,7 @@ def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Pat
     """The resolved folder of project *name* when it may be removed; ProjectError otherwise (404 when there is none, 422 when refused).
 
     Checks: the name passes the project-name rule; the folder is a direct child of the projects folder after resolving
-    every link, and not the projects folder itself; it holds a project.json that reads as a project of that name; neither
+    every link, and not the projects folder itself; it holds a project.json that reads as a project; neither
     it nor anything inside it is a symbolic link or a junction; on Windows the folder is not on a network or removable drive.
     """
     project_name = validate_project_name(name)
@@ -112,14 +112,11 @@ def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Pat
     if not project_folder.is_dir():
         raise ProjectError(f"There is no project named '{project_name}'.", status_code=404)
     try:
-        project_json = parse_project_json((project_folder / PROJECT_JSON_FILE_NAME).read_text(encoding="utf-8"), project_name)
+        parse_project_json((project_folder / PROJECT_JSON_FILE_NAME).read_text(encoding="utf-8"), project_name)
     except FileNotFoundError:
         raise ProjectRemovalRefused(f"'{project_name}' has no {PROJECT_JSON_FILE_NAME}, so it is not a project of this app and is left as it is.") from None
     except (ValidationError, OSError, UnicodeDecodeError) as error:
         raise ProjectRemovalRefused(f"{PROJECT_JSON_FILE_NAME} of '{project_name}' cannot be read as a project ({error}), so it is left as it is.") from error
-    if project_json.name != project_folder.name:
-        raise ProjectRemovalRefused(
-            f"{PROJECT_JSON_FILE_NAME} in the folder '{project_folder.name}' names the project '{project_json.name}', so it is left as it is.")
     _check_folder_has_a_recycle_bin(project_folder)
     check_nothing_is_a_link(Path(projects_folder) / project_name)
     return project_folder

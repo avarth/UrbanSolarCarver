@@ -10,8 +10,7 @@ from .api_models import (
     ExampleProject, GroundOutline, HeightsJson, NEW_PROJECT_HEIGHTS, ProjectJson, SiteJson,
     ViewFeatureJson, ViewFeaturesBody,
 )
-from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, validate_project_name
-from .project_removal import ProjectRemovalRefused
+from .project_names import ProjectError, validate_project_name
 from .projects import RUN_FOLDER, ProjectStore, is_from_example
 
 INPUT_ROLE_FOLDERS = ("inputs/max_volume", "inputs/test_surfaces", "inputs/context", "inputs/terrain", "inputs/joined")
@@ -143,9 +142,6 @@ def reset_project_to_example(store: ProjectStore, name: str, example: ExamplePro
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         project_name = project_json.name
-        if project_name.lower() != validate_project_name(name).lower():
-            # a hand-edited project.json: removing and making "project_name" would take the lock of a second project
-            raise ProjectRemovalRefused(f"{PROJECT_JSON_FILE_NAME} in the folder '{name}' names the project '{project_name}', so it is left as it is.")
         if not is_from_example(project_json, example.name, example.title):
             raise ProjectError(f"'{project_name}' was not made from the example '{example.title}', so it cannot be reset to it.", status_code=422)
         store.delete_project(project_name)
