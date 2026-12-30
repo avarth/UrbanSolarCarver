@@ -247,14 +247,15 @@ def test_an_unknown_extension_keeps_the_list_of_mesh_formats():
     assert mesh_extension_refusal("site.GLB") is None
 
 
-@pytest.mark.parametrize("raw, clean", [("../../evil.ply", "evil.ply"), ("C:\\x\\my model.obj", "mymodel.obj"), ("bü ro.stl", "büro.stl"),
-                                        ("Οικόπεδο Α1.ply", "ΟικόπεδοΑ1.ply"), ("Κτι\u0301ρια.ply", "Κτίρια.ply"), ("roof (2).ply", "roof(2).ply"),
+@pytest.mark.parametrize("raw, clean", [("../../evil.ply", "evil.ply"), ("C:\\x\\my model.obj", "my model.obj"), ("büro.stl", "büro.stl"),
+                                        ("Οικόπεδο Α1.ply", "Οικόπεδο Α1.ply"), ("Κτι\u0301ρια.ply", "Κτίρια.ply"), ("roof (2).ply", "roof (2).ply"),
+                                        ("  plot 1.ply  ", "plot 1.ply"), ("plot\u00a01.ply", "plot 1.ply"), ("plot\t1.ply", "plot1.ply"),
                                         ("a:b*?\"<>|\n🏠.ply", "ab.ply")])
 def test_file_names_are_sanitized(raw, clean):
     assert sanitize_file_name(raw) == clean
 
 
-@pytest.mark.parametrize("raw", ["", "..", ".hidden.ply", "🏠 ?", "folder/"])
+@pytest.mark.parametrize("raw", ["", "   ", "..", ".hidden.ply", " .hidden.ply", "🏠 ?", "folder/"])
 def test_file_names_without_a_usable_name_are_rejected(raw):
     with pytest.raises(ProjectError) as err:
         sanitize_file_name(raw)
@@ -262,14 +263,14 @@ def test_file_names_without_a_usable_name_are_rejected(raw):
 
 
 @pytest.mark.parametrize("raw", [f"{device_name}{extension}" for device_name in ("CON", "nul", "Com1", "LPT9", "aux")
-                                 for extension in ("", ".ply", ".tar.ply", ".")] + ["n u l.ply", "C:\\x\\prn.epw"])
+                                 for extension in ("", ".ply", ".tar.ply", ".")] + ["nul .ply", " nul.ply", "C:\\x\\prn.epw"])
 def test_file_names_that_are_windows_device_names_are_rejected(raw):
     with pytest.raises(ProjectError) as err:
         sanitize_file_name(raw)
     assert err.value.status_code == 422 and "device name" in str(err.value)
 
 
-@pytest.mark.parametrize("fine", ["console.ply", "com10.ply", "my_nul.ply", "nul_1.obj", "a.nul.ply"])
+@pytest.mark.parametrize("fine", ["console.ply", "n u l.ply", "nul 2.ply", "com10.ply", "my_nul.ply", "nul_1.obj", "a.nul.ply"])
 def test_file_names_that_only_contain_a_device_name_are_kept(fine):
     assert sanitize_file_name(fine) == fine
 

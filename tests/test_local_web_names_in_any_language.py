@@ -29,8 +29,23 @@ def test_two_files_that_differ_in_a_greek_letter_stay_two_files(client):
     for file_name in ("Οικόπεδο Α1.ply", "Οικόπεδο Β1.ply"):
         assert upload(client, PROJECT, "context", (file_name, box_bytes([0, 0, 0]))).status_code == 200
     stored = [file["name"] for file in client.get(f"/api/projects/{PROJECT}").json()["inputs"]["context"]]
-    assert sorted(stored) == ["ΟικόπεδοΑ1.ply", "ΟικόπεδοΒ1.ply"]
+    assert sorted(stored) == ["Οικόπεδο Α1.ply", "Οικόπεδο Β1.ply"]
     assert client.get(f"/api/projects/{PROJECT}/inputs/context/{stored[0]}").status_code == 200
+
+
+def test_two_files_that_differ_in_a_space_stay_two_files(client):
+    for file_name in ("plot 1.ply", "plot1.ply"):
+        assert upload(client, PROJECT, "context", (file_name, box_bytes([0, 0, 0]))).status_code == 200
+    files = client.get(f"/api/projects/{PROJECT}").json()["inputs"]["context"]
+    assert sorted(file["name"] for file in files) == ["plot 1.ply", "plot1.ply"]
+    assert client.get(f"/api/projects/{PROJECT}/inputs/context/plot 1.ply").status_code == 200
+    assert client.delete(f"/api/projects/{PROJECT}/inputs/context/plot 1.ply").status_code == 200
+
+
+def test_a_file_uploaded_again_replaces_itself(client):
+    for _ in range(2):
+        assert upload(client, PROJECT, "context", ("plot 1.ply", box_bytes([0, 0, 0]))).status_code == 200
+    assert [file["name"] for file in client.get(f"/api/projects/{PROJECT}").json()["inputs"]["context"]] == ["plot 1.ply"]
 
 
 def test_a_removed_file_with_a_greek_name_comes_back(client):

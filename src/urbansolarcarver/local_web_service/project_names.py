@@ -22,8 +22,11 @@ class ProjectError(Exception):
 
 
 def check_not_a_windows_device_name(name: str) -> None:
-    """Raise ProjectError(422) when the part of the name before its first '.' is a Windows device name (CON, NUL, COM1, ...)."""
-    if WINDOWS_DEVICE_NAME_PATTERN.fullmatch(name.split(".")[0]) is not None:
+    """Raise ProjectError(422) when the part of the name before its first '.' is a Windows device name (CON, NUL, COM1, ...).
+
+    Windows ignores spaces at the end of that part.
+    """
+    if WINDOWS_DEVICE_NAME_PATTERN.fullmatch(name.split(".")[0].rstrip(" ")) is not None:
         raise ProjectError(f"'{name}' is a Windows device name, which Windows does not allow for a file or folder: "
                            "choose another name.", status_code=422)
 
