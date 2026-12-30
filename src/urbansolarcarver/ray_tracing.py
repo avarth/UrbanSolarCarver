@@ -39,7 +39,7 @@ if _warp_available:
     from .warp_kernels import (
         _dda_first_hit_access_kernel, _dda_fused_count_kernel, _dda_fused_score_kernel,
         _dda_fused_score_max_kernel, _dda_fused_score_pw_kernel, _dda_min_bin_kernel, _mesh_any_hit_kernel,
-        _mesh_any_hit_sky_kernel,
+        _Grid, _mesh_any_hit_sky_kernel, _Rays,
         _skin_follows_mass_behind_kernel, _sky_sub_ray_directions_kernel,
     )
 
@@ -145,6 +145,52 @@ def _require_normals_for_incidence(incidence: bool, surface_normals, caller: str
     """Raise when *incidence* is asked for without the surface normals its cosine needs."""
     if incidence and surface_normals is None:
         raise ValueError(f"{caller}: incidence needs surface_normals")
+
+
+def _ray_inputs(who, origins, ray_dirs, ray_length, point_ids, surface_normals, skin_occupancy, *, patch_ids=None,
+                patch_weights=None, point_weights=None, incidence=False, sub_rays=None, skip=None, ray_lengths=None):
+    """Fill the record of the rays that every grid kernel takes, and say how many threads trace them.
+
+    Returns ``(rays, thread_count)``.  The arguments are those of
+    :func:`trace_and_score_dda`; *skin_occupancy* is the max volume that the
+    skin rule reads.  *who* names the calling function in the errors.
+    """
+    _require_normals_for_incidence(incidence, surface_normals, who)
+    num_rays = origins.shape[0]
+    device_str = warp_device_name(origins.device)
+    rays = _Rays()
+    rays.origins = wp.from_torch(origins.contiguous().float(), dtype=wp.vec3)
+    rays.directions = wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3)
+    rays.max_t = float(ray_length)
+    rays.incidence = int(incidence)
+    rays.point_ids, rays.normals, rays.front_test, rays.skin_rule, rays.skin_occupancy = _surface_args(
+        num_rays, point_ids, surface_normals, skin_occupancy, device_str, who)
+    thread_count, rays.sub_side, rays.patch_cells, rays.use_skip, rays.skip = _sub_ray_args(
+        sub_rays, skip, num_rays, surface_normals, device_str, who)
+    rays.use_ray_lengths, rays.ray_lengths = _ray_length_args(ray_lengths, num_rays, sub_rays, device_str, who)
+    rays.use_patch_ids = 0 if patch_ids is None else 1
+    rays.patch_ids = (wp.zeros(1, dtype=int, device=device_str) if patch_ids is None
+                      else wp.from_torch(patch_ids.contiguous().int()))
+    rays.patch_weights = _weight_array(patch_weights, device_str)
+    rays.use_point_weights = 0 if point_weights is None else 1
+    rays.point_weights = _weight_array(point_weights, device_str)
+    return rays, thread_count
+
+
+def _weight_array(weights, device_str):
+    """The weights as a float32 Warp array, or a 1-element placeholder for None."""
+    if weights is None:
+        return wp.zeros(1, dtype=float, device=device_str)
+    return wp.from_torch(weights.contiguous().float())
+
+
+def _grid_input(min_corner, scale, resolution):
+    """Fill the record of the voxel grid that every grid kernel takes."""
+    grid = _Grid()
+    grid.origin = wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2]))
+    grid.cell_size = float(scale / resolution)
+    grid.resolution = int(resolution)
+    return grid
 
 
 def trace_and_score_dda(
@@ -274,73 +320,23 @@ def trace_and_score_dda(
             "provided together"
         )
     _require_normals_for_incidence(incidence, surface_normals, "trace_and_score_dda")
-    # Warp requires explicit device index (e.g. "cuda:0", not just "cuda")
-    device_str = warp_device_name(origins.device)
-    cell_size = scale / resolution
-
     if not scores.is_contiguous() or scores.dtype != torch.float32:
         raise ValueError(
             "trace_and_score_dda: scores must be a contiguous float32 tensor "
             "(in-place update would silently fail on a copy)"
         )
-    wp_origins = wp.from_torch(origins.contiguous().float(), dtype=wp.vec3)
-    wp_dirs = wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3)
-    wp_patch_ids = wp.from_torch(patch_ids.contiguous().int())
-    wp_scores = wp.from_torch(scores)
-    wp_weights = wp.from_torch(patch_weights.contiguous().float())
-    grid_origin_wp = wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2]))
-    wp_point_ids, wp_normals, front, skin_rule, wp_occ = _surface_args(
-        num_rays, point_ids, surface_normals, occupancy, device_str, "trace_and_score_dda")
-    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
-        sub_rays, skip, num_rays, surface_normals, device_str, "trace_and_score_dda")
-
+    rays, thread_count = _ray_inputs(
+        "trace_and_score_dda", origins, ray_dirs, ray_length, point_ids, surface_normals, occupancy,
+        patch_ids=patch_ids, patch_weights=patch_weights, point_weights=point_weights, incidence=incidence,
+        sub_rays=sub_rays, skip=skip, ray_lengths=ray_lengths)
+    inputs = [rays, _grid_input(min_corner, scale, resolution), wp.from_torch(scores)]
+    kernel = _dda_fused_score_kernel
     if max_values is not None:
-        use_point_weights = 0 if point_weights is None else 1
-        wp_point_weights = (wp.zeros(1, dtype=float, device=device_str) if point_weights is None
-                            else wp.from_torch(point_weights.contiguous().float()))
-        use_ray_lengths, wp_ray_lengths = _ray_length_args(
-            ray_lengths, num_rays, sub_rays, device_str, "trace_and_score_dda")
-        wp.launch(
-            _dda_fused_score_max_kernel,
-            dim=dim,
-            inputs=[
-                wp_origins, wp_dirs, wp_patch_ids, wp_point_ids, wp_normals, front, int(incidence),
-                skin_rule, wp_occ, side, cells, use_skip, wp_skip,
-                grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
-                use_ray_lengths, wp_ray_lengths,
-                wp_scores, wp_weights, use_point_weights, wp_point_weights,
-                wp.from_torch(max_values), wp.from_torch(point_values.contiguous().float()),
-            ],
-            device=device_str,
-        )
-        return
-
-    if point_weights is not None:
-        wp_point_weights = wp.from_torch(point_weights.contiguous().float())
-        wp.launch(
-            _dda_fused_score_pw_kernel,
-            dim=dim,
-            inputs=[
-                wp_origins, wp_dirs, wp_patch_ids, wp_point_ids, wp_normals, front, int(incidence),
-                skin_rule, wp_occ, side, cells, use_skip, wp_skip,
-                grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
-                wp_scores, wp_weights, wp_point_weights,
-            ],
-            device=device_str,
-        )
-        return
-
-    wp.launch(
-        _dda_fused_score_kernel,
-        dim=dim,
-        inputs=[
-            wp_origins, wp_dirs, wp_patch_ids, wp_point_ids, wp_normals, front, int(incidence),
-            skin_rule, wp_occ, side, cells, use_skip, wp_skip,
-            grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
-            wp_scores, wp_weights,
-        ],
-        device=device_str,
-    )
+        kernel = _dda_fused_score_max_kernel
+        inputs += [wp.from_torch(max_values), wp.from_torch(point_values.contiguous().float())]
+    elif point_weights is not None:
+        kernel = _dda_fused_score_pw_kernel
+    wp.launch(kernel, dim=thread_count, inputs=inputs, device=warp_device_name(origins.device))
 
 
 def trace_point_access_dda(
@@ -412,38 +408,19 @@ def trace_point_access_dda(
             "trace_point_access_dda: access must be a contiguous float64 tensor "
             "of 2 * num_points entries"
         )
-    _require_normals_for_incidence(incidence, surface_normals, "trace_point_access_dda")
-    device_str = warp_device_name(origins.device)
-    wp_point_ids, wp_normals, front, skin_rule, _ = _surface_args(
-        num_rays, point_ids, surface_normals,
-        occupancy if surface_normals is not None else None,
-        device_str, "trace_point_access_dda")
-    if point_weights is not None:
-        use_pw, wp_point_weights = 1, wp.from_torch(point_weights.contiguous().float())
-    else:
-        use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
-    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
-        sub_rays, skip, num_rays, surface_normals, device_str, "trace_point_access_dda")
-    use_ray_lengths, wp_ray_lengths = _ray_length_args(
-        ray_lengths, num_rays, sub_rays, device_str, "trace_point_access_dda")
-
+    skin = None
+    if surface_normals is not None:
+        skin = occupancy if skin_occupancy is None else skin_occupancy
+    rays, thread_count = _ray_inputs(
+        "trace_point_access_dda", origins, ray_dirs, ray_length, point_ids, surface_normals, skin,
+        patch_ids=patch_ids, patch_weights=patch_weights, point_weights=point_weights, incidence=incidence,
+        sub_rays=sub_rays, skip=skip, ray_lengths=ray_lengths)
     wp.launch(
         _dda_first_hit_access_kernel,
-        dim=dim,
-        inputs=[
-            wp.from_torch(origins.contiguous().float(), dtype=wp.vec3),
-            wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3),
-            wp.from_torch(patch_ids.contiguous().int()), wp_point_ids, wp_normals, front, int(incidence), skin_rule,
-            _occupancy_array(occupancy),
-            _occupancy_array(occupancy if skin_occupancy is None else skin_occupancy),
-            side, cells, use_skip, wp_skip,
-            wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
-            float(scale / resolution), int(resolution), float(ray_length),
-            use_ray_lengths, wp_ray_lengths,
-            wp.from_torch(access, dtype=wp.float64), int(access.numel() // 2),
-            wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
-        ],
-        device=device_str,
+        dim=thread_count,
+        inputs=[rays, _grid_input(min_corner, scale, resolution), _occupancy_array(occupancy),
+                wp.from_torch(access, dtype=wp.float64), int(access.numel() // 2)],
+        device=warp_device_name(origins.device),
     )
 
 
@@ -515,39 +492,20 @@ def trace_min_bin_dda(
                          "bin_count + 1 + num_points + cell_count entries")
     if bin_of_voxel.dtype != torch.int32:
         raise ValueError("trace_min_bin_dda: bin_of_voxel must be an int32 tensor")
-    _require_normals_for_incidence(incidence, surface_normals, "trace_min_bin_dda")
-    device_str = warp_device_name(origins.device)
     bins = bin_of_voxel.reshape(-1).contiguous()
-    skin = (bins < bin_count) if skin_occupancy is None else skin_occupancy
-    wp_point_ids, wp_normals, front, skin_rule, wp_skin = _surface_args(
-        num_rays, point_ids, surface_normals, skin if surface_normals is not None else None,
-        device_str, "trace_min_bin_dda")
-    if point_weights is not None:
-        use_pw, wp_point_weights = 1, wp.from_torch(point_weights.contiguous().float())
-    else:
-        use_pw, wp_point_weights = 0, wp.zeros(1, dtype=float, device=device_str)
-    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
-        sub_rays, skip, num_rays, surface_normals, device_str, "trace_min_bin_dda")
-    use_ray_lengths, wp_ray_lengths = _ray_length_args(
-        ray_lengths, num_rays, sub_rays, device_str, "trace_min_bin_dda")
-
+    skin = None
+    if surface_normals is not None:
+        skin = (bins < bin_count) if skin_occupancy is None else skin_occupancy
+    rays, thread_count = _ray_inputs(
+        "trace_min_bin_dda", origins, ray_dirs, ray_length, point_ids, surface_normals, skin,
+        patch_ids=patch_ids, patch_weights=patch_weights, point_weights=point_weights, incidence=incidence,
+        sub_rays=sub_rays, skip=skip, ray_lengths=ray_lengths)
     wp.launch(
         _dda_min_bin_kernel,
-        dim=dim,
-        inputs=[
-            wp.from_torch(origins.contiguous().float(), dtype=wp.vec3),
-            wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3),
-            wp.from_torch(patch_ids.contiguous().int()), wp_point_ids, wp_normals, front, int(incidence), skin_rule,
-            wp.from_torch(bins, dtype=wp.int32), wp_skin,
-            side, cells, use_skip, wp_skip,
-            wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
-            float(scale / resolution), int(resolution), float(ray_length),
-            use_ray_lengths, wp_ray_lengths,
-            wp.from_torch(out, dtype=wp.float64), int(bin_count),
-            wp.from_torch(patch_weights.contiguous().float()), use_pw, wp_point_weights,
-            int(out.numel() - cell_count), cell_count,
-        ],
-        device=device_str,
+        dim=thread_count,
+        inputs=[rays, _grid_input(min_corner, scale, resolution), wp.from_torch(bins, dtype=wp.int32), int(bin_count),
+                wp.from_torch(out, dtype=wp.float64), int(out.numel() - cell_count), cell_count],
+        device=warp_device_name(origins.device),
     )
 
 
@@ -591,32 +549,19 @@ def trace_and_count_dda(
     num_rays = origins.shape[0]
     if num_rays == 0:
         return
-    device_str = warp_device_name(origins.device)
-    cell_size = scale / resolution
-
     if not counts.is_contiguous() or counts.dtype != torch.int32:
         raise ValueError(
             "trace_and_count_dda: counts must be a contiguous int32 tensor "
             "(in-place update would silently fail on a copy)"
         )
-    wp_origins = wp.from_torch(origins.contiguous().float(), dtype=wp.vec3)
-    wp_dirs = wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3)
-    wp_counts = wp.from_torch(counts)
-    grid_origin_wp = wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2]))
-    wp_point_ids, wp_normals, front, skin_rule, wp_occ = _surface_args(
-        num_rays, point_ids, surface_normals, occupancy, device_str, "trace_and_count_dda")
-
+    rays, thread_count = _ray_inputs(
+        "trace_and_count_dda", origins, ray_dirs, ray_length, point_ids, surface_normals, occupancy)
     wp.launch(
         _dda_fused_count_kernel,
-        dim=num_rays,
-        inputs=[
-            wp_origins, wp_dirs, wp_point_ids, wp_normals, front,
-            skin_rule, wp_occ, grid_origin_wp, float(cell_size), int(resolution), float(ray_length),
-            wp_counts,
-        ],
-        device=device_str,
+        dim=thread_count,
+        inputs=[rays, _grid_input(min_corner, scale, resolution), wp.from_torch(counts)],
+        device=warp_device_name(origins.device),
     )
-
 
 
 def follow_mass_behind_skin_dda(
@@ -684,33 +629,18 @@ def follow_mass_behind_skin_dda(
     num_rays = origins.shape[0]
     if num_rays == 0:
         return values_out
-    device_str = warp_device_name(origins.device)
     wp_dtype = wp.int32 if values.dtype == torch.int32 else wp.float32
     if sub_rays is not None and patch_ids is None:
         raise ValueError("follow_mass_behind_skin_dda: sub_rays require patch_ids")
-    dim, side, cells, use_skip, wp_skip = _sub_ray_args(
-        sub_rays, skip, num_rays, surface_normals, device_str, "follow_mass_behind_skin_dda")
-    wp_patch_ids = (wp.from_torch(patch_ids.contiguous().int()) if sub_rays is not None
-                    else wp.zeros(1, dtype=int, device=device_str))
-    use_ray_lengths, wp_ray_lengths = _ray_length_args(
-        ray_lengths, num_rays, sub_rays, device_str, "follow_mass_behind_skin_dda")
+    rays, thread_count = _ray_inputs(
+        "follow_mass_behind_skin_dda", origins, ray_dirs, ray_length, point_ids, surface_normals, occupancy,
+        patch_ids=patch_ids if sub_rays is not None else None, sub_rays=sub_rays, skip=skip, ray_lengths=ray_lengths)
     wp.launch(
         _skin_follows_mass_behind_kernel,
-        dim=dim,
-        inputs=[
-            wp.from_torch(origins.contiguous().float(), dtype=wp.vec3),
-            wp.from_torch(ray_dirs.contiguous().float(), dtype=wp.vec3),
-            wp.from_torch(point_ids.contiguous().int()),
-            wp.from_torch(surface_normals.contiguous().float(), dtype=wp.vec3),
-            wp_patch_ids, side, cells, use_skip, wp_skip,
-            wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2])),
-            float(scale / resolution), int(resolution), float(ray_length),
-            use_ray_lengths, wp_ray_lengths,
-            _occupancy_array(occupancy),
-            wp.from_torch(values_in, dtype=wp_dtype),
-            wp.from_torch(values_out, dtype=wp_dtype),
-        ],
-        device=device_str,
+        dim=thread_count,
+        inputs=[rays, _grid_input(min_corner, scale, resolution),
+                wp.from_torch(values_in, dtype=wp_dtype), wp.from_torch(values_out, dtype=wp_dtype)],
+        device=warp_device_name(origins.device),
     )
     # Warp launches run on Warp's own CUDA stream; wait before torch reads.
     if origins.is_cuda:
