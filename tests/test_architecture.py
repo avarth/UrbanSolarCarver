@@ -86,3 +86,14 @@ def test_the_files_that_answer_requests_stay_short():
     lengths = {path.name: len(path.read_text(encoding="utf-8").splitlines()) for path in files}
     too_long = {name: length for name, length in lengths.items() if length > 400}
     assert not too_long, f"more than 400 lines: {too_long}"
+
+
+def test_the_files_that_store_a_project_stay_short():
+    """A new operation on a project goes to the file of its subject (docs/project-map.md), not into the class ProjectStore."""
+    service = PACKAGE / "local_web_service"
+    limits = {"projects.py": 400, **{f"{name}.py": 550 for name in (
+        "joined_files", "project_config", "project_location", "surface_sets", "criterion_changes", "study_changes", "site_changes",
+        "context_block_changes", "view_feature_changes", "input_file_changes", "stored_files", "new_projects")}}
+    lengths = {name: len((service / name).read_text(encoding="utf-8").splitlines()) for name in limits}
+    too_long = {name: length for name, length in lengths.items() if length > limits[name]}
+    assert not too_long, f"longer than the limits {limits}: {too_long}"

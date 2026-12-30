@@ -13,8 +13,9 @@ from local_web_test_support import (
     change_settings, thresholding_diagnostic, write_diagnostic, write_fake_chain_run, write_fake_finished_run, write_fake_finished_run_with_envelope,
     write_fake_run,
 )
+from urbansolarcarver.local_web_service import criterion_changes, new_projects
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features, save_view_features
 from urbansolarcarver.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.run_summary import (
@@ -31,7 +32,7 @@ def score_points_header(blob):
 
 def write_chain_of_two_with_results(store, name):
     """Criterion "1" (100 voxels to decide about, 60 kept) and a new criterion "2" (those 60, 30 kept) after a fake run; the run folder."""
-    store.add_criterion(name, "daylight")
+    criterion_changes.add_criterion(store, name, "daylight")
     run = write_fake_run(store.open(name))
     write_diagnostic(run / "criteria" / "1" / "thresholding", thresholding_diagnostic(voxels_at_start=100, voxels_kept=60))
     write_fake_run(store.open(name), criterion_id="2", after_criterion_id="1")
@@ -188,7 +189,7 @@ def test_the_regions_of_a_view_result_are_named_by_the_current_names_of_the_feat
     park = ViewFeatureJson(id=1, name="Park", colour="#81b29a", squares=[(20, 16)])
     sea = ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])
     save_view_features(store, name, ViewFeaturesBody(features=[park, sea]))
-    store.update_criterion(name, "1", values={"mode": "view"})
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "view"})
     pick_view_features(store, name, "1", [1, 2])
     write_fake_chain_run(store, name, ["1"])
     write_view_diagnostics(store.open(name) / "run")
@@ -301,7 +302,7 @@ def test_a_partial_or_unreadable_view_block_gives_none_not_an_error(project_with
 def test_a_bypassed_criterion_is_left_out_of_the_summary(project_with_inputs):
     store, name = project_with_inputs
     write_chain_of_two_with_results(store, name)
-    store.update_criterion(name, "2", bypassed=True)
+    criterion_changes.update_criterion(store, name, "2", bypassed=True)
     summary = build_run_summary(store, name)
     assert [criterion.id for criterion in summary.criteria] == ["1"]
     assert summary.carving.voxels_kept == 60 and summary.chain.volume_after_each_m3 == [480.0]
@@ -310,8 +311,8 @@ def test_a_bypassed_criterion_is_left_out_of_the_summary(project_with_inputs):
 def test_with_every_criterion_bypassed_the_summary_has_no_criteria(project_with_inputs):
     store, name = project_with_inputs
     write_chain_of_two_with_results(store, name)
-    store.update_criterion(name, "1", bypassed=True)
-    store.update_criterion(name, "2", bypassed=True)
+    criterion_changes.update_criterion(store, name, "1", bypassed=True)
+    criterion_changes.update_criterion(store, name, "2", bypassed=True)
     summary = build_run_summary(store, name)
     assert summary.criteria == [] and summary.carving is None and summary.chain is None
 
@@ -340,13 +341,13 @@ def test_a_criterion_without_results_is_listed_and_the_chain_waits_for_it(projec
 def test_after_deleting_the_last_criterion_results_fall_back_without_error(project_with_inputs):
     store, name = project_with_inputs
     write_chain_of_two_with_results(store, name)
-    store.delete_criterion(name, "2")
+    criterion_changes.delete_criterion(store, name, "2")
     summary = build_run_summary(store, name)
     assert [criterion.id for criterion in summary.criteria] == ["1"]
     assert summary.carving.voxels_kept == 60 and summary.chain.volume_after_each_m3 == [480.0]
     assert score_points_header(build_score_points(store, name))["has_mask"] is True     # the new last criterion's
     # a criterion added since has no results: the summary says what it can, the score layer is not available
-    store.add_criterion(name, "daylight")
+    criterion_changes.add_criterion(store, name, "daylight")
     summary = build_run_summary(store, name)
     assert [criterion.id for criterion in summary.criteria] == ["1", "3"]
     assert summary.criteria[0].carving is not None and summary.criteria[1].carving is None
@@ -391,7 +392,7 @@ def test_summary_envelope_without_massing_and_massing_without_envelope(project_w
     store, name = project_with_inputs
     write_fake_finished_run(store.open(name))
     assert build_run_summary(store, name).envelope is None and build_run_summary(store, name).massing is not None
-    store.create("with_envelope", "daylight")
+    new_projects.create_project(store, "with_envelope", "daylight")
     run = write_fake_finished_run_with_envelope(store.open("with_envelope"))
     shutil.rmtree(run / "massing")
     summary = build_run_summary(store, "with_envelope")
@@ -404,7 +405,7 @@ def test_summary_massing_needs_its_files_and_its_manifest(project_with_inputs):
     (run / "massing" / "plates.json").unlink()
     summary = build_run_summary(store, name)
     assert summary.massing is None and summary.carving is not None
-    store.create("without_manifest", "daylight")
+    new_projects.create_project(store, "without_manifest", "daylight")
     run = write_fake_finished_run(store.open("without_manifest"))
     (run / "massing" / "manifest.json").unlink()
     assert build_run_summary(store, "without_manifest").massing is None
@@ -420,7 +421,7 @@ def test_sky_dome_has_145_patches_or_is_none_for_a_run_without_them(project_with
     store, name = project_with_inputs
     write_fake_run(store.open(name))                                    # no patch_weights.npy
     assert build_sky_dome(store, name) is None
-    store.create("weighted", "daylight")
+    new_projects.create_project(store, "weighted", "daylight")
     write_fake_run(store.open("weighted"), with_patch_weights=True)
     dome = build_sky_dome(store, "weighted")
     assert len(dome.directions) == len(dome.weights) == len(dome.solid_angles) == 145
@@ -441,12 +442,12 @@ def test_a_view_run_has_no_sky_dome_though_it_writes_patch_weights(project_with_
 
 def test_the_sky_dome_defaults_to_the_last_active_criterion_and_can_name_another(project_with_inputs):
     store, name = project_with_inputs
-    store.add_criterion(name, "daylight")
+    criterion_changes.add_criterion(store, name, "daylight")
     write_fake_run(store.open(name), with_patch_weights=True)           # criterion "1" has patch weights, "2" has none
     write_fake_run(store.open(name), criterion_id="2")
     assert len(build_sky_dome(store, name, "1").directions) == 145
     assert build_sky_dome(store, name) is None
-    store.update_criterion(name, "2", bypassed=True)
+    criterion_changes.update_criterion(store, name, "2", bypassed=True)
     assert len(build_sky_dome(store, name).directions) == 145
 
 
@@ -604,7 +605,7 @@ def test_the_view_squares_of_a_run_name_its_features_as_they_are_now(project_wit
     park = ViewFeatureJson(id=1, name="Park", colour="#81b29a", squares=[(20, 16)])
     sea = ViewFeatureJson(id=2, name="Sea", colour="#3366aa", squares=[(100, 12)])
     save_view_features(store, name, ViewFeaturesBody(features=[park, sea]))
-    store.update_criterion(name, "1", values={"mode": "view"})
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "view"})
     pick_view_features(store, name, "1", [1, 2])
     write_fake_chain_run(store, name, ["1"])
     write_view_diagnostics(store.open(name) / "run")
@@ -679,7 +680,7 @@ def test_the_chain_keeps_its_maximum_volume_when_the_first_criterion_is_switched
     """The second criterion is then the first one listed. It received 60 voxels; the maximum volume holds 100."""
     store, name = project_with_inputs
     write_chain_of_two_reporting_the_maximum_volume(store, name)
-    store.update_criterion(name, "1", bypassed=True)
+    criterion_changes.update_criterion(store, name, "1", bypassed=True)
     chain = build_run_summary(store, name).chain
     assert chain.max_volume_m3 == pytest.approx(100 * VOXEL_SIZE ** 3)
     assert chain.share_of_max_volume_kept == pytest.approx(30 / 100)
@@ -689,7 +690,7 @@ def test_the_chain_keeps_its_maximum_volume_when_the_criteria_are_reordered(proj
     """The criterion that received 60 voxels is listed first; the last one listed kept 60 of the maximum volume's 100."""
     store, name = project_with_inputs
     write_chain_of_two_reporting_the_maximum_volume(store, name)
-    store.reorder_criteria(name, ["2", "1"])
+    criterion_changes.reorder_criteria(store, name, ["2", "1"])
     chain = build_run_summary(store, name).chain
     assert chain.max_volume_m3 == pytest.approx(100 * VOXEL_SIZE ** 3)
     assert chain.share_of_max_volume_kept == pytest.approx(60 / 100)

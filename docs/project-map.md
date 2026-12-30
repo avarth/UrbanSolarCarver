@@ -39,7 +39,7 @@ layer above. The layers, top first:
 | Layer | What it holds |
 |---|---|
 | 1. Front end | `carver_cli` (the `usc` command) |
-| 2. Browser UI service | `local_web_service/`: projects, criteria, studies and runs. `server.py` starts the service, and `request_handlers/` holds the functions that answer the app's requests, one file for each subject; `view_features.py` keeps a project's distant features and writes each Views criterion's `view_regions` from them |
+| 2. Browser UI service | `local_web_service/`: projects, criteria, studies and runs. `server.py` starts the service, and `request_handlers/` holds the functions that answer the app's requests, one file for each subject. The code that stores a project is in files of its own (see below) |
 | 3. Requests | `engine_requests`: one entry point that runs a stage chain or a Simulate study for the service |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
 | 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains; `thresholding.py` runs its stage, `_threshold_shared.py` holds what every mode uses, `_threshold_performance.py` the weighted modes and `_threshold_view.py` the view mode), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
@@ -48,8 +48,24 @@ layer above. The layers, top first:
 
 The exact list of modules in each layer is the `[tool.importlinter]` section of `pyproject.toml`. A second rule there
 keeps the settings modules free of torch, Warp and the web server, so the CLI and the service can read configs without
-starting the GPU stack. Two more order the service: the project store may not use the request handlers, and the handlers of one
-subject may not use those of another.
+starting the GPU stack. Two more order the service: the files that store a project (table below) may not use the request handlers or
+a file further down the table, and the handlers of one subject may not use those of another.
+
+The service stores a project in these files. Each file may use the ones above it in this table, never one below. Files in the
+same row do not use each other, except in the first row.
+
+| File in `local_web_service/` | What it holds |
+|---|---|
+| `criteria.py`, `studies.py`, `site_input.py`, `context_blocks.py`, `view_features.py`, `test_surfaces.py` | the rules of each subject, which need no stored project |
+| `projects.py` | the project folder, its lock, `project.json`, and the list, rename and delete of projects |
+| `joined_files.py` | the joined mesh files that the engine reads |
+| `project_config.py` | the settings and `config.yaml` |
+| `project_location.py`, `surface_sets.py` | the location of the sun; the test surfaces |
+| `criterion_changes.py`, `study_changes.py`, `site_changes.py`, `context_block_changes.py`, `view_feature_changes.py`, `input_file_changes.py`, `stored_files.py` | the changes to one subject; `stored_files.py` finds input files changed outside the app |
+| `new_projects.py` | a new project, a project from an example, and the reset to it |
+
+Except for `projects.py`, which has the class `ProjectStore`, these files hold functions that take the store first:
+`criterion_changes.add_criterion(store, name, mode)`.
 
 `tests/test_architecture.py` runs these rules with every test run (`lint-imports` from the repository gives the same
 report). A new module must be added to a layer, or the test fails. An exception would be listed with

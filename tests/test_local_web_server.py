@@ -27,7 +27,7 @@ from local_web_test_support import (
     create_project, create_project_with_inputs, decode_carved_by_criterion, decode_score_points, events_url, make_worker, read_events, start_run, upload, upload_test_surfaces, write_fake_finished_run_with_envelope, write_fake_run,
 )
 from urbansolarcarver import __version__
-from urbansolarcarver.local_web_service import create_app
+from urbansolarcarver.local_web_service import create_app, new_projects
 from urbansolarcarver.local_web_service import folder_picker, folder_picker_child, user_preferences
 from urbansolarcarver.local_web_service.folder_picker import FolderPickerUnavailable
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
@@ -696,7 +696,7 @@ def test_choosing_a_folder_switches_the_projects_and_remembers_the_folder(projec
     picker = FakeFolderPicker(new_folder)
     client, _ = build_client(projects_folder, projects_folder_source="default", choose_folder_function=picker)
     create_project(client, "old")
-    ProjectStore(new_folder).create("in-new", "daylight")
+    new_projects.create_project(ProjectStore(new_folder), "in-new", "daylight")
 
     reply = client.post("/api/projects-folder/choose")
 

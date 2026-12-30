@@ -47,12 +47,12 @@ from ..errors import ConfigError, ConfigFieldError
 from ..simulated_weights import (FREE_RUNNING_DEFAULTS, HOURS, NoAirChangeError, NoWindowsError, OpaqueHeatLossError, ZoneParams,
                                  _shading_factors, expand_shoebox, read_simulated_weights)
 from ..site_location import SiteLocation
-from . import user_preferences
+from . import project_location, user_preferences
 from .api_models import ProjectJson, TypicalBuildingEntry, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingWeightsReply
+from .criteria import WEIGHTS_PATH
 from .project_names import ProjectError
 
 NO_WEATHER_FILE_MESSAGE = "The project has no weather file: add one in Design (Inputs) to calculate the typical building."
-WEIGHTS_PATH = "inputs/typical_building/weights.json"     # relative to the project folder; the heatmap PNG is beside it
 STAGE = "typical_building"          # the stage the run's progress events name while the run calculates the weights
 COUNTED_WEIGHT = 0.01               # an hour with the sun up whose benefit is above this counts (TypicalBuildingReply.counted_hours)
 WEIGHT_DECIMALS = 3                 # of the weights the browser gets
@@ -579,7 +579,7 @@ def current_key(store, name: str, project_json: ProjectJson | None = None) -> st
     building = building_of(project_json)
     if building is None:
         return NO_BUILDING_KEY
-    return weights_key(building.values, store.weather_file_path(name), store.typed_site_location(name))
+    return weights_key(building.values, store.weather_file_path(name), project_location.typed_site_location(store, name))
 
 
 def weights_file(project_folder: Path) -> Path:
@@ -705,7 +705,7 @@ def calculate(store, name: str, values: dict | None = None, progress=None) -> st
     weather_path = store.weather_file_path(name)
     if weather_path is None:
         raise ProjectError(NO_WEATHER_FILE_MESSAGE, status_code=404)
-    site = store.typed_site_location(name)
+    site = project_location.typed_site_location(store, name)
     key = weights_key(values, weather_path, site)
     target = weights_file(store.open(name))
     target.parent.mkdir(parents=True, exist_ok=True)

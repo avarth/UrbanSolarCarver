@@ -31,7 +31,9 @@ with warnings.catch_warnings():     # newer Starlette versions announce that Tes
     warnings.filterwarnings("ignore", message=".*httpx.*testclient|.*testclient.*httpx", category=Warning)
     from starlette.testclient import TestClient
 
-from urbansolarcarver.local_web_service import create_app, project_removal, test_surfaces
+from urbansolarcarver.local_web_service import (
+    create_app, input_file_changes, new_projects, project_config, project_removal, surface_sets, test_surfaces,
+)
 from urbansolarcarver.local_web_service.api_models import StageRecord
 from urbansolarcarver.local_web_service.example_catalog import read_examples
 from urbansolarcarver.local_web_service.projects import ProjectStore
@@ -105,16 +107,16 @@ def add_project_with_inputs(tmp_path: Path) -> tuple[ProjectStore, str]:
     """A daylight project (no weather file needed) with a max volume and a test surface, which criterion "1" protects: the store and
     the project name."""
     store = ProjectStore(tmp_path / "projects")
-    store.create("p", "daylight")
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_criterion_test_surface("p", "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
+    new_projects.create_project(store, "p", "daylight")
+    input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
     return store, "p"
 
 
 class ExampleProjectTemplates:
     """Each packaged example made into a project once, then copied for every test that needs a project made from it.
 
-    The template is made by ``ProjectStore.create_example_project``, as the route POST /projects/{name}/examples/{example}
+    The template is made by ``new_projects.create_example_project``, as the route POST /projects/{name}/examples/{example}
     makes it (the files are read by the route's own helper). Making one joins its test surfaces (0.3-0.8 s); a copy takes
     about 0.01 s. A copy gets new file times and project.json gets its name and creation time, as a project just made.
     Tests of making an example project still call create_example_project or the route.
@@ -129,7 +131,7 @@ class ExampleProjectTemplates:
         example = next(candidate for candidate in read_examples() if candidate.name == example_name)
         template_folder = self._templates.projects_folder / example_name
         if not template_folder.is_dir():
-            self._templates.create_example_project(example_name, example, example_input_files(example))
+            new_projects.create_example_project(self._templates, example_name, example, example_input_files(example))
         project_folder = store.projects_folder / project_name
         shutil.copytree(template_folder, project_folder, copy_function=shutil.copy)     # shutil.copy gives new file times
         template_json = self._templates.read_project_json(example_name)
@@ -139,7 +141,7 @@ class ExampleProjectTemplates:
 
 
 def change_settings(store: ProjectStore, name: str, **changes) -> None:
-    store.write_config_from_values(name, {**store.read_settings(name), **changes})
+    project_config.write_config_from_values(store, name, {**project_config.read_settings(store, name), **changes})
 
 
 def has_vertex_normals(ply_path: Path) -> bool:
@@ -245,7 +247,7 @@ def write_fake_chain_run(store: ProjectStore, name: str, criterion_ids: list[str
     criteria = [(criterion_id, modes[criterion_id]) for criterion_id in criterion_ids]
     for stage in PIPELINE_STAGES:
         write_fake_stage_output(run_folder, stage, criteria)
-    settings = {criterion_id: store.read_stored_config(name, criterion_id) for criterion_id in criterion_ids}
+    settings = {criterion_id: project_config.read_stored_config(store, name, criterion_id) for criterion_id in criterion_ids}
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         for criterion_id in criterion_ids:

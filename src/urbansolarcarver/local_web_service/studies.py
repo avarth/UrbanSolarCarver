@@ -1,8 +1,8 @@
 """The studies of a project: names, defaults, settings and the results folder.
 
 A study (``StudyEntry``) is a metric of the sun and sky check on test surfaces, over a period; project.json keeps the
-list beside the criteria and never mixes with them. The functions here change a ``ProjectJson`` in memory; the store
-(``ProjectStore.add_study`` and the others) reads and writes it.
+list beside the criteria and never mixes with them. The functions here change a ``ProjectJson`` in memory;
+study_changes.py reads and writes it.
 """
 from __future__ import annotations
 

@@ -36,8 +36,9 @@ import trimesh
 from ..errors import InputError
 from ..io import float32_resolution, load_mesh, save_mesh
 from ..surface_sampling import skip_reasons
-from . import stored_files, test_surfaces
+from . import input_file_changes, stored_files, test_surfaces
 from .api_models import InspectedFile, InspectReply, ProjectJson
+from .joined_files import stored_file_path
 from .project_names import ProjectError
 from .projects import MESH_ROLES, OPTIONAL_MESH_ROLES, ProjectStore
 
@@ -135,7 +136,7 @@ def project_inspection(store: ProjectStore, name: str) -> InspectReply:
     files = []
     for role in MESH_ROLES:
         for file_name in file_names[role]:
-            path = store._stored_file_path(project_folder, role, file_name)
+            path = stored_file_path(project_folder, role, file_name)
             if not path.is_file():
                 continue
             try:
@@ -169,7 +170,7 @@ def save_turned_surfaces(store: ProjectStore, name: str, file_name: str, surface
     """
     with store.project_lock(name):
         project_folder = store.open(name)
-        path = store.input_file_path(name, test_surfaces.ROLE, file_name)
+        path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
         inspected = _inspect_version_or_refuse(store, name, path, version, CHANGED_SINCE_TURNED)
         made_in_app = _made_in_app(store.read_project_json(name), file_name)
         if made_in_app is not None:
@@ -217,7 +218,7 @@ def restore_original(store: ProjectStore, name: str, file_name: str, *, version:
     caller refuses it during a run."""
     with store.project_lock(name):
         project_folder = store.open(name)
-        path = store.input_file_path(name, test_surfaces.ROLE, file_name)
+        path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
         _refresh_and_check_version(store, name, path, version, CHANGED_SINCE_READ)
         original_path = test_surfaces.original_path(project_folder, file_name)
         if not original_path.is_file():
@@ -244,7 +245,7 @@ def inspection_geometry(store: ProjectStore, name: str, file_name: str) -> bytes
 
     ProjectError 404 for a file that is not a recorded test surface file or not in the folder, 422 when it cannot be read.
     """
-    path = store.input_file_path(name, test_surfaces.ROLE, file_name)
+    path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
     if not path.is_file():
         raise ProjectError(f"There is no {test_surfaces.ROLE} file named '{file_name}'.", status_code=404)
     inspected = _inspect_or_refuse(path, test_surfaces.ROLE)
@@ -276,7 +277,7 @@ def _refresh_and_check_version(store: ProjectStore, name: str, path: Path, versi
     Another stored file that cannot be read (a broken context file, one being copied) does not stop it: only this file's own
     trouble does."""
     try:
-        store.refresh_changed_inputs(name)
+        stored_files.refresh_changed_inputs(store, name)
     except stored_files.StoredFilesNotRead as error:
         if (test_surfaces.ROLE, path.name) in error.files:
             raise
@@ -327,7 +328,7 @@ def _as_in_project(summary: InspectedFile, project_folder: Path, project_json: P
 
 
 def _summary_of_stored_file(store: ProjectStore, name: str, project_folder: Path, file_name: str) -> InspectedFile:
-    path = store.input_file_path(name, test_surfaces.ROLE, file_name)
+    path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
     return _as_in_project(_inspect_or_refuse(path, test_surfaces.ROLE).summary, project_folder, store.read_project_json(name))
 
 

@@ -27,7 +27,7 @@ from .api_models import SkyDome, StudyEntry, StudyState
 from .criteria import OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria
 from .projects import RUN_FOLDER, ProjectStore
 from .site_input import BASE_VOLUME_PATH
-from . import test_surfaces
+from . import input_file_changes, project_config, project_location, test_surfaces
 from .stage_records import envelope_voxel_size
 from .studies import (FEATURES_METRIC, GEOMETRY, PERSON_SETTING_KEYS, SAMPLE_GEOMETRY, SURFACES_FROM, VIEW_FEATURE_IDS,
                       joined_study_surfaces_path, study_folder)
@@ -89,12 +89,12 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     Raises ConfigError, naming the fields, when they are not valid (a metric that needs the weather file and has none among them).
     """
     criterion_id = _rays_criterion(store, name)
-    project_settings = store.read_settings(name, criterion_id)
+    project_settings = project_config.read_settings(store, name, criterion_id)
     voxel_size = float(project_settings.get("voxel_size") or UserConfig.model_fields["voxel_size"].default)
     values = {key: project_settings[key] for key in SHARED_SETTING_KEYS if project_settings.get(key) is not None}
     # The rays per sky patch are the project's: a criterion's settings leave them out when its mode traces no sky patch (the
     # angle rule, sun hours), so they are read from the shared settings, then from the criterion (a project that stored them there).
-    shared = store._stored_shared_settings(store.open(name), name)
+    shared = project_config.stored_shared_settings(store.open(name), name)
     values.update({key: shared[key] for key in PERSON_SETTING_KEYS if shared.get(key) is not None})      # the same person in every study
     values["rays_per_patch"] = shared.get("rays_per_patch") or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
     values["sample_spacing"] = resolve_grid_step(project_settings.get("grid_step"), voxel_size)     # unless the study has its own
@@ -143,8 +143,8 @@ def input_bounds(store: ProjectStore, name: str) -> list[list[float]] | None:
     if max_volume is None:
         return None
     bounds = max_volume
-    for info in store.input_files(name, TEST_SURFACES_ROLE):
-        found = _file_bounds(store.input_file_path(name, TEST_SURFACES_ROLE, info.name))
+    for info in input_file_changes.input_files(store, name, TEST_SURFACES_ROLE):
+        found = _file_bounds(input_file_changes.input_file_path(store, name, TEST_SURFACES_ROLE, info.name))
         if found is not None:
             bounds = np.array([np.minimum(bounds[0], found[0]), np.maximum(bounds[1], found[1])])
     return bounds.tolist()
@@ -168,7 +168,7 @@ def tracing_voxel_size(store: ProjectStore, name: str) -> float:
     built = envelope_voxel_size(store, name)
     if built is not None:
         return float(built)
-    return float(store.read_settings(name).get("voxel_size") or UserConfig.model_fields["voxel_size"].default)
+    return float(project_config.read_settings(store, name).get("voxel_size") or UserConfig.model_fields["voxel_size"].default)
 
 
 def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
@@ -196,7 +196,7 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
     if spec is not None and spec.needs_epw and store.weather_file_path(name) is None:
         if not spec.sun_position_only:
             return ADD_WEATHER_FILE
-        if store.site_location(name) is None:
+        if project_location.site_location(store, name) is None:
             return SET_LOCATION
     if study.metric == FEATURES_METRIC:
         features = store.read_project_json(name).view_features

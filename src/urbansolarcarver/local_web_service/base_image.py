@@ -18,7 +18,8 @@ from typing import Literal
 
 from .api_models import BaseImageAlignment, BaseImageInfo, BaseImageJson, BaseImageReply, RestoreBaseImageRequest
 from .project_names import ProjectError
-from .projects import INPUTS_FOLDER, REMOVED_INPUTS_FOLDER, ProjectStore, keep_removed_file, sanitize_file_name
+from .projects import INPUTS_FOLDER, REMOVED_INPUTS_FOLDER, ProjectStore, keep_removed_file
+from .uploads import sanitize_file_name
 
 ROLE = "base_image"
 MAX_SIDE_PX = 8192

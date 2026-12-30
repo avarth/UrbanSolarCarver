@@ -1128,7 +1128,7 @@ def simulate(
     """
     _require_known_device(device)
     _require_ui_extra("Simulate")
-    from .local_web_service import simulation
+    from .local_web_service import simulation, study_changes
     from .local_web_service.project_names import ProjectError
     from .local_web_service.projects import ProjectStore
     from .local_web_service.run_worker import RunWorker
@@ -1139,7 +1139,7 @@ def simulate(
     store, name = ProjectStore(folder.parent, device), folder.name
     try:
         store.open(name)
-        studies = store.studies(name)
+        studies = study_changes.studies(store, name)
         if not studies:
             typer.secho("Error: this project has no studies. Add them in the app, in Simulate.", fg="red", err=True)
             raise typer.Exit(1)

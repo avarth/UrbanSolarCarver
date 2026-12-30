@@ -30,6 +30,7 @@ from ..sites import Site, check_site, site_polygon, site_rise
 from .api_models import ImportedOutline, OutlinesReply, TerrainHeightsReply
 from .site_input import OVERLAP_AREA, site_of
 from .project_names import ProjectError
+from .uploads import sanitize_file_name
 
 SITES_FOLDER = "inputs/sites"               # the imported outline files, kept so the originals can be traced
 JOINED_FOLDER = "inputs/joined"
@@ -88,7 +89,6 @@ def read_outline_file(store, name: str, file_name: str, data: bytes) -> Outlines
 
     ProjectError(422) for another file type, a file that cannot be read, or one with no closed polyline that can be a site.
     """
-    from .projects import sanitize_file_name
     clean_name = sanitize_file_name(file_name)
     if Path(clean_name).suffix.lower() not in OUTLINE_EXTENSIONS:
         raise ProjectError("Outlines are imported from DXF or OBJ files.", status_code=422)

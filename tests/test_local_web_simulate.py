@@ -20,9 +20,11 @@ from local_web_test_support import (
 )
 from urbansolarcarver import solar_check
 from urbansolarcarver.engine_requests import handle_engine_request
-from urbansolarcarver.local_web_service import simulation
+from urbansolarcarver.local_web_service import (
+    criterion_changes, input_file_changes, new_projects, project_config, simulation, study_changes, surface_sets,
+)
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson
-from urbansolarcarver.local_web_service.context_blocks import save_context_blocks
+from urbansolarcarver.local_web_service.context_block_changes import save_context_blocks
 from urbansolarcarver.local_web_service.criteria import split_settings
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import RunConflict
@@ -58,11 +60,11 @@ def plane_bytes(z=0.5, size=6.0) -> bytes:
 
 
 def add_study(store, name, metric="sky_view", files=("plane.ply",), **values):
-    study = store.add_study(name, metric=metric)
+    study = study_changes.add_study(store, name, metric=metric)
     for file_name in files:
-        store.use_study_test_surface(name, study.id, file_name)
+        surface_sets.use_study_test_surface(store, name, study.id, file_name)
     if values:
-        store.update_study(name, study.id, values=values)
+        study_changes.update_study(store, name, study.id, values=values)
     return study.id
 
 
@@ -72,7 +74,7 @@ def simulate_and_wait(worker, name="p") -> list[dict]:
 
 
 def state_of(store, name, study_id):
-    return simulation.study_state(store, name, next(study for study in store.studies(name) if study.id == study_id))
+    return simulation.study_state(store, name, next(study for study in study_changes.studies(store, name) if study.id == study_id))
 
 
 def write_massing_as_built(project_folder):
@@ -89,7 +91,7 @@ def service(tmp_path):
     engine = CheckEngine()
     client, worker = build_client(tmp_path / "projects", handle_request=engine)
     create_project_with_inputs(client)
-    worker.store.add_criterion_test_surface("p", "1", "plane.ply", plane_bytes())
+    surface_sets.add_criterion_test_surface(worker.store, "p", "1", "plane.ply", plane_bytes())
     return client, worker, engine
 
 
@@ -137,7 +139,7 @@ def test_a_study_that_samples_the_surroundings_waits_for_their_file(service):
     store = worker.store
     on_context = add_study(store, "p", files=(), surfaces_from=["context"])
     assert state_of(store, "p", on_context) == ("refused", "Add context")
-    store.add_input("p", "context", "context.ply", box_bytes([30, 0, 5]))
+    input_file_changes.add_input(store, "p", "context", "context.ply", box_bytes([30, 0, 5]))
     assert state_of(store, "p", on_context) == ("not_run", None)
 
 
@@ -153,7 +155,7 @@ def test_the_ground_of_a_study_follows_a_terrain_once_the_project_has_one(servic
         return json.loads(data[4:4 + struct.unpack("<I", data[:4])[0]])["ground_on_terrain"]
 
     assert result() is False
-    store.add_input("p", "terrain", "terrain.ply", box_bytes([0, 0, -1], extents=(80, 80, 0.5)))
+    input_file_changes.add_input(store, "p", "terrain", "terrain.ply", box_bytes([0, 0, -1], extents=(80, 80, 0.5)))
     assert state_of(store, "p", on_ground) == ("out_of_date", None)
     assert result() is True
     summary_path = store.open("p") / "simulate" / on_ground / "check_summary.json"
@@ -166,16 +168,16 @@ def test_the_ground_of_a_study_follows_a_terrain_once_the_project_has_one(servic
 def test_the_steep_share_before_a_run_is_read_from_the_terrain_within_the_circle(service):
     _client, worker, _engine = service
     store = worker.store
-    study = store.add_study("p", view_from="surfaces").id
-    store.update_study("p", study, values={"surfaces_from": ["ground"], "viewpoint": "standing"})
-    entry = lambda: next(each for each in store.studies("p") if each.id == study)
+    study = study_changes.add_study(store, "p", view_from="surfaces").id
+    study_changes.update_study(store, "p", study, values={"surfaces_from": ["ground"], "viewpoint": "standing"})
+    entry = lambda: next(each for each in study_changes.studies(store, "p") if each.id == study)
     assert simulation.steep_share(store, "p", entry()) == 0.0
     x, y, radius = simulation.scene_circle(store, "p")
     # Level west of the middle of the circle and a bank of 45 degrees east of it, far past the circle to both sides
     far = 100.0 * radius
     bank = trimesh.Trimesh(vertices=[[x - far, y - far, 0], [x, y - far, 0], [x, y + far, 0], [x - far, y + far, 0], [x + 1.5 * far, y - far, 1.5 * far], [x + 1.5 * far, y + far, 1.5 * far]],
                            faces=[[0, 1, 2], [0, 2, 3], [1, 4, 5], [1, 5, 2]])
-    store.add_input("p", "terrain", "terrain.ply", bank.export(file_type="ply"))
+    input_file_changes.add_input(store, "p", "terrain", "terrain.ply", bank.export(file_type="ply"))
     assert simulation.steep_share(store, "p", entry()) == pytest.approx(0.5, abs=1e-3)
 
 
@@ -186,7 +188,7 @@ def test_choosing_or_dropping_a_source_makes_a_current_study_out_of_date(service
     for sources in (["ground"], []):
         assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
         assert state_of(store, "p", study) == ("current", None)
-        store.update_study("p", study, values={"surfaces_from": sources})
+        study_changes.update_study(store, "p", study, values={"surfaces_from": sources})
         assert state_of(store, "p", study) == ("out_of_date", None), sources
 
 
@@ -228,7 +230,7 @@ def test_a_study_of_its_geometrys_faces_alone_runs_and_counts_them(service):
     assert summary["geometry_point_count"] == summary["point_count"] > 0
     assert state_of(store, "p", study) == ("current", None)
     # Nothing on the plot has no faces to sample.
-    store.update_study("p", study, values={"geometry": "none"})
+    study_changes.update_study(store, "p", study, values={"geometry": "none"})
     assert state_of(store, "p", study) == ("refused", "Add study surfaces")
 
 
@@ -237,9 +239,9 @@ def test_a_study_follows_the_carvings_spacing_until_it_has_its_own(service):
     store = worker.store
     following = add_study(store, "p")
     own = add_study(store, "p", sample_spacing=2.0)
-    assert simulation.study_settings(store, "p", store.studies("p")[1]).sample_spacing == 2.0
+    assert simulation.study_settings(store, "p", study_changes.studies(store, "p")[1]).sample_spacing == 2.0
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
-    store.write_shared_settings("p", {"voxel_size": 2.0})
+    project_config.write_shared_settings(store, "p", {"voxel_size": 2.0})
     assert state_of(store, "p", following) == ("out_of_date", None)
     assert state_of(store, "p", own) == ("current", None)
 
@@ -260,12 +262,12 @@ def test_a_study_on_the_maximum_volume_stays_current_when_the_envelope_is_rebuil
 def test_a_test_surface_file_counts_in_the_bounds_as_the_view_draws_it(tmp_path, extension):
     from local_web_test_support import box_bytes
     from urbansolarcarver.io import save_mesh
-    store = ProjectStore(tmp_path); store.create("p", "time-based")
-    store.add_input("p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
+    store = ProjectStore(tmp_path); new_projects.create_project(store, "p", "time-based")
+    input_file_changes.add_input(store, "p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
     tower = trimesh.creation.box(extents=(2.0, 3.0, 30.0))
     tower.apply_translation((0.0, 60.0, 15.0))
     save_mesh(tower, str(tmp_path / f"tower{extension}"))           # a GLB is written Y-up, and the view turns it back
-    store.add_criterion_test_surface("p", "1", f"tower{extension}", (tmp_path / f"tower{extension}").read_bytes())
+    surface_sets.add_criterion_test_surface(store, "p", "1", f"tower{extension}", (tmp_path / f"tower{extension}").read_bytes())
     np.testing.assert_allclose(simulation.input_bounds(store, "p"), [[-5.0, -5.0, 0.0], [5.0, 61.5, 30.0]], atol=1e-4)
 
 
@@ -284,7 +286,7 @@ def test_the_ground_disc_is_the_compass_ring_and_a_wider_ring_makes_ground_studi
     request = next(request for request in engine.requests if request.out_dir.endswith(on_ground))
     assert request.ground_disc == pytest.approx((centre_x, centre_y, radius))
     assert next(request for request in engine.requests if request.out_dir.endswith(on_files)).ground_disc is None
-    store.add_criterion_test_surface("p", "1", "far.ply", plane_bytes(z=0.5, size=200.0))   # the ring grows
+    surface_sets.add_criterion_test_surface(store, "p", "1", "far.ply", plane_bytes(z=0.5, size=200.0))   # the ring grows
     assert simulation.scene_circle(store, "p")[2] > radius
     assert state_of(store, "p", on_ground) == ("out_of_date", None)
     assert state_of(store, "p", on_files) == ("current", None)
@@ -299,7 +301,7 @@ def test_the_scene_circle_reads_the_files_once_while_they_are_unchanged(service,
     first = simulation.scene_circle(store, "p")
     read = len(loads)
     assert read > 0 and simulation.scene_circle(store, "p") == first and len(loads) == read     # the list asks again and again
-    store.add_criterion_test_surface("p", "1", "far.ply", plane_bytes(z=0.5, size=200.0))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "far.ply", plane_bytes(z=0.5, size=200.0))
     assert simulation.scene_circle(store, "p")[2] > first[2] and len(loads) > read                 # a new file is read
 
 
@@ -318,7 +320,7 @@ def test_a_study_whose_metric_needs_the_missing_weather_file_is_refused(service)
     store = worker.store
     solar_energy = add_study(store, "p", metric="solar_energy")
     assert state_of(store, "p", solar_energy) == ("refused", "Add a weather file")
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     assert state_of(store, "p", solar_energy) == ("not_run", None)
 
 
@@ -327,16 +329,16 @@ def test_a_sun_hours_study_with_neither_a_location_nor_a_weather_file_asks_for_t
     store = worker.store
     sun_hours = add_study(store, "p", metric="sun_hours")
     assert state_of(store, "p", sun_hours) == ("refused", "Set the location in Inputs")
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     assert state_of(store, "p", sun_hours) == ("not_run", None)
 
 
 def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_the_others_still_run(service):
     client, worker, _engine = service
     store = worker.store
-    store.add_criterion_test_surface("p", "1", "small.ply", plane_bytes(size=2.0))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "small.ply", plane_bytes(size=2.0))
     large, small = add_study(store, "p"), add_study(store, "p", files=("small.ply",))
-    store.write_shared_settings("p", {"max_study_points": 50})     # the 6 m plane has 144 points at 0.5 m, the 2 m plane 16
+    project_config.write_shared_settings(store, "p", {"max_study_points": 50})     # the 6 m plane has 144 points at 0.5 m, the 2 m plane 16
     events = simulate_and_wait(worker)
     assert events[-1]["type"] == "run_finished"
     issues = [event for event in events if event["type"] == "issue"]
@@ -347,9 +349,9 @@ def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_th
     assert state_of(store, "p", small) == ("current", None)
     listed = {study["entry"]["id"]: study for study in client.get("/api/projects/p/studies").json()["studies"]}
     assert (listed[large]["state"], listed[large]["reason"]) == ("refused", reason)
-    assert simulation.study_state(ProjectStore(store.projects_folder), "p", store.studies("p")[0]) == ("refused", reason)  # read from disk
+    assert simulation.study_state(ProjectStore(store.projects_folder), "p", study_changes.studies(store, "p")[0]) == ("refused", reason)  # read from disk
 
-    store.write_shared_settings("p", {"voxel_size": 2.0})     # a spacing of 1 m: 36 points
+    project_config.write_shared_settings(store, "p", {"voxel_size": 2.0})     # a spacing of 1 m: 36 points
     assert state_of(store, "p", large) == ("not_run", None)
     assert state_of(store, "p", small) == ("out_of_date", None)
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
@@ -360,12 +362,12 @@ def test_a_study_the_engine_refuses_stays_refused_until_its_inputs_change_and_th
 def test_a_higher_point_limit_lifts_a_refusal_and_leaves_the_results_current(service):
     _client, worker, _engine = service
     store = worker.store
-    store.add_criterion_test_surface("p", "1", "small.ply", plane_bytes(size=2.0))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "small.ply", plane_bytes(size=2.0))
     large, small = add_study(store, "p"), add_study(store, "p", files=("small.ply",))
-    store.write_shared_settings("p", {"max_study_points": 50})
+    project_config.write_shared_settings(store, "p", {"max_study_points": 50})
     simulate_and_wait(worker)
     assert state_of(store, "p", large)[0] == "refused" and state_of(store, "p", small) == ("current", None)
-    store.write_shared_settings("p", {"max_study_points": 1000})
+    project_config.write_shared_settings(store, "p", {"max_study_points": 1000})
     assert state_of(store, "p", large) == ("not_run", None) and state_of(store, "p", small) == ("current", None)
     simulate_and_wait(worker)
     assert state_of(store, "p", large) == ("current", None)
@@ -375,7 +377,7 @@ def test_a_refusal_from_before_the_limit_was_a_setting_does_not_hold(service):
     _client, worker, _engine = service
     store = worker.store
     study = add_study(store, "p")
-    store.write_shared_settings("p", {"max_study_points": 50})
+    project_config.write_shared_settings(store, "p", {"max_study_points": 50})
     simulate_and_wait(worker)
     refusal_path = store.open("p") / "simulate" / study / "refusal.json"
     refusal = json.loads(refusal_path.read_text(encoding="utf-8"))
@@ -388,17 +390,17 @@ def test_deleting_a_refused_study_removes_its_refusal(service):
     _client, worker, _engine = service
     store = worker.store
     study = add_study(store, "p")
-    store.write_shared_settings("p", {"max_study_points": 50})
+    project_config.write_shared_settings(store, "p", {"max_study_points": 50})
     simulate_and_wait(worker)
     assert (store.open("p") / "simulate" / study / "refusal.json").is_file()
-    store.delete_study("p", study)
+    study_changes.delete_study(store, "p", study)
     assert not (store.open("p") / "simulate" / study).exists()
 
 
 def test_a_moved_project_keeps_its_weather_study_current(service):
     _client, worker, _engine = service
     store = worker.store
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     study = add_study(store, "p", metric="sun_hours")
     simulate_and_wait(worker)
     assert state_of(store, "p", study) == ("current", None)
@@ -410,19 +412,19 @@ def test_the_rays_per_patch_do_not_depend_on_the_first_criterions_mode(service):
     """The angle rule traces no sky patch, so its settings hold no rays per patch: a study still takes the project's."""
     _client, worker, _engine = service
     store = worker.store
-    study = store.add_study("p", metric="sky_view")
-    store.write_shared_settings("p", {**split_settings(store.read_settings("p", "1"))[0], "rays_per_patch": 9})
-    angle_rule = store.add_criterion("p", "tilted_plane")
-    store.reorder_criteria("p", [angle_rule.id, "1"])
+    study = study_changes.add_study(store, "p", metric="sky_view")
+    project_config.write_shared_settings(store, "p", {**split_settings(project_config.read_settings(store, "p", "1"))[0], "rays_per_patch": 9})
+    angle_rule = criterion_changes.add_criterion(store, "p", "tilted_plane")
+    criterion_changes.reorder_criteria(store, "p", [angle_rule.id, "1"])
     assert simulation.study_settings(store, "p", study).rays_per_patch == 9
 
 
 def test_the_rays_per_patch_are_the_projects_shared_setting(service):
     _client, worker, _engine = service
     store = worker.store
-    study = store.add_study("p", metric="sky_view")
+    study = study_changes.add_study(store, "p", metric="sky_view")
     assert simulation.study_settings(store, "p", study).rays_per_patch == 4        # the default
-    store.write_shared_settings("p", {**split_settings(store.read_settings("p", "1"))[0], "rays_per_patch": 9})
+    project_config.write_shared_settings(store, "p", {**split_settings(project_config.read_settings(store, "p", "1"))[0], "rays_per_patch": 9})
     settings = simulation.study_settings(store, "p", study)
     assert settings.rays_per_patch == 9 and settings.min_altitude == 5.0
     with store.project_lock("p"):
@@ -435,16 +437,16 @@ def test_the_rays_per_patch_are_the_projects_shared_setting(service):
 def test_a_study_takes_its_time_basis_from_its_own_settings(service):
     _client, worker, _engine = service
     store = worker.store
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
-    study = store.add_study("p", metric="sun_hours")
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    study = study_changes.add_study(store, "p", metric="sun_hours")
     assert simulation.study_settings(store, "p", study).time_basis == "standard"
-    store.update_study("p", study.id, values={"time_basis": "solar"})
-    assert simulation.study_settings(store, "p", store.studies("p")[0]).time_basis == "solar"
+    study_changes.update_study(store, "p", study.id, values={"time_basis": "solar"})
+    assert simulation.study_settings(store, "p", study_changes.studies(store, "p")[0]).time_basis == "solar"
     with store.project_lock("p"):       # as a study stored before time_basis was a study setting
         project_json = store.read_project_json("p")
         project_json.studies[0].settings.pop("time_basis")
         store.write_project_json("p", project_json)
-    assert simulation.study_settings(store, "p", store.studies("p")[0]).time_basis == "standard"
+    assert simulation.study_settings(store, "p", study_changes.studies(store, "p")[0]).time_basis == "standard"
 
 
 def test_an_unreadable_envelope_manifest_leaves_the_envelope_out_with_an_issue(service):
@@ -556,8 +558,8 @@ def test_a_study_is_out_of_date_after_its_settings_its_files_the_weather_the_con
     _client, worker, _engine = service
     store = worker.store
     project_folder = store.open("p")
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
-    store.add_criterion_test_surface("p", "1", "roof.ply", plane_bytes(z=3.0, size=4.0))
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "roof.ply", plane_bytes(z=3.0, size=4.0))
     write_fake_chain_run(store, "p", ["1"])
     write_envelope_as_exported(project_folder)
     write_massing_as_built(project_folder)
@@ -575,27 +577,27 @@ def test_a_study_is_out_of_date_after_its_settings_its_files_the_weather_the_con
         assert state_of(store, "p", study) == ("out_of_date", None), change.__name__
 
     def its_settings():
-        store.update_study("p", study, values={"end_hour": 13})
+        study_changes.update_study(store, "p", study, values={"end_hour": 13})
 
     def a_shared_setting():
-        store.write_shared_settings("p", {"north_deg": 20.0})
+        project_config.write_shared_settings(store, "p", {"north_deg": 20.0})
 
     def its_files():
-        store.use_study_test_surface("p", study, "roof.ply")
+        surface_sets.use_study_test_surface(store, "p", study, "roof.ply")
 
     def the_weather():
         # another comment line: other bytes, the same location and hours
         other = BUNDLED_EPW.read_bytes().replace(b"COMMENTS 2, -- Ground temps", b"COMMENTS 2, -- Ground temperatures", 1)
-        store.add_input("p", "weather", "golden.epw", other)
+        input_file_changes.add_input(store, "p", "weather", "golden.epw", other)
 
     def the_context():
-        store.add_input("p", "context", "context.ply", box_bytes([30, 0, 5]))
+        input_file_changes.add_input(store, "p", "context", "context.ply", box_bytes([30, 0, 5]))
 
     def the_terrain():
-        store.add_input("p", "terrain", "terrain.ply", box_bytes([0, 0, -1], extents=(80, 80, 0.5)))
+        input_file_changes.add_input(store, "p", "terrain", "terrain.ply", box_bytes([0, 0, -1], extents=(80, 80, 0.5)))
 
     def the_max_volume():
-        store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 6]))
+        input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([0, 0, 6]))
 
     def a_rebuilt_envelope():
         write_envelope_as_exported(project_folder, extents=(7, 7, 5))
@@ -610,7 +612,7 @@ def test_a_study_is_out_of_date_after_its_settings_its_files_the_weather_the_con
                    a_rebuilt_envelope, the_voxel_size_the_envelope_was_built_with):
         changes_make_it_out_of_date(change)
     current_after_a_run()
-    store.add_input("p", "weather", "golden.epw", (project_folder / "inputs" / "weather.epw").read_bytes())    # the same bytes again
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", (project_folder / "inputs" / "weather.epw").read_bytes())    # the same bytes again
     assert state_of(store, "p", study) == ("current", None)
     assert state_of(store, "p", on_massing) == ("current", None)
     shutil.rmtree(project_folder / "run" / "massing")                 # the massing removed: its study waits for it
@@ -630,7 +632,7 @@ BLOCK = ContextBlockJson(name="Block 1", points=[[100, 100, 0], [110, 100, 0], [
 
 def run_a_study_with_surroundings(worker) -> str:
     """A sky view study of a project with a context file, run: current."""
-    worker.store.add_input("p", "context", "town.ply", box_bytes([20, 0, 5]))
+    input_file_changes.add_input(worker.store, "p", "context", "town.ply", box_bytes([20, 0, 5]))
     study = add_study(worker.store, "p", metric="sky_view")
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
     assert state_of(worker.store, "p", study) == ("current", None)
@@ -650,9 +652,9 @@ def test_a_drawn_block_undone_leaves_a_study_current(service):
 def test_a_context_file_added_and_removed_again_leaves_a_study_current(service):
     _client, worker, _engine = service
     study = run_a_study_with_surroundings(worker)
-    worker.store.add_input("p", "context", "second.ply", box_bytes([40, 0, 5]))
+    input_file_changes.add_input(worker.store, "p", "context", "second.ply", box_bytes([40, 0, 5]))
     assert state_of(worker.store, "p", study) == ("out_of_date", None)
-    worker.store.remove_input("p", "context", "second.ply")
+    input_file_changes.remove_input(worker.store, "p", "context", "second.ply")
     assert state_of(worker.store, "p", study) == ("current", None)
 
 
@@ -814,7 +816,7 @@ def test_simulate_leaves_out_the_studies_whose_result_is_current(service):
     assert reply.status_code == 422 and reply.json()["detail"] == "Every study is up to date."
     assert len(engine.requests) == 2 and worker.active_project() is None
     # One study changed: only that one runs
-    store.update_study("p", second, values={"sample_spacing": 2.0})
+    study_changes.update_study(store, "p", second, values={"sample_spacing": 2.0})
     assert state_of(store, "p", second)[0] == "out_of_date" and state_of(store, "p", first)[0] == "current"
     simulate_and_wait(worker)
     assert len(engine.requests) == 3 and engine.requests[-1].out_dir.endswith(second)
@@ -860,11 +862,12 @@ def test_cancel_stops_a_simulation(tmp_path):
 def test_a_study_takes_the_projects_obstacles(service):
     from urbansolarcarver.check_settings import settings_digest
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-    from urbansolarcarver.local_web_service.view_features import outline_of_rectangle, save_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import save_view_features
+    from urbansolarcarver.local_web_service.view_features import outline_of_rectangle
     _client, worker, _engine = service
     store = worker.store
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
-    study = store.add_study("p", metric="sun_hours")
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    study = study_changes.add_study(store, "p", metric="sun_hours")
     before = simulation.study_settings(store, "p", study)
     assert before.sky_obstacles is None
 
@@ -906,8 +909,8 @@ def test_a_study_of_the_envelopes_faces_sampled_by_an_earlier_rule_is_out_of_dat
     _client, worker, _engine = service
     store = worker.store
     project_folder = store.open("p")
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
-    store.add_criterion_test_surface("p", "1", "roof.ply", plane_bytes(z=3.0, size=4.0))
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "roof.ply", plane_bytes(z=3.0, size=4.0))
     write_fake_chain_run(store, "p", ["1"])
     write_envelope_as_exported(project_folder)
     faces = add_study(store, "p", metric="sun_hours", geometry="envelope", sample_geometry=True)
@@ -940,18 +943,18 @@ def test_a_ground_result_from_before_the_covered_ground_was_marked_is_out_of_dat
 
 def paint(store, name, *features):
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
-    from urbansolarcarver.local_web_service.view_features import save_view_features
+    from urbansolarcarver.local_web_service.view_feature_changes import save_view_features
     save_view_features(store, name, ViewFeaturesBody(features=[
         ViewFeatureJson(id=number, name=title, colour="#3366aa", squares=squares, blocks_sun_and_sky=blocks)
         for number, title, squares, blocks in features]))
 
 
 def view_study(store, name, view_from, metric="view_band", files=(), **values):
-    study = store.add_study(name, view_from=view_from)
+    study = study_changes.add_study(store, name, view_from=view_from)
     chosen = {"viewpoint": "surface", "include_unsuitable": True} if metric != "sky_exposure" else {}
-    store.update_study(name, study.id, metric=metric, values={**chosen, **values})
+    study_changes.update_study(store, name, study.id, metric=metric, values={**chosen, **values})
     for file_name in files:
-        store.use_study_test_surface(name, study.id, file_name)
+        surface_sets.use_study_test_surface(store, name, study.id, file_name)
     return study.id
 
 
@@ -963,8 +966,8 @@ def test_a_building_study_starts_on_the_envelope_once_it_is_built_and_waits_for_
     assert state_of(store, "p", early) == ("refused", simulation.BUILD_ENVELOPE)
     write_fake_chain_run(store, "p", ["1"])
     write_envelope_as_exported(project_folder)
-    study = store.add_study("p", view_from="building")
-    store.update_study("p", study.id, values={"viewpoint": "standing"})
+    study = study_changes.add_study(store, "p", view_from="building")
+    study_changes.update_study(store, "p", study.id, values={"viewpoint": "standing"})
     assert study.settings["geometry"] == "envelope" and study.name == "Open view, 30° band, from the envelope"
     assert simulate_and_wait(worker)[-1]["type"] == "run_finished"
     assert state_of(store, "p", study.id) == ("current", None)
@@ -995,7 +998,7 @@ def test_a_deleted_or_emptied_feature_is_skipped_and_none_left_refuses_the_study
     sea, hill = (1, "Sea", [(44, 15)], False), (2, "Hill", [(100, 16)], False)
     paint(store, "p", sea, hill)
     study = view_study(store, "p", "building", metric="view_features")
-    entry = store.studies("p")[0]
+    entry = study_changes.studies(store, "p")[0]
     assert [region.name for region in simulation.study_settings(store, "p", entry).view_regions] == ["Sea", "Hill"]
     paint(store, "p", sea)
     assert [region.name for region in simulation.study_settings(store, "p", entry).view_regions] == ["Sea"]
@@ -1032,13 +1035,13 @@ def test_a_new_view_study_waits_for_a_viewpoint_and_tells_what_suits_it(service)
     """The maximum volume of the project is a box: its roof suits a standing person and its walls a facade or window."""
     client, worker, _engine = service
     store = worker.store
-    study = store.add_study("p", view_from="building").id
-    assert store.studies("p")[0].settings.get("viewpoint") is None
+    study = study_changes.add_study(store, "p", view_from="building").id
+    assert study_changes.studies(store, "p")[0].settings.get("viewpoint") is None
     assert state_of(store, "p", study) == ("refused", simulation.CHOOSE_VIEWPOINT)
     share = client.get("/api/projects/p/studies").json()["studies"][0]["steep_share"]
     assert 0 < share < 1
     for viewpoint in ("standing", "surface"):
-        store.update_study("p", study, values={"viewpoint": viewpoint})
+        study_changes.update_study(store, "p", study, values={"viewpoint": viewpoint})
         assert state_of(store, "p", study)[0] == "not_run"
 
 
@@ -1047,11 +1050,11 @@ def test_a_study_with_no_surface_that_suits_its_viewpoint_runs(service):
     _client, worker, _engine = service
     store = worker.store
     study = view_study(store, "p", "surfaces", files=("plane.ply",), viewpoint="surface", include_unsuitable=False)
-    assert simulation.steep_share(store, "p", store.studies("p")[0]) == 0.0
+    assert simulation.steep_share(store, "p", study_changes.studies(store, "p")[0]) == 0.0
     assert state_of(store, "p", study) == ("not_run", None)
     simulate_and_wait(worker)
     assert state_of(store, "p", study) == ("current", None)
-    store.update_study("p", study, values={"viewpoint": "standing"})
+    study_changes.update_study(store, "p", study, values={"viewpoint": "standing"})
     assert state_of(store, "p", study) == ("current", None)
 
 
@@ -1060,16 +1063,16 @@ def test_switching_the_viewpoint_keeps_the_result_and_its_range_and_the_projects
     store = worker.store
     study = view_study(store, "p", "building", viewpoint="standing")
     simulate_and_wait(worker)
-    store.update_study("p", study, target=10.0, target_max=60.0)
-    store.update_study("p", study, values={"viewpoint": "surface"})
+    study_changes.update_study(store, "p", study, target=10.0, target_max=60.0)
+    study_changes.update_study(store, "p", study, values={"viewpoint": "surface"})
     assert state_of(store, "p", study) == ("current", None)
-    assert (store.studies("p")[0].target, store.studies("p")[0].target_max) == (10.0, 60.0)
-    store.write_shared_settings("p", {"person_height_m": 1.7, "standing_max_slope_deg": 15})
-    settings = simulation.study_settings(store, "p", store.studies("p")[0])
+    assert (study_changes.studies(store, "p")[0].target, study_changes.studies(store, "p")[0].target_max) == (10.0, 60.0)
+    project_config.write_shared_settings(store, "p", {"person_height_m": 1.7, "standing_max_slope_deg": 15})
+    settings = simulation.study_settings(store, "p", study_changes.studies(store, "p")[0])
     assert (settings.person_height_m, settings.standing_max_slope_deg) == (1.7, 15.0)
     assert state_of(store, "p", study) == ("out_of_date", None)
-    store.update_study("p", study, metric="view_sphere")
-    assert store.studies("p")[0].settings["viewpoint"] == "surface"
+    study_changes.update_study(store, "p", study, metric="view_sphere")
+    assert study_changes.studies(store, "p")[0].settings["viewpoint"] == "surface"
 
 
 def test_a_view_study_that_stored_its_own_person_follows_the_projects_and_can_be_changed(service):
@@ -1080,9 +1083,9 @@ def test_a_view_study_that_stored_its_own_person_follows_the_projects_and_can_be
     stored = json.loads(path.read_text(encoding="utf-8"))
     stored["studies"][0]["settings"].update(person_height_m=1.5, standing_max_slope_deg=20.0)
     path.write_text(json.dumps(stored), encoding="utf-8")
-    store.write_shared_settings("p", {"person_height_m": 1.7})
-    assert simulation.study_settings(store, "p", store.studies("p")[0]).person_height_m == 1.7
-    assert "person_height_m" not in store.update_study("p", study, values={"viewpoint": "surface"}).settings
+    project_config.write_shared_settings(store, "p", {"person_height_m": 1.7})
+    assert simulation.study_settings(store, "p", study_changes.studies(store, "p")[0]).person_height_m == 1.7
+    assert "person_height_m" not in study_changes.update_study(store, "p", study, values={"viewpoint": "surface"}).settings
 
 
 def test_a_project_written_before_view_studies_opens_with_its_studies_current(service):
@@ -1095,4 +1098,4 @@ def test_a_project_written_before_view_studies_opens_with_its_studies_current(se
     for entry in stored["studies"]:
         del entry["view_from"]
     path.write_text(json.dumps(stored), encoding="utf-8")
-    assert store.studies("p")[0].view_from is None and state_of(store, "p", study) == ("current", None)
+    assert study_changes.studies(store, "p")[0].view_from is None and state_of(store, "p", study) == ("current", None)

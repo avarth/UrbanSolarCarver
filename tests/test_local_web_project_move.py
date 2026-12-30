@@ -8,7 +8,7 @@ import pytest
 import send2trash
 
 from local_web_test_support import WaitsForCancel, build_client, create_project, create_project_with_inputs, read_events, start_run
-from urbansolarcarver.local_web_service import project_move, project_removal, user_preferences
+from urbansolarcarver.local_web_service import new_projects, project_move, project_removal, user_preferences
 from urbansolarcarver.local_web_service.projects import ProjectStore
 
 
@@ -84,7 +84,7 @@ def test_the_projects_move_whole_and_nothing_else_does(client, folders):
 
 def test_a_project_whose_name_is_taken_stays_and_nothing_is_overwritten(client, folders):
     old, new = folders
-    ProjectStore(new).create("A", "daylight")
+    new_projects.create_project(ProjectStore(new), "A", "daylight")
     theirs, ours = files_of(new / "A"), files_of(old / "a")
     assert change_folder_and_move(client).json() == {"moved": ["b"], "problems": [{"name": "a", "reason": "The new folder has a project of this name."}]}
     assert files_of(new / "A") == theirs and files_of(old / "a") == ours

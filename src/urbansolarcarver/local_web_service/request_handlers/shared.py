@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Union
 
-from .. import project_move, user_preferences
+from .. import project_move, stored_files, user_preferences
 from ..api_models import ConfigErrorReply, ErrorDetailReply, MoveProjectsReply, ProjectsFolderSource, RunActiveReply
 from ..projects import ProjectError, ProjectStore, validate_project_name
 from ..run_worker import RunConflict, RunWorker
@@ -127,7 +127,7 @@ class ProjectsFolderInUse:
             if active_project is not None and _same_project(active_project, name):
                 return
             try:
-                store.refresh_changed_inputs(name)
+                stored_files.refresh_changed_inputs(store, name)
             except ProjectError as error:
                 _log.warning("Project '%s': a file changed in its folder was not built into the joined files: %s", name, error)
 

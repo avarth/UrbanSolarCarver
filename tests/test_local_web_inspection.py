@@ -11,7 +11,7 @@ import pytest
 from _epw import BUNDLED_EPW
 from local_web_test_support import box_bytes, build_client, create_project, upload, upload_test_surfaces, write_fake_chain_run
 from urbansolarcarver.io import USC_TO_GLTF, load_mesh
-from urbansolarcarver.local_web_service import inspection, stored_files, test_surfaces
+from urbansolarcarver.local_web_service import input_file_changes, inspection, new_projects, stored_files, surface_sets, test_surfaces
 from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
 from urbansolarcarver.local_web_service.inspection import ORIGINALS_FOLDER, inspection_geometry, project_inspection
 from urbansolarcarver.local_web_service.stage_records import criterion_status, stage_status_reply
@@ -51,7 +51,7 @@ def ply_of_a_box_and_a_panel() -> bytes:
 @pytest.fixture
 def store(tmp_path):
     store = ProjectStore(tmp_path / "projects")
-    store.create("p", "daylight")
+    new_projects.create_project(store, "p", "daylight")
     return store
 
 
@@ -73,10 +73,10 @@ def restore_original(store, name, file_name, version=None):
 
 @pytest.fixture
 def store_with_files(store):
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_criterion_test_surface("p", "1", "facades.obj", obj_panels([0, 20]))
-    store.add_input("p", "context", "town.ply", ply_of_a_box_and_a_panel())
-    store.add_input("p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "facades.obj", obj_panels([0, 20]))
+    input_file_changes.add_input(store, "p", "context", "town.ply", ply_of_a_box_and_a_panel())
+    input_file_changes.add_input(store, "p", "weather", "golden.epw", BUNDLED_EPW.read_bytes())
     return store
 
 
@@ -111,7 +111,7 @@ def test_the_summary_lists_every_mesh_file_by_role(store_with_files):
 
 
 def test_a_test_surface_file_closed_as_a_whole_is_not_flippable(store):
-    store.add_criterion_test_surface("p", "1", "block.obj", obj_box())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "block.obj", obj_box())
     (entry,) = project_inspection(store, "p").files
     assert entry.flippable is False
     assert entry.closed_body_count == entry.body_count == 1
@@ -133,7 +133,7 @@ def test_the_geometry_numbers_each_triangle_by_its_surface(store_with_files):
 
 
 def test_georeferenced_geometry_keeps_its_place(store):
-    store.add_criterion_test_surface("p", "1", "site.obj", obj_panels([0], x_origin=4_500_000.25, z=12.5))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "site.obj", obj_panels([0], x_origin=4_500_000.25, z=12.5))
     header, corners, surfaces = decoded_geometry(inspection_geometry(store, "p", "site.obj"))
     assert header["frame"][0] == 4_500_000.0
     absolute = corners.astype(float) + np.array(header["frame"])
@@ -143,9 +143,9 @@ def test_georeferenced_geometry_keeps_its_place(store):
 
 
 def test_the_inspection_follows_a_changed_file(store):
-    store.add_criterion_test_surface("p", "1", "facades.obj", obj_panels([0, 20]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "facades.obj", obj_panels([0, 20]))
     assert project_inspection(store, "p").files[0].surface_count == 2
-    path = store.input_file_path("p", "test_surfaces", "facades.obj")
+    path = input_file_changes.input_file_path(store, "p", "test_surfaces", "facades.obj")
     old_time = path.stat().st_mtime_ns
     path.write_bytes(obj_panels([0, 20, 40]))
     os.utime(path, ns=(old_time + 10 ** 9, old_time + 10 ** 9))
@@ -167,14 +167,14 @@ def test_two_closed_bodies_touching_along_an_edge_are_both_closed(store):
     first.apply_translation((2, 2, 2))
     second = trimesh.creation.box(extents=(4, 4, 4))
     second.apply_translation((6, 6, 2))     # shares the vertical edge x = 4, y = 4 with the first
-    store.add_input("p", "context", "pair.ply", trimesh.util.concatenate([first, second]).export(file_type="ply"))
+    input_file_changes.add_input(store, "p", "context", "pair.ply", trimesh.util.concatenate([first, second]).export(file_type="ply"))
     (entry,) = project_inspection(store, "p").files
     assert entry.body_count == 2
     assert entry.closed_body_count == 2
 
 
 def _overwrite(store, role, file_name, data: bytes) -> None:
-    path = store.input_file_path("p", role, file_name)
+    path = input_file_changes.input_file_path(store, "p", role, file_name)
     old_time = path.stat().st_mtime_ns
     path.write_bytes(data)
     os.utime(path, ns=(old_time + 10 ** 9, old_time + 10 ** 9))
@@ -197,7 +197,7 @@ def test_the_geometry_of_an_unreadable_file_is_422_and_of_a_deleted_file_404(sto
         inspection_geometry(store_with_files, "p", "facades.obj")
     assert refused.value.status_code == 422
     assert next(entry for entry in project_inspection(store_with_files, "p").files if entry.file_name == "facades.obj").problem
-    store_with_files.input_file_path("p", "test_surfaces", "facades.obj").unlink()
+    input_file_changes.input_file_path(store_with_files, "p", "test_surfaces", "facades.obj").unlink()
     assert [entry.file_name for entry in project_inspection(store_with_files, "p").files] == ["volume.ply", "town.ply"]
     with pytest.raises(ProjectError) as missing:
         inspection_geometry(store_with_files, "p", "facades.obj")
@@ -238,9 +238,9 @@ def test_a_district_is_inspected_within_seconds(store):
     normals consistent (trimesh fix_winding: 0.66 of 0.70 s alone, 2026-11-02). The bound is about 10 times that, so it holds
     under -n 8 and fails on a change that makes the reading an order of magnitude slower."""
     model = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "multiple_buildings"
-    store.create("district", "irradiance")
-    store.add_input("district", "max_volume", "max_volume.ply", (model / "max_volume.ply").read_bytes())
-    store.add_criterion_test_surface("district", "1", "test_surfaces.ply", (model / "test_surfaces.ply").read_bytes())
+    new_projects.create_project(store, "district", "irradiance")
+    input_file_changes.add_input(store, "district", "max_volume", "max_volume.ply", (model / "max_volume.ply").read_bytes())
+    surface_sets.add_criterion_test_surface(store, "district", "1", "test_surfaces.ply", (model / "test_surfaces.ply").read_bytes())
     started = time.perf_counter()
     reply = project_inspection(store, "district")
     for entry in reply.files:
@@ -259,14 +259,14 @@ UNDONE_MESSAGE = "The turned file did not load as turned, so nothing was saved."
 
 @pytest.fixture
 def store_after_a_run(store):
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_criterion_test_surface("p", "1", "facades.obj", obj_panels([0, 20]))
+    input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "facades.obj", obj_panels([0, 20]))
     write_fake_chain_run(store, "p", ["1"])
     return store
 
 
 def _stored(store, file_name="facades.obj"):
-    return store.input_file_path("p", "test_surfaces", file_name)
+    return input_file_changes.input_file_path(store, "p", "test_surfaces", file_name)
 
 
 def _kept(store, file_name="facades.obj"):
@@ -294,7 +294,7 @@ def test_turned_surfaces_are_saved_and_hold_through_the_loader(store_after_a_run
     project_json = store.read_project_json("p")
     assert project_json.inputs_revision == revision and project_json.changed_files == []
     assert project_json.input_files["test_surfaces"]["facades.obj"] == 4
-    assert store.refresh_changed_inputs("p") is False
+    assert stored_files.refresh_changed_inputs(store, "p") is False
     joined = load_mesh(str(store.open("p") / "inputs" / "joined" / "test_surfaces_1.ply"))
     assert sorted(joined.face_normals[:, 2].round(6).tolist()) == [-1, -1, 1, 1]
 
@@ -302,7 +302,7 @@ def test_turned_surfaces_are_saved_and_hold_through_the_loader(store_after_a_run
 def test_panels_with_coinciding_edges_stay_two_surfaces(store):
     obj = "\n".join(["v 0 0 0", "v 6 0 0", "v 6 6 0", "v 0 6 0", "v 0 0 0", "v 6 0 0", "v 6 0 6", "v 0 0 6", "vn 0 0 1", "vn 0 -1 0",
                      "f 1//1 2//1 3//1", "f 1//1 3//1 4//1", "f 5//2 6//2 7//2", "f 5//2 7//2 8//2"]) + "\n"
-    store.add_criterion_test_surface("p", "1", "corner.obj", obj.encode())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "corner.obj", obj.encode())
     assert project_inspection(store, "p").files[0].surface_count == 2
     reply = save_turned_surfaces(store, "p", "corner.obj", [1])
     assert reply.surface_count == 2
@@ -315,7 +315,7 @@ def test_quads_keep_their_triangle_count(store):
     lines = ["v 0 0 0", "v 4 0 0", "v 4 4 0", "v 0 4 0",
              "v 10 0 0", "v 13 0 0", "v 14 3 0", "v 11.5 5 0", "v 9 3 0",
              "f 1 2 3 4", "f 5 6 7 8 9"]
-    store.add_criterion_test_surface("p", "1", "mixed.obj", ("\n".join(lines) + "\n").encode())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "mixed.obj", ("\n".join(lines) + "\n").encode())
     before = len(load_mesh(str(_stored(store, "mixed.obj"))).faces)
     assert before == 5
     reply = save_turned_surfaces(store, "p", "mixed.obj", [1])
@@ -325,7 +325,7 @@ def test_quads_keep_their_triangle_count(store):
 
 
 def test_a_save_keeps_georeferenced_coordinates(store):
-    store.add_criterion_test_surface("p", "1", "site.obj", obj_panels([0], x_origin=4_500_000.123456, z=12.345678))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "site.obj", obj_panels([0], x_origin=4_500_000.123456, z=12.345678))
     before = load_mesh(str(_stored(store, "site.obj")))
     save_turned_surfaces(store, "p", "site.obj", [0])
     after = load_mesh(str(_stored(store, "site.obj")))
@@ -342,7 +342,7 @@ def test_the_other_formats_are_saved_in_their_own_format(store, extension):
     mesh = trimesh.Trimesh(vertices=vertices, faces=[[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]], process=False)
     if extension == ".glb":
         mesh.apply_transform(USC_TO_GLTF)       # a GLB holds Y-up coordinates
-    store.add_criterion_test_surface("p", "1", f"panels{extension}", mesh.export(file_type=extension.lstrip(".")))
+    surface_sets.add_criterion_test_surface(store, "p", "1", f"panels{extension}", mesh.export(file_type=extension.lstrip(".")))
     reply = save_turned_surfaces(store, "p", f"panels{extension}", [0])
     assert reply.surface_count == 2 and reply.triangle_count == 4
     normals, surfaces = _normals_by_surface(_stored(store, f"panels{extension}"))
@@ -351,7 +351,7 @@ def test_the_other_formats_are_saved_in_their_own_format(store, extension):
 
 
 def test_a_file_closed_as_a_whole_cannot_be_turned(store):
-    store.add_criterion_test_surface("p", "1", "block.obj", obj_box())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "block.obj", obj_box())
     before = _stored(store, "block.obj").read_bytes()
     with pytest.raises(ProjectError) as refused:
         save_turned_surfaces(store, "p", "block.obj", [0])
@@ -391,7 +391,7 @@ def test_the_original_is_kept_once_and_restored_byte_for_byte(store_after_a_run)
     assert not _kept(store).exists()
     assert criterion_status(store, "p")["1"]["preprocessing"] == "out_of_date"
     assert stage_status_reply(store, "p").input_changes == []
-    assert store.refresh_changed_inputs("p") is False
+    assert stored_files.refresh_changed_inputs(store, "p") is False
     with pytest.raises(ProjectError) as nothing_kept:
         restore_original(store, "p", "facades.obj")
     assert nothing_kept.value.status_code == 404
@@ -401,7 +401,7 @@ def test_an_upload_with_the_same_name_drops_the_kept_original(store_after_a_run)
     store = store_after_a_run
     save_turned_surfaces(store, "p", "facades.obj", [0])
     assert _kept(store).is_file()
-    store.add_criterion_test_surface("p", "1", "facades.obj", obj_panels([0, 20, 40]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "facades.obj", obj_panels([0, 20, 40]))
     assert not _kept(store).exists()
     assert project_inspection(store, "p").files[1].original_kept is False
 
@@ -410,9 +410,9 @@ def test_a_removed_set_drops_its_kept_original(store_after_a_run):
     store = store_after_a_run
     save_turned_surfaces(store, "p", "facades.obj", [0])
     assert _kept(store).is_file()
-    store.remove_criterion_test_surface("p", "1", "facades.obj")
+    surface_sets.remove_criterion_test_surface(store, "p", "1", "facades.obj")
     assert _kept(store).is_file()                       # the set stays in the project
-    store.delete_surface_set("p", "facades.obj")
+    surface_sets.delete_surface_set(store, "p", "facades.obj")
     assert not _kept(store).exists()
 
 
@@ -525,7 +525,7 @@ def test_a_panel_inverted_next_to_its_neighbour_joins_it_when_turned(store):
     obj = "\n".join(["v 0 0 0", "v 6 0 0", "v 6 6 0", "v 0 6 0", "v 6 0 0", "v 12 0 0", "v 12 6 0", "v 6 6 0",
                      "vn 0 0 1", "vn 0 0 -1",
                      "f 1//1 2//1 3//1", "f 1//1 3//1 4//1", "f 5//2 7//2 6//2", "f 5//2 8//2 7//2"]) + "\n"
-    store.add_criterion_test_surface("p", "1", "row.obj", obj.encode())
+    surface_sets.add_criterion_test_surface(store, "p", "1", "row.obj", obj.encode())
     assert project_inspection(store, "p").files[0].surface_count == 2
     normals, surfaces = _normals_by_surface(_stored(store, "row.obj"))
     assert normals[surfaces == 1][:, 2].tolist() == pytest.approx([-1, -1])
@@ -537,7 +537,7 @@ def test_a_panel_inverted_next_to_its_neighbour_joins_it_when_turned(store):
 
 def test_a_save_that_rounds_the_coordinates_writes_nothing(store, monkeypatch):
     import trimesh
-    store.add_criterion_test_surface("p", "1", "site.obj", obj_panels([0], x_origin=4_500_000.4))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "site.obj", obj_panels([0], x_origin=4_500_000.4))
     before = _stored(store, "site.obj").read_bytes()
     real_writer = inspection._write_mesh_in_its_format
 
@@ -560,7 +560,7 @@ def test_a_file_replaced_by_hand_drops_its_kept_original(store_after_a_run):
     save_turned_surfaces(store, "p", "facades.obj", [0])
     assert _kept(store).is_file()
     _overwrite(store, "test_surfaces", "facades.obj", obj_panels([0, 20, 40]))
-    assert store.refresh_changed_inputs("p") is True
+    assert stored_files.refresh_changed_inputs(store, "p") is True
     assert not _kept(store).exists()
     facades = next(entry for entry in project_inspection(store, "p").files if entry.file_name == "facades.obj")
     assert facades.original_kept is False and facades.surface_count == 3
@@ -584,7 +584,7 @@ def _grid_mesh(x_range, y_range, columns=7, rows=5):
 def test_a_glb_from_another_tool_with_odd_coordinates_is_saved(store):
     stored = _grid_mesh((-37.3, 62.7), (-12.1, 41.9))
     stored.apply_transform(USC_TO_GLTF)         # a GLB holds Y-up coordinates
-    store.add_criterion_test_surface("p", "1", "site.glb", stored.export(file_type="glb"))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "site.glb", stored.export(file_type="glb"))
     before = load_mesh(str(_stored(store, "site.glb")))
     reply = save_turned_surfaces(store, "p", "site.glb", [0])
     assert reply.triangle_count == len(before.faces)
@@ -594,7 +594,7 @@ def test_a_glb_from_another_tool_with_odd_coordinates_is_saved(store):
 
 
 def test_an_stl_with_odd_coordinates_is_saved(store):
-    store.add_criterion_test_surface("p", "1", "site.stl", _grid_mesh((4_000.3, 4_100.3), (1_200.1, 1_254.1)).export(file_type="stl"))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "site.stl", _grid_mesh((4_000.3, 4_100.3), (1_200.1, 1_254.1)).export(file_type="stl"))
     reply = save_turned_surfaces(store, "p", "site.stl", [0])
     assert reply.original_kept is True
     assert load_mesh(str(_stored(store, "site.stl"))).face_normals[:, 2] == pytest.approx(-np.ones(reply.triangle_count), abs=1e-6)
@@ -608,11 +608,11 @@ CHANGED_SINCE_READ = "The file changed in the project folder since the check of 
 
 def test_the_summary_names_the_version_of_each_file(store_with_files):
     for entry in project_inspection(store_with_files, "p").files:
-        path = store_with_files.input_file_path("p", entry.role, entry.file_name)
+        path = input_file_changes.input_file_path(store_with_files, "p", entry.role, entry.file_name)
         assert entry.version == test_surfaces.content_digest(path)
     _overwrite(store_with_files, "context", "town.ply", b"this is not a mesh")
     town = project_inspection(store_with_files, "p").files[2]
-    assert town.problem and town.version == test_surfaces.content_digest(store_with_files.input_file_path("p", "context", "town.ply"))
+    assert town.problem and town.version == test_surfaces.content_digest(input_file_changes.input_file_path(store_with_files, "p", "context", "town.ply"))
 
 
 def test_a_save_of_turns_staged_on_a_file_replaced_by_hand_is_409_and_writes_nothing(store_after_a_run):
@@ -628,7 +628,7 @@ def test_a_save_of_turns_staged_on_a_file_replaced_by_hand_is_409_and_writes_not
     assert _folder_names(store) == ["facades.obj"]
     # The replacement was built into the project (refresh_changed_inputs) and is told as a file changed in the folder.
     assert [(notice.role, notice.file_name) for notice in store.read_project_json("p").changed_files] == [("test_surfaces", "facades.obj")]
-    assert store.refresh_changed_inputs("p") is False
+    assert stored_files.refresh_changed_inputs(store, "p") is False
 
 
 def test_a_hand_replacement_after_a_save_is_not_lost_to_a_second_save_or_a_restore(store_after_a_run):
@@ -678,11 +678,11 @@ def test_a_save_refused_by_the_refresh_writes_nothing(store_after_a_run, monkeyp
     store = store_after_a_run
     before = _stored(store).read_bytes()
 
-    def refresh_fails(name):
+    def refresh_fails(store, name):
         first = ProjectError("The test surface file 'facades.obj' in the project folder could not be read: locked", status_code=422)
         raise stored_files.StoredFilesNotRead(first, frozenset({("test_surfaces", "facades.obj")}))
 
-    monkeypatch.setattr(store, "refresh_changed_inputs", refresh_fails)
+    monkeypatch.setattr(stored_files, "refresh_changed_inputs", refresh_fails)
     for attempt in (lambda: save_turned_surfaces(store, "p", "facades.obj", [0]), lambda: restore_original(store, "p", "facades.obj")):
         with pytest.raises(ProjectError) as refused:
             attempt()
@@ -696,7 +696,7 @@ def test_a_broken_context_file_does_not_stop_saving_or_restoring_a_test_surface_
     store = store_with_files
     _overwrite(store, "context", "town.ply", b"this is not a mesh")
     with pytest.raises(stored_files.StoredFilesNotRead) as refused:
-        store.refresh_changed_inputs("p")
+        stored_files.refresh_changed_inputs(store, "p")
     assert ("context", "town.ply") in refused.value.files and ("test_surfaces", "facades.obj") not in refused.value.files
     reply = save_turned_surfaces(store, "p", "facades.obj", [0])
     assert reply.version == test_surfaces.content_digest(_stored(store)) and _kept(store).exists()
@@ -725,11 +725,11 @@ def test_a_context_file_keeps_only_its_summary(store_with_files):
     read only, since every reader shares them."""
     project_inspection(store_with_files, "p")
     for role, file_name in (("max_volume", "volume.ply"), ("context", "town.ply")):
-        kept = inspection.inspect_file(store_with_files.input_file_path("p", role, file_name), role)
+        kept = inspection.inspect_file(input_file_changes.input_file_path(store_with_files, "p", role, file_name), role)
         assert kept.kept_triangle_count == 0 and kept.summary.triangle_count > 0
         with pytest.raises(ValueError, match="has no triangles"):
             kept.mesh()
-    facades = inspection.inspect_file(store_with_files.input_file_path("p", "test_surfaces", "facades.obj"), "test_surfaces")
+    facades = inspection.inspect_file(input_file_changes.input_file_path(store_with_files, "p", "test_surfaces", "facades.obj"), "test_surfaces")
     assert facades.kept_triangle_count == 4 and len(facades.mesh().faces) == 4
     for shared in (facades.vertices, facades.faces, facades.surface_of_face):
         with pytest.raises(ValueError, match="read-only"):
@@ -771,10 +771,10 @@ def _summary(store, file_name):
 
 
 def test_a_picked_or_drawn_set_is_shown_but_not_flippable_and_a_turn_is_refused(store):
-    store.add_input("p", "context", "block.ply", box_bytes([20, 0, 5]))
-    store.pick_surface_set("p", [SurfacePick(point=[25, 0, 5], ray=[-1, 0, 0])], None, None)
-    store.draw_surface_set("p", GroundOutline(points=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]), None, None)
-    store.add_criterion_test_surface("p", "1", "panels.obj", obj_panels([0.0]))
+    input_file_changes.add_input(store, "p", "context", "block.ply", box_bytes([20, 0, 5]))
+    surface_sets.pick_surface_set(store, "p", [SurfacePick(point=[25, 0, 5], ray=[-1, 0, 0])], None, None)
+    surface_sets.draw_surface_set(store, "p", GroundOutline(points=[[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]), None, None)
+    surface_sets.add_criterion_test_surface(store, "p", "1", "panels.obj", obj_panels([0.0]))
     for file_name, made_in_app in [("picked_1.ply", "picked"), ("ground_1.ply", "drawn")]:
         summary = _summary(store, file_name)
         assert summary.made_in_app == made_in_app and not summary.flippable and summary.surface_count == 1
@@ -808,9 +808,9 @@ f 9 10 11
 
 
 def test_a_test_surface_file_says_which_surfaces_a_run_leaves_out(store):
-    store.add_input("p", "context", "block.ply", box_bytes([40, 0, 5]))
-    store.pick_surface_set("p", [SurfacePick(point=[45, 0, 5], ray=[-1, 0, 0])], None, None)
-    store.add_criterion_test_surface("p", "1", "mixed.obj", FLAT_BENT_AND_NO_AREA_OBJ)
+    input_file_changes.add_input(store, "p", "context", "block.ply", box_bytes([40, 0, 5]))
+    surface_sets.pick_surface_set(store, "p", [SurfacePick(point=[45, 0, 5], ray=[-1, 0, 0])], None, None)
+    surface_sets.add_criterion_test_surface(store, "p", "1", "mixed.obj", FLAT_BENT_AND_NO_AREA_OBJ)
     summary = _summary(store, "mixed.obj")
     assert summary.surface_count == 3 and summary.not_flat_count == 1 and summary.no_area_count == 1
     header, _, _ = decoded_geometry(inspection_geometry(store, "p", "mixed.obj"))

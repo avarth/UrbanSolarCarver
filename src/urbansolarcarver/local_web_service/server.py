@@ -33,9 +33,8 @@ from .api_models import (
     ConfigErrorReply, ErrorDetailReply, FieldErrorReply, MissingInputsReply, ProjectsFolderSource, RunActiveReply, StoredFileChangedReply,
 )
 from .gpu_warm_up import GpuWarmUp
-from .projects import (
-    CriterionConfigError, GridOverBudget, ProjectError, ProjectStore,
-)
+from .project_config import CriterionConfigError, GridOverBudget
+from .projects import ProjectError, ProjectStore
 from .request_handlers import criteria, engine_facts, inputs, inspect, location, projects, runs, site, studies, typical_building
 from .request_handlers.shared import NO_CACHE, ProjectsFolderInUse, leaves_the_folder
 from .run_worker import MissingInputs, RunConflict, RunWorker
@@ -183,5 +182,3 @@ def _add_exception_handlers(app: FastAPI) -> None:
             grid_plan=error.grid_plan if isinstance(error, GridOverBudget) else None,
             criterion=error.criterion if isinstance(error, CriterionConfigError) else None)
         return JSONResponse(reply.model_dump(mode="json"), status_code=422)
-
-

@@ -20,9 +20,10 @@ from typing import Callable, Mapping
 from ..errors import ConfigError, InputError, RunCancelled, StageChainError, ViewRegionTooSmallError
 from ..run_context import CRITERIA_PROGRESS, IssueValue, RunContext
 from ..stage_settings import PIPELINE_STAGES
-from . import simulation, stored_files, test_surfaces, typical_building, view_features
+from . import project_config, simulation, stored_files, study_changes, test_surfaces, typical_building, view_features
 from .api_models import FieldErrorReply, StartRunReply
-from .projects import RUN_FOLDER, ProjectError, ProjectStore, naming_criterion
+from .project_config import naming_criterion
+from .projects import RUN_FOLDER, ProjectError, ProjectStore
 from .studies import find_study
 from .stage_records import (
     RunSettings, StageChoice, choose_stages, forget_stages, missing_inputs, record_finished_stages, record_stages,
@@ -178,7 +179,7 @@ class RunWorker:
         with self._store.project_lock(name), self._start_lock:
             if self._active is not None:
                 raise RunConflict(self._active.state.project)
-            self._store.refresh_changed_inputs(name)      # a file changed in the folder is run with, and dates what was built on the old one
+            stored_files.refresh_changed_inputs(self._store, name)      # a file changed in the folder is run with, and dates what was built on the old one
             stored_files.refuse_missing_files(self._store, name, "run")
             settings = run_settings(self._store, name)
             project_json = self._store.read_project_json(name)
@@ -186,7 +187,7 @@ class RunWorker:
             for criterion_id, criterion_settings in settings.criteria.items():
                 with naming_criterion(criterion_id):    # the refusal says whose settings it is
                     entry = entries[criterion_id]
-                    self._store.config_from_settings(name, criterion_settings, entry.view_look_at)
+                    project_config.config_from_settings(self._store, name, criterion_settings, entry.view_look_at)
                     view_features.refuse_target_among_test_surfaces(project_json, entry)
             absent_roles = missing_inputs(self._store, name)
             if absent_roles:
@@ -219,9 +220,9 @@ class RunWorker:
         with self._store.project_lock(name), self._start_lock:
             if self._active is not None:
                 raise RunConflict(self._active.state.project)
-            self._store.refresh_changed_inputs(name)
+            stored_files.refresh_changed_inputs(self._store, name)
             stored_files.refuse_missing_files(self._store, name, "simulation")
-            studies = self._store.studies(name)
+            studies = study_changes.studies(self._store, name)
             if study_id is not None:
                 studies = [find_study(self._store.read_project_json(name), study_id)]
             requests, refusals = [], []

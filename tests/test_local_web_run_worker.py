@@ -10,7 +10,9 @@ from local_web_test_support import (
     run_id_in, wait_until_finished,
 )
 from urbansolarcarver.errors import ConfigError, ConfigFieldError, InputError, StageChainError, ViewRegionTooSmallError
-from urbansolarcarver.local_web_service import run_worker as run_worker_module
+from urbansolarcarver.local_web_service import (
+    criterion_changes, input_file_changes, new_projects, project_config, run_worker as run_worker_module, surface_sets,
+)
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import MissingInputs, RunConflict, RunWorker
 from urbansolarcarver.local_web_service.stage_records import choose_stages, criterion_status, stage_status
@@ -55,7 +57,7 @@ def test_second_start_while_running_is_a_conflict(project_with_inputs):
 
 def test_a_conflict_is_reported_before_missing_inputs_of_another_project(project_with_inputs):
     store, name = project_with_inputs
-    store.create("empty", "daylight")
+    new_projects.create_project(store, "empty", "daylight")
     worker = make_worker(store, handle_request=WaitsForCancel())
     reply = start_blocked_run(worker, name, ["thresholding"])
     with pytest.raises(RunConflict):
@@ -66,7 +68,7 @@ def test_a_conflict_is_reported_before_missing_inputs_of_another_project(project
 
 def test_missing_inputs_are_named(tmp_path):
     store = ProjectStore(tmp_path)
-    store.create("p", "time-based")
+    new_projects.create_project(store, "p", "time-based")
     worker = make_worker(store)
     with pytest.raises(MissingInputs) as missing:
         worker.start("p", ["thresholding"])
@@ -80,7 +82,7 @@ def test_the_engine_is_asked_for_the_chosen_stages_with_the_device_of_the_worker
     store, name = project_with_inputs
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine, device="cpu")
-    assert store.read_stored_config(name)["device"] == "auto"     # the device stored at the last save is not the run's
+    assert project_config.read_stored_config(store, name)["device"] == "auto"     # the device stored at the last save is not the run's
     run_and_wait(worker, name, ["thresholding"])
     change_settings(store, name, floor_height=4.0)
     run_and_wait(worker, name, ["exporting", "massing"])
@@ -156,8 +158,8 @@ def test_the_result_files_include_the_plates_in_the_chosen_format(project_with_i
 def chain_of_two(project_with_inputs):
     """The project with criterion "1" and a criterion "2" that protects its own file, before any run: the store and the name."""
     store, name = project_with_inputs
-    entry = store.add_criterion(name, "daylight")
-    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
+    entry = criterion_changes.add_criterion(store, name, "daylight")
+    surface_sets.add_criterion_test_surface(store, name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
     return store, name
 
 
@@ -180,7 +182,7 @@ def test_a_run_of_two_criteria_records_both_and_builds_from_the_last(chain_of_tw
     project_json = store.read_project_json(name)
     assert sorted(project_json.criterion_records) == ["1", "2"]
     assert project_json.criterion_records["2"]["thresholding"].manifest_run_id == last_thresholding
-    assert project_json.stage_records["massing"].config == store.read_stored_config(name, "2")
+    assert project_json.stage_records["massing"].config == project_config.read_stored_config(store, name, "2")
 
 
 def test_a_second_run_traces_only_the_changed_criterion(chain_of_two):
@@ -191,7 +193,7 @@ def test_a_second_run_traces_only_the_changed_criterion(chain_of_two):
     run_folder = store.open(name) / "run"
     first_preprocessing = run_id_in(run_folder / "criteria" / "1" / "preprocessing")
     first_thresholding = run_id_in(run_folder / "criteria" / "1" / "thresholding")
-    store.update_criterion(name, "2", values={"edge_taper": 1.0})
+    criterion_changes.update_criterion(store, name, "2", values={"edge_taper": 1.0})
     reply = run_and_wait(worker, name, ["exporting", "massing"])
     assert engine.requests[1].trace_criteria == ["2"] and engine.requests[1].start_from == "preprocessing"
     assert reply.criterion_stages == {"1": [], "2": ["preprocessing", "thresholding"]}
@@ -208,7 +210,7 @@ def test_a_threshold_change_reruns_only_that_criterion_and_the_ones_after(chain_
     run_folder = store.open(name) / "run"
     first_before = {stage: run_id_in(run_folder / "criteria" / "1" / stage) for stage in ("preprocessing", "thresholding")}
     records_before = store.read_project_json(name).criterion_records["1"]
-    store.update_criterion(name, "2", values={"performance_kept": 0.3})
+    criterion_changes.update_criterion(store, name, "2", values={"performance_kept": 0.3})
     reply = run_and_wait(worker, name, ["exporting", "massing"])
     request = engine.requests[1]
     assert (request.start_from, request.trace_criteria, request.threshold_from_criterion) == ("thresholding", None, "2")
@@ -223,8 +225,8 @@ def test_one_run_brings_back_an_earlier_thresholding_and_a_later_preprocessing(c
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine)
     run_and_wait(worker, name, ["exporting", "massing"])
-    store.update_criterion(name, "1", values={"performance_kept": 0.3})       # its thresholding, and so the one after it
-    store.add_criterion_test_surface(name, "2", "surface_3.ply", box_bytes([3, 0, 0], extents=(6, 6, 0.1)))     # its preprocessing
+    criterion_changes.update_criterion(store, name, "1", values={"performance_kept": 0.3})       # its thresholding, and so the one after it
+    surface_sets.add_criterion_test_surface(store, name, "2", "surface_3.ply", box_bytes([3, 0, 0], extents=(6, 6, 0.1)))     # its preprocessing
     assert criterion_status(store, name) == {
         "1": {"preprocessing": "current", "thresholding": "out_of_date"},
         "2": {"preprocessing": "out_of_date", "thresholding": "out_of_date"}}
@@ -275,8 +277,8 @@ def test_an_event_outside_the_criteria_names_none_and_any_stage_is_forwarded(pro
 
 def test_a_run_refuses_without_test_surfaces_in_an_active_criterion(chain_of_two):
     store, name = chain_of_two
-    store.update_criterion(name, "2", name="East facade")
-    store.remove_criterion_test_surface(name, "2", "surface_2.ply")
+    criterion_changes.update_criterion(store, name, "2", name="East facade")
+    surface_sets.remove_criterion_test_surface(store, name, "2", "surface_2.ply")
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine)
     with pytest.raises(MissingInputs) as refused:
@@ -285,14 +287,14 @@ def test_a_run_refuses_without_test_surfaces_in_an_active_criterion(chain_of_two
     assert refused.value.roles == ["test_surfaces:2"]
     assert engine.requests == [] and worker.active_project() is None
     assert store.read_project_json(name).criterion_records == {}
-    store.update_criterion(name, "2", bypassed=True)       # a criterion that is off protects nothing and needs nothing
+    criterion_changes.update_criterion(store, name, "2", bypassed=True)       # a criterion that is off protects nothing and needs nothing
     assert run_and_wait(worker, name, ["thresholding"]).status == "started"
 
 
 def test_a_run_refuses_with_no_criterion_on(chain_of_two):
     store, name = chain_of_two
     for criterion_id in ("1", "2"):
-        store.update_criterion(name, criterion_id, bypassed=True)
+        criterion_changes.update_criterion(store, name, criterion_id, bypassed=True)
     engine = FakeEngine()
     worker = make_worker(store, handle_request=engine)
     with pytest.raises(MissingInputs) as refused:
@@ -304,7 +306,7 @@ def test_a_run_refuses_with_no_criterion_on(chain_of_two):
 
 def test_the_refusals_name_every_missing_input(tmp_path):
     store = ProjectStore(tmp_path)
-    store.create("p", "time-based")
+    new_projects.create_project(store, "p", "time-based")
     with pytest.raises(MissingInputs) as refused:
         make_worker(store).start("p", ["thresholding"])
     assert str(refused.value) == ("Upload the missing input files first: max_volume, weather. "
@@ -323,8 +325,8 @@ def test_a_run_needs_the_weather_file_when_a_later_criterion_reads_one(project_w
     worker = make_worker(store)
     run_and_wait(worker, name, ["thresholding"])
     records_before = store.read_project_json(name).criterion_records
-    entry = store.add_criterion(name, "benefit")
-    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([0, 0, 20], extents=(2, 2, 0.1)))
+    entry = criterion_changes.add_criterion(store, name, "benefit")
+    surface_sets.add_criterion_test_surface(store, name, entry.id, "surface_2.ply", box_bytes([0, 0, 20], extents=(2, 2, 0.1)))
     engine = FakeEngine()
     with pytest.raises(MissingInputs) as refused:
         make_worker(store, handle_request=engine).start(name, ["exporting"])
@@ -334,10 +336,10 @@ def test_a_run_needs_the_weather_file_when_a_later_criterion_reads_one(project_w
 
 def test_a_bypassed_criterion_takes_no_part_in_the_checks_a_run_starts_with(project_with_inputs):
     store, name = project_with_inputs
-    store.update_criterion(name, "1", values={"mode": "benefit"})
-    entry = store.add_criterion(name, "daylight")
-    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([0, 0, 20], extents=(2, 2, 0.1)))
-    store.update_criterion(name, "1", bypassed=True)
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "benefit"})
+    entry = criterion_changes.add_criterion(store, name, "daylight")
+    surface_sets.add_criterion_test_surface(store, name, entry.id, "surface_2.ply", box_bytes([0, 0, 20], extents=(2, 2, 0.1)))
+    criterion_changes.update_criterion(store, name, "1", bypassed=True)
     _break_the_stored_settings_of(store, name, "1")
     reply = run_and_wait(make_worker(store), name, ["exporting"])     # no weather file, and criterion 1 does not validate
     assert reply.status == "started" and reply.criterion_stages == {"2": ["preprocessing", "thresholding"]}
@@ -357,7 +359,7 @@ def test_a_criterion_that_is_on_and_does_not_validate_refuses_the_run(chain_of_t
 def test_with_no_criterion_on_the_run_says_so_whatever_the_stored_settings(chain_of_two):
     store, name = chain_of_two
     for criterion_id in ("1", "2"):
-        store.update_criterion(name, criterion_id, bypassed=True)
+        criterion_changes.update_criterion(store, name, criterion_id, bypassed=True)
     _break_the_stored_settings_of(store, name, "1")
     with pytest.raises(MissingInputs) as refused:
         make_worker(store).start(name, ["thresholding"])
@@ -435,8 +437,8 @@ def test_a_run_that_stops_keeps_the_records_of_the_criteria_it_finished(chain_of
 def test_a_stopped_run_does_not_record_the_output_of_an_earlier_run(chain_of_two):
     store, name = chain_of_two
     run_and_wait(make_worker(store), name, ["exporting", "massing"])
-    store.update_criterion(name, "1", values={"edge_taper": 1.0})
-    store.update_criterion(name, "2", values={"edge_taper": 1.0})
+    criterion_changes.update_criterion(store, name, "1", values={"edge_taper": 1.0})
+    criterion_changes.update_criterion(store, name, "2", values={"edge_taper": 1.0})
     run_and_wait(make_worker(store, handle_request=StopsAfter("criteria")), name, ["exporting", "massing"])
     assert criterion_status(store, name) == {"1": CURRENT, "2": MISSING}
 
@@ -577,9 +579,9 @@ def test_an_engine_that_returns_without_manifests_is_not_recorded_as_current(pro
 def test_real_two_phase_run_on_the_basic_perimeter_block(tmp_path):
     example_folder = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "basic_perimeter_block"
     store = ProjectStore(tmp_path / "projects", device="cpu")
-    store.create("block", "tilted_plane")
-    store.add_input("block", "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
-    store.add_criterion_test_surface("block", "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
+    new_projects.create_project(store, "block", "tilted_plane")
+    input_file_changes.add_input(store, "block", "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
+    surface_sets.add_criterion_test_surface(store, "block", "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
     change_settings(store, "block", voxel_size=2.0)
     worker = RunWorker(store, "cpu")
     run_folder = store.open("block") / "run"
@@ -611,9 +613,9 @@ def test_real_two_phase_run_on_the_basic_perimeter_block(tmp_path):
 def test_a_real_daylight_analysis_keeps_its_performance_measure_and_is_current(tmp_path):
     example_folder = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "basic_perimeter_block"
     store, name = ProjectStore(tmp_path / "projects", device="cpu"), "block"
-    store.create(name, "daylight")
-    store.add_input(name, "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
-    store.add_criterion_test_surface(name, "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
+    new_projects.create_project(store, name, "daylight")
+    input_file_changes.add_input(store, name, "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
+    surface_sets.add_criterion_test_surface(store, name, "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
     change_settings(store, name, voxel_size=4.0)
     worker = RunWorker(store, "cpu")
     events = wait_until_finished(worker, worker.start(name, ["thresholding"]).run_id)
@@ -628,11 +630,11 @@ def test_a_real_daylight_analysis_keeps_its_performance_measure_and_is_current(t
 def test_real_run_of_two_criteria_and_one_run_after_a_change_in_each(tmp_path):
     example_folder = Path(__file__).resolve().parent.parent / "examples" / "test_inputs" / "basic_perimeter_block"
     store = ProjectStore(tmp_path / "projects", device="cpu")
-    store.create("block", "tilted_plane")
-    store.add_input("block", "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
-    store.add_criterion_test_surface("block", "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
+    new_projects.create_project(store, "block", "tilted_plane")
+    input_file_changes.add_input(store, "block", "max_volume", "maxVolume.ply", (example_folder / "maxVolume.ply").read_bytes())
+    surface_sets.add_criterion_test_surface(store, "block", "1", "testSrfs.ply", (example_folder / "testSrfs.ply").read_bytes())
     change_settings(store, "block", voxel_size=2.0)
-    store.duplicate_criterion("block", "1")
+    criterion_changes.duplicate_criterion(store, "block", "1")
     worker = RunWorker(store, "cpu")
     run_folder = store.open("block") / "run"
 
@@ -647,8 +649,8 @@ def test_real_run_of_two_criteria_and_one_run_after_a_change_in_each(tmp_path):
     assert stage_status(store, "block") == {"preprocessing": "current", "thresholding": "current", "exporting": "current", "massing": "missing"}
 
     # Criterion 1 is thresholded with another rule, criterion 2 gets another test surface file: one run brings both back.
-    store.update_criterion("block", "1", values={"carve_above_min_consecutive": 2})
-    store.add_criterion_test_surface("block", "2", "extra.ply", box_bytes([0, 0, 40], extents=(4, 4, 0.1)))
+    criterion_changes.update_criterion(store, "block", "1", values={"carve_above_min_consecutive": 2})
+    surface_sets.add_criterion_test_surface(store, "block", "2", "extra.ply", box_bytes([0, 0, 40], extents=(4, 4, 0.1)))
     assert criterion_status(store, "block") == {"1": {"preprocessing": "current", "thresholding": "out_of_date"},
                                                 "2": {"preprocessing": "out_of_date", "thresholding": "out_of_date"}}
     second = worker.start("block", ["exporting"])

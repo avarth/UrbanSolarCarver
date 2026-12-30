@@ -14,11 +14,13 @@ from local_web_test_support import (
     write_fake_chain_run, write_fake_stage_output,
 )
 from urbansolarcarver.stage_settings import PIPELINE_STAGES
-from urbansolarcarver.local_web_service import test_surfaces
+from urbansolarcarver.local_web_service import (
+    criterion_changes, input_file_changes, new_projects, project_config, surface_sets, test_surfaces,
+)
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson, ViewFeatureJson, ViewFeaturesBody
-from urbansolarcarver.local_web_service.context_blocks import save_context_blocks
+from urbansolarcarver.local_web_service.context_block_changes import save_context_blocks
 from urbansolarcarver.local_web_service.projects import ProjectStore
-from urbansolarcarver.local_web_service.view_features import pick_view_features, save_view_features
+from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features, save_view_features
 from urbansolarcarver.local_web_service.stage_records import (
     choose_stages, criterion_status, envelope_voxel_size, forget_stages, inputs_fingerprint, missing_inputs, record_stages, run_settings,
     stage_status,
@@ -66,9 +68,9 @@ def test_a_weather_file_added_and_removed_again_leaves_a_daylight_criterion_curr
     location is not a setting of its run, and the inputs are as they were: the criterion is current again."""
     store, name, _worker = built_project
     assert [entry.settings.get("mode") for entry in store.criteria(name)] == ["daylight"]
-    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
-    store.remove_input(name, "weather", list(store.read_project_json(name).input_files["weather"])[0])
-    assert store.read_settings(name, "1").get("latitude") is not None          # the file's location stays, typed
+    input_file_changes.add_input(store, name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.remove_input(store, name, "weather", list(store.read_project_json(name).input_files["weather"])[0])
+    assert project_config.read_settings(store, name, "1").get("latitude") is not None          # the file's location stays, typed
     assert stage_status(store, name) == ALL_CURRENT
 
 
@@ -76,20 +78,20 @@ def test_a_weather_file_added_or_replaced_leaves_a_daylight_criterion_current(bu
     """The weather file reaches only the criteria whose mode reads one: Daylight reads none, so a file added, and then another
     in its place, leaves its stages, the envelope and the massing current."""
     store, name, _worker = built_project
-    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
     assert stage_status(store, name) == ALL_CURRENT
-    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")       # another file's content
+    input_file_changes.add_input(store, name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")       # another file's content
     assert stage_status(store, name) == ALL_CURRENT
 
 
 def test_a_weather_file_replaced_dates_a_criterion_whose_mode_reads_it(built_project):
     store, name, worker = built_project
-    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
-    sun_hours = store.add_criterion(name, "time-based")
-    store.add_criterion_test_surface(name, sun_hours.id, "roof.ply", box_bytes([0, 0, 12], extents=(4, 4, 0.1)))
+    input_file_changes.add_input(store, name, "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    sun_hours = criterion_changes.add_criterion(store, name, "time-based")
+    surface_sets.add_criterion_test_surface(store, name, sun_hours.id, "roof.ply", box_bytes([0, 0, 12], extents=(4, 4, 0.1)))
     run_and_wait(worker, name, ["exporting", "massing"])
     assert stage_status(store, name) == ALL_CURRENT
-    store.add_input(name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")
+    input_file_changes.add_input(store, name, "weather", "weather.epw", BUNDLED_EPW.read_bytes() + b"\n")
     status = criterion_status(store, name)
     assert status["1"] == {"preprocessing": "current", "thresholding": "current"}                    # Daylight, first in the chain
     assert status[sun_hours.id] == {"preprocessing": "out_of_date", "thresholding": "out_of_date"}
@@ -122,7 +124,7 @@ def test_a_run_with_a_stored_grid_step_is_out_of_date_only_when_its_spacing_was_
     """The service drops a stored grid_step, so the engine samples at half the voxel size; a run made with a spacing of half
     the voxel size stays current, one made with another spacing is out of date once."""
     store, name, _worker = built_project
-    voxel_size = store.load_project_config(name).voxel_size
+    voxel_size = project_config.load_project_config(store, name).voxel_size
     _record_runs_with_grid_step(store, name, voxel_size / 2)
     assert stage_status(store, name) == ALL_CURRENT
     _record_runs_with_grid_step(store, name, voxel_size)
@@ -209,7 +211,7 @@ def write_voxel_size_into_preprocessing_manifest(store, name, voxel_size):
 
 def test_the_envelope_voxel_size_is_the_one_exporting_last_completed_with(built_project):
     store, name, _worker = built_project
-    built_voxel_size = store.load_project_config(name).voxel_size
+    built_voxel_size = project_config.load_project_config(store, name).voxel_size
     change_settings(store, name, voxel_size=built_voxel_size * 2)      # not built yet: the envelope on disk has the old voxels
     assert envelope_voxel_size(store, name) == built_voxel_size
 
@@ -260,7 +262,7 @@ def test_mesh_format_change_marks_the_envelope_and_the_massing_out_of_date_and_e
 
 def test_upload_after_a_run_starts_again_at_preprocessing(built_project):
     store, name, worker = built_project
-    store.add_input(name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
+    input_file_changes.add_input(store, name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
     assert stage_status(store, name) == {stage: "out_of_date" for stage in PIPELINE_STAGES}
     assert run_and_wait(worker, name, ["thresholding"]).stages == ["preprocessing", "thresholding"]
     assert stage_status(store, name) == {
@@ -279,9 +281,9 @@ def test_a_drawn_block_undone_brings_every_stage_back(built_project):
 
 def test_a_file_added_and_removed_again_brings_every_stage_back(built_project):
     store, name, _worker = built_project
-    store.add_input(name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
+    input_file_changes.add_input(store, name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
     assert stage_status(store, name) == {stage: "out_of_date" for stage in PIPELINE_STAGES}
-    store.remove_input(name, "max_volume", "second.ply")
+    input_file_changes.remove_input(store, name, "max_volume", "second.ply")
     assert stage_status(store, name) == ALL_CURRENT
 
 
@@ -401,9 +403,9 @@ def test_a_weighted_analysis_from_before_the_performance_measure_is_out_of_date_
 
 def test_an_older_analysis_of_a_mode_without_a_performance_measure_stays_current(tmp_path):
     store, name = ProjectStore(tmp_path / "projects"), "p"
-    store.create(name, "tilted_plane")
-    store.add_input(name, "max_volume", "volume.ply", box_bytes([0, 0, 5]))
-    store.add_criterion_test_surface(name, "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
+    new_projects.create_project(store, name, "tilted_plane")
+    input_file_changes.add_input(store, name, "max_volume", "volume.ply", box_bytes([0, 0, 5]))
+    surface_sets.add_criterion_test_surface(store, name, "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
     run_and_wait(make_worker(store), name, ["thresholding"])
     without_the_performance_measure(store, name)
     assert not names_the_performance_readout(store, name)
@@ -451,7 +453,7 @@ def test_recording_stages_stores_settings_revision_test_surfaces_and_the_manifes
     write_fake_stage_output(run_folder, "preprocessing")
     record_stages(store, name, choice, settings)
     record = store.read_project_json(name).criterion_records["1"]["preprocessing"]
-    assert record.config == store.read_stored_config(name, "1") and record.inputs_revision == 7
+    assert record.config == project_config.read_stored_config(store, name, "1") and record.inputs_revision == 7
     assert record.inputs_fingerprint == inputs_fingerprint(store.open(name)) is not None
     assert record.test_surfaces_fingerprint == test_surfaces.fingerprint(store.open(name), "1") is not None
     assert record.manifest_run_id == run_id_in(run_folder / "criteria" / "1" / "preprocessing")
@@ -462,7 +464,7 @@ def test_the_status_ignores_a_change_of_device(built_project, tmp_path):
     store, name, _worker = built_project
     other_device_store = ProjectStore(tmp_path / "projects", device="cpu")   # a service on another device saves the settings
     change_settings(other_device_store, name)
-    assert store.read_stored_config(name)["device"] == "cpu"
+    assert project_config.read_stored_config(store, name)["device"] == "cpu"
     assert stage_status(store, name) == ALL_CURRENT
 
 
@@ -478,8 +480,8 @@ def chain_of_three(project_with_inputs):
     """The project with criteria "1", "2" and "3", each protecting its own file, after a run of every stage: the store and the name."""
     store, name = project_with_inputs
     for number in (2, 3):
-        entry = store.add_criterion(name, "daylight")
-        store.add_criterion_test_surface(name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
+        entry = criterion_changes.add_criterion(store, name, "daylight")
+        surface_sets.add_criterion_test_surface(store, name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
     write_fake_chain_run(store, name, ["1", "2", "3"])
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
     assert stage_status(store, name) == ALL_CURRENT
@@ -487,25 +489,25 @@ def chain_of_three(project_with_inputs):
 
 
 def change_shared_setting(store, name, **changes):
-    store.write_config_from_values(name, {**store.read_settings(name, "1"), **changes}, criterion_id="1")
+    project_config.write_config_from_values(store, name, {**project_config.read_settings(store, name, "1"), **changes}, criterion_id="1")
 
 
 def test_changing_a_criterions_settings_dates_it_and_the_ones_after(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", values={"edge_taper": 1.0})     # a setting of its analysis
+    criterion_changes.update_criterion(store, name, "2", values={"edge_taper": 1.0})     # a setting of its analysis
     assert criterion_status(store, name) == {"1": CURRENT, "2": ANALYSIS_OUT_OF_DATE, "3": THRESHOLDING_OUT_OF_DATE}
     assert stage_status(store, name) == {stage: "out_of_date" for stage in PIPELINE_STAGES}
 
 
 def test_changing_a_criterions_carving_rule_dates_its_carving_and_the_ones_after(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", values={"performance_kept": 0.3})
+    criterion_changes.update_criterion(store, name, "2", values={"performance_kept": 0.3})
     assert criterion_status(store, name) == {"1": CURRENT, "2": THRESHOLDING_OUT_OF_DATE, "3": THRESHOLDING_OUT_OF_DATE}
 
 
 def test_reordering_dates_thresholding_from_the_first_moved_position(chain_of_three):
     store, name = chain_of_three
-    store.reorder_criteria(name, ["1", "3", "2"])
+    criterion_changes.reorder_criteria(store, name, ["1", "3", "2"])
     status = criterion_status(store, name)
     assert list(status) == ["1", "3", "2"]
     assert status == {"1": CURRENT, "3": THRESHOLDING_OUT_OF_DATE, "2": THRESHOLDING_OUT_OF_DATE}
@@ -513,16 +515,16 @@ def test_reordering_dates_thresholding_from_the_first_moved_position(chain_of_th
 
 def test_bypassing_a_criterion_dates_the_thresholding_after_it(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", bypassed=True)
+    criterion_changes.update_criterion(store, name, "2", bypassed=True)
     assert criterion_status(store, name) == {"1": CURRENT, "3": THRESHOLDING_OUT_OF_DATE}
-    store.update_criterion(name, "2", bypassed=False)    # back where it was: the chain on disk is the chain again
+    criterion_changes.update_criterion(store, name, "2", bypassed=False)    # back where it was: the chain on disk is the chain again
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
 
 
 @pytest.mark.parametrize("change", [
-    lambda store, name: store.update_criterion(name, "1", bypassed=True),
-    lambda store, name: store.delete_criterion(name, "1"),
-    lambda store, name: store.reorder_criteria(name, ["2", "3", "1"]),
+    lambda store, name: criterion_changes.update_criterion(store, name, "1", bypassed=True),
+    lambda store, name: criterion_changes.delete_criterion(store, name, "1"),
+    lambda store, name: criterion_changes.reorder_criteria(store, name, ["2", "3", "1"]),
 ])
 def test_a_criterion_that_becomes_the_first_was_carved_after_another_and_is_out_of_date(chain_of_three, change):
     """The first criterion that is on carves the whole maximum volume: a thresholding decided after another criterion is not its result."""
@@ -534,7 +536,7 @@ def test_a_criterion_that_becomes_the_first_was_carved_after_another_and_is_out_
 
 def test_deleting_the_last_criterion_makes_the_new_last_feed_the_envelope(chain_of_three):
     store, name = chain_of_three
-    store.delete_criterion(name, "3")
+    criterion_changes.delete_criterion(store, name, "3")
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT}
     assert stage_status(store, name) == {**ALL_CURRENT, "exporting": "out_of_date", "massing": "out_of_date"}
     choice = choose_stages(store, name, ["exporting", "massing"])
@@ -545,7 +547,7 @@ def test_a_test_surface_change_dates_only_the_criteria_using_it(chain_of_three):
     store, name = chain_of_three
     revision = store.read_project_json(name).inputs_revision
     # another file under the stored name of criterion 2's file: it replaces it
-    store.add_criterion_test_surface(name, "2", "surface_2.ply", box_bytes([2, 1, 0], extents=(4, 4, 0.1)))
+    surface_sets.add_criterion_test_surface(store, name, "2", "surface_2.ply", box_bytes([2, 1, 0], extents=(4, 4, 0.1)))
     assert store.read_project_json(name).inputs_revision == revision
     assert criterion_status(store, name) == {"1": CURRENT, "2": ANALYSIS_OUT_OF_DATE, "3": THRESHOLDING_OUT_OF_DATE}
 
@@ -559,13 +561,13 @@ def test_a_shared_setting_dates_everything(chain_of_three):
 
 def test_a_new_maximum_volume_dates_everything(chain_of_three):
     store, name = chain_of_three
-    store.add_input(name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
+    input_file_changes.add_input(store, name, "max_volume", "second.ply", box_bytes([30, 0, 5]))
     assert criterion_status(store, name) == {"1": ANALYSIS_OUT_OF_DATE, "2": ANALYSIS_OUT_OF_DATE, "3": ANALYSIS_OUT_OF_DATE}
 
 
 def test_the_flat_status_aggregates_the_criteria(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "3", values={"performance_kept": 0.3})
+    criterion_changes.update_criterion(store, name, "3", values={"performance_kept": 0.3})
     assert stage_status(store, name) == {
         "preprocessing": "current", "thresholding": "out_of_date", "exporting": "out_of_date", "massing": "out_of_date"}
     (store.open(name) / "run" / "criteria" / "2" / "preprocessing" / "manifest.json").unlink()
@@ -578,7 +580,7 @@ def test_the_flat_status_aggregates_the_criteria(chain_of_three):
 def test_with_no_criterion_on_there_is_no_criterion_status_and_the_analysis_is_missing(chain_of_three):
     store, name = chain_of_three
     for criterion_id in ("1", "2", "3"):
-        store.update_criterion(name, criterion_id, bypassed=True)
+        criterion_changes.update_criterion(store, name, criterion_id, bypassed=True)
     assert criterion_status(store, name) == {}
     assert stage_status(store, name) == {
         "preprocessing": "missing", "thresholding": "missing", "exporting": "out_of_date", "massing": "out_of_date"}
@@ -586,7 +588,7 @@ def test_with_no_criterion_on_there_is_no_criterion_status_and_the_analysis_is_m
 
 def test_choose_stages_traces_only_the_changed_criteria(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", values={"edge_taper": 1.0})
+    criterion_changes.update_criterion(store, name, "2", values={"edge_taper": 1.0})
     choice = choose_stages(store, name, ["exporting", "massing"])
     assert (choice.stages, choice.start_from, choice.trace_criteria) == (list(PIPELINE_STAGES), "preprocessing", ["2"])
     assert choice.criterion_stages == {"1": [], "2": ["preprocessing", "thresholding"], "3": ["thresholding"]}
@@ -596,8 +598,8 @@ def test_choose_stages_traces_only_the_changed_criteria(chain_of_three):
 
 def test_choose_stages_rethresholds_an_earlier_criterion_while_tracing_a_later_one(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "1", values={"performance_kept": 0.3})       # its thresholding, then the ones after it
-    store.add_criterion_test_surface(name, "3", "surface_3.ply", box_bytes([3, 1, 0], extents=(4, 4, 0.1)))     # its preprocessing
+    criterion_changes.update_criterion(store, name, "1", values={"performance_kept": 0.3})       # its thresholding, then the ones after it
+    surface_sets.add_criterion_test_surface(store, name, "3", "surface_3.ply", box_bytes([3, 1, 0], extents=(4, 4, 0.1)))     # its preprocessing
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["preprocessing", "thresholding"], "preprocessing", ["3"], "1")
@@ -606,7 +608,7 @@ def test_choose_stages_rethresholds_an_earlier_criterion_while_tracing_a_later_o
 
 def test_choose_stages_rethresholds_from_the_last_criterion_when_only_its_carving_rule_changed(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "3", values={"performance_kept": 0.3})
+    criterion_changes.update_criterion(store, name, "3", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["thresholding"], "thresholding", [], "3")
@@ -616,7 +618,7 @@ def test_choose_stages_rethresholds_from_the_last_criterion_when_only_its_carvin
 
 def test_choose_stages_rethresholds_the_whole_chain_when_the_first_criterions_carving_rule_changed(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "1", values={"performance_kept": 0.3})
+    criterion_changes.update_criterion(store, name, "1", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     assert (choice.stages, choice.start_from, choice.trace_criteria, choice.threshold_from) == (
         ["thresholding"], "thresholding", [], None)         # run_chain thresholds every criterion without threshold_from
@@ -625,7 +627,7 @@ def test_choose_stages_rethresholds_the_whole_chain_when_the_first_criterions_ca
 
 def test_a_run_of_the_chosen_stages_brings_every_criterion_back(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "2", values={"edge_taper": 1.0})
+    criterion_changes.update_criterion(store, name, "2", values={"edge_taper": 1.0})
     engine = FakeEngine()
     run_and_wait(make_worker(store, handle_request=engine), name, ["exporting", "massing"])
     assert (engine.requests[0].start_from, engine.requests[0].trace_criteria) == ("preprocessing", ["2"])
@@ -635,7 +637,7 @@ def test_a_run_of_the_chosen_stages_brings_every_criterion_back(chain_of_three):
 
 def test_recording_stages_keeps_each_criterions_settings_and_test_surfaces(chain_of_three):
     store, name = chain_of_three
-    store.update_criterion(name, "3", values={"performance_kept": 0.3})
+    criterion_changes.update_criterion(store, name, "3", values={"performance_kept": 0.3})
     choice = choose_stages(store, name, ["thresholding"])
     settings = run_settings(store, name)
     run_folder = store.open(name) / "run"
@@ -643,7 +645,7 @@ def test_recording_stages_keeps_each_criterions_settings_and_test_surfaces(chain
     write_fake_stage_output(run_folder, "thresholding", criterion_ids=["3"])     # as the engine rethresholds from criterion 3
     record_stages(store, name, choice, settings)
     records = store.read_project_json(name).criterion_records
-    assert records["3"]["thresholding"].config == store.read_stored_config(name, "3")
+    assert records["3"]["thresholding"].config == project_config.read_stored_config(store, name, "3")
     assert records["3"]["thresholding"].config["performance_kept"] == 0.3
     assert records["2"]["thresholding"].test_surfaces_fingerprint == test_surfaces.fingerprint(store.open(name), "2")
     assert records["2"]["thresholding"].manifest_run_id == run_id_in(run_folder / "criteria" / "2" / "thresholding")
@@ -664,17 +666,17 @@ def test_forgetting_a_criterion_stage_removes_it_for_the_criteria_named(chain_of
 
 def test_missing_inputs_lists_the_roles_without_a_joined_file(tmp_path):
     store = ProjectStore(tmp_path)
-    store.create("p", "daylight")
+    new_projects.create_project(store, "p", "daylight")
     assert missing_inputs(store, "p") == ["max_volume", "test_surfaces:1"]
-    store.add_criterion_test_surface("p", "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "surface.ply", box_bytes([0, 0, 0], extents=(6, 6, 0.1)))
     assert missing_inputs(store, "p") == ["max_volume"]
 
 
 def test_missing_inputs_names_the_weather_file_for_a_mode_that_reads_one(tmp_path):
     store = ProjectStore(tmp_path)
-    store.create("p", "time-based")
+    new_projects.create_project(store, "p", "time-based")
     assert missing_inputs(store, "p") == ["max_volume", "test_surfaces:1", "weather"]
-    store.add_input("p", "weather", "weather.epw", BUNDLED_EPW.read_bytes())
+    input_file_changes.add_input(store, "p", "weather", "weather.epw", BUNDLED_EPW.read_bytes())
     assert missing_inputs(store, "p") == ["max_volume", "test_surfaces:1"]
 
 
@@ -687,12 +689,12 @@ def test_optional_roles_are_not_missing_inputs(project_with_inputs):
 
 def test_removing_the_context_drops_the_path_and_marks_the_run_out_of_date(project_with_inputs):
     store, name = project_with_inputs
-    store.add_input(name, "context", "ctx.ply", box_bytes([30, 0, 5]))
+    input_file_changes.add_input(store, name, "context", "ctx.ply", box_bytes([30, 0, 5]))
     worker = make_worker(store)
     run_and_wait(worker, name, ["preprocessing"])
     assert stage_status(store, name)["preprocessing"] == "current"
-    store.remove_input(name, "context", "ctx.ply")
-    assert store.load_project_config(name).context_path is None
+    input_file_changes.remove_input(store, name, "context", "ctx.ply")
+    assert project_config.load_project_config(store, name).context_path is None
     assert stage_status(store, name)["preprocessing"] == "out_of_date"
     assert run_and_wait(worker, name, ["preprocessing"]).stages == ["preprocessing"]
     assert stage_status(store, name)["preprocessing"] == "current"
@@ -711,8 +713,8 @@ def test_a_features_squares_date_only_the_criteria_that_pick_it_and_a_rename_or_
     sea = [(100, 12), (101, 12)]
     save_view_features(store, name, _features(sea))
     for number, picks in ((2, [1]), (3, [2])):
-        entry = store.add_criterion(name, "view")
-        store.add_criterion_test_surface(name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
+        entry = criterion_changes.add_criterion(store, name, "view")
+        surface_sets.add_criterion_test_surface(store, name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
         pick_view_features(store, name, entry.id, picks)
     write_fake_chain_run(store, name, ["1", "2", "3"])
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
@@ -733,8 +735,8 @@ def test_a_criterion_left_without_a_feature_with_squares_is_out_of_date(project_
     store, name = project_with_inputs
     save_view_features(store, name, _features([(100, 12), (101, 12)]))
     for number, picks in ((2, [1]), (3, [2])):
-        entry = store.add_criterion(name, "view")
-        store.add_criterion_test_surface(name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
+        entry = criterion_changes.add_criterion(store, name, "view")
+        surface_sets.add_criterion_test_surface(store, name, entry.id, f"surface_{number}.ply", box_bytes([number, 0, 0], extents=(6, 6, 0.1)))
         pick_view_features(store, name, entry.id, picks)
     write_fake_chain_run(store, name, ["1", "2", "3"])
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT, "3": CURRENT}
@@ -749,7 +751,7 @@ def test_a_criterion_left_without_a_feature_with_squares_is_out_of_date(project_
 def test_a_run_records_the_features_it_wrote_with_the_preprocessing_of_a_views_criterion(project_with_inputs):
     store, name = project_with_inputs
     save_view_features(store, name, _features([(100, 12)]))
-    store.update_criterion(name, "1", values={"mode": "view"})
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "view"})
     pick_view_features(store, name, "1", [2, 1])
     settings = run_settings(store, name)
     assert settings.view_feature_ids == {"1": [2, 1]}
@@ -768,10 +770,10 @@ def test_a_tick_puts_a_sun_based_criterion_out_of_date_and_not_a_views_one(proje
     store, name = project_with_inputs
     hills = [(20, 16), (21, 16)]
     save_view_features(store, name, _features([(100, 12)]))
-    store.update_criterion(name, "1", values={"mode": "view"})
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "view"})
     pick_view_features(store, name, "1", [2])
-    entry = store.add_criterion(name, "daylight")
-    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
+    entry = criterion_changes.add_criterion(store, name, "daylight")
+    surface_sets.add_criterion_test_surface(store, name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
     write_fake_chain_run(store, name, ["1", "2"])
     assert criterion_status(store, name) == {"1": CURRENT, "2": CURRENT}
 
@@ -792,10 +794,10 @@ def test_a_tick_puts_a_sun_based_criterion_out_of_date_and_not_a_views_one(proje
 def test_an_unticked_feature_no_criterion_picks_dates_nothing_when_painted_renamed_or_recoloured(project_with_inputs):
     store, name = project_with_inputs
     save_view_features(store, name, _features([(100, 12)]))
-    store.update_criterion(name, "1", values={"mode": "view"})
+    criterion_changes.update_criterion(store, name, "1", values={"mode": "view"})
     pick_view_features(store, name, "1", [2])
-    entry = store.add_criterion(name, "daylight")
-    store.add_criterion_test_surface(name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
+    entry = criterion_changes.add_criterion(store, name, "daylight")
+    surface_sets.add_criterion_test_surface(store, name, entry.id, "surface_2.ply", box_bytes([2, 0, 0], extents=(6, 6, 0.1)))
     write_fake_chain_run(store, name, ["1", "2"])
     body = _features([(100, 12)])
     body.features[0] = ViewFeatureJson(id=1, name="Ridge", colour="#f2cc8f", squares=[(20, 16), (21, 16), (22, 16)])

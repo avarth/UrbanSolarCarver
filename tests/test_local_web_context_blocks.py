@@ -1,4 +1,5 @@
 """Drawn context blocks: the model, its checks and volumes, the joined context, saving and the routes."""
+from urbansolarcarver.local_web_service import context_block_changes, input_file_changes, new_projects, stored_files, surface_sets
 from urbansolarcarver.local_web_service.api_models import ContextBlockJson, ProjectJson
 from urbansolarcarver.local_web_service.context_blocks import block_meshes, refused_blocks
 
@@ -61,7 +62,7 @@ TOWN_FACES = 12
 
 def store_with_a_block(tmp_path):
     store = ProjectStore(tmp_path / "projects")
-    store.create("p", "daylight")
+    new_projects.create_project(store, "p", "daylight")
     project_json = store.read_project_json("p")
     project_json.context_blocks = [block("Block 1", square(100, 100))]
     store.write_project_json("p", project_json)
@@ -79,27 +80,27 @@ def context_path_in_config(store):
 
 def test_adding_a_context_file_keeps_the_blocks_in_the_joined_context(tmp_path):
     store = store_with_a_block(tmp_path)
-    store.add_input("p", "context", "town.ply", TOWN)
+    input_file_changes.add_input(store, "p", "context", "town.ply", TOWN)
     assert joined_context_faces(store) == TOWN_FACES + BLOCK_FACES
-    assert store.input_file_path("p", "context", "town.ply").read_bytes() == TOWN
+    assert input_file_changes.input_file_path(store, "p", "context", "town.ply").read_bytes() == TOWN
 
 
 def test_removing_the_last_context_file_leaves_the_blocks_and_the_context_path(tmp_path):
     store = store_with_a_block(tmp_path)
-    store.add_input("p", "context", "town.ply", TOWN)
-    store.remove_input("p", "context", "town.ply")
+    input_file_changes.add_input(store, "p", "context", "town.ply", TOWN)
+    input_file_changes.remove_input(store, "p", "context", "town.ply")
     assert joined_context_faces(store) == BLOCK_FACES
     assert context_path_in_config(store)
 
 
 def test_a_context_file_changed_in_the_folder_is_joined_again_with_the_blocks(tmp_path):
     store = store_with_a_block(tmp_path)
-    store.add_input("p", "context", "town.ply", TOWN)
-    path = store.input_file_path("p", "context", "town.ply")
+    input_file_changes.add_input(store, "p", "context", "town.ply", TOWN)
+    path = input_file_changes.input_file_path(store, "p", "context", "town.ply")
     old_time = path.stat().st_mtime_ns
     path.write_bytes(box_bytes([0, 0, 5], extents=(20, 20, 10)))
     os.utime(path, ns=(old_time + 10 ** 9, old_time + 10 ** 9))
-    store.refresh_changed_inputs("p")
+    stored_files.refresh_changed_inputs(store, "p")
     assert joined_context_faces(store) == TOWN_FACES + BLOCK_FACES
     assert trimesh.load(store.open("p") / "inputs" / "joined" / "context.ply").bounds[1][0] > 9.0     # the new file's box
 
@@ -108,7 +109,7 @@ def test_a_context_file_changed_in_the_folder_is_joined_again_with_the_blocks(tm
 
 import pytest  # noqa: E402
 from local_web_test_support import build_client, create_project, write_fake_chain_run  # noqa: E402
-from urbansolarcarver.local_web_service.context_blocks import save_context_blocks  # noqa: E402
+from urbansolarcarver.local_web_service.context_block_changes import save_context_blocks  # noqa: E402
 from urbansolarcarver.local_web_service.projects import ProjectError  # noqa: E402
 from urbansolarcarver.local_web_service.stage_records import stage_status_reply  # noqa: E402
 
@@ -117,7 +118,7 @@ FACADE_OBJ = b"v 0 -20 0\nv 10 -20 0\nv 10 -20 10\nv 0 -20 10\nf 1 2 3\nf 1 3 4\
 
 def empty_store(tmp_path):
     store = ProjectStore(tmp_path / "projects")
-    store.create("p", "daylight")
+    new_projects.create_project(store, "p", "daylight")
     return store
 
 
@@ -143,7 +144,7 @@ def test_a_failed_replace_of_the_joined_context_answers_a_sentence_not_a_bare_er
 
     def locked(*args):
         raise PermissionError("context.ply is in use by another program")
-    monkeypatch.setattr(store, "_replace_joined_file", locked)
+    monkeypatch.setattr(context_block_changes, "replace_joined_file", locked)
     with pytest.raises(ProjectError) as failed:
         save_context_blocks(store, "p", [block("Block 1", square(100, 100))])
     message = str(failed.value)
@@ -162,16 +163,16 @@ def test_a_refused_list_stores_nothing_and_names_every_problem(tmp_path):
 
 def test_a_block_change_puts_the_criteria_out_of_date_and_leaves_the_context_files_unchanged(tmp_path):
     store = empty_store(tmp_path)
-    store.add_input("p", "max_volume", "volume.ply", box_bytes([5, 5, 5]))
-    store.add_criterion_test_surface("p", "1", "facades.obj", FACADE_OBJ)
-    store.add_input("p", "context", "town.ply", TOWN)
+    input_file_changes.add_input(store, "p", "max_volume", "volume.ply", box_bytes([5, 5, 5]))
+    surface_sets.add_criterion_test_surface(store, "p", "1", "facades.obj", FACADE_OBJ)
+    input_file_changes.add_input(store, "p", "context", "town.ply", TOWN)
     write_fake_chain_run(store, "p", ["1"])
     assert stage_status_reply(store, "p").stages["preprocessing"] == "current"
     revision = store.read_project_json("p").inputs_revision
     save_context_blocks(store, "p", [block("Block 1", square(100, 100))])
     assert store.read_project_json("p").inputs_revision > revision
     assert stage_status_reply(store, "p").stages["preprocessing"] == "out_of_date"
-    assert store.input_file_path("p", "context", "town.ply").read_bytes() == TOWN
+    assert input_file_changes.input_file_path(store, "p", "context", "town.ply").read_bytes() == TOWN
 
 
 def test_the_routes_store_list_and_serve_the_blocks_mesh(tmp_path):
@@ -194,11 +195,11 @@ def test_the_routes_store_list_and_serve_the_blocks_mesh(tmp_path):
 
 def test_renaming_a_block_does_not_build_the_joined_context_again(tmp_path, monkeypatch):
     store = empty_store(tmp_path)
-    store.add_input("p", "context", "town.ply", TOWN)
+    input_file_changes.add_input(store, "p", "context", "town.ply", TOWN)
     save_context_blocks(store, "p", [block("Block 1", square(100, 100))])
     builds = []
-    original = store._write_joined_temporary_file
-    monkeypatch.setattr(store, "_write_joined_temporary_file", lambda *args: builds.append(1) or original(*args))
+    original = context_block_changes.write_joined_temporary_file
+    monkeypatch.setattr(context_block_changes, "write_joined_temporary_file", lambda *args: builds.append(1) or original(*args))
     revision = store.read_project_json("p").inputs_revision
     reply = save_context_blocks(store, "p", [block("Shop", square(100, 100))])
     assert [entry.name for entry in reply.blocks] == ["Shop"] and builds == []
@@ -207,18 +208,18 @@ def test_renaming_a_block_does_not_build_the_joined_context_again(tmp_path, monk
 
 def test_a_second_block_edit_does_not_read_the_context_files_again(tmp_path, monkeypatch):
     store = empty_store(tmp_path)
-    store.add_input("p", "context", "town.ply", TOWN)
+    input_file_changes.add_input(store, "p", "context", "town.ply", TOWN)
     save_context_blocks(store, "p", [block("Block 1", square(100, 100), height=10)])
     reads = []
-    original = store._load_stored_meshes
-    monkeypatch.setattr(store, "_load_stored_meshes", lambda *args: reads.append(args[1]) or original(*args))
+    original = context_block_changes.load_stored_meshes
+    monkeypatch.setattr(context_block_changes, "load_stored_meshes", lambda *args: reads.append(args[1]) or original(*args))
     save_context_blocks(store, "p", [block("Block 1", square(100, 100), height=14)])
     assert reads == [] and joined_context_faces(store) == TOWN_FACES + BLOCK_FACES
-    path = store.input_file_path("p", "context", "town.ply")              # a changed file is read again
+    path = input_file_changes.input_file_path(store, "p", "context", "town.ply")              # a changed file is read again
     old_time = path.stat().st_mtime_ns
     path.write_bytes(box_bytes([0, 0, 5], extents=(20, 20, 10)))
     os.utime(path, ns=(old_time + 10 ** 9, old_time + 10 ** 9))
-    store.refresh_changed_inputs("p")
+    stored_files.refresh_changed_inputs(store, "p")
     reads.clear()
     save_context_blocks(store, "p", [block("Block 1", square(100, 100), height=16)])
     assert reads == ["context"]

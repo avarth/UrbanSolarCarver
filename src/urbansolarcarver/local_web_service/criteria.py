@@ -6,6 +6,7 @@ as the engine's chain file (``criteria:`` form, see ``chain_config.py``), so the
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -17,7 +18,6 @@ from ..pydantic_schemas import REMOVED_SETTINGS
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson
 from .picked_surfaces import shown_name
 from .project_names import ProjectError
-from .typical_building import WEIGHTS_PATH
 from .view_features import VIEW_MODE, regions_of_picks, sky_obstacles_of
 
 # Colours of the criteria in the 3D view, given in order to the criteria of a project and cycling after the eighth. None is grey,
@@ -52,6 +52,7 @@ JOINED_TEST_SURFACES_PATH = "inputs/joined/test_surfaces_{id}.ply"     # the joi
 # The file of a surface set a Views criterion looks at as a target, as config.yaml names it (the stored test surface file,
 # test_surfaces.STORED_FOLDER, which this module cannot import: test_surfaces imports it)
 VIEW_TARGET_PATH = "inputs/test_surfaces/{file_name}"
+WEIGHTS_PATH = "inputs/typical_building/weights.json"     # relative to the project folder; the heatmap PNG is beside it
 TEST_SURFACES_ROLE = "test_surfaces"
 # The folder of the criteria's stage folders in a run folder: run/criteria/<id>/<stage>, the layout of the engine's run_chain
 # (api_core/chain.py, which the service does not import: it pulls in torch).
@@ -60,6 +61,19 @@ CRITERIA_FOLDER = "criteria"
 # warns when both are given.
 BALANCE_POINT_KEYS = ("balance_temperature", "balance_offset")
 # The names the app shows for the modes are mode_registry.MODE_LABELS (the run report gives them too); imported above.
+
+COPY_SUFFIX = re.compile(r" copy(?: (\d+))?$")
+
+
+def copy_name(name: str, taken: list[str]) -> str:
+    """The name of a copy of *name*: "<name> copy", then "<name> copy 2" and so on while the name is taken. A copy of a copy counts
+    from the same name ("Roofs copy" gives "Roofs copy 2", not "Roofs copy copy")."""
+    base = COPY_SUFFIX.sub("", name) or name
+    candidate, number = f"{base} copy", 1
+    while candidate in taken:
+        number += 1
+        candidate = f"{base} copy {number}"
+    return candidate
 
 
 def free_colour(colours_in_use: list[str]) -> str:

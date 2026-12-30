@@ -3,6 +3,7 @@ import pytest
 import trimesh
 
 from local_web_test_support import box_bytes, build_client, create_project
+from urbansolarcarver.local_web_service import input_file_changes, new_projects, project_config, surface_sets
 from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
 
 
@@ -13,46 +14,46 @@ def _panel(x) -> bytes:
 @pytest.fixture
 def store(tmp_path):
     store = ProjectStore(tmp_path)
-    store.create("p", "daylight")
-    store.add_input("p", "max_volume", "site.ply", box_bytes([0, 0, 0]))
+    new_projects.create_project(store, "p", "daylight")
+    input_file_changes.add_input(store, "p", "max_volume", "site.ply", box_bytes([0, 0, 0]))
     return store
 
 
 def test_a_removed_file_says_where_it_is_kept_and_comes_back_as_it_was(store):
-    store.add_input("p", "context", "ctx.ply", box_bytes([30, 0, 5]))
-    removed = store.remove_input("p", "context", "ctx.ply")
-    assert removed.kept_as == "ctx.ply" and removed.files == [] and store.removed_inputs_count("p") == 1
-    restored = store.restore_removed_input("p", "context", "ctx.ply", "ctx.ply")
+    input_file_changes.add_input(store, "p", "context", "ctx.ply", box_bytes([30, 0, 5]))
+    removed = input_file_changes.remove_input(store, "p", "context", "ctx.ply")
+    assert removed.kept_as == "ctx.ply" and removed.files == [] and input_file_changes.removed_inputs_count(store, "p") == 1
+    restored = input_file_changes.restore_removed_input(store, "p", "context", "ctx.ply", "ctx.ply")
     assert [file.name for file in restored.files] == ["ctx.ply"] and restored.kept_as is None
-    assert store.load_project_config("p").context_path is not None
-    assert store.removed_inputs_count("p") == 0
+    assert project_config.load_project_config(store, "p").context_path is not None
+    assert input_file_changes.removed_inputs_count(store, "p") == 0
     assert (store.open("p") / "inputs" / "context" / "ctx.ply").read_bytes() == box_bytes([30, 0, 5])
 
 
 def test_a_second_removal_of_a_name_is_numbered_and_restores_under_the_name_it_had(store):
     for x in (30, 60):
-        store.add_input("p", "context", "ctx.ply", box_bytes([x, 0, 5]))
-        kept_as = store.remove_input("p", "context", "ctx.ply").kept_as
-    assert kept_as == "ctx (2).ply" and store.removed_inputs_count("p") == 2
-    store.restore_removed_input("p", "context", kept_as, "ctx.ply")
+        input_file_changes.add_input(store, "p", "context", "ctx.ply", box_bytes([x, 0, 5]))
+        kept_as = input_file_changes.remove_input(store, "p", "context", "ctx.ply").kept_as
+    assert kept_as == "ctx (2).ply" and input_file_changes.removed_inputs_count(store, "p") == 2
+    input_file_changes.restore_removed_input(store, "p", "context", kept_as, "ctx.ply")
     assert (store.open("p") / "inputs" / "context" / "ctx.ply").read_bytes() == box_bytes([60, 0, 5])
 
 
 def test_a_removed_set_comes_back_with_the_name_it_was_given(store):
-    store.add_input("p", "test_surfaces", "facade.ply", _panel(0))
-    store.rename_surface_set("p", "facade.ply", "South facade")
-    kept_as = store.remove_input("p", "test_surfaces", "facade.ply").kept_as
-    assert kept_as == "facade.ply" and store.removed_inputs_count("p") == 1   # its record beside it is not counted
-    restored = store.restore_removed_input("p", "test_surfaces", kept_as, "facade.ply")
+    input_file_changes.add_input(store, "p", "test_surfaces", "facade.ply", _panel(0))
+    surface_sets.rename_surface_set(store, "p", "facade.ply", "South facade")
+    kept_as = input_file_changes.remove_input(store, "p", "test_surfaces", "facade.ply").kept_as
+    assert kept_as == "facade.ply" and input_file_changes.removed_inputs_count(store, "p") == 1   # its record beside it is not counted
+    restored = input_file_changes.restore_removed_input(store, "p", "test_surfaces", kept_as, "facade.ply")
     assert [(file.name, file.shown_name) for file in restored.files] == [("facade.ply", "South facade")]
     assert not any((store.open("p") / "inputs" / "removed" / "test_surfaces").iterdir())
 
 
 @pytest.mark.parametrize("kept_as", ["missing.ply", "../context/ctx.ply"])
 def test_a_kept_file_that_is_not_there_is_refused(store, kept_as):
-    store.add_input("p", "context", "ctx.ply", box_bytes([30, 0, 5]))
+    input_file_changes.add_input(store, "p", "context", "ctx.ply", box_bytes([30, 0, 5]))
     with pytest.raises(ProjectError) as refusal:
-        store.restore_removed_input("p", "context", kept_as, "ctx.ply")
+        input_file_changes.restore_removed_input(store, "p", "context", kept_as, "ctx.ply")
     assert refusal.value.status_code == 404
 
 
