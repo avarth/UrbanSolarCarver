@@ -146,11 +146,12 @@ def require_dda_backend(device) -> None:
 if _warp_available:
     # ===================================================================
     # Shared DDA traversal
-    # The three DDA kernels below (score, point-weighted score, count)
-    # differ only in what they do at each visited voxel.  The traversal
-    # itself (ray/box entry test, DDA state setup, step to the next voxel)
-    # lives in the _dda_init and _dda_step device functions, so a change
-    # to it applies to all three kernels.
+    # Seven kernels below walk rays through the grid and differ in what
+    # they do at each visited voxel.  What they share lives in device
+    # functions, so a change applies to all of them: the traversal in
+    # _dda_init and _dda_step (ray/box entry test, DDA state setup, step to
+    # the next voxel), the ray that a thread traces in _ray_start, and the
+    # voxels that count in _voxel_counts.
     #
     # Accumulation uses wp.atomic_add.  On CUDA this is atomic.  On the
     # Warp CPU backend a launch runs its threads one after another, so
@@ -317,6 +318,8 @@ if _warp_available:
 
         Clears ``active`` when that boundary lies beyond *max_t* or the new
         voxel is outside the grid; callers loop while ``s.active == 1``.
+        The voxel of an active state is always inside the grid, because
+        `_dda_init` clamps the first one: callers index their arrays with it.
         """
         if s.t_max_x < s.t_max_y:
             if s.t_max_x < s.t_max_z:
@@ -351,6 +354,24 @@ if _warp_available:
         return s
 
     @wp.func
+    def _voxel_centre(vx: int, vy: int, vz: int, grid_origin: wp.vec3, cell_size: float) -> wp.vec3:
+        """World-space centre of voxel (vx, vy, vz)."""
+        return wp.vec3(
+            grid_origin[0] + (float(vx) + 0.5) * cell_size,
+            grid_origin[1] + (float(vy) + 0.5) * cell_size,
+            grid_origin[2] + (float(vz) + 0.5) * cell_size,
+        )
+
+    @wp.func
+    def _half_extent(n: wp.vec3, cell_size: float) -> float:
+        """Half the extent of a voxel along the unit normal *n*.
+
+        A plane with normal *n* passes through a voxel when the voxel's
+        centre is at most this far from the plane.
+        """
+        return 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+
+    @wp.func
     def _faces_away(n: wp.vec3, d: wp.vec3) -> int:
         """1 when a surface with normal *n* does not face direction *d*, else 0.
 
@@ -376,12 +397,8 @@ if _warp_available:
         """
         if wp.length_sq(n) == 0.0:
             return 1
-        c = wp.vec3(
-            grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
-            grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
-            grid_origin[2] + (float(s.vz) + 0.5) * cell_size,
-        )
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        c = _voxel_centre(s.vx, s.vy, s.vz, grid_origin, cell_size)
+        half_extent = _half_extent(n, cell_size)
         if wp.dot(n, c - o) > half_extent:
             return 1
         return 0
@@ -400,12 +417,8 @@ if _warp_available:
         behind).  A skin voxel's centre is within one half-extent of the
         plane, so the third step always qualifies.
         """
-        c = wp.vec3(
-            grid_origin[0] + (float(vx) + 0.5) * cell_size,
-            grid_origin[1] + (float(vy) + 0.5) * cell_size,
-            grid_origin[2] + (float(vz) + 0.5) * cell_size,
-        )
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        c = _voxel_centre(vx, vy, vz, grid_origin, cell_size)
+        half_extent = _half_extent(n, cell_size)
         bx = int(0)
         by = int(0)
         bz = int(0)
@@ -414,11 +427,7 @@ if _warp_available:
             bx = int(wp.floor((q[0] - grid_origin[0]) / cell_size))
             by = int(wp.floor((q[1] - grid_origin[1]) / cell_size))
             bz = int(wp.floor((q[2] - grid_origin[2]) / cell_size))
-            bc = wp.vec3(
-                grid_origin[0] + (float(bx) + 0.5) * cell_size,
-                grid_origin[1] + (float(by) + 0.5) * cell_size,
-                grid_origin[2] + (float(bz) + 0.5) * cell_size,
-            )
+            bc = _voxel_centre(bx, by, bz, grid_origin, cell_size)
             if wp.dot(n, bc - o) <= -half_extent:
                 break
         if (bx < 0 or bx >= resolution or by < 0 or by >= resolution
@@ -445,12 +454,8 @@ if _warp_available:
             return 0
         if occupancy[s.vx * resolution * resolution + s.vy * resolution + s.vz] == wp.uint8(0):
             return 0
-        c = wp.vec3(
-            grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
-            grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
-            grid_origin[2] + (float(s.vz) + 0.5) * cell_size,
-        )
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        c = _voxel_centre(s.vx, s.vy, s.vz, grid_origin, cell_size)
+        half_extent = _half_extent(n, cell_size)
         dist = wp.dot(n, c - o)
         if dist > half_extent or dist <= -half_extent:
             return 0
@@ -574,31 +579,130 @@ if _warp_available:
         directions[tid] = _sky_sub_ray_direction(patch_cells[pid], sub_side, ray_point_ids[r],
                                                  pid, tid - r * sub)
 
+    # ===================================================================
+    # The kernels that walk rays through the grid
+    # Each takes a _Rays record, which ray_tracing._ray_inputs fills, and
+    # a _Grid.  A thread asks _ray_start what to trace, walks the ray with
+    # _dda_init and _dda_step, and asks _voxel_counts at each voxel.
+    # ===================================================================
+
+    @wp.struct
+    class _Grid:
+        """The cubic voxel grid."""
+        origin: wp.vec3      # lower corner
+        cell_size: float     # metres
+        resolution: int      # voxels per axis
+
+    @wp.struct
+    class _Rays:
+        """The rays of a launch, their test surfaces and their weights.
+
+        A field that the launch does not use holds a 1-element placeholder,
+        and its flag is 0.
+        """
+        # Per ray
+        origins: wp.array(dtype=wp.vec3)
+        directions: wp.array(dtype=wp.vec3)          # unit; not read with sub-rays
+        point_ids: wp.array(dtype=int)               # test point of the ray
+        use_patch_ids: int                           # 0 = the rays belong to no patch
+        patch_ids: wp.array(dtype=int)               # sky patch of the ray
+        max_t: float                                 # length of every ray, metres
+        use_ray_lengths: int                         # 1 = ray r ends at ray_lengths[r] instead of max_t
+        ray_lengths: wp.array(dtype=float)
+        # Test surfaces
+        front_test: int                              # 1 = the points have normals: skip voxels behind the surface
+        normals: wp.array(dtype=wp.vec3)             # per test point
+        skin_rule: int                               # 1 = count skin voxels with no mass behind them
+        skin_occupancy: wp.array(dtype=wp.uint8)     # occupancy the skin rule reads [res^3]: the max volume
+        # Weights
+        patch_weights: wp.array(dtype=float)         # per patch
+        point_weights: wp.array(dtype=float)         # per test point (edge_taper)
+        use_point_weights: int
+        incidence: int                               # 1 = weight times cos θ to the surface (needs front_test)
+        # Sky sub-rays (see the note above _lowbias32)
+        sub_side: int                                # sub-rays per ray = sub_side**2; 0 = trace directions
+        patch_cells: wp.array(dtype=wp.vec4)         # extent of each patch
+        use_skip: int                                # 1 = skip the threads whose skip entry is nonzero
+        skip: wp.array(dtype=wp.uint8)               # per thread: blocked by context or facing away
+
+    @wp.struct
+    class _RayStart:
+        """What one thread traces: a ray or one of its sky sub-rays."""
+        traced: int              # 0 = nothing to trace; only sub_rays is set then
+        sub_rays: int            # threads that share the weight of the ray
+        point: int
+        patch: int
+        origin: wp.vec3
+        normal: wp.vec3          # zero without front_test
+        direction: wp.vec3
+        cosine: float            # cos θ to the surface with incidence, else 1
+        length: float            # metres
+
+    @wp.func
+    def _ray_start(rays: _Rays, thread: int) -> _RayStart:
+        """Set up the ray or sub-ray that a thread traces.
+
+        There is nothing to trace when the skip entry of the thread is
+        nonzero, or when the test surface does not face the sub-ray.
+        """
+        start = _RayStart()
+        start.traced = 0
+        start.sub_rays = _sub_ray_count(rays.sub_side)
+        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
+        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
+        k = thread // rays.origins.shape[0]
+        r = thread - k * rays.origins.shape[0]
+        if rays.use_skip == 1:
+            if rays.skip[r * start.sub_rays + k] != wp.uint8(0):
+                return start
+        start.point = rays.point_ids[r]
+        if rays.use_patch_ids == 1:
+            start.patch = rays.patch_ids[r]
+        start.origin = rays.origins[r]
+        if rays.front_test == 1:
+            start.normal = rays.normals[start.point]
+        start.direction = _traced_direction(rays.directions, r, rays.sub_side, rays.patch_cells,
+                                            start.point, start.patch, k)
+        if rays.sub_side > 0 and _faces_away(start.normal, start.direction) == 1:
+            return start
+        start.cosine = 1.0
+        if rays.incidence == 1:
+            # The share of the patch's radiation that the surface receives
+            start.cosine = wp.max(wp.dot(start.normal, start.direction), 0.0)
+        start.length = rays.max_t
+        if rays.use_ray_lengths == 1:
+            start.length = rays.ray_lengths[r]
+        start.traced = 1
+        return start
+
+    @wp.func
+    def _voxel_counts(s: _DDAState, grid: _Grid, rays: _Rays, start: _RayStart) -> int:
+        """1 if the current voxel can obstruct the ray's source surface, else 0.
+
+        Every kernel that scores, counts or measures asks this function, so
+        that a cutoff is measured by the rule that made the scores.  A voxel
+        counts when it lies in front of the surface (`_in_front`) or is skin
+        with no mass behind it (`_skin_without_mass_behind`).  With
+        *front_test* 0 the ray has no surface and every voxel counts.
+        """
+        if rays.front_test == 0:
+            return 1
+        if _in_front(s, grid.origin, grid.cell_size, start.origin, start.normal) == 1:
+            return 1
+        return _skin_without_mass_behind(s, grid.origin, grid.cell_size, grid.resolution,
+                                         start.origin, start.normal,
+                                         rays.skin_rule, rays.skin_occupancy)
+
+    @wp.func
+    def _flat_index(s: _DDAState, resolution: int) -> int:
+        """Index of the current voxel in a flat grid array (row-major)."""
+        return s.vx * resolution * resolution + s.vy * resolution + s.vz
+
     @wp.kernel
     def _dda_fused_score_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_patch_ids: wp.array(dtype=int),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        front_test: int,                        # 1 = skip voxels behind the source surface
-        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
-        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
-        occupancy: wp.array(dtype=wp.uint8),    # max volume occupancy [res^3] (placeholder if skin_rule == 0)
-        # Sky sub-rays (see the note above _lowbias32)
-        sub_side: int,                          # sub-rays per ray = sub_side**2; 0 = trace ray_dirs
-        patch_cells: wp.array(dtype=wp.vec4),   # extent of each patch (placeholder if sub_side == 0)
-        use_skip: int,                          # 1 = skip the threads whose skip entry is nonzero
-        skip: wp.array(dtype=wp.uint8),         # per thread: blocked by context or facing away
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        # Scoring arrays (modified in place via atomic_add)
-        scores: wp.array(dtype=float),         # flat score volume [res^3]
-        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
+        rays: _Rays,
+        grid: _Grid,
+        scores: wp.array(dtype=float),          # in place: flat score volume [res^3]
     ):
         """Trace one ray (or sky sub-ray) per thread and add its share of its
         sky patch weight to every voxel it visits.
@@ -607,74 +711,27 @@ if _warp_available:
         is the sum of the weights of the rays that cross it.  See the note
         above _DDAState on atomic_add with the CPU backend.
         """
-        tid = wp.tid()
-        sub = _sub_ray_count(sub_side)
-        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
-        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
-        k = tid // ray_origins.shape[0]
-        r = tid - k * ray_origins.shape[0]
-        if use_skip == 1:
-            if skip[r * sub + k] != wp.uint8(0):
-                return
-        pid = ray_patch_ids[r]
-        pt = ray_point_ids[r]
-        w = patch_weights[pid] / float(sub)
-        o = ray_origins[r]
-        n = wp.vec3(0.0, 0.0, 0.0)
-        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
-            n = point_normals[pt]
-        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and _faces_away(n, d) == 1:
-            return  # the surface does not face this part of the patch
-        if incidence == 1:
-            w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
-        res_sq = resolution * resolution
-        s = _dda_init(o, d, grid_origin,
-                      cell_size, resolution, max_t)
-
-        # --- Walk and score ---
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
+            return
+        w = rays.patch_weights[start.patch] / float(start.sub_rays)
+        w = w * start.cosine
+        s = _dda_init(start.origin, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
         # A ray crosses at most 3 * resolution - 2 voxels of a cubic grid,
         # so this loop bound never cuts a ray short.
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        for _step in range(3 * grid.resolution):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
-                # 3D to flat index in row-major (C) order: x*res^2 + y*res + z
-                flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
-                wp.atomic_add(scores, flat_idx, w)
-            s = _dda_step(s, resolution, max_t)
+            if _voxel_counts(s, grid, rays, start) == 1:
+                wp.atomic_add(scores, _flat_index(s, grid.resolution), w)
+            s = _dda_step(s, grid.resolution, start.length)
 
     @wp.kernel
     def _dda_fused_score_pw_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_patch_ids: wp.array(dtype=int),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        front_test: int,                        # 1 = skip voxels behind the source surface
-        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
-        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
-        occupancy: wp.array(dtype=wp.uint8),    # max volume occupancy [res^3] (placeholder if skin_rule == 0)
-        # Sky sub-rays, as in _dda_fused_score_kernel
-        sub_side: int,
-        patch_cells: wp.array(dtype=wp.vec4),
-        use_skip: int,
-        skip: wp.array(dtype=wp.uint8),
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        # Scoring arrays (modified in place via atomic_add)
-        scores: wp.array(dtype=float),          # flat score volume [res^3]
-        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
-        point_weights: wp.array(dtype=float),   # weight per sample point [num_points]
+        rays: _Rays,
+        grid: _Grid,
+        scores: wp.array(dtype=float),          # in place: flat score volume [res^3]
     ):
         """Same as _dda_fused_score_kernel, but each ray's weight is
         patch weight × sample-point weight (used by the edge_taper design
@@ -683,75 +740,26 @@ if _warp_available:
         Kept as a separate kernel so the unweighted case does not read a
         point weight for every ray.
         """
-        tid = wp.tid()
-        sub = _sub_ray_count(sub_side)
-        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
-        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
-        k = tid // ray_origins.shape[0]
-        r = tid - k * ray_origins.shape[0]
-        if use_skip == 1:
-            if skip[r * sub + k] != wp.uint8(0):
-                return
-        pt = ray_point_ids[r]
-        pid = ray_patch_ids[r]
-        w = patch_weights[pid] * point_weights[pt] / float(sub)
-        o = ray_origins[r]
-        n = wp.vec3(0.0, 0.0, 0.0)
-        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
-            n = point_normals[pt]
-        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and _faces_away(n, d) == 1:
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
             return
-        if incidence == 1:
-            w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
-        res_sq = resolution * resolution
-        s = _dda_init(o, d, grid_origin,
-                      cell_size, resolution, max_t)
-
-        # --- Walk and score ---
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        w = rays.patch_weights[start.patch] * rays.point_weights[start.point] / float(start.sub_rays)
+        w = w * start.cosine
+        s = _dda_init(start.origin, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
+        for _step in range(3 * grid.resolution):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
-                flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
-                wp.atomic_add(scores, flat_idx, w)
-            s = _dda_step(s, resolution, max_t)
+            if _voxel_counts(s, grid, rays, start) == 1:
+                wp.atomic_add(scores, _flat_index(s, grid.resolution), w)
+            s = _dda_step(s, grid.resolution, start.length)
 
     @wp.kernel
     def _dda_fused_score_max_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_patch_ids: wp.array(dtype=int),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        front_test: int,                        # 1 = skip voxels behind the source surface
-        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
-        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
-        occupancy: wp.array(dtype=wp.uint8),    # max volume occupancy [res^3] (placeholder if skin_rule == 0)
-        # Sky sub-rays, as in _dda_fused_score_kernel
-        sub_side: int,
-        patch_cells: wp.array(dtype=wp.vec4),
-        use_skip: int,
-        skip: wp.array(dtype=wp.uint8),
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        use_ray_lengths: int,                   # 1 = ray r ends at ray_lengths[r] instead of max_t
-        ray_lengths: wp.array(dtype=float),     # length per ray (placeholder if use_ray_lengths == 0)
-        # Scoring arrays (modified in place via atomic_add and atomic_max)
-        scores: wp.array(dtype=float),          # flat score volume [res^3]
-        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
-        use_point_weights: int,                 # 1 = weight times point_weights[pt]
-        point_weights: wp.array(dtype=float),   # weight per sample point (placeholder if use_point_weights == 0)
-        max_values: wp.array(dtype=float),      # flat volume [res^3]: the largest point value of the rays that cross it
+        rays: _Rays,
+        grid: _Grid,
+        scores: wp.array(dtype=float),          # in place: flat score volume [res^3]
+        max_values: wp.array(dtype=float),      # in place: the largest point value of the rays that cross each voxel [res^3]
         point_values: wp.array(dtype=float),    # value per sample point [num_points]
     ):
         """Same as _dda_fused_score_kernel (times the point weight with
@@ -763,72 +771,31 @@ if _warp_available:
         point whose sight line crosses each voxel.  The maximum does not
         depend on the order the rays arrive in, but the CPU caveat of
         atomic_add (see the note above _DDAState) holds for atomic_max too.
-        With use_ray_lengths, ray r is walked to ray_lengths[r] instead of
-        max_t (a sight line that ends at its target).
         """
-        tid = wp.tid()
-        sub = _sub_ray_count(sub_side)
-        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
-        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
-        k = tid // ray_origins.shape[0]
-        r = tid - k * ray_origins.shape[0]
-        if use_skip == 1:
-            if skip[r * sub + k] != wp.uint8(0):
-                return
-        pt = ray_point_ids[r]
-        pid = ray_patch_ids[r]
-        w = patch_weights[pid] / float(sub)
-        if use_point_weights == 1:
-            w = patch_weights[pid] * point_weights[pt] / float(sub)
-        value = point_values[pt]
-        o = ray_origins[r]
-        n = wp.vec3(0.0, 0.0, 0.0)
-        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
-            n = point_normals[pt]
-        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and _faces_away(n, d) == 1:
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
             return
-        if incidence == 1:
-            w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
-        res_sq = resolution * resolution
-        t_end = max_t
-        if use_ray_lengths == 1:
-            t_end = ray_lengths[r]
-        s = _dda_init(o, d, grid_origin,
-                      cell_size, resolution, t_end)
-
-        # --- Walk, score and keep the largest point value ---
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        w = rays.patch_weights[start.patch] / float(start.sub_rays)
+        if rays.use_point_weights == 1:
+            w = rays.patch_weights[start.patch] * rays.point_weights[start.point] / float(start.sub_rays)
+        w = w * start.cosine
+        value = point_values[start.point]
+        s = _dda_init(start.origin, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
+        for _step in range(3 * grid.resolution):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
-                flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
-                wp.atomic_add(scores, flat_idx, w)
-                wp.atomic_max(max_values, flat_idx, value)
-            s = _dda_step(s, resolution, t_end)
+            if _voxel_counts(s, grid, rays, start) == 1:
+                flat = _flat_index(s, grid.resolution)
+                wp.atomic_add(scores, flat, w)
+                wp.atomic_max(max_values, flat, value)
+            s = _dda_step(s, grid.resolution, start.length)
 
     @wp.kernel
     def _dda_fused_count_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        front_test: int,                        # 1 = skip voxels behind the source surface
-        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
-        occupancy: wp.array(dtype=wp.uint8),    # max volume occupancy [res^3] (placeholder if skin_rule == 0)
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        # Hit counter per voxel (modified in place via atomic_add)
-        counts: wp.array(dtype=wp.int32),   # flat count volume [res^3]
+        rays: _Rays,
+        grid: _Grid,
+        counts: wp.array(dtype=wp.int32),       # in place: flat count volume [res^3]
     ):
         """Trace one ray per thread and add 1 to the counter of every voxel
         it visits.
@@ -836,60 +803,25 @@ if _warp_available:
         Used by the binary carving modes (time-based, tilted_plane), where
         a voxel's count is the number of rays that cross it.
         """
-        tid = wp.tid()
-        o = ray_origins[tid]
-        n = wp.vec3(0.0, 0.0, 0.0)
-        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
-            n = point_normals[ray_point_ids[tid]]
-        res_sq = resolution * resolution
-        s = _dda_init(o, ray_dirs[tid], grid_origin,
-                      cell_size, resolution, max_t)
-
-        # --- Walk and count ---
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
+            return
+        s = _dda_init(start.origin, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
+        for _step in range(3 * grid.resolution):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
-                flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
-                wp.atomic_add(counts, flat_idx, 1)
-            s = _dda_step(s, resolution, max_t)
+            if _voxel_counts(s, grid, rays, start) == 1:
+                wp.atomic_add(counts, _flat_index(s, grid.resolution), 1)
+            s = _dda_step(s, grid.resolution, start.length)
 
     @wp.kernel
     def _dda_first_hit_access_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_patch_ids: wp.array(dtype=int),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        front_test: int,                        # 1 = skip voxels behind the source surface
-        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
-        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
+        rays: _Rays,
+        grid: _Grid,
         occupancy: wp.array(dtype=wp.uint8),    # occupancy grid to evaluate [res^3]
-        skin_occupancy: wp.array(dtype=wp.uint8),  # max volume the skin rule reads [res^3]
-        # Sky sub-rays, as in _dda_fused_score_kernel
-        sub_side: int,
-        patch_cells: wp.array(dtype=wp.vec4),
-        use_skip: int,                          # 1 = skip the threads whose skip entry is nonzero
-        skip: wp.array(dtype=wp.uint8),         # per thread: blocked by context or facing away
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        use_ray_lengths: int,                   # 1 = ray r ends at ray_lengths[r] instead of max_t
-        ray_lengths: wp.array(dtype=float),     # length per ray (placeholder if use_ray_lengths == 0)
-        # Output (modified in place via atomic_add)
-        access: wp.array(dtype=wp.float64),     # [num_points] accessible, then [num_points] blocked
+        access: wp.array(dtype=wp.float64),     # in place: [num_points] accessible, then [num_points] blocked
         num_points: int,
-        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
-        use_point_weights: int,                 # 1 = multiply by point_weights (edge_taper)
-        point_weights: wp.array(dtype=float),   # weight per sample point (placeholder otherwise)
     ):
         """Trace one ray (or sky sub-ray) per thread until the first occupied
         voxel it visits and add its weight to its point's blocked weight, or,
@@ -903,84 +835,36 @@ if _warp_available:
         are float64: a point's total is hundreds of rays, and float32 atomic
         sums in varying order would differ by more than small carves change it.
 
-        A thread whose skip entry is nonzero (read as in _dda_fused_score_kernel,
-        also without sub-rays) adds to neither sum.  With use_ray_lengths, ray
-        r is walked to ray_lengths[r] instead of max_t.
+        A thread that traces nothing adds to neither sum.
         """
-        tid = wp.tid()
-        sub = _sub_ray_count(sub_side)
-        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
-        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
-        k = tid // ray_origins.shape[0]
-        r = tid - k * ray_origins.shape[0]
-        if use_skip == 1:
-            if skip[r * sub + k] != wp.uint8(0):
-                return
-        pt = ray_point_ids[r]
-        pid = ray_patch_ids[r]
-        w = patch_weights[pid] / float(sub)
-        if use_point_weights == 1:
-            w = w * point_weights[pt]
-        o = ray_origins[r]
-        n = wp.vec3(0.0, 0.0, 0.0)
-        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
-            n = point_normals[pt]
-        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and _faces_away(n, d) == 1:
-            return  # not a ray of this point: it neither reaches the sky nor is blocked
-        if incidence == 1:
-            w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
-        res_sq = resolution * resolution
-        t_end = max_t
-        if use_ray_lengths == 1:
-            t_end = ray_lengths[r]
-        s = _dda_init(o, d, grid_origin, cell_size, resolution, t_end)
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
+            return
+        w = rays.patch_weights[start.patch] / float(start.sub_rays)
+        if rays.use_point_weights == 1:
+            w = w * rays.point_weights[start.point]
+        w = w * start.cosine
+        s = _dda_init(start.origin, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
+        for _step in range(3 * grid.resolution):
             if s.active == 0:
                 break
-            if occupancy[s.vx * res_sq + s.vy * resolution + s.vz] != wp.uint8(0):
-                if (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                        or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                     o, n, skin_rule, skin_occupancy) == 1):
-                    wp.atomic_add(access, num_points + pt, wp.float64(w))
+            if occupancy[_flat_index(s, grid.resolution)] != wp.uint8(0):
+                if _voxel_counts(s, grid, rays, start) == 1:
+                    wp.atomic_add(access, num_points + start.point, wp.float64(w))
                     return
-            s = _dda_step(s, resolution, t_end)
-        wp.atomic_add(access, pt, wp.float64(w))
+            s = _dda_step(s, grid.resolution, start.length)
+        wp.atomic_add(access, start.point, wp.float64(w))
 
     @wp.kernel
     def _dda_min_bin_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_patch_ids: wp.array(dtype=int),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        front_test: int,                        # 1 = skip voxels behind the source surface
-        incidence: int,                         # 1 = weight times cos θ to the source surface (needs front_test)
-        skin_rule: int,                         # 1 = count skin voxels with no mass behind them
+        rays: _Rays,
+        grid: _Grid,
         bin_of_voxel: wp.array(dtype=wp.int32),  # bin per voxel [res^3]; bin_count where free
-        skin_occupancy: wp.array(dtype=wp.uint8),  # max volume the skin rule reads [res^3]
-        # Sky sub-rays, as in _dda_fused_score_kernel
-        sub_side: int,
-        patch_cells: wp.array(dtype=wp.vec4),
-        use_skip: int,                          # 1 = skip the threads whose skip entry is nonzero
-        skip: wp.array(dtype=wp.uint8),         # per thread: blocked by context or facing away
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        use_ray_lengths: int,                   # 1 = ray r ends at ray_lengths[r] instead of max_t
-        ray_lengths: wp.array(dtype=float),     # length per ray (placeholder if use_ray_lengths == 0)
-        # Output (modified in place via atomic_add)
-        out: wp.array(dtype=wp.float64),        # [bin_count + 1] histogram, [num_points] accessible, [cell_count] per cell
         bin_count: int,
-        patch_weights: wp.array(dtype=float),   # weight per patch [num_patches]
-        use_point_weights: int,                 # 1 = multiply by point_weights (edge_taper)
-        point_weights: wp.array(dtype=float),   # weight per sample point (placeholder otherwise)
-        cell_start: int,                        # index in out of the first per-cell entry
-        cell_count: int,                        # 0 = no per-cell entries
+        out: wp.array(dtype=wp.float64),         # in place: [bin_count + 1] histogram, [num_points] accessible, [cell_count] per cell
+        cell_start: int,                         # index in out of the first per-cell entry
+        cell_count: int,                         # 0 = no per-cell entries
     ):
         """Trace one ray (or sky sub-ray) per thread to its end and add its
         weight to the histogram entry of the smallest bin it crosses.
@@ -990,79 +874,40 @@ if _warp_available:
         front-face and skin rules and hold a bin below *bin_count* it keeps
         the smallest bin, and adds the weight to ``out[smallest]``. A ray
         that meets none adds its weight to ``out[bin_count]`` and to its
-        point's accessible weight ``out[bin_count + 1 + pt]``, and, when
-        *cell_count* is above 0, to its patch's ``out[cell_start + pid]``
+        point's accessible weight ``out[bin_count + 1 + point]``, and, when
+        *cell_count* is above 0, to its patch's ``out[cell_start + patch]``
         (*cell_start* is ``bin_count + 1 + num_points``). Thresholding
         at the cutoff whose index is ``j`` keeps the voxels of bins ``<= j``,
         so a ray is open there exactly when its smallest bin is above ``j``.
-        With use_ray_lengths, ray r is walked to ray_lengths[r] instead of
-        max_t.
         """
-        tid = wp.tid()
-        sub = _sub_ray_count(sub_side)
-        k = tid // ray_origins.shape[0]
-        r = tid - k * ray_origins.shape[0]
-        if use_skip == 1:
-            if skip[r * sub + k] != wp.uint8(0):
-                return
-        pt = ray_point_ids[r]
-        pid = ray_patch_ids[r]
-        w = patch_weights[pid] / float(sub)
-        if use_point_weights == 1:
-            w = w * point_weights[pt]
-        o = ray_origins[r]
-        n = wp.vec3(0.0, 0.0, 0.0)
-        if front_test == 1:  # the normals array is a 1-element placeholder otherwise
-            n = point_normals[pt]
-        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and _faces_away(n, d) == 1:
-            return  # not a ray of this point: it neither reaches the sky nor is blocked
-        if incidence == 1:
-            w = w * wp.max(wp.dot(n, d), 0.0)
-        res_sq = resolution * resolution
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
+            return
+        w = rays.patch_weights[start.patch] / float(start.sub_rays)
+        if rays.use_point_weights == 1:
+            w = w * rays.point_weights[start.point]
+        w = w * start.cosine
         smallest = int(bin_count)
-        t_end = max_t
-        if use_ray_lengths == 1:
-            t_end = ray_lengths[r]
-        s = _dda_init(o, d, grid_origin, cell_size, resolution, t_end)
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        s = _dda_init(start.origin, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
+        for _step in range(3 * grid.resolution):
             if s.active == 0 or smallest == 0:
                 break
-            b = int(bin_of_voxel[s.vx * res_sq + s.vy * resolution + s.vz])
+            b = int(bin_of_voxel[_flat_index(s, grid.resolution)])
             if b < smallest:
-                if (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                        or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                     o, n, skin_rule, skin_occupancy) == 1):
+                if _voxel_counts(s, grid, rays, start) == 1:
                     smallest = b
-            s = _dda_step(s, resolution, t_end)
+            s = _dda_step(s, grid.resolution, start.length)
         wp.atomic_add(out, smallest, wp.float64(w))
         if smallest == bin_count:
-            wp.atomic_add(out, bin_count + 1 + pt, wp.float64(w))
+            wp.atomic_add(out, bin_count + 1 + start.point, wp.float64(w))
             if cell_count > 0:
-                wp.atomic_add(out, cell_start + pid, wp.float64(w))
+                wp.atomic_add(out, cell_start + start.patch, wp.float64(w))
 
     @wp.kernel
     def _skin_follows_mass_behind_kernel(
-        # Ray data
-        ray_origins: wp.array(dtype=wp.vec3),
-        ray_dirs: wp.array(dtype=wp.vec3),
-        ray_point_ids: wp.array(dtype=int),
-        point_normals: wp.array(dtype=wp.vec3),
-        # Sky sub-rays, as in _dda_fused_score_kernel
-        ray_patch_ids: wp.array(dtype=int),    # patch per ray (placeholder if sub_side == 0)
-        sub_side: int,
-        patch_cells: wp.array(dtype=wp.vec4),
-        use_skip: int,
-        skip: wp.array(dtype=wp.uint8),
-        # Grid parameters
-        grid_origin: wp.vec3,
-        cell_size: float,
-        resolution: int,
-        max_t: float,
-        use_ray_lengths: int,                  # 1 = ray r ends at ray_lengths[r] instead of max_t
-        ray_lengths: wp.array(dtype=float),    # length per ray (placeholder if use_ray_lengths == 0)
-        occupancy: wp.array(dtype=wp.uint8),   # max volume occupancy [res^3]
+        rays: _Rays,
+        grid: _Grid,
         values_in: wp.array(dtype=Any),        # finished counts or scores [res^3], read only
         values_out: wp.array(dtype=Any),       # starts as a copy of values_in; raised in place
     ):
@@ -1081,57 +926,35 @@ if _warp_available:
         half-extent of it.  Voxel centre distances along a ray are not
         monotone (an oblique ray can step back toward the plane), so the
         walk stops only once the current voxel's exit parameter puts every
-        later voxel beyond that bound.  With use_ray_lengths, ray r is
-        walked at most to ray_lengths[r] instead of max_t.
+        later voxel beyond that bound.
         """
-        tid = wp.tid()
-        sub = _sub_ray_count(sub_side)
-        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
-        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
-        k = tid // ray_origins.shape[0]
-        r = tid - k * ray_origins.shape[0]
-        if use_skip == 1:
-            if skip[r * sub + k] != wp.uint8(0):
-                return
-        o = ray_origins[r]
-        pt = ray_point_ids[r]
-        n = point_normals[pt]
-        pid = int(0)
-        if sub_side > 0:  # the patch ids are a 1-element placeholder otherwise
-            pid = ray_patch_ids[r]
-        d = _traced_direction(ray_dirs, r, sub_side, patch_cells, pt, pid, k)
-        if sub_side > 0 and _faces_away(n, d) == 1:
+        start = _ray_start(rays, wp.tid())
+        if start.traced == 0:
             return
-        res_sq = resolution * resolution
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
-        rise_per_t = wp.dot(n, d)
-        t_end = max_t
-        if use_ray_lengths == 1:
-            t_end = ray_lengths[r]
-        s = _dda_init(o, d, grid_origin, cell_size, resolution, t_end)
-        max_steps = 3 * resolution
-        for _step in range(max_steps):
+        o = start.origin
+        n = start.normal
+        half_extent = _half_extent(n, grid.cell_size)
+        rise_per_t = wp.dot(n, start.direction)
+        s = _dda_init(o, start.direction, grid.origin,
+                      grid.cell_size, grid.resolution, start.length)
+        for _step in range(3 * grid.resolution):
             if s.active == 0:
                 return
-            c = wp.vec3(
-                grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
-                grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
-                grid_origin[2] + (float(s.vz) + 0.5) * cell_size,
-            )
+            c = _voxel_centre(s.vx, s.vy, s.vz, grid.origin, grid.cell_size)
             dist = wp.dot(n, c - o)
             if dist > half_extent:
                 t_exit = wp.min(s.t_max_x, wp.min(s.t_max_y, s.t_max_z))
-                if t_exit * rise_per_t > 2.0 * half_extent + 1.0e-4 * cell_size:
+                if t_exit * rise_per_t > 2.0 * half_extent + 1.0e-4 * grid.cell_size:
                     return
             elif dist > -half_extent:
-                flat = s.vx * res_sq + s.vy * resolution + s.vz
-                if occupancy[flat] != wp.uint8(0):
-                    b = _voxel_behind_skin(s.vx, s.vy, s.vz, grid_origin, cell_size,
-                                           resolution, o, n)
+                flat = _flat_index(s, grid.resolution)
+                if rays.skin_occupancy[flat] != wp.uint8(0):
+                    b = _voxel_behind_skin(s.vx, s.vy, s.vz, grid.origin, grid.cell_size,
+                                           grid.resolution, o, n)
                     if b >= 0:
-                        if occupancy[b] != wp.uint8(0):
+                        if rays.skin_occupancy[b] != wp.uint8(0):
                             wp.atomic_max(values_out, flat, values_in[b])
-            s = _dda_step(s, resolution, t_end)
+            s = _dda_step(s, grid.resolution, start.length)
 
     for _dtype in (wp.int32, wp.float32):
         wp.overload(_skin_follows_mass_behind_kernel,
@@ -1418,7 +1241,7 @@ if _warp_available:
         sub-ray that goes down is blocked."""
         tid = wp.tid()
         sub = sub_side * sub_side
-        k = tid // origins.shape[0]   # sub-ray k of ray r, as in _dda_fused_score_kernel
+        k = tid // origins.shape[0]   # sub-ray k of ray r, as in _ray_start
         r = tid - k * origins.shape[0]
         pt = point_ids[r]
         pid = patch_ids[r]
