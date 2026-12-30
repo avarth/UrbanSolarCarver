@@ -146,11 +146,11 @@ def require_dda_backend(device) -> None:
 if _warp_available:
     # ===================================================================
     # Shared DDA traversal
-    # The three DDA kernels below (score, point-weighted score, count)
-    # differ only in what they do at each visited voxel.  The traversal
-    # itself (ray/box entry test, DDA state setup, step to the next voxel)
-    # lives in the _dda_init and _dda_step device functions, so a change
-    # to it applies to all three kernels.
+    # Seven kernels below walk rays through the grid and differ in what
+    # they do at each visited voxel.  What they share lives in device
+    # functions, so a change applies to all of them: the traversal in
+    # _dda_init and _dda_step (ray/box entry test, DDA state setup, step to
+    # the next voxel), and the voxels that count in _voxel_counts.
     #
     # Accumulation uses wp.atomic_add.  On CUDA this is atomic.  On the
     # Warp CPU backend a launch runs its threads one after another, so
@@ -317,6 +317,8 @@ if _warp_available:
 
         Clears ``active`` when that boundary lies beyond *max_t* or the new
         voxel is outside the grid; callers loop while ``s.active == 1``.
+        The voxel of an active state is always inside the grid, because
+        `_dda_init` clamps the first one: callers index their arrays with it.
         """
         if s.t_max_x < s.t_max_y:
             if s.t_max_x < s.t_max_z:
@@ -351,6 +353,24 @@ if _warp_available:
         return s
 
     @wp.func
+    def _voxel_centre(vx: int, vy: int, vz: int, grid_origin: wp.vec3, cell_size: float) -> wp.vec3:
+        """World-space centre of voxel (vx, vy, vz)."""
+        return wp.vec3(
+            grid_origin[0] + (float(vx) + 0.5) * cell_size,
+            grid_origin[1] + (float(vy) + 0.5) * cell_size,
+            grid_origin[2] + (float(vz) + 0.5) * cell_size,
+        )
+
+    @wp.func
+    def _half_extent(n: wp.vec3, cell_size: float) -> float:
+        """Half the extent of a voxel along the unit normal *n*.
+
+        A plane with normal *n* passes through a voxel when the voxel's
+        centre is at most this far from the plane.
+        """
+        return 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+
+    @wp.func
     def _faces_away(n: wp.vec3, d: wp.vec3) -> int:
         """1 when a surface with normal *n* does not face direction *d*, else 0.
 
@@ -376,12 +396,8 @@ if _warp_available:
         """
         if wp.length_sq(n) == 0.0:
             return 1
-        c = wp.vec3(
-            grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
-            grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
-            grid_origin[2] + (float(s.vz) + 0.5) * cell_size,
-        )
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        c = _voxel_centre(s.vx, s.vy, s.vz, grid_origin, cell_size)
+        half_extent = _half_extent(n, cell_size)
         if wp.dot(n, c - o) > half_extent:
             return 1
         return 0
@@ -400,12 +416,8 @@ if _warp_available:
         behind).  A skin voxel's centre is within one half-extent of the
         plane, so the third step always qualifies.
         """
-        c = wp.vec3(
-            grid_origin[0] + (float(vx) + 0.5) * cell_size,
-            grid_origin[1] + (float(vy) + 0.5) * cell_size,
-            grid_origin[2] + (float(vz) + 0.5) * cell_size,
-        )
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        c = _voxel_centre(vx, vy, vz, grid_origin, cell_size)
+        half_extent = _half_extent(n, cell_size)
         bx = int(0)
         by = int(0)
         bz = int(0)
@@ -414,11 +426,7 @@ if _warp_available:
             bx = int(wp.floor((q[0] - grid_origin[0]) / cell_size))
             by = int(wp.floor((q[1] - grid_origin[1]) / cell_size))
             bz = int(wp.floor((q[2] - grid_origin[2]) / cell_size))
-            bc = wp.vec3(
-                grid_origin[0] + (float(bx) + 0.5) * cell_size,
-                grid_origin[1] + (float(by) + 0.5) * cell_size,
-                grid_origin[2] + (float(bz) + 0.5) * cell_size,
-            )
+            bc = _voxel_centre(bx, by, bz, grid_origin, cell_size)
             if wp.dot(n, bc - o) <= -half_extent:
                 break
         if (bx < 0 or bx >= resolution or by < 0 or by >= resolution
@@ -445,12 +453,8 @@ if _warp_available:
             return 0
         if occupancy[s.vx * resolution * resolution + s.vy * resolution + s.vz] == wp.uint8(0):
             return 0
-        c = wp.vec3(
-            grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
-            grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
-            grid_origin[2] + (float(s.vz) + 0.5) * cell_size,
-        )
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        c = _voxel_centre(s.vx, s.vy, s.vz, grid_origin, cell_size)
+        half_extent = _half_extent(n, cell_size)
         dist = wp.dot(n, c - o)
         if dist > half_extent or dist <= -half_extent:
             return 0
@@ -460,6 +464,25 @@ if _warp_available:
         if occupancy[b] == wp.uint8(0):
             return 1
         return 0
+
+    @wp.func
+    def _voxel_counts(s: _DDAState, grid_origin: wp.vec3, cell_size: float, resolution: int,
+                      o: wp.vec3, n: wp.vec3, front_test: int, skin_rule: int,
+                      occupancy: wp.array(dtype=wp.uint8)) -> int:
+        """1 if the current voxel can obstruct the ray's source surface, else 0.
+
+        Every kernel that scores, counts or measures asks this function, so
+        that a cutoff is measured by the rule that made the scores.  A voxel
+        counts when it lies in front of the surface (`_in_front`) or is skin
+        with no mass behind it (`_skin_without_mass_behind`).  With
+        *front_test* 0 the ray has no surface and every voxel counts.
+        """
+        if front_test == 0:
+            return 1
+        if _in_front(s, grid_origin, cell_size, o, n) == 1:
+            return 1
+        return _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
+                                         o, n, skin_rule, occupancy)
 
     # ===================================================================
     # Sky sub-rays
@@ -639,11 +662,8 @@ if _warp_available:
         for _step in range(max_steps):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
+            if _voxel_counts(s, grid_origin, cell_size, resolution, o, n,
+                             front_test, skin_rule, occupancy) == 1:
                 # 3D to flat index in row-major (C) order: x*res^2 + y*res + z
                 flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
                 wp.atomic_add(scores, flat_idx, w)
@@ -713,11 +733,8 @@ if _warp_available:
         for _step in range(max_steps):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
+            if _voxel_counts(s, grid_origin, cell_size, resolution, o, n,
+                             front_test, skin_rule, occupancy) == 1:
                 flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
                 wp.atomic_add(scores, flat_idx, w)
             s = _dda_step(s, resolution, max_t)
@@ -802,11 +819,8 @@ if _warp_available:
         for _step in range(max_steps):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
+            if _voxel_counts(s, grid_origin, cell_size, resolution, o, n,
+                             front_test, skin_rule, occupancy) == 1:
                 flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
                 wp.atomic_add(scores, flat_idx, w)
                 wp.atomic_max(max_values, flat_idx, value)
@@ -850,11 +864,8 @@ if _warp_available:
         for _step in range(max_steps):
             if s.active == 0:
                 return
-            if (s.vx >= 0 and s.vx < resolution and s.vy >= 0
-                    and s.vy < resolution and s.vz >= 0 and s.vz < resolution
-                    and (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                         or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                      o, n, skin_rule, occupancy) == 1)):
+            if _voxel_counts(s, grid_origin, cell_size, resolution, o, n,
+                             front_test, skin_rule, occupancy) == 1:
                 flat_idx = s.vx * res_sq + s.vy * resolution + s.vz
                 wp.atomic_add(counts, flat_idx, 1)
             s = _dda_step(s, resolution, max_t)
@@ -940,9 +951,8 @@ if _warp_available:
             if s.active == 0:
                 break
             if occupancy[s.vx * res_sq + s.vy * resolution + s.vz] != wp.uint8(0):
-                if (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                        or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                     o, n, skin_rule, skin_occupancy) == 1):
+                if _voxel_counts(s, grid_origin, cell_size, resolution, o, n,
+                                 front_test, skin_rule, skin_occupancy) == 1:
                     wp.atomic_add(access, num_points + pt, wp.float64(w))
                     return
             s = _dda_step(s, resolution, t_end)
@@ -1031,9 +1041,8 @@ if _warp_available:
                 break
             b = int(bin_of_voxel[s.vx * res_sq + s.vy * resolution + s.vz])
             if b < smallest:
-                if (front_test == 0 or _in_front(s, grid_origin, cell_size, o, n) == 1
-                        or _skin_without_mass_behind(s, grid_origin, cell_size, resolution,
-                                                     o, n, skin_rule, skin_occupancy) == 1):
+                if _voxel_counts(s, grid_origin, cell_size, resolution, o, n,
+                                 front_test, skin_rule, skin_occupancy) == 1:
                     smallest = b
             s = _dda_step(s, resolution, t_end)
         wp.atomic_add(out, smallest, wp.float64(w))
@@ -1103,7 +1112,7 @@ if _warp_available:
         if sub_side > 0 and _faces_away(n, d) == 1:
             return
         res_sq = resolution * resolution
-        half_extent = 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
+        half_extent = _half_extent(n, cell_size)
         rise_per_t = wp.dot(n, d)
         t_end = max_t
         if use_ray_lengths == 1:
@@ -1113,11 +1122,7 @@ if _warp_available:
         for _step in range(max_steps):
             if s.active == 0:
                 return
-            c = wp.vec3(
-                grid_origin[0] + (float(s.vx) + 0.5) * cell_size,
-                grid_origin[1] + (float(s.vy) + 0.5) * cell_size,
-                grid_origin[2] + (float(s.vz) + 0.5) * cell_size,
-            )
+            c = _voxel_centre(s.vx, s.vy, s.vz, grid_origin, cell_size)
             dist = wp.dot(n, c - o)
             if dist > half_extent:
                 t_exit = wp.min(s.t_max_x, wp.min(s.t_max_y, s.t_max_z))
