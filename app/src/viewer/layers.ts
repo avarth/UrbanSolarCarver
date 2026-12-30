@@ -360,9 +360,9 @@ export function skippedSurfacesLayer(surfaces: readonly { vertices: number[][] }
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   const material = solidMaterial(colourToken("error"), 1, THREE.DoubleSide, true);
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -2;
-  material.polygonOffsetUnits = -2;
+  // In front of the test surfaces that they lie on (see solidMaterial).
+  material.polygonOffsetFactor = -3;
+  material.polygonOffsetUnits = -12;
   const layer = new THREE.Mesh(geometry, material);
   layerHooks(layer).summary = messages.skippedSurfaceCount(surfaces.length);
   return layer;
