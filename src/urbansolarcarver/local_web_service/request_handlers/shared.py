@@ -14,7 +14,8 @@ from typing import Union
 
 from .. import project_move, stored_files, user_preferences
 from ..api_models import ConfigErrorReply, ErrorDetailReply, MoveProjectsReply, ProjectsFolderSource, RunActiveReply
-from ..projects import ProjectError, ProjectStore, validate_project_name
+from ..project_names import project_key
+from ..projects import ProjectError, ProjectStore
 from ..run_worker import RunConflict, RunWorker
 
 _log = logging.getLogger(__name__)
@@ -133,8 +134,8 @@ class ProjectsFolderInUse:
 
 
 def _same_project(first_name: str, second_name: str) -> bool:
-    """Whether two request names address one project folder (Windows folder names ignore letter case)."""
-    return validate_project_name(first_name).lower() == validate_project_name(second_name).lower()
+    """Whether two request names address one project folder."""
+    return project_key(first_name) == project_key(second_name)
 
 
 def leaves_the_folder(path: str) -> bool:

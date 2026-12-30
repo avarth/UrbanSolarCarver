@@ -540,7 +540,7 @@ export const messages = {
   goToEnvelope: "Go to Envelope",
   newProject: "New project",
   projectNameLabel: "Project name",
-  projectNameHint: "Up to 64 letters, numbers, spaces, hyphens or underscores. Start with a letter or number.",
+  projectNameHint: "Up to 64 letters, numbers, spaces, hyphens, underscores or brackets. Start with a letter or number.",
   createProject: "Create project",
   noProjectsYet: "No projects yet. Start a new one, or open an example.",
   showAllProjects: (count: number) => `Show all ${count}`,
@@ -580,7 +580,7 @@ export const messages = {
   openFolderFailedTitle: "The folder could not be opened",
   renameProjectTitle: (projectName: string) => `Rename ${projectName}`,
   newProjectNameLabel: "New name",
-  projectNameInvalid: "Use up to 64 letters, numbers, spaces, hyphens or underscores, starting with a letter or number.",
+  projectNameInvalid: "Use up to 64 letters, numbers, spaces, hyphens, underscores or brackets, starting with a letter or number.",
   projectNameIsWindowsDeviceName: (projectName: string) => `Windows does not allow '${projectName}' as a folder name. Choose another name.`,
   deleteProjectTitle: (projectName: string) => `Delete ${projectName}`,
   deleteProjectExplanation: (projectName: string) =>

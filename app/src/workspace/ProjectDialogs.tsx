@@ -9,18 +9,19 @@ import { DialogButtons, DialogFrame, ProblemLine, useDialogRequest } from "../co
 import "../theme/panels.css";
 
 // The project-name rule of the service (local_web_service/project_names.py), so a name it would refuse is not sent.
-const PROJECT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
+// tests/data/project_name_cases.json holds both to it. \p{L}: a letter of any language, \p{M}: a mark of a letter, \p{Nd}: a digit.
+const PROJECT_NAME_PATTERN = /^[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd} _()-]{0,63}$/u;
 const WINDOWS_DEVICE_NAME_PATTERN = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 const PROJECT_NAME_MAXIMUM_LENGTH = 64;
 
-/** The name as the service stores it: without the spaces around it. */
-export function withoutSurroundingSpaces(name: string): string {
-  return name.replace(/^ +| +$/g, "");
+/** The name as the service stores it: without the spaces around it, and with each accented letter as one character. */
+export function storedProjectName(name: string): string {
+  return name.normalize("NFC").replace(/^ +| +$/g, "");
 }
 
 /** Why the service would refuse *name* as a project name, or null when it follows the rule. */
 export function projectNameProblem(name: string): string | null {
-  const storedName = withoutSurroundingSpaces(name);
+  const storedName = storedProjectName(name);
   if (!PROJECT_NAME_PATTERN.test(storedName)) return messages.projectNameInvalid;
   if (WINDOWS_DEVICE_NAME_PATTERN.test(storedName)) return messages.projectNameIsWindowsDeviceName(storedName);
   return null;
@@ -48,7 +49,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (name: strin
     if (busy || !name.trim()) return;
     const nameProblem = projectNameProblem(name);
     if (nameProblem !== null) return setProblem(nameProblem);
-    void send(() => onCreate(withoutSurroundingSpaces(name)));
+    void send(() => onCreate(storedProjectName(name)));
   };
   return (
     <DialogFrame title={messages.newProject} busy={busy} onClose={onClose}>
@@ -76,13 +77,13 @@ export function RenameProjectDialog({ projectName, onRename, onClose }: RenamePr
   const { problem, setProblem, busy, send } = useDialogRequest(onClose);
   const fieldId = useId();
   const hintId = useId();
-  const unchanged = withoutSurroundingSpaces(newName) === projectName;
+  const unchanged = storedProjectName(newName) === projectName;
   const rename = (event: FormEvent) => {
     event.preventDefault();
     if (busy || unchanged) return;
     const nameProblem = projectNameProblem(newName);
     if (nameProblem !== null) return setProblem(nameProblem);
-    void send(() => onRename(withoutSurroundingSpaces(newName)));
+    void send(() => onRename(storedProjectName(newName)));
   };
   return (
     <DialogFrame title={messages.renameProjectTitle(projectName)} busy={busy} onClose={onClose}>
@@ -113,7 +114,8 @@ export function DeleteProjectDialog({ projectName, projectFolderPath, onDelete, 
   const fieldId = useId();
   const explanationId = useId();
   const folderId = useId();
-  const nameMatches = typedName === projectName;      // as the service checks it: the name exactly as it is written
+  // As the service checks it: the name exactly as it is written, however its accents are stored.
+  const nameMatches = typedName.normalize("NFC") === projectName.normalize("NFC");
   const remove = (event: FormEvent) => {
     event.preventDefault();
     if (busy || !nameMatches) return;

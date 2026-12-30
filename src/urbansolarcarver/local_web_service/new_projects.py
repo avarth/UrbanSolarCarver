@@ -10,7 +10,7 @@ from .api_models import (
     ExampleProject, GroundOutline, HeightsJson, NEW_PROJECT_HEIGHTS, ProjectJson, SiteJson,
     ViewFeatureJson, ViewFeaturesBody,
 )
-from .project_names import ProjectError, validate_project_name
+from .project_names import ProjectError, new_project_name
 from .projects import RUN_FOLDER, ProjectStore, is_from_example
 
 INPUT_ROLE_FOLDERS = ("inputs/max_volume", "inputs/test_surfaces", "inputs/context", "inputs/terrain", "inputs/joined")
@@ -25,7 +25,7 @@ def create_project(store: ProjectStore, name: str, mode: str, example: str | Non
 
     Raises ConfigError, and leaves no folder behind, when the mode is not one the engine knows.
     """
-    project_name = validate_project_name(name)
+    project_name = new_project_name(name)
     project_folder = store.project_folder(project_name)
     try:
         project_folder.mkdir(parents=True)
@@ -56,6 +56,7 @@ def create_example_project(store: ProjectStore, name: str, example: ExampleProje
     names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach it. A
     folder made by this call is removed again when it fails.
     """
+    name = new_project_name(name)
     with store.project_lock(name):
         project_folder = create_project(store, name, example.mode, example.name, settings=example.settings)
         try:

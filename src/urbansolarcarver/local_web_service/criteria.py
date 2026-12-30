@@ -372,4 +372,4 @@ def chain_config_document(shared: dict, criteria: list[CriterionEntry], project_
 
 def chain_config_text(document: dict) -> str:
     """The content of config.yaml for *document*: the comment line that says the app writes it, then the YAML."""
-    return f"{CONFIG_COMMENT}\n{yaml.safe_dump(document, sort_keys=False)}"
+    return f"{CONFIG_COMMENT}\n{yaml.safe_dump(document, allow_unicode=True, sort_keys=False)}"

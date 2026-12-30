@@ -1,0 +1,165 @@
+{
+ "note": "name: what the case is. typed: the name as the user types it. stored: the name of the project, null when it is refused.",
+ "cases": [
+  {
+   "name": "letters and digits",
+   "typed": "Plot 7",
+   "stored": "Plot 7"
+  },
+  {
+   "name": "spaces around it",
+   "typed": "  Plot_7-b  ",
+   "stored": "Plot_7-b"
+  },
+  {
+   "name": "Greek",
+   "typed": "\u039a\u03c4\u03af\u03c1\u03b9\u03bf \u03a3\u03ad\u03c1\u03c1\u03b5\u03c2",
+   "stored": "\u039a\u03c4\u03af\u03c1\u03b9\u03bf \u03a3\u03ad\u03c1\u03c1\u03b5\u03c2"
+  },
+  {
+   "name": "accents stored apart",
+   "typed": "\u039a\u03c4\u03b9\u0301\u03c1\u03b9\u03bf e\u0301",
+   "stored": "\u039a\u03c4\u03af\u03c1\u03b9\u03bf \u00e9"
+  },
+  {
+   "name": "Cyrillic",
+   "typed": "\u0414\u043e\u043c 3",
+   "stored": "\u0414\u043e\u043c 3"
+  },
+  {
+   "name": "Chinese",
+   "typed": "\u4f4f\u5b85",
+   "stored": "\u4f4f\u5b85"
+  },
+  {
+   "name": "Hindi, with vowel signs",
+   "typed": "\u0939\u093f\u0928\u094d\u0926\u0940",
+   "stored": "\u0939\u093f\u0928\u094d\u0926\u0940"
+  },
+  {
+   "name": "Arabic",
+   "typed": "\u0645\u0628\u0646\u0649",
+   "stored": "\u0645\u0628\u0646\u0649"
+  },
+  {
+   "name": "the name Windows gives a second copy",
+   "typed": "Plot - Copy (2)",
+   "stored": "Plot - Copy (2)"
+  },
+  {
+   "name": "64 letters",
+   "typed": "\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9",
+   "stored": "\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9"
+  },
+  {
+   "name": "65 letters",
+   "typed": "\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9\u03a9",
+   "stored": null
+  },
+  {
+   "name": "empty",
+   "typed": "",
+   "stored": null
+  },
+  {
+   "name": "spaces only",
+   "typed": "   ",
+   "stored": null
+  },
+  {
+   "name": "starts with a hyphen",
+   "typed": "-Plot",
+   "stored": null
+  },
+  {
+   "name": "starts with a bracket",
+   "typed": "(2) Plot",
+   "stored": null
+  },
+  {
+   "name": "starts with an accent alone",
+   "typed": "\u0301a",
+   "stored": null
+  },
+  {
+   "name": "a slash",
+   "typed": "a/b",
+   "stored": null
+  },
+  {
+   "name": "a backslash",
+   "typed": "a\\b",
+   "stored": null
+  },
+  {
+   "name": "a colon",
+   "typed": "a:b",
+   "stored": null
+  },
+  {
+   "name": "a question mark",
+   "typed": "a?",
+   "stored": null
+  },
+  {
+   "name": "a dot",
+   "typed": "Plot.7",
+   "stored": null
+  },
+  {
+   "name": "two dots",
+   "typed": "..",
+   "stored": null
+  },
+  {
+   "name": "a line break",
+   "typed": "a\nb",
+   "stored": null
+  },
+  {
+   "name": "a line break at the end",
+   "typed": "Plot\n",
+   "stored": null
+  },
+  {
+   "name": "a tab",
+   "typed": "a\tb",
+   "stored": null
+  },
+  {
+   "name": "a no-break space",
+   "typed": "a\u00a0b",
+   "stored": null
+  },
+  {
+   "name": "an invisible direction mark",
+   "typed": "a\u202eb",
+   "stored": null
+  },
+  {
+   "name": "an emoji",
+   "typed": "Plot \ud83c\udfe0",
+   "stored": null
+  },
+  {
+   "name": "a fraction",
+   "typed": "\u00bd",
+   "stored": null
+  },
+  {
+   "name": "a Windows device",
+   "typed": "com1",
+   "stored": null
+  },
+  {
+   "name": "a Windows device in capitals",
+   "typed": "NUL",
+   "stored": null
+  },
+  {
+   "name": "a device name within a name",
+   "typed": "Console",
+   "stored": "Console"
+  }
+ ]
+}

@@ -256,6 +256,10 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Project and file names in any language.** A project could only be named with the letters A to Z, and other letters
+  were dropped from the name of an input file: `Οικόπεδο Α1.ply` and `Οικόπεδο Β1.ply` were both stored as `1.ply`, the
+  second in place of the first. Letters of any language and brackets are now kept, and `config.yaml` shows them as they
+  are.
 - **A project folder renamed or copied in the file manager.** The start screen showed the project under its old name,
   and it did not open. A copy had the name of its original, and deleting the copy removed the original. The folder's
   name is now the project's name.

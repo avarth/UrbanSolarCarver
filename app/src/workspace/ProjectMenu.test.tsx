@@ -91,7 +91,7 @@ test("the rename dialog refuses an invalid name before sending it", async () => 
   await submit(dialog()!.querySelector("form")!);
   expect(actions.rename).not.toHaveBeenCalled();
   expect(dialog()!.querySelector('[role="alert"]')!.textContent)
-    .toBe("Use up to 64 letters, numbers, spaces, hyphens or underscores, starting with a letter or number.");
+    .toBe("Use up to 64 letters, numbers, spaces, hyphens, underscores or brackets, starting with a letter or number.");
 });
 
 test("the rename dialog sends the new name without its surrounding spaces, shows a refusal, and closes once renamed", async () => {
@@ -211,7 +211,7 @@ test("the project-name rule of the service, and the folder of a project in the p
   expect(projectNameProblem("")).not.toBeNull();
   expect(projectNameProblem("-Plot")).not.toBeNull();
   expect(projectNameProblem("x".repeat(65))).not.toBeNull();
-  expect(projectNameProblem("Plaza é")).not.toBeNull();
+  expect(projectNameProblem("Plaza é")).toBeNull();
   expect(projectNameProblem("com1")).toBe("Windows does not allow 'com1' as a folder name. Choose another name.");
   expect(projectFolderPath("D:\\USC projects", "Plot 7")).toBe("D:\\USC projects\\Plot 7");
   expect(projectFolderPath("D:\\", "Plot 7")).toBe("D:\\Plot 7");

@@ -29,7 +29,7 @@ When the service starts it compiles the GPU kernels in the background. The start
 
 The start screen shows your projects and the packaged examples as tiles, each with a picture, four in a row in a wide window and one in a narrow one.
 
-- **New project**, the button at the top right, asks for a name (up to 64 letters, numbers, spaces, hyphens or underscores) and creates the project. The project opens with its setup window (see [A new project](#a-new-project)).
+- **New project**, the button at the top right, asks for a name (up to 64 letters of any language, numbers, spaces, hyphens, underscores or brackets) and creates the project. The project opens with its setup window (see [A new project](#a-new-project)).
 - **Projects**: the projects in the projects folder, newest first. The newest has a large tile. The five newest show at first, and **Show all** shows the rest. Each tile gives the project's name and when it was last changed, and has a menu (see [Managing a project](#managing-a-project)). Under the tiles is the folder (on one line, the whole path on hover) with **Change folder**.
 - **Examples**: eight projects with their files already in place, so you can run an analysis without preparing most of the input. Each tile names the criteria that are on and says when the example needs a weather file of yours; the (i) describes the example. The first time you choose one, it makes a copy as a new project, so the example itself never changes. After that, choosing it opens that project again. A project records which example it came from, so it is found after a rename. To start from a fresh copy, use **Reset to the example** in the project's menu.
 
@@ -95,7 +95,7 @@ Each change is saved as it is made; nothing is required but the way in, before t
 Each project in the list, and the project name in the top bar, has a menu:
 
 - **Open folder** opens the project's folder in Explorer (Finder, or the file manager on Linux) on this computer. It works during a run.
-- **Rename** asks for a new name, checked by the same rule as a new project's name, and renames the folder. You can also rename or copy a project folder in the file manager: the folder's name is the project's name, and a copy is a project of its own.
+- **Rename** asks for a new name, checked by the same rule as a new project's name, and renames the folder. You can also rename or copy a project folder in the file manager: the folder's name is the project's name, and a copy is a project of its own. A folder with a name that a project may not have is not listed.
 - **Delete** names the project and its folder and asks you to type the project name to confirm.
 - **Reset to the example** (projects made from an example) replaces the project's inputs, settings and results with a fresh copy of the example, after a confirmation. The project keeps its name.
 
