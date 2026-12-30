@@ -179,7 +179,7 @@ USC has two threshold strategies, the performance to keep (`performance_kept`) a
 
 ### For weighted modes (irradiance, benefit, daylight, radiative_cooling)
 
-Scores are continuous **weighted sums**: the sky-patch weight of every ray a voxel blocks, times the area of protected surface that ray's sample point stands for (about `grid_step`² m², times its `edge_taper` weight when that is set). The score is then a physical quantity that does not change with the sample spacing:
+Scores are continuous **weighted sums**: the sky-patch weight of every ray a voxel blocks, times the area of protected surface that ray's sample point stands for (about `grid_step`² m², times its `edge_taper` weight when that is set). The score is a physical quantity, but somewhat too high, depending on the sample spacing (see [Scores and the sample spacing](#scores-and-the-sample-spacing)):
 
 | Mode | Score unit | A voxel's score is |
 |---|---|---|
@@ -193,7 +193,7 @@ The patch weights of `irradiance` and `benefit` are kWh/m² per patch (Ladybug's
 | Strategy | How it works | When to use |
 |----------|---|---|
 | `performance_kept` (default, 0.7) | The least carving, highest scores first, that leaves the test surfaces this share of what an empty site gives them. The share is above 0 and at most 1; a higher one removes more volume. The volume left is the result. | **Recommended.** The setting says what the test surfaces keep, so it can be compared between projects, and no knowledge of the scores is needed. |
-| Numeric value | Manual cutoff on the scores, in the score unit above. Voxels scoring above this value are carved. | **Advanced.** Pick it from the score histogram in `diagnostics/` (or the browser UI's). It means the same at any sample spacing, but depends on the weather, the period and the protected surfaces, so it carries over between variants of one project rather than between projects. |
+| Numeric value | Manual cutoff on the scores, in the score unit above. Voxels scoring above this value are carved. | **Advanced.** Pick it from the score histogram in `diagnostics/` (or the browser UI's). It depends on the weather, the period, the protected surfaces and the sample spacing, so it carries over between variants of one project with the same `grid_step`, not between projects. See [Scores and the sample spacing](#scores-and-the-sample-spacing). |
 
 **The cutoff and `carve_above`.** Under both strategies one cutoff on the scores decides. With `carve_above` (the default), a column loses everything above its lowest removed voxel, so each voxel goes at the cutoff of the lowest high-scoring voxel below it. The performance and the volume are measured after this rule and after the slope limit.
 
@@ -258,9 +258,21 @@ The last two took one reading each. Each further reading, up to six in all, buil
 
 **Compared with Simulate.** These figures count whole voxels, while Simulate clips the envelope by the maximum volume. The voxels stand out of the maximum volume by up to about half a voxel, so Simulate reads a little higher: by 0.1 to 0.2 points on two packaged examples. On a plot only a few voxels wide the difference is larger, and it grows as less is carved: on a 12 m plot at 0.5 m voxels 0.9 points at 82 % kept and 1.5 points at 70 % kept, and at 1 m voxels 2 points at 82 % kept. The value before carving is lower by more: about 0.5 points on those examples and 5 on that plot.
 
+### Scores and the sample spacing
+
+The scores of the weighted modes and of `time-based` rise with the sample spacing (`grid_step`). Each sample point counts as a full `grid_step`² of surface. The sampling also puts points along the edges of each surface, so together the points stand for more area than the surface has. The excess is larger for small or narrow surfaces and for a wider spacing. The sum of all scores in two of the example models, compared with a spacing of 0.5 m (`daylight` and `time-based`, 2 m voxels):
+
+| Test surfaces | 1 m | 2 m |
+|---|---|---|
+| `new_building`, 357 windows, half of them under 3 m² | +25 to 27% | +87 to 92% |
+| `multiple_buildings`, 423 surfaces, half of them over 280 m² | +6% | +14 to 15% |
+
+- With a numeric cutoff, choose the cutoff again after changing `grid_step`. If `grid_step` is not set, it is half the voxel size, so changing `voxel_size` changes it too.
+- With `performance_kept` the effect is small, because the performance is a share and most of the excess cancels out. In five `daylight` runs, counting each point by its real area changed the volume kept by at most 0.7 percentage points.
+
 ### For violation-count modes (time-based, tilted_plane)
 
-`time-based` scores measure **how much protected surface a voxel shades, and for how long**, in m²·h: the shaded test-surface area times the duration, summed over the analysis period. Each sample point stands for about `grid_step`² m² of surface and each sun position for 1/`sun_steps_per_hour` h, so the score does not depend on the sampling density.
+`time-based` scores measure **how much protected surface a voxel shades, and for how long**, in m²·h: the shaded test-surface area times the duration, summed over the analysis period. Each sample point stands for about `grid_step`² m² of surface and each sun position for 1/`sun_steps_per_hour` h. The scores are somewhat too high, more so at a wide spacing (see [Scores and the sample spacing](#scores-and-the-sample-spacing)).
 
 | Threshold value | Meaning |
 |---|---|
