@@ -519,6 +519,16 @@ test("the skipped surfaces are drawn relative to the local origin", () => {
   expect(layerHooks(layer).summary).toBe("1 surface");
 });
 
+test("the skipped surfaces are drawn in front of the test surfaces they lie on", () => {
+  const corners = [[0, 0, 0], [1, 0, 0], [0, 0, 1]];
+  const geometry = new THREE.BufferGeometry().setFromPoints(corners.map((corner) => new THREE.Vector3(...corner)));
+  const tested = testSurfacesLayer([{ name: "used", colour: null, geometry }]).children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  const skipped = skippedSurfacesLayer([{ vertices: corners }], [0, 0, 0]) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  expect(skipped.material.polygonOffset).toBe(true);
+  expect(skipped.material.polygonOffsetFactor).toBeLessThan(tested.material.polygonOffsetFactor);
+  expect(skipped.material.polygonOffsetUnits).toBeLessThan(tested.material.polygonOffsetUnits);
+});
+
 test("the maximum volume layer is a light see-through solid under its dotted edges, fainter in the later steps; the base volume layer is the opaque solid", () => {
   const box = new THREE.BoxGeometry(10, 10, 30), base = new THREE.BoxGeometry(10, 10, 8);
   const fillOf = (layer: THREE.Object3D) => layer.children.find((child): child is THREE.Mesh => child instanceof THREE.Mesh)!;

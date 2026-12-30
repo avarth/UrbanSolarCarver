@@ -256,6 +256,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **3D view: the skipped test surfaces show.** With **Skipped test surfaces** on in the Layers menu, the surfaces that a
+  run left out stayed hidden behind the test surfaces. They are now drawn over them in red.
 - **Angle rule: too much volume removed at inside corners.** With one angle per direction, an inside corner of the test
   surfaces, as in an L-shaped building, could also apply the angle of the direction between its two walls, although no
   wall faces that way. Where that angle was the flatter one, volume that the rule allows was removed. Only the angles of
