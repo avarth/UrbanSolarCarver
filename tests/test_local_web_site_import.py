@@ -28,11 +28,11 @@ def test_a_flat_outline_lands_on_the_drawing_level_and_the_file_is_kept(client_w
     reply = _import(client_with_inputs, "my plots.dxf", data)
     assert reply.status_code == 200, reply.text
     body = reply.json()
-    assert body["file"] == "myplots.dxf" and body["unit"] == "metres" and body["left_out"] == []
+    assert body["file"] == "my plots.dxf" and body["unit"] == "metres" and body["left_out"] == []
     [outline] = body["outlines"]
     assert outline["name"] == "Plots" and outline["area"] == pytest.approx(300) and outline["rise"] == 0
     assert outline["points"] == [[x, y, 0.0] for x, y in SQUARE]      # no sites, no surroundings: the level is 0
-    assert (projects_folder / "p" / "inputs" / "sites" / "myplots.dxf").read_bytes() == data
+    assert (projects_folder / "p" / "inputs" / "sites" / "my plots.dxf").read_bytes() == data
     assert client_with_inputs.get("/api/projects/p/sites").json()["sites"] == []     # nothing added
 
 

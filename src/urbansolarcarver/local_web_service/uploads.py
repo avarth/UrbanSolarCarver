@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import unicodedata
 from pathlib import Path
 
 import trimesh
@@ -17,15 +18,17 @@ FILE_NAME_SEPARATORS = re.compile(r"[\\/]")
 
 
 def sanitize_file_name(name: str) -> str:
-    """The last part of an uploaded file name with only letters of any language, digits, '-', '_', '.' and brackets kept.
+    """The last part of an uploaded file name with only letters of any language, digits, spaces, '-', '_', '.' and brackets kept.
 
+    Every kind of space becomes a plain one, and those around the name are dropped.
     Raises ProjectError(422) when nothing usable is left, the name would be hidden (starts with '.') or it is a
     Windows device name (CON, NUL, COM1, ...), also with an extension.
     """
     last_part = FILE_NAME_SEPARATORS.split(name)[-1]
-    clean_name = "".join(character for character in with_joined_accents(last_part) if is_name_character(character) or character == ".")
+    plain_spaces = "".join(" " if unicodedata.category(character) == "Zs" else character for character in with_joined_accents(last_part))
+    clean_name = "".join(character for character in plain_spaces if is_name_character(character) or character in " .").strip(" ")
     if not clean_name or clean_name.startswith("."):
-        raise ProjectError(f"'{name}' has no usable file name: use letters, digits, '-', '_', '.' and brackets.", status_code=422)
+        raise ProjectError(f"'{name}' has no usable file name: use letters, digits, spaces, '-', '_', '.' and brackets.", status_code=422)
     check_not_a_windows_device_name(clean_name)
     return clean_name
 

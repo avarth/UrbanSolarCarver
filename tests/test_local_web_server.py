@@ -1518,14 +1518,14 @@ def test_test_surfaces_of_a_criterion_are_uploaded_used_and_removed(client_with_
 def test_test_surface_names_are_cleaned_and_a_name_with_a_path_part_reaches_no_other_file(client_with_two_criteria, projects_folder):
     client = client_with_two_criteria
     spaced = upload_to_criterion(client, "2", ("my surface.ply", OTHER_SURFACE[1]))
-    assert spaced.status_code == 200 and spaced.json()["test_surface_files"] == ["mysurface.ply"]    # letters, digits, - _ . are kept
+    assert spaced.status_code == 200 and spaced.json()["test_surface_files"] == ["my surface.ply"]
     path_part = upload_to_criterion(client, "2", ("../..\\sneaky.ply", box_bytes([0, 0, 0], extents=(7, 7, 0.1))))
     assert path_part.status_code == 200 and "sneaky.ply" in path_part.json()["test_surface_files"]
-    assert sorted(path.name for path in (projects_folder / "p" / "inputs" / "test_surfaces").iterdir()) == ["mysurface.ply", "sneaky.ply", "surface.ply"]
+    assert sorted(path.name for path in (projects_folder / "p" / "inputs" / "test_surfaces").iterdir()) == ["my surface.ply", "sneaky.ply", "surface.ply"]
     assert upload_to_criterion(client, "2", ("...", SURFACE[1])).status_code == 422
-    unknown = client.put("/api/projects/p/criteria/1/test-surfaces/my%20surface.ply")      # the stored name has no space
-    assert unknown.status_code == 404 and "my surface.ply" in unknown.json()["detail"]
-    assert client.put("/api/projects/p/criteria/1/test-surfaces/mysurface.ply").status_code == 200
+    unknown = client.put("/api/projects/p/criteria/1/test-surfaces/no%20surface.ply")
+    assert unknown.status_code == 404 and "no surface.ply" in unknown.json()["detail"]
+    assert client.put("/api/projects/p/criteria/1/test-surfaces/my%20surface.ply").status_code == 200
     project_json = (projects_folder / "p" / "project.json").read_text(encoding="utf-8")
     assert client.delete("/api/projects/p/criteria/2/test-surfaces/..%2Fproject.json").status_code in (404, 405)
     assert (projects_folder / "p" / "project.json").read_text(encoding="utf-8") == project_json
