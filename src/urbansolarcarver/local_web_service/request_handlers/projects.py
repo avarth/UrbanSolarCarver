@@ -25,6 +25,7 @@ from ..api_models import (
 from ..example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME, read_examples
 from ..folder_picker import FolderPickerUnavailable
 from ..joined_files import joined_bounds
+from ..project_names import new_project_name, with_joined_accents
 from ..projects import CONFIG_FILE_NAME, MESH_ROLES, ProjectError, ProjectStore, WEATHER_ROLE, example_of_project
 from ..stage_records import stage_status_reply
 from .shared import CRITERION_RESPONSES, ERROR_RESPONSES, NO_CACHE, ProjectsFolderInUse
@@ -118,8 +119,8 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.post("/projects", responses={409: _NAME_IN_USE, 422: {"model": ConfigErrorReply}})
     def create_project(request: CreateProjectRequest) -> ProjectDetail:
         store = folder_in_use.store
-        new_projects.create_project(store, request.name, request.mode or NEW_PROJECT_MODE, mode_to_choose=request.mode is None)
-        return project_detail(store, request.name)
+        project_folder = new_projects.create_project(store, request.name, request.mode or NEW_PROJECT_MODE, mode_to_choose=request.mode is None)
+        return project_detail(store, project_folder.name)
 
     @router.get("/examples")
     def examples() -> list[ExampleInfo]:
@@ -143,8 +144,8 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
         if chosen is None:
             raise ProjectError(f"There is no example '{example}'.", status_code=404)
         example_files = example_input_files(chosen)
-        new_projects.create_example_project(store, name, chosen, example_files)
-        return project_detail(store, name)
+        project_folder = new_projects.create_example_project(store, name, chosen, example_files)
+        return project_detail(store, project_folder.name)
 
     @router.post("/projects/{name}/rename", responses={
         404: {"model": ErrorDetailReply, "description": "There is no such project."}, 409: _RUN_ACTIVE_OR_OTHER_CONFLICT, 422: ERROR_RESPONSES[422]})
@@ -153,8 +154,8 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
         store = folder_in_use.store
         with store.project_locks(name, request.new_name):   # both names in one order: two renames in opposite directions must not deadlock
             folder_in_use.refuse_while_running(name)
-            store.rename_project(name, request.new_name)
-        return project_detail(store, request.new_name)
+            new_folder = store.rename_project(name, request.new_name)
+        return project_detail(store, new_folder.name)
 
     @router.delete("/projects/{name}", status_code=204, response_class=Response,
                    responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, **ERROR_RESPONSES})
@@ -164,7 +165,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
         with store.project_lock(name):
             folder_in_use.refuse_while_running(name)
             project_name = store.read_project_json(name).name
-            if confirm_name != project_name:
+            if with_joined_accents(confirm_name) != with_joined_accents(project_name):
                 raise ProjectError(f"To delete the project, type its name '{project_name}' to confirm.", status_code=422)
             store.delete_project(name)
         return Response(status_code=204)
@@ -181,7 +182,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
             if example is None:
                 raise ProjectError(f"'{project_json.name}' was not made from an example, so there is nothing to reset it to.", status_code=422)
             new_projects.reset_project_to_example(store, name, example, example_input_files(example))
-            return project_detail(store, project_json.name)
+            return project_detail(store, new_project_name(project_json.name))
 
     @router.post("/projects/{name}/open-folder", status_code=204, response_class=Response,
                  responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, 422: ERROR_RESPONSES[422]})

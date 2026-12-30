@@ -10,23 +10,22 @@ import trimesh
 
 from ..errors import InputError, OutlinesNotFacesError
 from ..io import load_mesh
-from .project_names import ProjectError, check_not_a_windows_device_name
+from .project_names import ProjectError, check_not_a_windows_device_name, is_name_character, with_joined_accents
 
 MESH_EXTENSIONS = (".ply", ".obj", ".stl", ".glb", ".dxf")
-UNWANTED_FILE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")
 FILE_NAME_SEPARATORS = re.compile(r"[\\/]")
 
 
 def sanitize_file_name(name: str) -> str:
-    """The last part of an uploaded file name with only letters, digits, '-', '_' and '.' kept.
+    """The last part of an uploaded file name with only letters of any language, digits, '-', '_', '.' and brackets kept.
 
     Raises ProjectError(422) when nothing usable is left, the name would be hidden (starts with '.') or it is a
     Windows device name (CON, NUL, COM1, ...), also with an extension.
     """
     last_part = FILE_NAME_SEPARATORS.split(name)[-1]
-    clean_name = UNWANTED_FILE_NAME_CHARACTERS.sub("", last_part)
+    clean_name = "".join(character for character in with_joined_accents(last_part) if is_name_character(character) or character == ".")
     if not clean_name or clean_name.startswith("."):
-        raise ProjectError(f"'{name}' has no usable file name: use letters, digits, '-', '_' and '.'.", status_code=422)
+        raise ProjectError(f"'{name}' has no usable file name: use letters, digits, '-', '_', '.' and brackets.", status_code=422)
     check_not_a_windows_device_name(clean_name)
     return clean_name
 

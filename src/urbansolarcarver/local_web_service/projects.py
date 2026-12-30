@@ -24,7 +24,7 @@ from .api_models import CriterionEntry, ExampleProject, PROJECT_FORMAT, ProjectJ
 from .criteria import active_criteria
 from .example_catalog import read_examples
 from .project_file import ProjectFromNewerVersion, parse_project_json
-from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, validate_project_name
+from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, new_project_name, project_key, validate_project_name
 from .project_removal import check_project_folder_can_be_removed, move_to_recycle_bin
 
 CONFIG_FILE_NAME = "config.yaml"
@@ -142,7 +142,7 @@ class ProjectStore:
         at once. Every read-modify-write of project.json (and the files it describes) holds this
         lock; it is re-entrant, so a caller may hold it around several store calls.
         """
-        lock_key = validate_project_name(name).lower()   # Windows folder names ignore letter case
+        lock_key = project_key(name)
         with self._project_locks_guard:
             return self._project_locks.setdefault(lock_key, threading.RLock())
 
@@ -154,7 +154,7 @@ class ProjectStore:
         two requests that name the same projects in opposite order cannot each hold one lock and wait for the other.
         """
         with contextlib.ExitStack() as held_locks:
-            for lock_key in sorted({validate_project_name(name).lower() for name in names}):
+            for lock_key in sorted({project_key(name) for name in names}):
                 held_locks.enter_context(self.project_lock(lock_key))
             yield
 
@@ -231,7 +231,7 @@ class ProjectStore:
         A project made before project.json recorded the example counts as from an example only while its name is the
         example's title (see is_from_example), so the example is recorded with the new name and the link survives the rename.
         """
-        old_name, new_name = validate_project_name(name), validate_project_name(new_name)
+        old_name, new_name = validate_project_name(name), new_project_name(new_name)
         with self.project_locks(old_name, new_name):
             old_folder = self.open(old_name)
             if new_name != old_name and new_name.lower() == old_name.lower():

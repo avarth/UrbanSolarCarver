@@ -1,8 +1,8 @@
 """Rules written in Python and again in TypeScript, on the same cases as the app's tests.
 
 The cases are JSON files in ``tests/data`` with the result both sides have to give. The app reads them in
-``app/src/sites/shared_site_cases.test.ts``, ``app/src/simulate/shared_figure_cases.test.ts`` and
-``app/src/viewer/shared_flat_piece_cases.test.ts``.
+``app/src/sites/shared_site_cases.test.ts``, ``app/src/simulate/shared_figure_cases.test.ts``,
+``app/src/viewer/shared_flat_piece_cases.test.ts`` and ``app/src/workspace/shared_project_name_cases.test.ts``.
 """
 import json
 from pathlib import Path
@@ -14,6 +14,7 @@ import trimesh
 from urbansolarcarver.check_files import COVERED_POINTS, LEFT_OUT_POINTS, POINTS_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE
 from urbansolarcarver.local_web_service.api_models import HeightsJson, SiteJson, StudyEntry, SurfacePick
 from urbansolarcarver.local_web_service.picked_surfaces import JOINED_MASS, flat_piece, load_picked_masses
+from urbansolarcarver.local_web_service.project_names import ProjectError, new_project_name
 from urbansolarcarver.local_web_service.site_input import site_reasons
 from urbansolarcarver.local_web_service.study_figures import study_figures
 from urbansolarcarver.sites import check_site, site_from_dict
@@ -22,6 +23,16 @@ from urbansolarcarver.sites import check_site, site_from_dict
 def cases_of(file_name):
     cases = json.loads((Path(__file__).parent / "data" / file_name).read_text(encoding="utf-8"))["cases"]
     return [pytest.param(case, id=case["name"]) for case in cases]
+
+
+@pytest.mark.parametrize("case", cases_of("project_name_cases.json"))
+def test_a_project_name_is_stored_or_refused_as_in_the_app(case):
+    if case["stored"] is None:
+        with pytest.raises(ProjectError) as err:
+            new_project_name(case["typed"])
+        assert err.value.status_code == 422
+    else:
+        assert new_project_name(case["typed"]) == case["stored"]
 
 
 @pytest.mark.parametrize("case", cases_of("site_check_cases.json"))

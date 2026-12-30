@@ -41,7 +41,7 @@ from urbansolarcarver.local_web_service.stage_records import stage_status
 
 
 
-@pytest.mark.parametrize("bad", ["", "   ", "../x", "a/b", "a\\b", ".hidden", "x" * 65, "naïve"])
+@pytest.mark.parametrize("bad", ["", "   ", "../x", "a/b", "a\\b", ".hidden", "x" * 65])
 def test_invalid_project_names_are_rejected_without_writing(tmp_path, bad):
     store = ProjectStore(tmp_path / "projects")
     with pytest.raises(ProjectError) as err:
@@ -247,12 +247,14 @@ def test_an_unknown_extension_keeps_the_list_of_mesh_formats():
     assert mesh_extension_refusal("site.GLB") is None
 
 
-@pytest.mark.parametrize("raw, clean", [("../../evil.ply", "evil.ply"), ("C:\\x\\my model.obj", "mymodel.obj"), ("bü ro.stl", "bro.stl")])
+@pytest.mark.parametrize("raw, clean", [("../../evil.ply", "evil.ply"), ("C:\\x\\my model.obj", "mymodel.obj"), ("bü ro.stl", "büro.stl"),
+                                        ("Οικόπεδο Α1.ply", "ΟικόπεδοΑ1.ply"), ("Κτι\u0301ρια.ply", "Κτίρια.ply"), ("roof (2).ply", "roof(2).ply"),
+                                        ("a:b*?\"<>|\n🏠.ply", "ab.ply")])
 def test_file_names_are_sanitized(raw, clean):
     assert sanitize_file_name(raw) == clean
 
 
-@pytest.mark.parametrize("raw", ["", "..", ".hidden.ply", "ü ö", "folder/"])
+@pytest.mark.parametrize("raw", ["", "..", ".hidden.ply", "🏠 ?", "folder/"])
 def test_file_names_without_a_usable_name_are_rejected(raw):
     with pytest.raises(ProjectError) as err:
         sanitize_file_name(raw)
