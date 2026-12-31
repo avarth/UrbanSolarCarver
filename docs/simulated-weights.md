@@ -31,10 +31,10 @@ The attribution perturbs each hour's solar gain by ±10 W (a larger step than th
 
 | Series | Meaning |
 |--------|---------|
-| `benefit[t]` | degree-hours below the band that one more watt-hour of sun at hour *t* removes over the year, × the zone's heat loss coefficient H |
-| `harm[t]` | degree-hours above the band that it adds, × H |
+| `benefit[t]` | degree-hours below the band that one more watt-hour of sun at hour *t* removes over the year, each × the zone's heat loss coefficient H of its hour |
+| `harm[t]` | degree-hours above the band that it adds, each × H of its hour |
 
-The factor H (W/K: windows, opaque fabric and the mean ventilation, windows closed, `room_properties.loss_coefficient`) makes the series a share of the watt-hour in [0, 1], as the conditioned ones are. In steady state a watt-hour that all goes into warming a room below the band removes 1/H degree-hours, which counts 1; one that arrives while the room is already in the band counts 0, until the mass carries it into a colder hour. Benefit minus harm is a comfort balance in one unit. The functions are `simulate_free_running` and `attribute_free_running`.
+The factor H (W/K: windows, opaque fabric and the ventilation of the hour, windows closed, `room_properties.hourly_loss_coefficient`) makes the series a share of the watt-hour in [0, 1], as the conditioned ones are. In steady state a watt-hour that all goes into warming a room below the band removes 1/H degree-hours, which counts 1; one that arrives while the room is already in the band counts 0, until the mass carries it into a colder hour. Benefit minus harm is a comfort balance in one unit. If the fresh air follows a schedule, H changes from hour to hour: at night without fresh air the room loses less heat per degree, so a watt-hour removes more degree-hours and each counts less. The functions are `simulate_free_running` and `attribute_free_running`.
 
 ## Origin and validation
 
@@ -163,7 +163,7 @@ All 1 + 2 × 8,760 = 17,521 runs (the base year and a +ε and a −ε run for ea
 }
 ```
 
-The 8,760 values are the hours of a non-leap year, index = hour of the year. A free-running zone has `method` `iso13790-5r1c-free-running-perturbation`, `eps_w` 10, and in place of the two demands `underheating_kh`, `overheating_kh`, `hours_below`, `hours_above`, `comfort_band_c` and `loss_coefficient_w_k`. `sun_up` marks the hours with the sun above the horizon at the weather file's site, at the middle of each hour (`sun_up_hours()`), so a reader can tell a night hour from a day hour whose weight is 0. Files of schema version 1, and version 2 files that still hold the rooms per facade direction of 30 October 2026, are read for their `hourly.benefit` and `harm`.
+The 8,760 values are the hours of a non-leap year, index = hour of the year. A free-running zone has `method` `iso13790-5r1c-free-running-perturbation`, `eps_w` 10, and in place of the two demands `underheating_kh`, `overheating_kh`, `hours_below`, `hours_above`, `comfort_band_c` and `loss_coefficient_w_k` (the mean of H over the year). `sun_up` marks the hours with the sun above the horizon at the weather file's site, at the middle of each hour (`sun_up_hours()`), so a reader can tell a night hour from a day hour whose weight is 0. Files of schema version 1, and version 2 files that still hold the rooms per facade direction of 30 October 2026, are read for their `hourly.benefit` and `harm`.
 
 ### How benefit mode uses it
 
@@ -285,14 +285,14 @@ On the bundled Golden, CO weather file the examples give (the free-running room'
 
 | Example | Below the band, K·h a year | Above the band, K·h a year | Hours included |
 |---------|---------------------------:|---------------------------:|-----------------:|
-| Apartment, zone Α | 34,632 | 1,917 | 2,461 |
-| Apartment, zone Β | 32,363 | 1,965 | 2,409 |
-| Apartment, zone Γ | 30,472 | 2,130 | 2,295 |
-| Apartment, zone Δ | 28,488 | 2,173 | 2,252 |
-| Office, zone Α | 22,856 | 3,114 | 2,068 |
-| Office, zone Β | 20,444 | 3,187 | 1,971 |
-| Office, zone Γ | 18,444 | 3,377 | 1,932 |
-| Office, zone Δ | 16,356 | 3,441 | 1,852 |
+| Apartment, zone Α | 34,632 | 1,917 | 2,457 |
+| Apartment, zone Β | 32,363 | 1,965 | 2,405 |
+| Apartment, zone Γ | 30,472 | 2,130 | 2,294 |
+| Apartment, zone Δ | 28,488 | 2,173 | 2,251 |
+| Office, zone Α | 22,856 | 3,114 | 2,066 |
+| Office, zone Β | 20,444 | 3,187 | 1,958 |
+| Office, zone Γ | 18,444 | 3,377 | 1,929 |
+| Office, zone Δ | 16,356 | 3,441 | 1,844 |
 
 ### Calculate
 

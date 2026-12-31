@@ -23,6 +23,18 @@ def test_requiring_the_dda_backend_names_why_warp_cannot_run(monkeypatch):
     assert "setup_env.py" in str(caught.value)
 
 
+def test_the_warmup_command_says_why_warp_cannot_run(monkeypatch):
+    """A machine on which Warp cannot run gets the reason and the repair, not the promise that the kernels compile later."""
+    from typer.testing import CliRunner
+    from urbansolarcarver.carver_cli import app
+    from urbansolarcarver.rays import warp_kernels
+    monkeypatch.setattr(warp_kernels, "_warp_available", False)
+    monkeypatch.setattr(warp_kernels, "_warp_unavailable_reason", "Warp failed to initialise (driver too old)")
+    result = CliRunner().invoke(app, ["warmup", "--device", "cpu"])
+    assert result.exit_code == 1
+    assert "driver too old" in result.output and "setup_env.py" in result.output
+
+
 @pytest.mark.parametrize("mode_settings", [
     {"mode": "daylight"},                                      # sky-patch scoring
     {"mode": "tilted_plane", "tilted_plane_angle_deg": 45.0},  # ray counting

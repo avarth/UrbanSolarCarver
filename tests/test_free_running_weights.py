@@ -99,6 +99,33 @@ def test_the_attribution_is_one_more_watt_hour_in_one_hour():
 
 
 @pytest.mark.slow
+def test_each_degree_hour_counts_with_the_heat_loss_of_its_own_hour(caplog):
+    """Fresh air only in working hours: the room loses less heat at night, so a degree-hour at night stands for less heat. Each
+    value is the sum over the hours of the loss of that hour times the change in degree-hours, and none is above 1."""
+    working_hours = (np.arange(HOURS) // 24 % 7 < 5) & (np.arange(HOURS) % 24 >= 8) & (np.arange(HOURS) % 24 < 18)
+    p = _zone(ach_vent=np.where(working_hours, 4.0, 0.0))
+    t_out, phi_int, phi_sol = (np.asarray(_REF["driving"][key], dtype=np.float64)
+                               for key in ("t_out", "internal_gains", "solar_medium_office"))
+    h_open, eps = room_properties.window_conductance(VOLUME, 4.0), 10.0
+    with caplog.at_level("WARNING"):
+        benefit, harm = room_simulation.attribute_free_running(p, t_out, phi_int, phi_sol, h_open, 25.0, eps=eps, t_m_init=20.0)
+    assert not caplog.records                        # no value was cut off at 1
+    assert 0.8 < benefit.max() < 1.0
+    fabric = 1.0 / (1.0 / p.h_tr_em + 1.0 / p.h_tr_ms)
+    loss = p.h_tr_w + fabric + p.h_ve
+    for hour in (300, 2900, 4500, 8000):
+        below, above = [], []
+        for sign in (1.0, -1.0):
+            sun = phi_sol.copy()
+            sun[hour] += sign * eps
+            air = room_simulation.simulate_free_running(p, t_out, phi_int, sun, h_open, 25.0, t_m_init=20.0).t_air
+            below.append((loss * np.maximum(20.0 - air, 0.0)).sum())
+            above.append((loss * np.maximum(air - 26.0, 0.0)).sum())
+        assert benefit[hour] == pytest.approx((below[1] - below[0]) / (2 * eps), abs=1e-9)
+        assert harm[hour] == pytest.approx((above[0] - above[1]) / (2 * eps), abs=1e-9)
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize("operation", ["conditioned", "free_running"])
 def test_the_sun_of_december_counts_the_heat_that_january_gets(operation):
     """The heat that the mass keeps on 31 December is released in January. The same year started on 1 July has no end near

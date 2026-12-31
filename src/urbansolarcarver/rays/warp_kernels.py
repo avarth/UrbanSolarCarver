@@ -83,6 +83,8 @@ from typing import Any
 
 from ..errors import WarpBackendUnavailableError
 from ..compute_device import resolve_compute_device, warp_device_name
+from ..hash_constants import LOWBIAS32_M1, LOWBIAS32_M2, SUB_RAY_SEED
+from .sky_obstacles import CELL_DEG, COLUMNS, ROWS
 
 log = logging.getLogger(__name__)
 
@@ -143,8 +145,9 @@ def warmup_kernels(device=None) -> bool:
         wp.load_module(module=sys.modules[__name__], device=warp_device_name(device))
         return True
     except Exception as exc:
-        log.warning("Warp kernel warmup failed (%s); kernels will compile "
-                    "on first use instead.", exc)
+        # Warp keeps the error of a failed compilation and does not try again.
+        log.warning("The Warp kernels are not ready: %s. If the compilation failed, ray tracing on this "
+                    "device fails until the program is restarted.", exc)
         return False
 
 
@@ -539,11 +542,12 @@ if _warp_available:
             return 1
         return 0
 
-    # These numbers must be equal to SUB_RAY_SEED, _HASH_M1 and _HASH_M2 in
-    # sky_patches.py.
-    _SUB_RAY_SEED = wp.constant(wp.uint32(0x5EED1234))
-    _HASH_M1 = wp.constant(wp.uint32(0x7FEB352D))
-    _HASH_M2 = wp.constant(wp.uint32(0x846CA68B))
+    _SUB_RAY_SEED = wp.constant(wp.uint32(SUB_RAY_SEED))
+    _HASH_M1 = wp.constant(wp.uint32(LOWBIAS32_M1))
+    _HASH_M2 = wp.constant(wp.uint32(LOWBIAS32_M2))
+    _OBSTACLE_COLUMNS = wp.constant(COLUMNS)
+    _OBSTACLE_ROWS = wp.constant(ROWS)
+    _OBSTACLE_CELL_DEG = wp.constant(CELL_DEG)
 
     @wp.func
     def _lowbias32(x: wp.uint32) -> wp.uint32:
@@ -633,26 +637,25 @@ if _warp_available:
 
         Parameters
         ----------
-        cells : (720 * 360,) array of uint8
-            1 where the obstacles block. A cell covers 0.5 by 0.5 degrees. Its
-            index is 360 times the column of the bearing plus the row of the
-            altitude.
+        cells : (COLUMNS * ROWS,) array of uint8
+            1 where the obstacles block, from `sky_obstacles.obstacle_cells`.
+            The index of a cell is ROWS times the column of the bearing plus the
+            row of the altitude.
         north_rad : float
             Direction of north in the model, clockwise from +Y, in radians.
         d : wp.vec3
             Direction in the model.
         """
-        # The size of the table must match COLUMNS, ROWS and CELL_DEG in
-        # sky_obstacles.py. One radian is 57.29578 degrees.
+        # One radian is 57.29578 degrees.
         two_pi = 6.2831853
         bearing = wp.atan2(d[0], d[1]) - north_rad
         bearing = bearing - two_pi * wp.floor(bearing / two_pi)
         altitude = wp.asin(wp.clamp(d[2], -1.0, 1.0))
-        column = int(wp.floor(bearing * 57.29578 * 2.0))
-        row = int(wp.floor((altitude * 57.29578 + 90.0) * 2.0))
-        column = wp.clamp(column, 0, 719)
-        row = wp.clamp(row, 0, 359)
-        if cells[column * 360 + row] != wp.uint8(0):
+        column = int(wp.floor(bearing * 57.29578 / _OBSTACLE_CELL_DEG))
+        row = int(wp.floor((altitude * 57.29578 + 90.0) / _OBSTACLE_CELL_DEG))
+        column = wp.clamp(column, 0, _OBSTACLE_COLUMNS - 1)
+        row = wp.clamp(row, 0, _OBSTACLE_ROWS - 1)
+        if cells[column * _OBSTACLE_ROWS + row] != wp.uint8(0):
             return 1
         return 0
 

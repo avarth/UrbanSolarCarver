@@ -496,12 +496,11 @@ def warmup(
 ):
     """Compile the Warp compute kernels ahead of time.
 
-    Warp compiles kernels just in time on first use, a one-time cost of
-    roughly 3-10 s per machine, device and code version that is cached on
-    disk afterwards.  Run this once after installing or updating
-    UrbanSolarCarver so the first carving run reflects real compute time.
-    (``setup_env.py`` and ``usc ui`` do this automatically.)  Exits with
-    code 1 if the Warp backend is not available on the device.
+    Warp compiles the kernels at their first use. This can take half a minute,
+    once per machine, device and version of the code. Run this command after an
+    installation or an update, so that the first carving does not wait for it.
+    `setup_env.py` and `usc ui` do it by themselves. The exit code is 1 if Warp
+    cannot run on the device or the compilation fails.
     """
     if device not in ("auto", "cpu", "cuda"):
         typer.secho(f"  Invalid device {device!r}: use 'auto', 'cpu', or 'cuda'", fg="red")
@@ -509,16 +508,20 @@ def warmup(
 
     typer.secho(f"  Compiling Warp kernels (device={device})...", fg="yellow")
     t0 = time.perf_counter()
-    from .rays.warp_kernels import warmup_kernels
-    ok = warmup_kernels(None if device == "auto" else device)
+    from .compute_device import resolve_compute_device
+    from .rays.warp_kernels import require_dda_backend, warmup_kernels
+    try:
+        compute_device = resolve_compute_device(device)
+        require_dda_backend(compute_device)
+    except RuntimeError as exc:         # no such GPU, or Warp cannot run
+        typer.secho(f"  {exc}", fg="red")
+        raise typer.Exit(1)
+    ok = warmup_kernels(compute_device)
     elapsed = time.perf_counter() - t0
     if ok:
         typer.secho(f"  Kernels ready in {elapsed:.1f}s (cached on disk for future runs)", fg="green")
     else:
-        typer.secho(
-            "  Warp backend not available on the requested device; "
-            "kernels will compile lazily on first use.", fg="yellow",
-        )
+        typer.secho("  The kernels could not be compiled, for the reason above. The next run tries again.", fg="red")
         raise typer.Exit(1)
 
 
