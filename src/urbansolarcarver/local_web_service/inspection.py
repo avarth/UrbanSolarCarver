@@ -35,6 +35,7 @@ import trimesh
 
 from ..errors import InputError
 from ..io import float32_resolution, load_mesh, save_mesh
+from ..outlines import save_dxf_faces
 from ..surface_sampling import skip_reasons
 from . import input_file_changes, stored_files, test_surfaces
 from .api_models import InspectedFile, InspectReply, ProjectJson
@@ -360,6 +361,7 @@ def _write_mesh_in_its_format(mesh: trimesh.Trimesh, path: Path) -> None:
     position and, when the file has them, vertex normals, so an OBJ or PLY is written with the vertex normals of the mesh, which are
     equal on a merged vertex and differ between panels that meet at an angle. PLY is float64 (test_surfaces.write_joined_ply), OBJ
     has OBJ_DECIMALS decimals, GLB keeps georeferenced coordinates through io.save_mesh, and STL is float32 as it always is.
+    A DXF is written in metres, whatever the units of the drawing it replaces.
     """
     extension = path.suffix.lower()
     if extension == ".ply":
@@ -368,6 +370,8 @@ def _write_mesh_in_its_format(mesh: trimesh.Trimesh, path: Path) -> None:
         path.write_text(trimesh.exchange.obj.export_obj(mesh, include_normals=True, digits=OBJ_DECIMALS), encoding="utf-8")
     elif extension == ".glb":
         save_mesh(mesh, str(path))
+    elif extension == ".dxf":
+        save_dxf_faces(mesh, path)
     else:
         mesh.export(str(path), file_type=extension.lstrip("."))
 
@@ -405,7 +409,7 @@ def _write_turned_file(turned_mesh: trimesh.Trimesh, temporary_path: Path, file_
 def _corner_tolerance(path: Path, mesh: trimesh.Trimesh) -> float:
     """How far a corner read back from the file just written may be from the one written, in metres.
 
-    OBJ and PLY are written at full precision: POSITION_TOLERANCE_M. GLB and STL hold float32, which cannot hold every coordinate
+    OBJ, PLY and DXF are written at full precision: POSITION_TOLERANCE_M. GLB and STL hold float32, which cannot hold every coordinate
     of a file made by another tool: the larger of that and twice the float32 spacing at the largest coordinate the writer stores,
     which is relative to the whole-metre offset io.save_glb uses for GLB and absolute for STL."""
     extension = path.suffix.lower()

@@ -350,6 +350,27 @@ def test_the_other_formats_are_saved_in_their_own_format(store, extension):
     assert normals[surfaces == 0][:, 2].tolist() == pytest.approx([-1, -1])
 
 
+def test_a_dxf_in_millimetres_is_saved_as_a_dxf_and_restored(store, tmp_path):
+    import ezdxf
+    drawing = ezdxf.new("R2010")
+    drawing.header["$INSUNITS"] = ezdxf.units.MM
+    for x in (410_123_456.7, 410_143_456.7):
+        drawing.modelspace().add_3dface([(x, 0, 0), (x + 6000, 0, 0), (x + 6000, 0, 3000), (x, 0, 3000)])
+    drawing.saveas(tmp_path / "walls.dxf")
+    drawn = (tmp_path / "walls.dxf").read_bytes()
+    surface_sets.add_criterion_test_surface(store, "p", "1", "walls.dxf", drawn)
+    before = load_mesh(str(_stored(store, "walls.dxf")))
+    reply = save_turned_surfaces(store, "p", "walls.dxf", [0])
+    assert reply.surface_count == 2 and reply.triangle_count == 4 and reply.original_kept is True
+    after = load_mesh(str(_stored(store, "walls.dxf")))
+    _, surfaces = _normals_by_surface(_stored(store, "walls.dxf"))
+    assert after.bounds == pytest.approx(before.bounds, abs=1e-6)
+    assert after.face_normals[surfaces == 0] == pytest.approx(-before.face_normals[surfaces == 0], abs=1e-6)
+    assert after.face_normals[surfaces == 1] == pytest.approx(before.face_normals[surfaces == 1], abs=1e-6)
+    restore_original(store, "p", "walls.dxf")
+    assert _stored(store, "walls.dxf").read_bytes() == drawn
+
+
 def test_a_file_closed_as_a_whole_cannot_be_turned(store):
     surface_sets.add_criterion_test_surface(store, "p", "1", "block.obj", obj_box())
     before = _stored(store, "block.obj").read_bytes()
