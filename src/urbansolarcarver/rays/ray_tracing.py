@@ -1,28 +1,40 @@
-"""
-UrbanSolarCarver: ray generation and voxel grid traversal
-=========================================================
+"""Make rays and trace them through the voxel grid or the context.
 
-This module builds rays (sample point to sky patch, or sample point to sun,
-keeping only directions the surface faces) and traces them through the
-voxel grid for the carving pipeline.
+The tracing functions check their input, turn PyTorch tensors into Warp arrays
+and start one of the kernels in warp_kernels.py. They do not check whether Warp
+can run. Call `require_dda_backend` before them.
 
-Rays are traced with the DDA (digital differential analyzer, Amanatides &
-Woo 1987) Warp kernels of :mod:`warp_kernels`, launched here, on CUDA or on
-Warp's CPU backend.  The fused wrappers (:func:`trace_and_score_dda`,
-:func:`trace_and_count_dda`) add each ray's weight or a count of 1
-directly into a per-voxel volume, so no list of hits is stored;
-:func:`trace_point_access_dda` adds each ray's weight to its test point when
-it reaches no occupied voxel, and :func:`trace_min_bin_dda` adds it to the
-histogram entry of the smallest bin it crosses.  :func:`mesh_blocks_rays` tests rays against the
-context and terrain meshes (a Warp BVH) instead of the grid.  In the sky-patch
-modes the wrappers can take a :class:`SkySubRays`: each ray then stands for
-several jittered sub-rays over its patch, whose directions the kernels compute,
-so the sub-rays are never stored (:func:`mesh_blocks_sky_sub_rays` is their
-context test).  There is
-no other tracer: when Warp cannot run, the carvers raise
-``WarpBackendUnavailableError`` (see :func:`warp_kernels.require_dda_backend`).
+Contents
+--------
+- Rays: `generate_sky_patch_rays` and `generate_sun_rays` make one ray for each
+  test point and each direction that its surface faces.
+- Sums per voxel: `trace_and_score_dda` and `trace_and_count_dda`. Then
+  `follow_mass_behind_skin_dda` corrects the outer voxels of a building that has
+  a test surface.
+- Open sun or sky: `trace_point_access_dda` gives it per test point for one
+  building, and `trace_min_bin_dda` in total for many cutoffs of the scores
+  at once.
+- Context and terrain: `mesh_blocks_rays` and `mesh_blocks_sky_sub_rays`.
+- Memory: `auto_batch_size`.
 
-The coordinate conventions are those of :mod:`warp_kernels`.
+Conventions
+-----------
+Lengths are in metres and +Z points up. Directions and normals are unit
+vectors. A normal of zero stands for a person who looks in every direction. The
+grid is a cube, and all coordinates of a call are in one frame.
+
+Shapes are given with P for test points, R for rays, V for sky patches, N for
+sub-rays per ray (1 if the rays are not split) and res for voxels per axis. The
+view mode uses its view cells, or sample points on its view targets, in place of
+the sky patches.
+
+All tensors of a call must be on the same device. For the functions that change
+a tensor in place:
+
+- On CUDA they return before the kernel has finished. Call
+  `torch.cuda.synchronize` before you read the result.
+- On the CPU, calls that run at the same time must not write to the same tensor,
+  because Warp's additions are then not safe.
 """
 
 import logging
@@ -47,18 +59,28 @@ log = logging.getLogger(__name__)
 
 
 def _surface_args(num_rays, point_ids, surface_normals, occupancy, device_str, who):
-    """Warp inputs for the behind-surface voxel filter and the skin rule.
+    """Return the Warp inputs for the test surfaces and their skin.
 
-    Returns ``(point_ids, normals, front_test, skin_rule, occupancy)``.
-    Without *surface_normals* the normals are a 1-element placeholder and
-    ``front_test`` is 0, so the kernels skip the filter; missing
-    *point_ids* become zeros.  Without *occupancy* the grid is a 1-element
-    placeholder and ``skin_rule`` is 0, so skin voxels are never counted.
+    Without `surface_normals` or `occupancy`, the flag is 0 and the array is a
+    placeholder that the kernels do not read.
+
+    Parameters
+    ----------
+    who : str
+        Name of the calling function, for the error messages.
+
+    Returns
+    -------
+    tuple
+        `point_ids`, `normals`, `front_test`, `skin_rule` and `skin_occupancy`,
+        as in `_Rays`.
     """
     if surface_normals is not None and point_ids is None:
         raise ValueError(f"{who}: surface_normals and point_ids must be provided together")
     if occupancy is not None and surface_normals is None:
         raise ValueError(f"{who}: occupancy requires surface_normals and point_ids")
+    # The kernels always read the test point of a ray, so this array needs one
+    # entry per ray.
     ids = (wp.from_torch(point_ids.contiguous().int()) if point_ids is not None
            else wp.zeros(num_rays, dtype=int, device=device_str))
     if occupancy is None:
@@ -72,7 +94,7 @@ def _surface_args(num_rays, point_ids, surface_normals, occupancy, device_str, w
 
 
 def _occupancy_array(occupancy: torch.Tensor):
-    """Flat uint8 Warp view of a max volume occupancy grid (any dtype, nonzero = occupied)."""
+    """Return a grid as a flat Warp array of uint8, nonzero where occupied."""
     flat = occupancy.reshape(-1)
     if flat.dtype != torch.uint8:
         flat = (flat != 0).to(torch.uint8)
@@ -80,28 +102,43 @@ def _occupancy_array(occupancy: torch.Tensor):
 
 
 class SkySubRays(NamedTuple):
-    """How the kernels split each sky-patch ray into jittered sub-rays.
+    """Division of each ray to a sky patch into sub-rays.
 
-    Ray ``r`` becomes the ``side**2`` threads ``r * side**2 + k``, each
-    tracing the direction :func:`sky_patches.sub_ray_directions` gives and
-    carrying ``1 / side**2`` of the patch weight; the sub-rays the surface
-    does not face are skipped.  Pass None instead to trace each ray's own
-    direction (the patch centre).
+    One ray per patch leaves gaps of 11 to 14 degrees, in which voxels far from
+    the test surface get no score. Sub-rays fill these gaps. The kernels
+    calculate their directions, so that they need no memory.
+
+    Attributes
+    ----------
+    side : int
+        The patch is divided into `side` by `side` parts, with one sub-ray each,
+        at a pseudo-random place in its part. From 2 to 16.
+    patch_cells : (V, 4) float32 tensor
+        Extent of each patch, from `fetch_tregenza_patch_cells`, or of each view
+        cell.
+
+    Notes
+    -----
+    Each of the N = side² sub-rays carries 1/N of the weight of the patch. In a
+    list with one entry per sub-ray, sub-ray k of ray r is at r * N + k.
     """
-    side: int                    # sub-rays per patch = side**2, at least 2 x 2
-    patch_cells: torch.Tensor    # (P, 4) float32 extent of each patch (sky_patches.tregenza_patch_cells)
+    side: int
+    patch_cells: torch.Tensor
 
     @property
     def count(self) -> int:
+        """Return the number of sub-rays per ray."""
         return self.side * self.side
 
 
 def _sub_ray_args(sub_rays: Optional[SkySubRays], skip, num_rays: int, surface_normals, device_str, who):
-    """Warp inputs for the sky sub-rays: ``(launch_dim, side, cells, use_skip, skip)``.
+    """Return the Warp inputs for the sub-rays and for the rays to leave out.
 
-    Without *sub_rays* the side is 0 (each thread traces its ray's own
-    direction) and the cells a 1-element placeholder.  *skip* (uint8, one
-    entry per thread, nonzero = do not trace) is optional either way.
+    Returns
+    -------
+    tuple
+        Number of threads, then `sub_side`, `patch_cells`, `use_skip` and
+        `skip`, as in `_Rays`.
     """
     if sub_rays is None:
         side, cells, dim = 0, wp.zeros(1, dtype=wp.vec4, device=device_str), num_rays
@@ -120,12 +157,12 @@ def _sub_ray_args(sub_rays: Optional[SkySubRays], skip, num_rays: int, surface_n
 
 
 def _ray_length_args(ray_lengths, num_rays: int, sub_rays: Optional[SkySubRays], device_str, who):
-    """Warp inputs for a length per ray: ``(use_ray_lengths, ray_lengths)``.
+    """Return the Warp inputs for rays that each have their own length.
 
-    Without *ray_lengths* the flag is 0 and the lengths a 1-element
-    placeholder, so every ray ends at the one length all rays share.  A
-    length belongs to a ray, not to its sub-rays, so lengths are refused
-    with *sub_rays*.
+    Returns
+    -------
+    tuple
+        `use_ray_lengths` and `ray_lengths`, as in `_Rays`.
     """
     if ray_lengths is None:
         return 0, wp.zeros(1, dtype=float, device=device_str)
@@ -135,25 +172,35 @@ def _ray_length_args(ray_lengths, num_rays: int, sub_rays: Optional[SkySubRays],
         raise ValueError(f"{who}: ray_lengths must have {num_rays} entries, one per ray, "
                          f"got {ray_lengths.numel()}")
     if warp_device_name(ray_lengths.device) != device_str:
-        # A kernel would read the lengths through a pointer of another device.
+        # The kernel would use an address of the other device.
         raise ValueError(f"{who}: ray_lengths are on {ray_lengths.device}, the rays on {device_str}; "
                          f"build the lengths on the rays' device")
     return 1, wp.from_torch(ray_lengths.reshape(-1).contiguous().float())
 
 
 def _require_normals_for_incidence(incidence: bool, surface_normals, caller: str) -> None:
-    """Raise when *incidence* is asked for without the surface normals its cosine needs."""
+    """Raise an error if `incidence` is asked for without normals."""
     if incidence and surface_normals is None:
         raise ValueError(f"{caller}: incidence needs surface_normals")
 
 
 def _ray_inputs(who, origins, ray_dirs, ray_length, point_ids, surface_normals, skin_occupancy, *, patch_ids=None,
                 patch_weights=None, point_weights=None, incidence=False, sub_rays=None, skip=None, ray_lengths=None):
-    """Fill the record of the rays that every grid kernel takes, and say how many threads trace them.
+    """Return the rays in the form that every grid kernel takes.
 
-    Returns ``(rays, thread_count)``.  The arguments are those of
-    :func:`trace_and_score_dda`; *skin_occupancy* is the max volume that the
-    skin rule reads.  *who* names the calling function in the errors.
+    Parameters
+    ----------
+    who : str
+        Name of the calling function, for the error messages.
+    skin_occupancy : tensor or None
+        The maximum volume, called `occupancy` in `trace_and_score_dda`. The
+        other parameters are as there.
+
+    Returns
+    -------
+    rays : _Rays
+    thread_count : int
+        Number of rays, or of sub-rays if the rays are split.
     """
     _require_normals_for_incidence(incidence, surface_normals, who)
     num_rays = origins.shape[0]
@@ -178,14 +225,14 @@ def _ray_inputs(who, origins, ray_dirs, ray_length, point_ids, surface_normals, 
 
 
 def _weight_array(weights, device_str):
-    """The weights as a float32 Warp array, or a 1-element placeholder for None."""
+    """Return weights as a Warp array, or a placeholder for None."""
     if weights is None:
         return wp.zeros(1, dtype=float, device=device_str)
     return wp.from_torch(weights.contiguous().float())
 
 
 def _grid_input(min_corner, scale, resolution):
-    """Fill the record of the voxel grid that every grid kernel takes."""
+    """Return the voxel grid in the form that every grid kernel takes."""
     grid = _Grid()
     grid.origin = wp.vec3(float(min_corner[0]), float(min_corner[1]), float(min_corner[2]))
     grid.cell_size = float(scale / resolution)
@@ -214,86 +261,77 @@ def trace_and_score_dda(
     point_values: "torch.Tensor | None" = None,
     ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
-    """Trace rays with the Warp DDA kernel and add each ray's weight to every
-    voxel it visits, directly into ``scores``.
+    """Add the weight of each ray to every voxel that it crosses.
 
-    Runs on CUDA or the Warp CPU backend.  On CPU, do not let parallel
-    calls write into the same ``scores`` tensor (see the note above
-    ``_DDAState``).
+    Scores a voxel by the sun or sky that it can block: the total weight of the
+    rays between the test points and the sky that cross it.
 
     Parameters
     ----------
     min_corner : tuple of float
-        World-space (x, y, z) of the grid's lower corner.
+        Lower corner of the grid.
     scale : float
-        Edge length of the cubic grid in meters.
+        Edge length of the whole grid.
     resolution : int
         Voxels per axis.
-    origins, ray_dirs : torch.Tensor, shape (R, 3)
-        Ray start points and unit directions.
-    patch_ids : torch.Tensor, shape (R,)
-        Sky patch index per ray.
-    patch_weights : torch.Tensor, shape (P,)
-        Weight per sky patch.
-    scores : torch.Tensor, shape (resolution**3,)
-        Flat contiguous float32 score volume, modified in place.
+    origins, ray_dirs : (R, 3) tensors
+        Start and direction of each ray. With `sub_rays`, the directions are not
+        used.
+    patch_ids : (R,) tensor
+        Sky patch of each ray.
+    patch_weights : (V,) tensor
+        Weight of each sky patch.
+    scores : (res**3,) float32 tensor
+        Changed in place. Must be contiguous.
     ray_length : float
-        Maximum distance traced along each ray, in meters (directions must
-        be unit length for this to be a distance).
-    point_ids : torch.Tensor, shape (R,), optional
-        Sample-point index per ray; required by ``point_weights`` and
-        ``surface_normals``.
-    point_weights : torch.Tensor, shape (num_points,), optional
-        Weight per sample point in [0, 1] (per-ray weight =
-        patch_weight × point_weight; edge_taper design constraint).
-    surface_normals : torch.Tensor, shape (num_points, 3), optional
-        Normal of each ray's source surface.  When given, only voxels that
-        lie entirely in front of that surface are scored; voxels behind it
-        or crossed by its plane (the surface's own mass and skin) are not.
-    occupancy : torch.Tensor, shape (resolution**3,) or (res, res, res), optional
-        Max volume occupancy (nonzero = occupied); requires
-        ``surface_normals``.  When given, a voxel crossed by the source
-        surface's plane is scored too if the voxel behind it (see
-        :func:`follow_mass_behind_skin_dda`) is empty or outside the grid:
-        the surface's building is then not part of the max volume, so the
-        voxel is not its skin.
+        Length of all rays.
+    point_ids : (R,) tensor, optional
+        Test point of each ray. Needed with `surface_normals`,
+        `point_weights` or `max_values`. It is an error to give it with neither
+        `surface_normals` nor `point_weights`.
+    point_weights : (P,) tensor, optional
+        Factor for each test point, from the setting `edge_taper`.
+    surface_normals : (P, 3) tensor, optional
+        Normal of each test point. With it, only voxels that can block the test
+        surface count, see `_voxel_counts` in warp_kernels.py. Without it, every
+        voxel counts.
+    occupancy : (res**3,) or (res, res, res) tensor, optional
+        Solid mass before the carving, nonzero where solid. This is the maximum
+        volume without the columns that the context takes, plus the voxels
+        inside the context and below the ground. With it, an occupied voxel that
+        the plane of the test surface cuts counts too if there is no mass behind
+        it. Needs `surface_normals`.
     sub_rays : SkySubRays, optional
-        Trace ``sub_rays.count`` jittered sub-rays per ray instead of its
-        direction, each with that share of the patch weight; requires
-        ``surface_normals``.  None (default) traces ``ray_dirs``.
-    skip : torch.Tensor, optional
-        uint8, one entry per traced ray (R, or R * sub_rays.count): rays
-        whose entry is nonzero are not traced (the context blocks them).
+        Division of the rays into sub-rays. Needs `surface_normals`.
+    skip : (R * N,) uint8 tensor, optional
+        Nonzero for each ray or sub-ray that is left out, for example because
+        the context blocks it. The order is described in `SkySubRays`.
     incidence : bool, default False
-        Multiply each ray's weight by cos θ, the cosine between its traced
-        direction (the sub-ray's, with *sub_rays*) and its source surface's
-        normal; requires ``surface_normals``.
-    max_values : torch.Tensor, shape (resolution**3,), optional
-        Flat contiguous float32 volume, modified in place: every voxel that
-        gets a ray's weight also takes the maximum of its value and the
-        ray's ``point_values`` entry.  Given with ``point_values`` and
-        ``point_ids``; the scores are the same with or without it.
-    point_values : torch.Tensor, shape (num_points,), optional
-        Value per sample point for ``max_values`` (the view mode: the
-        point's height above the lowest test point).
-    ray_lengths : torch.Tensor, shape (R,), optional
-        float32 length of each ray, in meters: ray ``r`` is traced to
-        ``ray_lengths[r]`` instead of *ray_length* (a sight line that ends
-        at its target).  Only with ``max_values`` and without *sub_rays*.
+        Whether to multiply by the cosine of incidence. Needs `surface_normals`.
+    max_values : (res**3,) float32 tensor, optional
+        Changed in place to the largest of its own value and the `point_values`
+        of the rays that add to the score of the voxel. Must be contiguous.
+    point_values : (P,) tensor, optional
+        Value of each test point for `max_values`. The view mode gives the
+        heights of the test points.
+    ray_lengths : (R,) float32 tensor, optional
+        Length of each ray, in place of `ray_length`, for rays that end at a
+        view target. Only with `max_values` and without `sub_rays`.
 
     Raises
     ------
     ValueError
-        If ``scores`` is not a contiguous float32 tensor (Warp would then
-        write into a copy), if ``point_ids`` is given with neither
-        ``point_weights`` nor ``surface_normals``, or if either of those
-        is given without ``point_ids``, or if ``occupancy`` is given
-        without ``surface_normals``, or *sub_rays* or *incidence* without
-        ``surface_normals``, or *skip* of another length, or if only one
-        of ``max_values`` and ``point_values`` is given, either without
-        ``point_ids``, or ``max_values`` is not a contiguous float32 tensor,
-        or *ray_lengths* is given without ``max_values``, with *sub_rays*
-        or with another length than R.
+        If an input is missing that another one needs, if `skip` or
+        `ray_lengths` has the wrong length, or if `scores` or `max_values` is
+        not a contiguous float32 tensor. No other length is checked, not even
+        that of `scores`.
+
+    Notes
+    -----
+    Each ray or sub-ray adds this weight, where θ is the angle between its
+    direction and the normal, and cos θ is left out without `incidence`:
+
+        patch_weights[patch] * point_weights[point] * cos θ / N
     """
     if ray_lengths is not None and max_values is None:
         raise ValueError("trace_and_score_dda: ray_lengths need max_values "
@@ -359,46 +397,41 @@ def trace_point_access_dda(
     skip: "torch.Tensor | None" = None,
     ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
-    """Trace rays until the first occupied voxel and add each ray's weight
-    to its sample point's accessible or blocked weight in ``access``.
+    """Add the weight of each ray to the open or blocked sum of its test point.
 
-    The grid and ray arguments are those of :func:`trace_and_score_dda`,
-    including the note on parallel CPU calls; voxels count under the same
-    front-face and skin rules.
+    Measures how much sun or sky reaches the test points past a building. A ray
+    is blocked by the first occupied voxel that can block its test surface, and
+    open if it meets none.
+
+    Parameters that are not listed are as in `trace_and_score_dda`.
 
     Parameters
     ----------
-    access : torch.Tensor, shape (2 * num_points,)
-        Flat contiguous float64, modified in place: the accessible weight
-        of each sample point, then the blocked weight of each.
-    occupancy : torch.Tensor, shape (resolution**3,) or (res, res, res)
-        The occupancy grid to evaluate (nonzero = occupied).
-    point_ids : torch.Tensor, shape (R,)
-        Sample-point index per ray, below ``access.numel() // 2``.
-    skin_occupancy : torch.Tensor, optional
-        The max volume the skin rule reads (whether a skin voxel has mass
-        behind it), as in scoring; default *occupancy*.  Pass the max volume
-        when *occupancy* is a carved envelope.
-    sub_rays : SkySubRays, optional
-        As in :func:`trace_and_score_dda`: a sub-ray the surface does not
-        face counts as neither accessible nor blocked.
-    incidence : bool, default False
-        As in :func:`trace_and_score_dda`.
-    skip : torch.Tensor, optional
-        uint8, one entry per traced thread (R, or R * sub_rays.count), as in
-        :func:`trace_and_score_dda`: a thread whose entry is nonzero is not
-        traced and adds to neither the accessible nor the blocked weight.
-    ray_lengths : torch.Tensor, shape (R,), optional
-        As in :func:`trace_and_score_dda`: ray ``r`` is traced to
-        ``ray_lengths[r]``, so an occupied voxel beyond it does not block.
+    access : (2 * P,) float64 tensor
+        Changed in place: the open weight of each test point, then the blocked
+        weight of each. Must be contiguous.
+    occupancy : (res**3,) or (res, res, res) tensor
+        The building to evaluate, nonzero where occupied.
+    skin_occupancy : tensor of the same shape, optional
+        The maximum volume. Needed if `occupancy` is already carved. Otherwise a
+        facade voxel left in front of carved mass would block its own test
+        surface. None means `occupancy`. It has no effect without
+        `surface_normals`.
+    ray_lengths : (R,) float32 tensor, optional
+        Length of each ray, in place of `ray_length`. Only without `sub_rays`.
 
     Raises
     ------
     ValueError
-        If ``access`` is not a contiguous float64 tensor of even length,
-        *incidence* is given without ``surface_normals``, *skip* has
-        another length or dtype, or *ray_lengths* is given with *sub_rays*
-        or with another length than R.
+        If an input is missing that another one needs, if `skip` or
+        `ray_lengths` has the wrong length, or if `access` is not a contiguous
+        float64 tensor of even length. The length of `access` is not compared
+        with the test points.
+
+    Notes
+    -----
+    Rays that `skip` leaves out are added to neither sum. The same holds for
+    sub-rays that the test surface does not face.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -446,41 +479,44 @@ def trace_min_bin_dda(
     cell_count: int = 0,
     ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
-    """Trace rays to their end and add each ray's weight to the histogram
-    entry of the smallest bin it crosses, in ``out``.
+    """Add the weight of each ray to the smallest bin that it crosses.
 
-    The arguments are those of :func:`trace_point_access_dda`, with
-    *bin_of_voxel* in place of the occupancy: a voxel is occupied when its
-    bin is below *bin_count* (:func:`view_curve.bins_of` gives such a grid).
-    Voxels count under the same front-face and skin rules.
+    Gives the open weight for every cutoff that the bins stand for, with one
+    pass over the rays. Voxels that are carved at the same cutoffs share a bin,
+    and those with the highest bin are carved first. A ray is therefore open
+    once the voxel with its smallest bin is carved. If the bins up to j remain,
+    the open weight is the sum of the bins after j and of the entry for the open
+    rays.
+
+    Parameters that are not listed are as in `trace_and_score_dda`.
 
     Parameters
     ----------
-    out : torch.Tensor, shape (bin_count + 1 + num_points + cell_count,)
-        Flat contiguous float64, modified in place: the weight of the rays
-        whose smallest bin is ``b`` at ``out[b]``, of those that cross no
-        occupied voxel at ``out[bin_count]``, then the accessible weight of
-        each sample point (the weight of its rays that cross none), then
-        the same weight per patch (*patch_ids* index these last entries).
-    bin_of_voxel : torch.Tensor, shape (resolution**3,) or (res, res, res)
-        int32 bin per voxel.
-    skin_occupancy : torch.Tensor, optional
-        The max volume the skin rule reads; default the voxels whose bin is
-        below *bin_count*.
-    cell_count : int
-        The number of per-patch entries at the end of ``out``; 0 for none.
-    ray_lengths : torch.Tensor, shape (R,), optional
-        As in :func:`trace_and_score_dda`: ray ``r`` is traced to
-        ``ray_lengths[r]``, so a voxel beyond it does not count.
+    out : (bin_count + 1 + P + cell_count,) float64 tensor
+        Changed in place. Must be contiguous. It holds, in this order:
+
+        - the weight of the rays per smallest bin;
+        - one entry for the rays that are open past all occupied voxels;
+        - the weight of these open rays per test point;
+        - the weight of these open rays per sky patch.
+    bin_of_voxel : (res**3,) or (res, res, res) int32 tensor
+        Bin of each voxel, from 0. `bin_count` or more means an empty voxel.
+    bin_count : int
+        Number of bins.
+    skin_occupancy : (res**3,) or (res, res, res) tensor, optional
+        The maximum volume. None means the voxels with a bin below
+        `bin_count`. It has no effect without `surface_normals`.
+    cell_count : int, default 0
+        Number of sky patches in `out`. 0 leaves out these entries.
+    ray_lengths : (R,) float32 tensor, optional
+        Length of each ray, in place of `ray_length`. Only without `sub_rays`.
 
     Raises
     ------
     ValueError
-        If ``out`` is not a contiguous float64 tensor of more than
-        ``bin_count + 1 + cell_count`` entries, *bin_of_voxel* is not int32,
-        *incidence* is given without ``surface_normals``, *skip* has
-        another length or dtype, or *ray_lengths* is given with *sub_rays*
-        or with another length than R.
+        If an input is missing that another one needs, if `skip` or
+        `ray_lengths` has the wrong length, if `out` is not a contiguous float64
+        tensor or is too short, or if `bin_of_voxel` is not int32.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -521,30 +557,22 @@ def trace_and_count_dda(
     surface_normals: "torch.Tensor | None" = None,
     occupancy: "torch.Tensor | None" = None,
 ) -> None:
-    """Trace rays with the Warp DDA kernel and add 1 to ``counts`` for every
-    voxel each ray visits, in place.
+    """Count the rays that cross each voxel.
 
-    The grid and ray arguments are the same as in
-    :func:`trace_and_score_dda`, including the note on parallel CPU calls.
+    For rays that all weigh the same, such as those to the positions of the sun.
+
+    Parameters that are not listed are as in `trace_and_score_dda`.
 
     Parameters
     ----------
-    counts : torch.Tensor, shape (resolution**3,)
-        Flat contiguous int32 hit-count volume, modified in place.
-    point_ids, surface_normals : optional
-        Per-ray sample-point index and per-point surface normal; when both
-        are given, voxels behind the ray's source surface are not counted.
-        ``point_ids`` alone is accepted and ignored.
-    occupancy : torch.Tensor, optional
-        Max volume occupancy; skin voxels with nothing behind them are
-        counted, as in :func:`trace_and_score_dda`.
+    counts : (res**3,) int32 tensor
+        Changed in place. Must be contiguous.
 
     Raises
     ------
     ValueError
-        If ``counts`` is not a contiguous int32 tensor, or
-        ``surface_normals`` is given without ``point_ids``, or ``occupancy``
-        without ``surface_normals``.
+        If `counts` is not a contiguous int32 tensor, or if `surface_normals` is
+        given without `point_ids`, or `occupancy` without `surface_normals`.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -580,47 +608,38 @@ def follow_mass_behind_skin_dda(
     skip: "torch.Tensor | None" = None,
     ray_lengths: "torch.Tensor | None" = None,
 ) -> torch.Tensor:
-    """Return *values* with every own-skin voxel raised to the value of the
-    voxel behind it.
+    """Return values in which the skin of a building follows the mass behind it.
 
-    A voxel the source surface's plane passes through is that surface's
-    skin.  When the skin voxel and the voxel behind it are both occupied,
-    the skin belongs to the mass behind the surface: its own rays do not count it, but it must not
-    outlast that mass.  So each skin voxel a ray visits takes the maximum
-    of its value and the value of the voxel behind it (counts: removed when
-    the mass behind is removed; scores: never below the mass behind).
+    A test surface on the maximum volume does not count its own outer voxels,
+    the skin. They would stay when the mass behind them is carved. Each of them
+    that a ray crosses therefore gets the value of the voxel behind it, if that
+    is larger. At a corner of two facades, the largest value counts.
 
-    The voxel behind a skin voxel is found by stepping from the skin
-    voxel's centre one cell length at a time against the surface normal,
-    up to three steps, until the voxel containing the stepped point lies
-    wholly behind the plane.
+    Parameters that are not listed are as in `trace_and_score_dda`. Give the
+    same rays that made the values.
 
     Parameters
     ----------
-    min_corner, scale, resolution, origins, ray_dirs, ray_length :
-        As in :func:`trace_and_count_dda`; pass the same rays.
-    point_ids : torch.Tensor, shape (R,)
-        Sample-point index per ray.
-    surface_normals : torch.Tensor, shape (num_points, 3)
-        Unit normal of each sample point's surface.
-    occupancy : torch.Tensor
-        Max volume occupancy, resolution**3 voxels (nonzero = occupied).
-    values : torch.Tensor, shape (resolution**3,)
-        Finished int32 counts or float32 scores; not modified.
-    patch_ids, sub_rays, skip, ray_lengths : optional
-        As in :func:`trace_and_score_dda`; pass the ones the scores were
-        traced with.  *patch_ids* is required with *sub_rays*.
+    occupancy : (res**3,) or (res, res, res) tensor
+        As in `trace_and_score_dda`. A skin voxel is only changed if it and the
+        voxel behind it are occupied.
+    values : (res**3,) int32 or float32 tensor
+        Finished counts or scores. Not changed.
+    patch_ids : (R,) tensor, optional
+        Only needed with `sub_rays`.
+    ray_lengths : (R,) float32 tensor, optional
+        Length of each ray, in place of `ray_length`. Only without `sub_rays`.
 
     Returns
     -------
-    torch.Tensor
-        A new flat tensor like *values*.
+    (res**3,) tensor
+        Same type as `values`. It can be read at once.
 
     Raises
     ------
     ValueError
-        If *values* is not int32 or float32, or *ray_lengths* is given with
-        *sub_rays* or with another length than R.
+        If `values` has another type, if an input is missing that another one
+        needs, or if `skip` or `ray_lengths` has the wrong length.
     """
     if values.dtype not in (torch.int32, torch.float32):
         raise ValueError("follow_mass_behind_skin_dda: values must be int32 or float32")
@@ -642,7 +661,8 @@ def follow_mass_behind_skin_dda(
                 wp.from_torch(values_in, dtype=wp_dtype), wp.from_torch(values_out, dtype=wp_dtype)],
         device=warp_device_name(origins.device),
     )
-    # Warp launches run on Warp's own CUDA stream; wait before torch reads.
+    # Warp has its own queue of work on the graphics card. PyTorch must wait
+    # until that is finished.
     if origins.is_cuda:
         torch.cuda.synchronize()
     return values_out
@@ -658,34 +678,38 @@ def mesh_blocks_rays(
     min_hit: float = 1e-3,
     ray_lengths: "torch.Tensor | None" = None,
 ) -> torch.Tensor:
-    """Which rays hit the context or terrain mesh within *max_t*.
+    """Return which rays a mesh blocks.
 
     Parameters
     ----------
-    blocking : context_geometry.BlockingMesh
-        The context and terrain meshes, in the frame of *origins*.
-    origins, directions : torch.Tensor, shape (R, 3)
-        Ray start points (the test points) and unit directions.
-    point_ids : torch.Tensor, shape (R,)
-        Test point of each ray, an index into *surface_normals*.
-    surface_normals : torch.Tensor, shape (P, 3)
-        Outward unit normal of each test point.  Each ray starts
-        *origin_offset* off its test surface along it, and hits closer than
-        *min_hit* are ignored, so a test surface lying on a context face
-        (a neighbour's facade) is not blocked by that face.
-    ray_lengths : torch.Tensor, shape (R,), optional
-        float32 length of each ray, in meters from its moved start: ray
-        ``r`` is tested to ``ray_lengths[r]`` instead of *max_t*.
+    blocking : BlockingMesh
+        The context and terrain, or the view targets.
+    origins, directions : (R, 3) tensors
+        Test point and direction of each ray.
+    point_ids : (R,) tensor
+        Test point of each ray, as a row of `surface_normals`.
+    surface_normals : (P, 3) tensor
+        Normal of each test point, pointing outwards.
+    max_t : float
+        Length of all rays, from their start after `origin_offset`.
+    origin_offset : float, default 0.01
+        Distance from the test point to the start of its rays, along the normal.
+    min_hit : float, default 0.001
+        Hits closer than this to the start are ignored. Together with
+        `origin_offset`, this keeps a test surface on a facade of the context
+        from being blocked by that facade.
+    ray_lengths : (R,) float32 tensor, optional
+        Length of each ray, in place of `max_t`.
 
     Returns
     -------
-    torch.Tensor
-        (R,) bool on the device of *origins*, True where the ray is blocked.
+    (R,) bool tensor
+        True if the ray is blocked.
 
     Raises
     ------
     ValueError
-        If *ray_lengths* has another length than R.
+        If `ray_lengths` has the wrong length or is on another device.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -712,20 +736,37 @@ def mesh_blocks_rays(
     return blocked.bool()
 
 
-# Sub-rays per launch of the context test, about: keeps each launch well under
-# the time limit of a GPU's display watchdog.
+# About 16 million sub-rays per launch. A graphics card that also drives a
+# display stops a launch that takes too long.
 _SUB_RAYS_PER_MESH_LAUNCH = 1 << 24
 
 
 class SkySubRayBlocking(NamedTuple):
-    """What the band obstacles, the context and the terrain block of the sky sub-rays (:func:`mesh_blocks_sky_sub_rays`)."""
-    status: torch.Tensor                   # (R * count,) uint8: 0 free, 1 blocked, 2 the surface faces away
-    rays_of_point: torch.Tensor            # (P,) int32 sub-rays each point faces
-    blocked_of_point: torch.Tensor         # (P,) int32 of them blocked, those behind obstacles included
-    weight_of_point: torch.Tensor          # (P,) float64 their weight
-    blocked_weight_of_point: torch.Tensor  # (P,) float64 weight of the blocked ones, obstacles included
-    obstacle_of_point: torch.Tensor        # (P,) int32 of them behind an obstacle
-    obstacle_weight_of_point: torch.Tensor  # (P,) float64 weight of those behind an obstacle
+    """Result of `mesh_blocks_sky_sub_rays`.
+
+    A sub-ray can be blocked by a far obstacle, by land or by the context and
+    terrain.
+
+    Attributes
+    ----------
+    status : (R * N,) uint8 tensor
+        0 if the sub-ray is free, 1 if it is blocked, 2 if the test surface does
+        not face it. The order is described in `SkySubRays`.
+    rays_of_point, weight_of_point : (P,) int32 and float64 tensors
+        Number and weight of the sub-rays that the surface faces.
+    blocked_of_point, blocked_weight_of_point : (P,) tensors, same types
+        The blocked ones among them.
+    obstacle_of_point, obstacle_weight_of_point : (P,) tensors, same types
+        Those behind a far obstacle, also if the context would block them too.
+        The blocked ones include them.
+    """
+    status: torch.Tensor
+    rays_of_point: torch.Tensor
+    blocked_of_point: torch.Tensor
+    weight_of_point: torch.Tensor
+    blocked_weight_of_point: torch.Tensor
+    obstacle_of_point: torch.Tensor
+    obstacle_weight_of_point: torch.Tensor
 
 
 def mesh_blocks_sky_sub_rays(
@@ -744,26 +785,42 @@ def mesh_blocks_sky_sub_rays(
     ground: "tuple[torch.Tensor, torch.Tensor] | None" = None,
     obstacles=None,
 ) -> SkySubRayBlocking:
-    """:func:`mesh_blocks_rays` for the sky sub-rays of *sub_rays*.
+    """Find which sub-rays to the sky are blocked, and add up their weights.
 
-    Each ray of *origins*, *patch_ids* and *point_ids* stands for
-    ``sub_rays.count`` sub-rays, tested one thread each in launches of
-    about 16 million.  Returns each sub-ray's status and, per test point,
-    how many sub-rays it faces and their weight (``patch_weights[patch] /
-    count``, times *point_weights* when given, times cos θ to the point's
-    normal with *incidence*), and how much of that the mesh blocks.
+    Parameters that are not listed are as in `mesh_blocks_rays`. At least one of
+    `blocking`, `ground` and `obstacles` must be given.
 
-    *ground* is ``(reach_m, level)`` per patch, float32, for the view
-    regions: a sub-ray that goes down and reaches the level closer than
-    the reach (in plan) lands on land; a reach of 0 means the region has
-    no start.  Such a sub-ray has status 1 and counts as blocked.
+    Parameters
+    ----------
+    blocking : BlockingMesh or None
+        Context and terrain.
+    patch_ids : (R,) tensor
+        Sky patch of each ray.
+    sub_rays : SkySubRays
+        Division of the rays into sub-rays.
+    patch_weights : (V,) tensor
+        Weight of each sky patch.
+    point_weights : (P,) tensor, optional
+        Factor for each test point.
+    incidence : bool, default False
+        Whether to multiply the weights by the cosine of incidence.
+    ground : tuple of two (V,) float32 tensors, optional
+        For view regions that begin at some distance, such as the sea behind a
+        coast. The first tensor is that horizontal distance per view cell, or 0
+        if there is none. The second is the height of the land before it, in the
+        frame of `origins`. A sub-ray that comes down to this height within the
+        distance is blocked by land.
+    obstacles : ObstacleTable, optional
+        Far obstacles, such as mountains, as a table of directions.
 
-    *obstacles* is the table of the band obstacles
-    (``sky_obstacles.ObstacleTable``): a sub-ray whose direction lies behind
-    one has status 1 and counts as blocked, before the ground rule and the
-    mesh are tried, and its count and weight go to ``obstacle_of_point`` and
-    ``obstacle_weight_of_point`` as well.  *blocking* may be None when
-    *ground* or *obstacles* is given.
+    Returns
+    -------
+    SkySubRayBlocking
+
+    Raises
+    ------
+    ValueError
+        If `blocking`, `ground` and `obstacles` are all None.
     """
     if blocking is None and ground is None and obstacles is None:
         raise ValueError("mesh_blocks_sky_sub_rays needs a blocking mesh, a ground or obstacles")
@@ -787,14 +844,14 @@ def mesh_blocks_sky_sub_rays(
     use_mesh, mesh_id = (0, wp.uint64(0)) if blocking is None else (1, blocking.mesh.id)
     if ground is not None:
         use_ground = 1
-        ground_tensors = [g.to(device).contiguous().float() for g in ground]   # kept alive for the launches
+        ground_tensors = [g.to(device).contiguous().float() for g in ground]
         ground_reach, ground_level = (wp.from_torch(g) for g in ground_tensors)
     else:
         use_ground = 0
         ground_reach, ground_level = (wp.zeros(1, dtype=float, device=device_str) for _ in range(2))
     if obstacles is not None:
         use_obstacles = 1
-        obstacle_tensor = obstacles.cells.to(device).contiguous()   # kept alive for the launches
+        obstacle_tensor = obstacles.cells.to(device).contiguous()
         obstacle_cells = wp.from_torch(obstacle_tensor, dtype=wp.uint8)
         north_rad = float(np.radians(obstacles.north_deg))
     else:
@@ -826,11 +883,20 @@ def mesh_blocks_sky_sub_rays(
 
 
 def sky_sub_ray_directions(point_ids: torch.Tensor, patch_ids: torch.Tensor, sub_rays: SkySubRays) -> torch.Tensor:
-    """The (R * count, 3) float32 sub-ray directions the kernels trace for these rays, on their device.
+    """Return the directions of the sub-rays, as the kernels calculate them.
 
-    The same directions as :func:`sky_patches.sub_ray_directions`, computed
-    by the kernels' own function (float32).  Includes the sub-rays the
-    surface does not face.
+    Parameters
+    ----------
+    point_ids, patch_ids : (R,) tensors
+        Test point and sky patch of each ray.
+    sub_rays : SkySubRays
+        Division of the rays into sub-rays.
+
+    Returns
+    -------
+    (R * N, 3) float32 tensor
+        In the order described in `SkySubRays`. Also contains the sub-rays that
+        the test surface does not face.
     """
     num_rays = point_ids.shape[0]
     directions = torch.zeros((num_rays * sub_rays.count, 3), dtype=torch.float32, device=point_ids.device)
@@ -858,36 +924,41 @@ def generate_sky_patch_rays(
     device: torch.device,
     facing_margin: float = 0.0,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """One ray per (sample point, sky patch) pair whose patch the surface faces.
-
-    A ray is kept only where dot(normal, patch direction) > -facing_margin:
-    with the default 0, where the surface faces the patch centre; with sky
-    sub-rays, :func:`sky_patches.patch_facing_margin` keeps every patch the
-    surface faces in part.
-
-    The rays are ordered by patch, then by sample point, so the threads that
-    run together trace one direction from neighbouring points and visit
-    nearby voxels; on the GPU this keeps the voxel arrays in the cache (on
-    the District example, tracing took a quarter of the time it took with
-    the rays ordered by point).
+    """Make a ray from each test point to each sky patch its surface faces.
 
     Parameters
     ----------
-    pts, norms : np.ndarray (P, 3)
-        Sample points and their outward unit normals.
-    patch_dirs : torch.Tensor (V, 3)
-        Unit directions of the sky patches.
+    pts, norms : (P, 3) arrays
+        Test points and their normals, pointing outwards. A normal of zero needs
+        a `facing_margin` above 0 to keep any patch.
+    patch_dirs : (V, 3) tensor
+        Direction of the centre of each sky patch.
     device : torch.device
-        Device for the returned tensors.
-    facing_margin : float
-        See above; 0 or more.
+        Device of the results.
+    facing_margin : float, default 0.0
+        A patch is kept if the dot product of its direction and the normal is
+        above minus this value. 0 keeps the patches whose centre is in front of
+        the surface. The value of `patch_facing_margin` also keeps those that
+        are only partly in front, which sub-rays need.
 
     Returns
     -------
-    origins : (R, 3)      ray start points (the sample points)
-    ray_dirs : (R, 3)     unit ray directions
-    patch_ids : (R,)      sky patch index of each ray
-    point_idx : (R,)      sample point index of each ray
+    origins, ray_dirs : (R, 3) float32 tensors
+        Test point and direction of each ray.
+    patch_ids, point_idx : (R,) int64 tensors
+        Sky patch and test point of each ray.
+
+    Raises
+    ------
+    ValueError
+        If the arrays do not have the shape (P, 3).
+
+    Notes
+    -----
+    The rays are ordered by patch and then by test point. Rays that are traced
+    together are then nearly the same and visit nearby voxels, which the
+    graphics card finds in its cache. In a model of a district with one ray per
+    patch, this took a quarter of the time of rays ordered by test point.
     """
     if pts.ndim != 2 or pts.shape[1] != 3:
         raise ValueError(f"pts must be Nx3, got {pts.shape}")
@@ -898,7 +969,6 @@ def generate_sky_patch_rays(
     normal_vecs = torch.from_numpy(norms.astype(np.float32)).to(device)
     sky_vectors = patch_dirs.to(dtype=torch.float32, device=device)
 
-    # (patch, point) pairs in patch-major order: see the docstring.
     patch_ids, point_idx = torch.nonzero(sky_vectors @ normal_vecs.t() > -float(facing_margin), as_tuple=True)
     return point_coords[point_idx], sky_vectors[patch_ids], patch_ids, point_idx
 
@@ -909,28 +979,30 @@ def generate_sun_rays(
     device: torch.device,
     return_point_idx: bool = False,
 ):
-    """
-    Build one ray per (sample point, sun direction) pair that the surface
-    faces, i.e. where dot(normal, sun direction) > 0.
+    """Make a ray from each test point to each sun position its surface faces.
 
-    Args:
-      points_3d:    (P,3) NumPy array of sample points on the surface.
-      point_normals:(P,3) NumPy array of normals at each sample point.
-      sun_directions:(S,3) NumPy array of unit vectors pointing toward the
-                     sun.  They are used as ray directions unchanged, so
-                     they must be unit length for ray_length to be a distance.
-      device:       Torch device for the returned tensors.
-      return_point_idx: also return the source sample-point index per ray.
+    Parameters
+    ----------
+    points_3d, point_normals : (P, 3) arrays
+        Test points and their normals, pointing outwards.
+    sun_directions : (S, 3) array
+        Unit vectors towards the S positions of the sun.
+    device : torch.device
+        Device of the results.
+    return_point_idx : bool, default False
+        Whether to return the test point of each ray too.
 
-    Returns:
-      ray_origins:   (R,3) float32 tensor of ray start points.
-      ray_directions:(R,3) float32 tensor of ray direction vectors.
-      point_idx:     (R,) int64 source sample-point index per ray, only when
-                     return_point_idx is True.
+    Returns
+    -------
+    ray_origins, ray_directions : (R, 3) float32 tensors
+        Test point and direction of each ray, ordered by test point.
+    idx_pts : (R,) int64 tensor
+        Test point of each ray. Only with `return_point_idx`.
 
-    Raises:
-      ValueError: if the arrays are not (N,3) or the normals do not match
-                  the points.
+    Raises
+    ------
+    ValueError
+        If an array has the wrong shape.
     """
     if points_3d.ndim != 2 or points_3d.shape[1] != 3:
         raise ValueError(f"points_3d must be Nx3, got {points_3d.shape}")
@@ -942,14 +1014,14 @@ def generate_sun_rays(
     norms_tensor = torch.from_numpy(point_normals.astype(np.float32)).to(device)
     suns_tensor  = torch.from_numpy(sun_directions.astype(np.float32)).to(device)
 
-    dot_ps = norms_tensor @ suns_tensor.t()  # (P, S)
+    dot_ps = norms_tensor @ suns_tensor.t()
 
     facing_mask = dot_ps > 0.0
 
     idx_pts, idx_suns = torch.nonzero(facing_mask, as_tuple=True)
 
-    ray_origins    = pts_tensor[idx_pts]    # (R,3)
-    ray_directions = suns_tensor[idx_suns]  # (R,3)
+    ray_origins    = pts_tensor[idx_pts]
+    ray_directions = suns_tensor[idx_suns]
 
     if return_point_idx:
         return ray_origins, ray_directions, idx_pts
@@ -961,29 +1033,22 @@ def auto_batch_size(
     vram_fraction: float = 0.6,
     fallback: int = 300_000,
 ) -> int:
-    """Choose a ray batch size from the free GPU memory.
-
-    The budget is ``vram_fraction`` of free VRAM (video memory).  The fused
-    DDA kernels accumulate into the voxel grid and keep no hit lists, so a
-    batch only adds its slice of the ray inputs: 96 bytes per ray (see the
-    comment in the code).  The result is at least 10,000 and at most
-    5,000,000 rays.
-
-    Returns ``fallback`` on CPU or if VRAM cannot be queried.
+    """Return how many rays to trace in one launch.
 
     Parameters
     ----------
     device : torch.device
-        Target compute device.
-    vram_fraction : float
-        Fraction of free VRAM to budget for ray tracing (default 0.6).
-    fallback : int
-        Batch size when VRAM cannot be queried (default 300K).
+    vram_fraction : float, default 0.6
+        Share of the free memory of the graphics card to use.
+    fallback : int, default 300_000
+        Result on the CPU, or if the free memory cannot be read.
 
     Returns
     -------
     int
-        Recommended ray batch size.
+        From 10,000 to 5,000,000 on a graphics card. If the rays are split, this
+        is the number of sub-rays.
+
     """
     if device.type != "cuda":
         return fallback
@@ -995,9 +1060,9 @@ def auto_batch_size(
 
     budget_bytes = int(free * vram_fraction)
 
-    # Per ray: origin and direction (2 x 12 bytes), patch id and point id
-    # (2 x 8 bytes, int64) = 40 bytes, rounded up to 48; doubled for the
-    # copies made when a slice is not contiguous or needs int32 ids.
+    # A ray takes 24 bytes for its start and direction, and 16 for the numbers
+    # of its patch and test point. The 40 bytes are rounded up to 48, and
+    # doubled for the copies that Warp can need.
     bytes_per_ray = 96
     batch = min(max(budget_bytes // bytes_per_ray, 10_000), 5_000_000)
 
