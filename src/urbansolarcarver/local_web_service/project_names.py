@@ -62,6 +62,14 @@ def validate_project_name(name: str) -> str:
     return stripped_name
 
 
+def is_project_name(name: str) -> bool:
+    """Whether a project may have exactly this name, with no space at either end."""
+    try:
+        return validate_project_name(name) == name
+    except ProjectError:
+        return False
+
+
 def with_joined_accents(name: str) -> str:
     """The name with each accented letter as one character. A computer may store it as two, the letter and its accent."""
     return unicodedata.normalize("NFC", name)

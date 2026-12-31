@@ -186,6 +186,12 @@ function ProjectsFolderLine({ projectsFolder, choosing, change, leftBehind, move
         {projectsFolder.can_change && <button type="button" className="link-button" disabled={choosing} onClick={onChooseFolder}>{messages.changeFolder}</button>}
       </div>
       {!projectsFolder.can_change && <p className="start-hint">{messages.folderChangesOnceRunEnds}</p>}
+      {projectsFolder.folders_not_listed.length > 0 && (
+        <p className="start-hint">
+          {messages.foldersNotListed(projectsFolder.folders_not_listed.length, projectsFolder.folders_not_listed.map((name) => `"${name}"`).join(", "))}
+          {messages.projectNameInvalid}
+        </p>
+      )}
       {leftBehind !== null && (
         <p className="start-hint">
           {messages.projectsStayInFolder(leftBehind.count, leftBehind.folder)}{" "}

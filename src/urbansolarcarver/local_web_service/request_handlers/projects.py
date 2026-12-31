@@ -87,7 +87,9 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.get("/projects-folder")
     def projects_folder() -> ProjectsFolderReply:
-        return ProjectsFolderReply(path=str(folder_in_use.store.projects_folder), source=folder_in_use.source, can_change=folder_in_use.can_change())
+        store = folder_in_use.store
+        return ProjectsFolderReply(path=str(store.projects_folder), source=folder_in_use.source, can_change=folder_in_use.can_change(),
+                                   folders_not_listed=store.folders_not_listed())
 
     @router.post("/projects-folder/choose", responses={409: _RUN_ACTIVE_OR_OTHER_CONFLICT, 422: ERROR_RESPONSES[422]})
     def choose_projects_folder() -> ProjectsFolderChoiceReply:

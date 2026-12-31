@@ -95,7 +95,7 @@ Each change is saved as it is made; nothing is required but the way in, before t
 Each project in the list, and the project name in the top bar, has a menu:
 
 - **Open folder** opens the project's folder in Explorer (Finder, or the file manager on Linux) on this computer. It works during a run.
-- **Rename** asks for a new name, checked by the same rule as a new project's name, and renames the folder. You can also rename or copy a project folder in the file manager: the folder's name is the project's name, and a copy is a project of its own. A folder with a name that a project may not have is not listed.
+- **Rename** asks for a new name, checked by the same rule as a new project's name, and renames the folder. You can also rename or copy a project folder in the file manager: the folder's name is the project's name, and a copy is a project of its own. A folder with a name that a project may not have, such as "Plot, version 2.1" with its comma and dot, is not listed: a line under the projects folder names it and says which names are allowed.
 - **Delete** names the project and its folder and asks you to type the project name to confirm.
 - **Reset to the example** (projects made from an example) replaces the project's inputs, settings and results with a fresh copy of the example, after a confirmation. The project keeps its name.
 
