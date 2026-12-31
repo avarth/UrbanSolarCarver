@@ -54,8 +54,8 @@ voxels are called the skin. They would block every ray that starts at the
 facade, so they are not counted. The skin is corrected afterwards: a skin voxel
 that a ray crosses gets the count or score of the voxel behind it, if that is
 larger. Otherwise the skin would stay when that mass is carved. An occupied
-voxel in the plane with no mass behind it belongs to something else, so it is
-counted.
+voxel in the plane with no mass behind it belongs to something else than the
+building of the test surface, so it is counted.
 
 Sun, sky or view that the context or the terrain blocks is lost whatever is
 built. Far obstacles, such as mountains, block the sun and sky in the same way.
@@ -860,8 +860,8 @@ def carve_with_sky_patch_rays(
         `view_cells`. Each ray ends just before its target, whatever
         `ray_length` says.
     target_blocking_mesh : BlockingMesh, optional
-        The target surfaces, because a target can hide its own back. Only with
-        `view_targets`.
+        The target surfaces, because a target can hide its own back or another
+        target. Only with `view_targets`.
 
     Returns
     -------

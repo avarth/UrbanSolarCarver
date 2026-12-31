@@ -1,16 +1,20 @@
 """Measure how much sun or sky still reaches the test points past a building.
 
-The performance of a criterion is the share of the sun or sky on its test
-surfaces that remains when the building stands. It is found by tracing rays from
-the test points to the sky through the voxels of the building.
+A criterion is one carving pass, with its own mode and test surfaces. Its
+performance is the share of the sun or sky on these surfaces that remains when
+the building stands. It is found by tracing rays from the test points to the sky
+through the voxels of the building.
 
 A measure also stores which rays the context, the terrain and the far obstacles
-block. It therefore needs no mesh, and the thresholding stage can use it for any
-set of voxels.
+block. It therefore needs no mesh. The thresholding, which decides later which
+voxels are carved, can use it for any set of voxels.
 
-The points, rays and weights are those of `solar_check` with the settings of the
-run. The carving can weigh them differently. For example, the setting
-`edge_taper` changes the weight of a test point there, but not here.
+The performance uses the metrics of `solar_check`, the simulation of sun and sky
+at the test points. A metric is the quantity measured for a mode, such as solar
+energy or the sky component. The points, rays and weights are also those of
+`solar_check` with the settings of the run. The carving can weigh them
+differently. For example, `edge_taper` lowers the weight of test points near an
+edge there, but not here.
 
 Contents
 --------
@@ -34,9 +38,15 @@ angle between the ray and the normal of the test surface:
 
     open weight = sum of (value of the patch / N * cos θ)
 
+The value of a patch is what it contributes to the metric. It comes from
+`performance_patch_values`.
+
 The performance is the sum of the open weights of all test points, divided by
 the same sum on the empty site. The empty site has no building, but it keeps the
 context, the terrain and the far obstacles.
+
+A cutoff is a score: the thresholding removes the voxels that score higher.
+Different cutoffs can therefore leave different buildings.
 """
 
 from __future__ import annotations
@@ -76,9 +86,11 @@ class PerformanceMeasure:
     skip_bits : uint8 array or None
         1 for each ray that is not traced, because it is blocked or because the
         test surface does not face it. Packed with `np.packbits`, in the order
-        of the rays from `_rays`, or of their sub-rays. None if nothing can
-        block a ray.
+        of the rays from `_rays`, or of their sub-rays. None if there is no
+        context, terrain or far obstacle. The tracing then leaves out by itself
+        the sub-rays that the surface does not face.
     ray_length : float
+        Length of all rays.
     rays_per_patch : int
         1, or the number of sub-rays per patch.
     origin : (3,) float64 array
@@ -192,10 +204,11 @@ class PerformanceMeasure:
 
     def open_curve(self, bin_of_voxel, bin_count: int, device=None,
                    progress: Callable[[float], None] | None = None) -> np.ndarray:
-        """Return the weight of the rays by the smallest bin that they cross.
+        """Return the weight of the rays by the smallest bin that blocks them.
 
-        One pass over the rays gives the open weight for every cutoff that the
-        bins stand for.
+        Gives the open weight for many cutoffs with one pass over the rays. The
+        cutoffs are numbered from the lowest, from 0. The bin of a voxel is the
+        number of the first cutoff that keeps it.
 
         Parameters
         ----------
@@ -324,10 +337,11 @@ def performance_patch_values(mode: str, settings, patch_weights: np.ndarray) -> 
 
     Notes
     -----
-    For daylight and radiative cooling, the carving leaves out the cosine of
-    incidence and divides the weights by their sum. For radiative cooling, it
-    also multiplies each patch by the sine of its altitude. It can leave out the
-    lowest patches (`min_sky_elevation_deg`), which the metric counts.
+    For daylight and radiative cooling, the weights of the carving do not fit
+    the metric, so the values are computed here. The carving leaves out the
+    cosine of incidence and divides the weights by their sum. For radiative
+    cooling, the carving also multiplies each patch by the sine of its altitude,
+    and can leave out the lowest patches (`min_sky_elevation_deg`).
     """
     if mode not in ("irradiance", "benefit", "daylight", "radiative_cooling"):
         raise ValueError(f"performance measure: mode '{mode}' does not weigh the sky patches")
@@ -373,8 +387,8 @@ def build_performance_measure(*, mode, settings, points, normals, patch_weights,
     mode : {'irradiance', 'benefit', 'daylight', 'radiative_cooling'}
     settings : PreprocessingSettings
     points, normals : (P, 3) arrays
-        All test points and their normals, pointing outwards. Also those to
-        which `edge_taper` gives no weight.
+        All test points and their normals, pointing outwards, also points with
+        weight 0 from `edge_taper`.
     patch_weights : (145,) array
         Weights of the carving, see `performance_patch_values`.
     blocking_mesh : BlockingMesh or None
@@ -383,10 +397,11 @@ def build_performance_measure(*, mode, settings, points, normals, patch_weights,
     obstacles : ObstacleTable or None
         Far obstacles.
     skin_mass : (res, res, res) array or tensor
-        Solid mass before the carving, nonzero where solid. This is the maximum
-        volume without the columns that the context takes, plus the voxels
-        inside the context and below the ground. The carving must have used the
-        same for the skin of its test surfaces.
+        All solid mass before the carving, nonzero where solid: the maximum
+        volume, the context and the ground. Columns of the maximum volume that
+        contain context are left out. The array decides whether there is mass
+        behind a skin voxel (see the Background of carving.py), so it must be
+        the one that the carving used.
     origin : (3,) array
         Lower corner of the grid.
     extent : float

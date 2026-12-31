@@ -79,7 +79,8 @@ def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_s
         # Marching cubes makes some faces of zero area. cleanup_mesh removes
         # them, which leaves gaps unless the vertices have been merged before.
         raw_mesh.merge_vertices()
-        # The full repair is skipped if every edge has exactly two faces.
+        # If every edge has exactly two faces, the mesh is closed and needs only
+        # the light cleaning (see `cleanup_mesh`).
         light = bool(raw_mesh.is_watertight)
         filtered_mesh = cleanup_mesh(raw_mesh, settings.min_face_count, light=light)
         iters = int(settings.smooth_iters)
@@ -135,8 +136,9 @@ def prune_voxels_morph(
     ----------
     voxels : (D, D, D) torch.Tensor
     min_voxels : int
-        Parts with fewer voxels are removed. This is done first, so a part
-        that loses stray voxels can end up smaller.
+        Parts with fewer voxels are removed. This is done before the stray
+        voxels are removed, so a part that remains can end with fewer than
+        `min_voxels`.
 
     Returns
     -------
@@ -266,8 +268,9 @@ def _voxel_presmooth(field_bool: np.ndarray) -> np.ndarray:
     Returns
     -------
     (X, Y, Z) float32 array
-        In voxels. The surface is where the field has a certain value, the
-        level. Smoothing moves it away from 0, so the caller chooses the level.
+        In voxels. Before smoothing, the surface is where the field is 0.
+        Smoothing lowers the values in thin parts, so the caller must choose
+        another value, called the level.
 
     Notes
     -----
@@ -354,8 +357,8 @@ def polish_mesh_taubin(mesh: trimesh.Trimesh, iters: int = 2) -> trimesh.Trimesh
     ----------
     mesh : trimesh.Trimesh
     iters : int
-        Number of single steps, at most 6. An even number keeps the volume
-        better, because every second step undoes the shrinking of the one
+        Number of single steps. More than 6 count as 6. An even number keeps the
+        volume better, because every second step undoes the shrinking of the one
         before. With 0 or less, the mesh stays as it is.
 
     Returns
@@ -373,9 +376,9 @@ def polish_mesh_taubin(mesh: trimesh.Trimesh, iters: int = 2) -> trimesh.Trimesh
 
         v <- v - nu * L(v)
 
-    L(v) is the mean position of the neighbours of v, minus v, for a mesh
-    without holes. lambda is 0.28 and nu is 0.31. The source of these two
-    values is not documented.
+    L(v) is the mean position of the neighbours of v, minus v. At the edge of a
+    hole, trimesh leaves out one neighbour. lambda is 0.28 and nu is 0.31. The
+    source of these two values is not documented.
     """
     if iters <= 0 or len(mesh.vertices) == 0:
         return mesh
@@ -526,8 +529,9 @@ def mesh_from_voxels_smoothed(
     """Return a smooth mesh of a voxel grid.
 
     Draws triangles where the smoothed distance field of `_voxel_presmooth`
-    crosses a chosen level (marching cubes). The level keeps the number of
-    voxel centres inside (see `_volume_matched_threshold`).
+    crosses a chosen level (marching cubes). The level is chosen so that as many
+    voxel centres lie inside the surface as there are occupied voxels (see
+    `_volume_matched_threshold`).
 
     Parameters
     ----------
@@ -566,7 +570,8 @@ def mesh_from_voxels_smoothed(
     # equal to the highest one.
     iso = float(np.clip(iso, lo + 1e-6 * max(abs(lo), 1.0), hi - 1e-6 * max(abs(hi), 1.0)))
 
-    # matrix_to_marching_cubes of trimesh would turn the field into 0 and 1.
+    # matrix_to_marching_cubes of trimesh is not used, because it turns the
+    # field into 0 and 1 and so loses the smoothing.
     from skimage import measure
     verts, faces, _normals, _values = measure.marching_cubes(
         padded, level=iso, spacing=(s, s, s),

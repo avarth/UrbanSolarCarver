@@ -22,8 +22,9 @@ from .room_simulation import _conditioned_weights, _free_running_weights
 from .window_sun import _shading_factors, _summed_gains, _window_gains, sun_up_hours
 
 SCHEMA_VERSION = 2
-# Version 2 files of 30 and 31 October 2026 can also hold rooms per facade
-# direction (hourly.directions). The reader ignores them.
+# Versions 1 and 2 hold the same two series. Version 2 files of 30 and 31
+# October 2026 can also hold series for one room per facade direction
+# (hourly.directions). The reader ignores these.
 READABLE_SCHEMA_VERSIONS = (1, 2)
 
 
@@ -175,7 +176,8 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
     """Return the weights of one room and the results of its simulated year.
 
     `arch` is a room from `expand_shoebox`. `outdoor_temperature` is a function
-    that returns the hourly series.
+    that returns the hourly series. It is called after most checks of the room,
+    so that most errors are found before the weather file is read.
 
     Returns
     -------
@@ -297,8 +299,10 @@ def generate_simulated_weights(
     """Calculate the weights of a room and write them to a file.
 
     The solar gains of the windows are computed from the weather file. The room
-    is simulated over the year, and the effect of the gain of each hour is
-    attributed to that hour.
+    is simulated over the year. Each hour gets two values from 0 to 1, for one
+    more watt-hour of sun in that hour. `benefit` is the heating or underheating
+    that it saves, and `harm` the cooling or overheating that it adds. Effects
+    in later hours count too.
 
     Parameters
     ----------
@@ -329,14 +333,14 @@ def generate_simulated_weights(
         W/m².
     eps : float
         Change of the solar gain in W for a heated and cooled room. A
-        free-running room always takes 10 W.
+        free-running room always takes 10 W (see `attribute_free_running`).
     progress : callable, optional
         Called about 20 times with the share of the calculation that is done. It
         can get 1 more than once. Only the last call comes after the files are
         written.
     site : SiteLocation, optional
-        Location that places the sun. None takes that of the weather file. The
-        weather is always that of the file.
+        Location for which the position of the sun is computed. None means that
+        of the weather file. The weather is always that of the file.
 
     Returns
     -------

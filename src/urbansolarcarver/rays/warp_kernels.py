@@ -44,14 +44,16 @@ These names mean the same in every function:
 - `mesh_id`: number under which Warp knows a triangle mesh.
 - `max_t`: length of a ray.
 - `origin_offset`: distance from the test point to the start of its rays, along
-  the normal.
+  the normal. Only for rays against a mesh. With `min_hit`, it keeps a test
+  surface that lies on a face of the context from being blocked by that face.
 - `min_hit`: crossings closer than this to the start of a ray are ignored.
 
-Shapes are given with P for test points, R for rays, V for sky patches and
-N for other lists. Flags are 0 or 1. An array that is switched off
-by its flag can be a placeholder with one element. All
-coordinates of a launch are in the same frame, usually a local one, because
-float32 is too coarse for survey coordinates.
+Shapes are given with P for test points, R for rays, V for sky patches and N for
+other lists. In the view mode, V stands for the view cells, or for the samples
+on the view targets. Flags are 0 or 1. An array that is switched off by its flag
+can be a placeholder with one element. All coordinates of a launch are in the
+same frame, usually a local one, because float32 is too coarse for survey
+coordinates.
 
 Threads that change the same array element use `wp.atomic_add` or
 `wp.atomic_max`. This is safe on
@@ -61,16 +63,19 @@ them needs its own output array.
 
 Background
 ----------
-A test point lies on a surface whose sun or sky is protected, called the test
-surface. The maximum volume is the grid of voxels from which mass is carved.
+The Background of carving.py explains the terms of the project, such as context,
+sky patch, sub-ray and view cell. A test point lies on a test surface, whose
+sun, sky or view is protected. The maximum volume is everything that could be
+built on the site, before carving. It is stored as the occupied voxels of a
+grid.
 
 A test surface can be a facade of the maximum volume. The plane of the surface
 then passes through the outer voxels of its own building, which are called its
 skin. They would block every ray that starts there. A voxel therefore counts as
 an obstruction only if it lies completely in front of the plane. The one
 exception is an occupied skin voxel with no mass behind it. The building of the
-test surface is then not part of the maximum volume, so the voxel belongs to
-something else.
+test surface is then in neither the maximum volume nor the context. The voxel
+belongs to something else, and blocks rays like a voxel in front of the plane.
 
 References
 ----------
@@ -200,8 +205,8 @@ if _warp_available:
         step_x, step_y, step_z : int
             Change of the index at a step, 1 or -1.
         t_max_x, t_max_y, t_max_z : float
-            Distance from the origin of the ray to the next voxel face across
-            the axis, in metres.
+            Distance from the origin of the ray to the next voxel face
+            perpendicular to the axis, in metres.
         t_delta_x, t_delta_y, t_delta_z : float
             Distance along the ray between two such faces, in metres.
         """
@@ -246,8 +251,10 @@ if _warp_available:
             t1 = (lo - o) / d
             t2 = (hi - o) / d
 
-        The ray is in the cube from the largest of the three entries (`t_near`)
-        to the smallest of the three exits (`t_far`).
+        The smaller of the two is the entry into the slab, and the larger is the
+        exit. The ray is in the cube from the largest of the three entries
+        (`t_near`) to the smallest of the three exits (`t_far`). `t_near` is at
+        least 0, and `t_far` at most the length of the ray.
         """
         s = _DDAState()
         s.active = 0
@@ -320,8 +327,9 @@ if _warp_available:
         if d[2] < 0.0:
             s.step_z = -1
 
-        # With a smaller component, the ray never reaches a face across this
-        # axis. The distance 1e30 stands for that.
+        # If the absolute value of a component of the direction is not above
+        # this, the ray never reaches a voxel face perpendicular to that axis.
+        # The distance 1e30 stands for that.
         EPS = 1.0e-20
 
         abs_dx = wp.abs(d[0])
@@ -458,7 +466,7 @@ if _warp_available:
                   o: wp.vec3, n: wp.vec3) -> int:
         """Return 1 if a voxel is completely in front of a test surface, else 0.
 
-        A normal of zero has no plane, and the result is then 1.
+        A normal of zero means that there is no surface. The result is then 1.
         """
         if wp.length_sq(n) == 0.0:
             return 1
@@ -488,8 +496,9 @@ if _warp_available:
         bx = int(0)
         by = int(0)
         bz = int(0)
-        # Three steps are always enough, because half the thickness of a voxel
-        # is at most 0.87 voxels.
+        # Three steps are always enough. The search has to go back at most three
+        # times half the thickness of a voxel along the normal, which is 2.6
+        # voxel sizes.
         for k in range(1, 4):
             q = c - n * (float(k) * cell_size)
             bx = int(wp.floor((q[0] - grid_origin[0]) / cell_size))
@@ -509,22 +518,24 @@ if _warp_available:
                                   skin_rule: int, occupancy: wp.array(dtype=wp.uint8)) -> int:
         """Return 1 if a voxel is occupied skin with no mass behind it.
 
-        The voxel behind it is then empty or outside the grid. Such a voxel is
-        not part of the building of the test surface, so it blocks the surface
-        like a voxel in front of it.
+        The voxel behind the skin voxel is then empty or outside the grid. The
+        skin voxel is therefore not part of the building of the test surface. It
+        blocks rays like a voxel in front of the plane.
 
         Parameters
         ----------
         skin_rule : int
             0 if there is no `occupancy`. The result is then 0.
         occupancy : (resolution**3,) array of uint8
-            The maximum volume, nonzero where occupied.
+            All solid mass before the carving, nonzero where solid: the maximum
+            volume, the context and the ground.
 
         Returns
         -------
         int
-            1 or 0. An empty voxel gives 0. In the tilted_plane mode, counting
-            it would also remove the voxels above it.
+            1 or 0. An empty voxel gives 0, because it blocks nothing. If it
+            counted, the tilted_plane mode would wrongly remove the voxels above
+            it.
         """
         if skin_rule == 0:
             return 0
@@ -579,8 +590,8 @@ if _warp_available:
                                patch_id: int, k: int) -> wp.vec3:
         """Return the direction of one sub-ray to a sky patch.
 
-        Uses stratified sampling: the patch is divided into cells of equal solid
-        angle, and each cell gets one direction at a pseudo-random place.
+        Uses stratified sampling: the patch is divided into parts of equal solid
+        angle, and each part gets one direction at a pseudo-random place.
 
         `sub_ray_directions` in sky_patches.py computes the same directions with
         NumPy, and has to change together with this function.
@@ -588,14 +599,16 @@ if _warp_available:
         Parameters
         ----------
         cell : wp.vec4
-            Extent of the patch: the sines of its lowest and highest altitude,
-            then its first and last azimuth in radians, clockwise from +Y.
+            Extent of the whole patch or view cell: the sines of its lowest and
+            highest altitude, then its first and last azimuth in radians,
+            clockwise from +Y.
         sub_side : int
-            Cells per side of the patch, at most 16.
+            Parts per side of the patch, at most 16. With more than 256 parts,
+            neighbouring patches would share pseudo-random numbers.
         point_id, patch_id : int
             Test point and patch. The same numbers always give the same place.
         k : int
-            Number of the cell, counted along the azimuth first and then
+            Number of the part, counted along the azimuth first and then
             upwards.
 
         Returns
@@ -613,9 +626,10 @@ if _warp_available:
         give equal solid angles.
         """
         h = _lowbias32(wp.uint32(point_id) ^ _SUB_RAY_SEED)
-        # There is room for 256 cells per patch.
+        # With up to 256 parts per patch, this number is different for every
+        # part of every patch.
         h = _lowbias32(h ^ wp.uint32(patch_id * 256 + k))
-        # u and v are the place in the cell, from 0 up to but not including 1.
+        # u and v are the place in the part, from 0 up to but not including 1.
         # They use 24 bits, which a float32 holds exactly.
         u = float(h >> wp.uint32(8)) * (1.0 / 16777216.0)
         h = _lowbias32(h)
@@ -638,9 +652,10 @@ if _warp_available:
         Parameters
         ----------
         cells : (COLUMNS * ROWS,) array of uint8
-            1 where the obstacles block, from `sky_obstacles.obstacle_cells`.
-            The index of a cell is ROWS times the column of the bearing plus the
-            row of the altitude.
+            1 where the obstacles block, from `sky_obstacles.obstacle_cells`. A
+            cell is 0.5 degrees wide and high. Columns count clockwise from
+            north, and rows upwards from -90 degrees. The index is column * ROWS
+            + row.
         north_rad : float
             Direction of north in the model, clockwise from +Y, in radians.
         d : wp.vec3
@@ -708,7 +723,7 @@ if _warp_available:
         ray_point_ids, ray_patch_ids : (R,) arrays of int
             Test point and sky patch of each ray.
         sub_side : int
-            Cells per side of a patch.
+            Parts per side of a patch.
         patch_cells : (V,) array of vec4
             Extent of each patch, as in `_sky_sub_ray_direction`.
         directions : (R * sub_side**2,) array of vec3
@@ -762,21 +777,24 @@ if _warp_available:
         ray_lengths : (R,) array of float
             Length of each ray in metres.
         front_test : int
-            1 if the test points have normals. 0 means that every voxel counts.
+            1 to count only voxels that can block the test surface, see
+            `_voxel_counts`. Needs `normals`. 0 means that every voxel counts.
         normals : (P,) array of vec3
             Unit normal of each test point, or zero for a person who looks in
             every direction.
         skin_rule : int
             1 to count skin voxels with no mass behind them.
         skin_occupancy : (resolution**3,) array of uint8
-            The maximum volume, nonzero where occupied.
+            All solid mass before the carving, nonzero where solid: the maximum
+            volume, the context and the ground.
         patch_weights : (V,) array of float
             Weight of each sky patch.
         point_weights : (P,) array of float
             Weight of each test point.
         use_point_weights : int
-            1 to multiply by `point_weights`. The scoring kernels without a
-            maximum do not read this flag.
+            1 to multiply by `point_weights`. Two of the kernels that add
+            weights do not read it: `_dda_fused_score_kernel` never multiplies,
+            and `_dda_fused_score_pw_kernel` always does.
         incidence : int
             1 to multiply a weight by the cosine of the angle between the ray
             and the normal. Needs `front_test`.
@@ -819,8 +837,8 @@ if _warp_available:
         Attributes
         ----------
         traced : int
-            0 if there is nothing to trace. Only `sub_rays` is certain to be set
-            then.
+            0 if there is nothing to trace. Then only `sub_rays` is certain to
+            be set, so do not read the other fields.
         sub_rays : int
             Number of sub-rays that share the weight of the ray.
         point, patch : int
@@ -900,8 +918,9 @@ if _warp_available:
         """Return 1 if a voxel can block a ray from its test surface, else 0.
 
         The voxel counts if it lies completely in front of the surface, or if it
-        is occupied skin with no mass behind it. Only the second case checks
-        whether the voxel is occupied. Without `front_test` every voxel counts.
+        is occupied skin with no mass behind it. An empty voxel in front of the
+        surface counts too. The kernels that look for solid mass check that
+        themselves. Without `front_test` every voxel counts.
 
         Every kernel that scores, counts or measures must use this function.
         Otherwise a result would be measured by another rule than the one that
@@ -926,7 +945,7 @@ if _warp_available:
         grid: _Grid,
         scores: wp.array(dtype=float),
     ):
-        """Add the weight of each ray to every voxel that it crosses.
+        """Add the weight of each ray to every voxel that can block it.
 
         The score of a voxel is the total weight of the rays that it blocks if
         it is solid.
@@ -940,8 +959,8 @@ if _warp_available:
 
         Notes
         -----
-        A ray to a sky patch adds this weight, where N is the number of its
-        sub-rays and cos θ is 1 if `incidence` is 0:
+        Each ray adds this weight. If each ray is divided into N sub-rays, every
+        sub-ray adds it. Otherwise N is 1. cos θ is 1 if `incidence` is 0:
 
             w = patch weight / N * cos θ
         """
@@ -1003,11 +1022,12 @@ if _warp_available:
             Scores, changed in place.
         max_values : (resolution**3,) array of float
             Changed in place to the largest value of the test points whose rays
-            cross the voxel, if that is above the value already there. Arrays of
-            several launches must be combined by their maximum, not by their
-            sum.
+            the voxel can block, if that is above the value already there.
+            Arrays of several launches must be combined by their maximum, not by
+            their sum.
         point_values : (P,) array of float
-            Value of each test point.
+            Value of each test point. The view mode gives the heights, to find
+            the highest test point that sees through a voxel.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -1034,7 +1054,7 @@ if _warp_available:
         grid: _Grid,
         counts: wp.array(dtype=wp.int32),
     ):
-        """Count the rays that cross each voxel.
+        """Count the rays that each voxel can block.
 
         Parameters
         ----------
@@ -1071,10 +1091,10 @@ if _warp_available:
         Parameters
         ----------
         rays : _Rays
-            `skin_occupancy` must be the maximum volume also if `occupancy` is
-            already carved. A facade voxel that is left in front of carved mass
-            is still part of the building of the test surface, and must not
-            block it.
+            `skin_occupancy` must be the solid mass before the carving, also if
+            `occupancy` is already carved. A facade voxel that is left in front
+            of carved mass is still part of the building of the test surface,
+            and must not block it.
         occupancy : (resolution**3,) array of uint8
             The grid to evaluate, nonzero where occupied.
         access : (2 * num_points,) array of float64
@@ -1118,10 +1138,14 @@ if _warp_available:
         cell_start: int,
         cell_count: int,
     ):
-        """Add the weight of each ray to the smallest bin that it crosses.
+        """Add the weight of each ray to the smallest bin that can block it.
 
-        One pass over the rays then gives the open weight for every possible
-        cutoff of the scores, without tracing the rays again for each cutoff.
+        A cutoff is a score, and the voxels that score higher are carved. A bin
+        holds the voxels that the same cutoffs carve. As the cutoff is lowered,
+        more voxels are carved. The smallest bin of a ray belongs to the
+        blocking voxel that is carved last. One pass over the rays therefore
+        gives the open weight for every cutoff, which is the weight of the rays
+        that nothing blocks.
 
         Parameters
         ----------
@@ -1180,9 +1204,9 @@ if _warp_available:
     ):
         """Raise the value of skin voxels to that of the mass behind them.
 
-        A test surface does not count its own skin, so a skin voxel would stay
-        after the mass behind it is carved. With the larger of the two values,
-        it is carved together with that mass.
+        The skin is not counted for rays from its own building, so a skin voxel
+        would stay after the mass behind it is carved. With the larger of the
+        two values, it is carved together with that mass.
 
         Parameters
         ----------
@@ -1201,11 +1225,11 @@ if _warp_available:
 
         A ray is followed only near the plane of the test surface. At distance t
         it is t * dot(n, d) in front of the plane, for the normal n and the
-        direction d. No point of a skin voxel is further from the plane than
-        twice the half thickness of a voxel. The search therefore ends when the
-        ray leaves a voxel beyond that distance. It cannot end at the first
-        voxel in front of the plane, because an oblique ray can cross skin again
-        after it.
+        direction d. No point of a skin voxel is further from the plane than the
+        thickness of a voxel along the normal, twice `_half_extent`. The search
+        therefore ends when the ray leaves a voxel beyond that distance. It
+        cannot end at the first voxel in front of the plane, because an oblique
+        ray can cross skin again after it.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -1282,7 +1306,8 @@ if _warp_available:
             c = wp.mesh_eval_position(mesh_id, face, 0.0, 0.0)
             normal = wp.cross(b - a, c - a)
             slope = wp.dot(rd, normal)
-            # The other face must point the other way along the ray.
+            # The ray must enter through one of the two faces and leave through
+            # the other.
             if slope * across >= 0.0:
                 continue
             if wp.abs(wp.dot(normal, a - ro) / slope - t_hit) > tolerance:
@@ -1331,10 +1356,13 @@ if _warp_available:
         axis : int
             Axis of the rays: 0 for x, 1 for y, 2 for z.
         start_before, end_after : wp.vec3
-            How far the mesh reaches out of the grid before and after it, per
-            axis, in metres. The rays must start and end outside the mesh.
+            How far the mesh reaches beyond the lower and the upper end of the
+            grid, per axis, in metres. The rays must start and end outside the
+            mesh.
         votes : (resolution**3,) array of int32
-            Changed in place: 1 is added if the centre of the voxel is inside.
+            Changed in place: 1 is added if this ray finds the centre of the
+            voxel inside. After the launches for x, y and z, the caller takes
+            the centre as inside if at least two agree.
         surface : (resolution**3,) array of int32
             Changed in place: 1 in the voxel where a ray meets the surface. Each
             voxel is tested along three lines through its centre. A surface that
@@ -1344,9 +1372,10 @@ if _warp_available:
 
         Notes
         -----
-        At most 256 crossings per ray are followed. The launches for the three
-        axes must run one after another. Each thread then has its own column,
-        and needs no atomic operations.
+        At most 256 crossings per ray are followed. Voxels after them get no
+        vote from this ray. The launches for the three axes must run one after
+        another. Each thread then has its own column, and needs no atomic
+        operations.
         """
         tid = wp.tid()
         i = tid // resolution
@@ -1535,7 +1564,7 @@ if _warp_available:
         Parameters
         ----------
         mesh_id : wp.uint64
-            Context and terrain.
+            Context and terrain, or the view targets.
         origins : (R,) array of vec3
             Test point of each ray.
         point_ids : (R,) array of int
@@ -1592,18 +1621,22 @@ if _warp_available:
     ):
         """Find which sub-rays to the sky are blocked, and add up their weights.
 
-        A sub-ray can be blocked by a far obstacle, by land or by the mesh. They
-        are tried in this order. The rays, weights and flags are as in `_Rays`.
+        A sub-ray can be blocked by a far obstacle, by the land in front of a
+        view region, or by the mesh. They are tried in this order. The rays,
+        weights and flags are as in `_Rays`.
 
         Parameters
         ----------
         use_mesh, use_ground, use_obstacles : int
             1 to test the mesh, the land and the far obstacles.
         ground_reach : (V,) array of float
-            Horizontal distance in metres within which a patch sees land. 0 if
-            there is no such distance.
+            Horizontal distance from the test point, in metres, at which the
+            view region of each view cell begins, such as the sea behind a
+            coast. Everything nearer counts as land. 0 if the region has no such
+            distance.
         ground_level : (V,) array of float
-            Height of that land, in the frame of `origins`.
+            Height of the view region, in the frame of `origins`. The land in
+            front of it is taken to be flat at this height.
         obstacle_cells, north_rad
             As `cells` and `north_rad` in `_behind_obstacle`.
         sub_side : int
@@ -1692,11 +1725,13 @@ if _warp_available:
         else:
             near[i] = wp.uint8(0)
 
-    # A ray that starts a little inside a solid must leave it within this many
-    # tolerances (see `_check_start`). Without the limit, a low ray from below
-    # an overhang could run through the whole building and still count as open.
-    # In a skin of depth s, the limit blocks the rays with cos θ < s / (10 *
-    # tolerance). These are at most 1 % of a uniform sky, weighted by cos θ.
+    # A ray that starts inside a solid counts as starting outside only if it
+    # leaves the solid within 10 times `tolerance` (see `_check_start`). Without
+    # this limit, a ray almost parallel to the test surface could cross a whole
+    # building and count as open. If the mesh lies s in front of the test
+    # surface, the limit blocks the rays with cos θ < s / (10 * tolerance),
+    # where θ is the angle of incidence. As s is at most `tolerance`, these are
+    # at most 1 % of a uniform sky, weighted by cos θ.
     CHECK_START_REACH = wp.constant(10.0)
 
     @wp.func
@@ -1728,12 +1763,13 @@ if _warp_available:
 
     @wp.func
     def _check_near_surface(mesh_id: wp.uint64, o: wp.vec3, n: wp.vec3, tolerance: float):
-        """Return 1 if a test surface runs along the surface of a mesh, else 0.
+        """Return 1 if a face of a mesh almost coincides with a test surface.
 
-        The start of the rays must be within `tolerance` of the mesh, at a face
-        that points to the same side as the normal. This is so for a facade that
-        lies in the skin of its own building. It is not so for ground below a
-        building, which looks into the solid.
+        The nearest face must be within `tolerance` of the start of the rays,
+        and the angle between its normal and `n` must be below 90 degrees. This
+        is so for a facade and the mesh of its own building. It is not so for
+        ground under a building, because the underside of the building faces
+        down. Rays from there must stay blocked.
         """
         q = wp.mesh_query_point_no_sign(mesh_id, o, tolerance)
         near = int(0)
@@ -1748,10 +1784,10 @@ if _warp_available:
                      min_hit: float, tolerance: float, near_surface: int):
         """Find out whether a ray starts inside a solid.
 
-        A voxel mesh or a smoothed mesh can lie a little outside the test
-        surface that it belongs to. A ray from the surface then starts inside
-        its own building. Such a start counts as outside if the ray leaves the
-        solid soon.
+        The mesh of a building, if made from voxels or smoothed, can lie a
+        little in front of its own test surface. A ray from the surface then
+        starts inside its own building. Such a start counts as outside if the
+        ray leaves the solid soon.
 
         Parameters
         ----------
@@ -1759,10 +1795,10 @@ if _warp_available:
             Cosine of the angle between the ray and the normal of the test
             surface.
         tolerance : float
-            How far the mesh can lie outside the test surface, in metres.
+            How far the mesh can lie in front of the test surface, in metres.
         near_surface : int
-            Result of `_check_near_surface`. With 0, a start inside always
-            counts as inside.
+            Result of `_check_near_surface`. With 0, as for ground under a
+            building, a start inside always counts as inside.
 
         Returns
         -------
@@ -1772,10 +1808,10 @@ if _warp_available:
 
         Notes
         -----
-        At distance t, the ray is t * c above the plane of the test surface. A
-        start inside counts as outside if the ray leaves the solid at a height
-        of at most `tolerance`, and within `CHECK_START_REACH` times `tolerance`
-        along the ray. That crossing is then passed over.
+        At distance t, the ray is t * c in front of the plane of the test
+        surface. A start inside counts as outside if the ray leaves the solid at
+        most `tolerance` in front of the plane, and within `CHECK_START_REACH`
+        times `tolerance` along the ray. That crossing is then passed over.
         """
         e = _check_next_event(mesh_id, o, d, 0.0, max_t)
         for _skip in range(8):
@@ -1848,11 +1884,13 @@ if _warp_available:
             `_check_start`. Its faces must point outwards, because their
             direction tells whether a ray enters or leaves.
         clip_id, has_clip, clip_tolerance
-            The same for a closed mesh that limits the first one. The first one
-            then blocks only where it is inside this one.
+            The same for the maximum volume, if `mesh_id` is an envelope or
+            massing made from it. That mesh then blocks only inside the maximum
+            volume, because its voxels or smoothed surface can reach beyond it.
         blocking_id, has_blocking, blocking_tolerance
-            The same for context and terrain, which block everywhere
-            and can be open.
+            The same for context and terrain, which block also outside the
+            maximum volume. They can be open, because any crossing with them
+            blocks the ray.
         use_obstacles : int
             1 to test the far obstacles.
         obstacle_cells, north_rad
@@ -1860,17 +1898,18 @@ if _warp_available:
         points, normals : (P,) arrays of vec3
             Test points and their unit normals, pointing outwards.
         directions : array of vec3
-            Unit vectors to the sun or the sky. If `sub_side` is above 1 they
-            have no effect, but the array must still have all its entries.
+            Unit vectors to the sun or the sky. If `sub_side` is above 1, they
+            are read but not used, so the array must still have all its entries.
         values : array of float
             Value of each direction.
         use_cosine : int
             1 to multiply each value by the cosine of the angle of incidence.
         sub_side : int
             Above 1, direction k is sub-ray k % `sub_side`**2 of the patch
-            `patch_ids`[k], as in `_sky_sub_ray_direction`. The number of a test
-            point is its place in `points`. The rays are those of the carving
-            only if the points are the same and in the same order.
+            `patch_ids`[k], as in `_sky_sub_ray_direction`. The place of a test
+            point in `points` is its number, which determines its pseudo-random
+            sub-rays. They are those of the carving only if the points are the
+            same and in the same order.
         patch_cells : (V,) array of vec4
             Extent of each patch.
         patch_ids : array of int
@@ -1887,10 +1926,10 @@ if _warp_available:
         Notes
         -----
         The function follows a ray from crossing to crossing, and keeps in
-        memory whether it is inside the mesh and inside the limiting mesh. The
-        ray is blocked as soon as it is inside both. If this has not happened
-        after 127 crossings of the two meshes together, the mesh counts as not
-        blocking.
+        memory whether it is inside the mesh and inside the maximum volume
+        (`clip_id`). The ray is blocked as soon as it is inside both. If this
+        has not happened after 127 crossings of the two meshes together, the
+        mesh counts as not blocking.
         """
         i = wp.tid()
         n = normals[i]
@@ -1928,8 +1967,8 @@ if _warp_available:
                 sm = _check_start(mesh_id, o, d, c, max_t, min_hit, mesh_tolerance, near_mesh)
                 in_mesh = int(sm[0])
                 em = wp.vec2(sm[1], sm[2])
-                # The limiting mesh is searched only when the ray is inside the
-                # mesh.
+                # To save time, the maximum volume is not searched until the ray
+                # is inside the mesh.
                 clip_ready = 1 - has_clip
                 in_clip = int(1)
                 ec = wp.vec2(-1.0, 0.0)
