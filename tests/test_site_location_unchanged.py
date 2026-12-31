@@ -8,7 +8,7 @@ import pytest
 
 from _epw import BUNDLED_EPW
 from urbansolarcarver import preprocessing
-from urbansolarcarver.load_config import build_config
+from urbansolarcarver.settings.load_config import build_config
 
 # The bundled weather file's own location (USA_CO_Golden-NREL.724666_TMY3.epw).
 OWN_LOCATION = dict(latitude=39.74, longitude=-105.18, time_zone=-7.0)
@@ -48,8 +48,8 @@ def test_typing_the_weather_files_own_location_changes_no_score(mode, tmp_path):
 
 @pytest.mark.slow
 def test_typing_the_weather_files_own_location_changes_no_sun_hours_in_simulate(tmp_path):
-    from urbansolarcarver.check_settings import CheckSettings
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.settings.check_settings import CheckSettings
+    from urbansolarcarver.envelope.solar_check import simulate_study
 
     def study(folder, **location):
         folder.mkdir(parents=True, exist_ok=True)

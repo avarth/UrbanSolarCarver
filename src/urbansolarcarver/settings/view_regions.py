@@ -34,7 +34,7 @@ from typing import Any, Mapping, NamedTuple, Sequence
 
 import numpy as np
 
-from .errors import ViewRegionTooSmallError
+from ..errors import ViewRegionTooSmallError
 
 # The most sub-rays per test point a run traces: cells times the rays per cell (20,000 cells at 16 rays).
 MAX_VIEW_SUB_RAYS = 320_000

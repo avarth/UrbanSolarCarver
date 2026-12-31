@@ -29,13 +29,13 @@ class TestCoplanarityCheck:
         return trimesh.Trimesh(vertices=verts, faces=faces, process=False)
 
     def test_within_tolerance_accepted(self):
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         mesh = self._make_planar_mesh(normal_spread_deg=3.0)
         pts, norms, _mesh, _w, _ts = discretize_surface_with_normals(mesh, sample_step=0.2, coplanarity_tol_deg=5.0)
         assert pts.shape[0] > 0, "3° spread should pass 5° tolerance"
 
     def test_exceeds_tolerance_rejected(self):
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         mesh = self._make_planar_mesh(normal_spread_deg=10.0)
         pts, norms, _mesh, _w, _ts = discretize_surface_with_normals(mesh, sample_step=0.2, coplanarity_tol_deg=5.0)
         assert pts.shape[0] == 0, "10° spread should fail 5° tolerance"
@@ -43,7 +43,7 @@ class TestCoplanarityCheck:
     def test_single_triangle_always_passes(self):
         """A single-face mesh has zero spread, so it is always planar."""
         import trimesh
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         verts = np.array([[0, 0, 0], [2, 0, 0], [1, 2, 0]], dtype=np.float64)
         faces = np.array([[0, 1, 2]], dtype=np.int32)
         mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
@@ -52,7 +52,7 @@ class TestCoplanarityCheck:
 
     def test_analysis_mesh_returned(self):
         """Planar mesh should return an AnalysisMesh with 1:1 face mapping."""
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals, AnalysisMesh
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals, AnalysisMesh
         mesh = self._make_planar_mesh(normal_spread_deg=0.0)
         pts, norms, analysis_mesh, _w, _ts = discretize_surface_with_normals(mesh, sample_step=0.2)
         assert pts.shape[0] > 0
@@ -62,7 +62,7 @@ class TestCoplanarityCheck:
 
     def test_all_rejected_returns_empty_arrays_and_no_analysis_mesh(self):
         """When all components fail planarity, the points and normals are empty (n, 3) arrays and analysis_mesh is None."""
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         mesh = self._make_planar_mesh(normal_spread_deg=20.0)
         pts, norms, analysis_mesh, _w, _ts = discretize_surface_with_normals(mesh, sample_step=0.2, coplanarity_tol_deg=5.0)
         assert pts.shape == (0, 3)
@@ -77,7 +77,7 @@ class TestCoplanarityCheck:
         At offset 0 the lattice point at the world origin lies on the quad's corner; at 0.3 no lattice point is near it, and
         the point comes from the edge seeding.
         """
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         mesh = self._make_planar_mesh(normal_spread_deg=0.0)  # 1x1 quad
         mesh.apply_translation([offset, offset, 0.0])
         pts, norms, analysis_mesh, _w, _ts = discretize_surface_with_normals(mesh, sample_step=10.0)
@@ -101,7 +101,7 @@ class TestEdgeSampling:
 
     def test_edge_coverage(self):
         """Every boundary segment should have a sample point nearby."""
-        from urbansolarcarver.surface_sampling import sample_planar_surface
+        from urbansolarcarver.geometry.surface_sampling import sample_planar_surface
         from shapely.geometry import LineString
         mesh = self._make_flat_quad(1.0, 1.0)
         step = 0.3
@@ -124,7 +124,7 @@ class TestEdgeSampling:
 
     def test_no_duplicate_near_grid(self):
         """Edge points should not be too close to interior grid points."""
-        from urbansolarcarver.surface_sampling import sample_planar_surface
+        from urbansolarcarver.geometry.surface_sampling import sample_planar_surface
         mesh = self._make_flat_quad(2.0, 2.0)
         step = 0.4
         pts, _, _, _, _w = sample_planar_surface(mesh, sample_step=step)
@@ -141,7 +141,7 @@ class TestEdgeSampling:
 
     def test_analysis_mesh_count(self):
         """Quad face count must equal sample point count (1:1 mapping)."""
-        from urbansolarcarver.surface_sampling import sample_planar_surface
+        from urbansolarcarver.geometry.surface_sampling import sample_planar_surface
         mesh = self._make_flat_quad(1.0, 1.0)
         pts, norms, qv, qf, _w = sample_planar_surface(mesh, sample_step=0.3)
         assert len(qf) == len(pts), (
@@ -154,7 +154,7 @@ class TestEdgeSampling:
         The 0.1 x 3 m strip lies at x 0.2 to 0.3, between the lattice columns x = 0 and 0.5, so no grid point falls inside
         it: without the edge seeding it would get only the fallback point at its centre (0.25, 1.5), 1.5 m from its ends.
         """
-        from urbansolarcarver.surface_sampling import sample_planar_surface
+        from urbansolarcarver.geometry.surface_sampling import sample_planar_surface
         step = 0.5
         mesh = self._make_flat_quad(0.1, 3.0)
         mesh.apply_translation([0.2, 0.0, 0.0])
@@ -178,7 +178,7 @@ class TestEdgeTaper:
         return trimesh.Trimesh(vertices=verts, faces=faces, process=False)
 
     def test_taper_off_returns_ones(self):
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         mesh = self._flat_quad(10, 10)
         pts, _n, _m, w, stats = discretize_surface_with_normals(
             mesh, sample_step=1.0, edge_taper=0.0)
@@ -188,7 +188,7 @@ class TestEdgeTaper:
 
     def test_square_ramp_matches_analytic_distance(self):
         """On a rectangle the boundary distance is min(x, w-x, y, h-y)."""
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         taper = 2.0
         mesh = self._flat_quad(10, 10)
         pts, _n, _m, w, _s = discretize_surface_with_normals(
@@ -206,7 +206,7 @@ class TestEdgeTaper:
         weld into one component (trimesh process=True), so the internal seam
         must NOT count as a boundary."""
         import trimesh
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         verts = np.array([
             # panel A: [0,5]x[0,10]
             [0, 0, 0], [5, 0, 0], [5, 10, 0], [0, 10, 0],
@@ -227,7 +227,7 @@ class TestEdgeTaper:
         assert w[on_seam].min() > 0.99
 
     def test_narrow_component_warns_and_never_reaches_full_weight(self):
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         mesh = self._flat_quad(1.5, 20)  # narrower than 2 x taper
         with pytest.warns(UserWarning, match="never reaches full weight"):
             pts, _n, _m, w, stats = discretize_surface_with_normals(
@@ -239,7 +239,7 @@ class TestEdgeTaper:
     def test_hole_boundary_tapers(self):
         """Interior holes count as boundary: points near the hole edge taper."""
         import trimesh
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         # 10x10 plate with a 2x2 hole in the middle (ring of 8 triangles).
         o = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]
         i = [[4, 4, 0], [6, 4, 0], [6, 6, 0], [4, 6, 0]]
@@ -260,7 +260,7 @@ class TestEdgeTaper:
     def test_l_shape_concave(self):
         """Concave (L-shaped) outlines are handled by plain boundary distance."""
         import trimesh
-        from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+        from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
         # L: 10x10 square minus the [4..10]x[4..10] corner.
         verts = np.array([
             [0, 0, 0], [10, 0, 0], [10, 4, 0], [4, 4, 0], [4, 10, 0], [0, 10, 0],
@@ -279,8 +279,8 @@ class TestEdgeTaper:
 
 
 def _sampling_settings():
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     return PreprocessingSettings.from_config(user_config(
         max_volume_path="x", test_surface_path="x", out_dir="x",
         mode="tilted_plane", tilted_plane_angle_deg=45,
@@ -289,7 +289,7 @@ def _sampling_settings():
 
 def test_zero_area_face_does_not_drop_panel_and_bent_panel_warns():
     import trimesh
-    from urbansolarcarver.surface_sampling import sample_surface
+    from urbansolarcarver.geometry.surface_sampling import sample_surface
     rect = trimesh.Trimesh([[0, 0, 0], [4, 0, 0], [4, 0, 3], [0, 0, 3], [4, 0, 3]],
                            [[0, 1, 2], [0, 2, 3], [1, 2, 4]], process=False)  # last face: zero area
     bent = trimesh.Trimesh([[10, 0, 0], [14, 0, 0], [14, 1, 3], [10, 0, 3]],
@@ -310,7 +310,7 @@ def test_zero_area_face_does_not_drop_panel_and_bent_panel_warns():
 def test_each_patch_is_centred_on_its_point_and_faces_its_normal(corners):
     """The patch drawn for a point lies on it, whichever way the panel faces (a mirrored patch showed another point's value)."""
     import trimesh
-    from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+    from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
     mesh = trimesh.Trimesh(np.array(corners, dtype=np.float64), [[0, 1, 2], [0, 2, 3]], process=False)
     points, normals, analysis_mesh, _w, _s = discretize_surface_with_normals(mesh, sample_step=0.5)
     quads = analysis_mesh.vertices[analysis_mesh.faces]
@@ -330,13 +330,13 @@ def _plate_with_a_sliver(rise):
 
 
 def test_a_sliver_that_stays_on_the_plane_does_not_fail_a_flat_panel():
-    from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+    from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
     points, _, _, _, _ = discretize_surface_with_normals(_plate_with_a_sliver(1e-6), 1.0)
     assert len(points) > 0 and np.ptp(points[:, 2]) < 1e-5
 
 
 def test_a_sliver_that_leaves_the_plane_still_fails_the_panel():
-    from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+    from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
     with pytest.warns(UserWarning, match="1 non-planar"):
         points, _, _, _, _ = discretize_surface_with_normals(_plate_with_a_sliver(0.01), 1.0)
     assert len(points) == 0
@@ -344,9 +344,9 @@ def test_a_sliver_that_leaves_the_plane_still_fails_the_panel():
 
 def test_every_roof_of_the_new_building_model_is_sampled():
     from pathlib import Path
-    from urbansolarcarver.io import load_mesh
+    from urbansolarcarver.geometry.io import load_mesh
     from urbansolarcarver.run_context import RunContext, run_context
-    from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+    from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
     roofs = Path(__file__).resolve().parent.parent / "examples/test_inputs/new_building/neighbor_roofs.ply"
     context = RunContext()
     with run_context(context):
@@ -355,7 +355,7 @@ def test_every_roof_of_the_new_building_model_is_sampled():
 
 def test_the_skipped_surfaces_are_told_with_their_reason_and_triangles():
     import trimesh
-    from urbansolarcarver.surface_sampling import SkippedSurfaces, discretize_surface_with_normals
+    from urbansolarcarver.geometry.surface_sampling import SkippedSurfaces, discretize_surface_with_normals
     flat = trimesh.Trimesh([[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]], [[0, 1, 2], [0, 2, 3]], process=False)
     bent = trimesh.Trimesh([[10, 0, 0], [14, 0, 0], [14, 1, 3], [10, 0, 3]], [[0, 1, 2], [0, 2, 3]], process=False)
     skipped = SkippedSurfaces()
@@ -367,7 +367,7 @@ def test_the_skipped_surfaces_are_told_with_their_reason_and_triangles():
 def test_skip_reason_says_why_a_run_would_leave_a_surface_out():
     """The sampler's flatness rule on its own, as Inspect calls it: flat (with a sliver a few micrometres off its plane), bent, no area."""
     import trimesh
-    from urbansolarcarver.surface_sampling import _flatness, skip_reasons
+    from urbansolarcarver.geometry.surface_sampling import _flatness, skip_reasons
     square = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]
     flat = trimesh.Trimesh(square, [[0, 1, 2], [0, 2, 3]], process=False)
     bent = trimesh.Trimesh([*square[:3], [0, 1, 0.5]], [[0, 1, 2], [0, 2, 3]], process=False)

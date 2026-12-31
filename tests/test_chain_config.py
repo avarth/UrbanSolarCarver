@@ -4,11 +4,11 @@ import warnings
 import pytest
 import yaml
 
-from urbansolarcarver.chain_config import CRITERION_KEYS, ChainConfig, Criterion, is_chain_file, load_chain
+from urbansolarcarver.settings.chain_config import CRITERION_KEYS, ChainConfig, Criterion, is_chain_file, load_chain
 from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
-from urbansolarcarver.load_config import load_config
-from urbansolarcarver.pydantic_schemas import UserConfig
-from urbansolarcarver.stage_settings import ThresholdingSettings
+from urbansolarcarver.settings.load_config import load_config
+from urbansolarcarver.settings.pydantic_schemas import UserConfig
+from urbansolarcarver.settings.stage_settings import ThresholdingSettings
 
 SHARED = {"max_volume_path": "vol.ply", "voxel_size": 2.0, "out_dir": "run"}
 DAYLIGHT = {"name": "Daylight on windows", "mode": "daylight", "test_surface_path": "w.ply", "performance_kept": 0.8}

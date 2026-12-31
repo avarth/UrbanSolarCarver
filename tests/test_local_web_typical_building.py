@@ -721,7 +721,7 @@ def test_the_key_stays_the_same_until_the_calculation_changes():
 
 
 def test_the_key_changes_with_the_site():
-    from urbansolarcarver.site_location import SiteLocation
+    from urbansolarcarver.settings.site_location import SiteLocation
     thessaloniki = SiteLocation(40.6, 22.95, 2.0)
     key = typical_building.weights_key(DEFAULT, BUNDLED_EPW, thessaloniki)
     assert key != typical_building.weights_key(DEFAULT, BUNDLED_EPW)
@@ -731,7 +731,7 @@ def test_the_key_changes_with_the_site():
 
 
 def test_a_typed_location_places_the_sun_of_the_calculation_and_dates_the_weights(tmp_path, fake_generator):
-    from urbansolarcarver.site_location import SiteLocation
+    from urbansolarcarver.settings.site_location import SiteLocation
     store, name = with_building(*benefit_project(tmp_path))
     typical_building.calculate(store, name)
     assert typical_building.reply(store, name).state == "current"

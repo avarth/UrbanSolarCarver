@@ -8,11 +8,11 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.check_settings import DEFAULT_CHECK_METRIC, CheckSettings
-from urbansolarcarver.performance_measure import (
+from urbansolarcarver.settings.check_settings import DEFAULT_CHECK_METRIC, CheckSettings
+from urbansolarcarver.envelope.performance_measure import (
     PerformanceMeasure, build_performance_measure, performance_patch_values,
 )
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")),
                                        reason="Warp CPU unavailable")
@@ -25,22 +25,22 @@ WINTER = dict(start_month=1, start_day=1, start_hour=8, end_month=1, end_day=31,
 
 
 def _config(mode="daylight", **changes):
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     values = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused", mode=mode,
                   voxel_size=1.0, grid_step=1.0, ray_length=200.0, device="cpu")
     return user_config(**{**values, **changes})
 
 
 def _settings(config):
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     return PreprocessingSettings.from_config(config)
 
 
 def _carving_weights(settings):
     """The patch weights the carving of *settings* gives its rays."""
-    from urbansolarcarver.mode_registry import MODES_NEEDING_PERIOD
-    from urbansolarcarver.scoring import get_weights
-    from urbansolarcarver.sun import sample_period
+    from urbansolarcarver.settings.mode_registry import MODES_NEEDING_PERIOD
+    from urbansolarcarver.envelope.scoring import get_weights
+    from urbansolarcarver.sun_and_sky.sun import sample_period
     hoys = sample_period(settings, steps_per_hour=1)[1] if settings.mode in MODES_NEEDING_PERIOD else []
     return get_weights(
         settings.mode, CPU, settings.epw_path, hoys, dew_point_celsius=settings.dew_point_celsius,
@@ -69,9 +69,9 @@ def _occupancy(depth=8, height=10):
 
 def _scene(context=None, **changes):
     """The measure of the facade, with the config it was made from and the edge-taper weights of its test points."""
-    from urbansolarcarver.context_geometry import build_blocking_mesh
-    from urbansolarcarver.sky_obstacles import obstacle_table
-    from urbansolarcarver.surface_sampling import sample_surface
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.sky_obstacles import obstacle_table
+    from urbansolarcarver.geometry.surface_sampling import sample_surface
     config = _config(**changes)
     settings = _settings(config)
     points, normals, _mesh, taper_weights, _stats = sample_surface(_facade(), settings)
@@ -86,7 +86,7 @@ def _scene(context=None, **changes):
 
 def _open_column(config, context):
     """What the check gives every test point of the facade with nothing on the plot."""
-    from urbansolarcarver.solar_check import CheckGeometry, solar_check
+    from urbansolarcarver.envelope.solar_check import CheckGeometry, solar_check
     max_volume = CheckGeometry("max_volume", "max", box_between(*MAX_VOLUME))
     check = solar_check(_facade(), [max_volume], CheckSettings.for_config(config), blocking=context,
                         sampling_frame=np.zeros(3), device="cpu")
@@ -96,7 +96,7 @@ def _open_column(config, context):
 # --- the weights ---------------------------------------------------------------------------------------------------
 
 def _assert_the_checks_values(config):
-    from urbansolarcarver.solar_check import check_directions, sky_patch_values
+    from urbansolarcarver.envelope.solar_check import check_directions, sky_patch_values
     settings = _settings(config)
     values, scale, metric, unit = performance_patch_values(settings.mode, settings, _carving_weights(settings))
     check_settings = CheckSettings.for_config(config)

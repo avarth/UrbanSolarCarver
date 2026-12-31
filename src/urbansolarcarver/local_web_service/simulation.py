@@ -18,11 +18,11 @@ import numpy as np
 
 from ..check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, LEFT_OUT_POINTS, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACE_POINTS_RULE, POINTS_FILE, SKY_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
                            ground_cover_rule, run_geometry_files, slopes_of)
-from ..check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
+from ..settings.check_settings import CHECK_METRICS, CheckSettings, build_check_settings, settings_digest
 from ..engine_requests import CheckRequest
 from ..errors import ConfigError
-from ..io import load_mesh
-from ..pydantic_schemas import UserConfig, resolve_grid_step
+from ..geometry.io import load_mesh
+from ..settings.pydantic_schemas import UserConfig, resolve_grid_step
 from .api_models import SkyDome, StudyEntry, StudyState
 from .criteria import OPTIONAL_SERVICE_PATHS, SERVICE_PATHS, active_criteria
 from .projects import RUN_FOLDER, ProjectStore
@@ -565,7 +565,7 @@ def study_sky_patches(folder: Path) -> SkyDome | None:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     import torch
-    from ..sky_patches import fetch_tregenza_patch_directions, tregenza_solid_angles
+    from ..sun_and_sky.sky_patches import fetch_tregenza_patch_directions, tregenza_solid_angles
     directions = fetch_tregenza_patch_directions(torch.device("cpu")).numpy().tolist()
     if not isinstance(weights, list) or len(weights) != len(directions):
         return None

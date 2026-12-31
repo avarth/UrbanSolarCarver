@@ -40,9 +40,9 @@ from typing import TypeVar
 import numpy as np
 from pydantic import BaseModel
 
-from ..mode_registry import MODES
-from ..pydantic_schemas import PreprocessingManifest, ThresholdingManifest
-from ..stage_settings import stage_folder
+from ..settings.mode_registry import MODES
+from ..settings.pydantic_schemas import PreprocessingManifest, ThresholdingManifest
+from ..settings.stage_settings import stage_folder
 from .api_models import CriterionEntry
 from .criteria import active_criteria, criterion_run_folder, find_criterion
 from .project_names import ProjectError

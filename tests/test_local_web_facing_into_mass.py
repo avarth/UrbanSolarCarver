@@ -177,7 +177,7 @@ def test_a_failure_of_the_inside_test_answers_503_with_a_sentence(tmp_path, monk
     def fail(*_arguments, **_keywords):
         raise RuntimeError("CUDA error: out of memory")
 
-    monkeypatch.setattr("urbansolarcarver.solar_check.points_inside", fail)
+    monkeypatch.setattr("urbansolarcarver.envelope.solar_check.points_inside", fail)
     reply = client.get("/api/projects/p/inspect/test_surfaces/roofs.ply/facing-into-mass")
     assert reply.status_code == 503
     assert reply.json()["detail"] == facing_into_mass.INSIDE_TEST_FAILED_TEXT

@@ -22,8 +22,8 @@ from pathlib import Path
 
 from shapely.geometry import Polygon
 
-from ..io import save_mesh
-from ..sites import Site, all_points, check_site, site_base_volume, site_polygon, site_rise, site_volume
+from ..geometry.io import save_mesh
+from ..geometry.sites import Site, all_points, check_site, site_base_volume, site_polygon, site_rise, site_volume
 from .api_models import HeightsJson, ProjectJson, SiteJson, SiteOverlap
 from .criteria import KEPT_VOLUME_GLOB, KEPT_VOLUME_PATH
 from .project_names import ProjectError

@@ -27,7 +27,7 @@ def prepare_compute_device(device: str) -> str | None:
     import torch
 
     from ..compute_device import resolve_compute_device
-    from ..warp_kernels import require_dda_backend, warmup_kernels
+    from ..rays.warp_kernels import require_dda_backend, warmup_kernels
 
     resolved_device = resolve_compute_device(device)
     require_dda_backend(resolved_device)    # raises WarpBackendUnavailableError with the reason and the repair

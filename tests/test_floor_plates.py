@@ -4,7 +4,7 @@ import pytest
 import shapely
 from shapely.geometry import LineString, Point, Polygon, box
 
-from urbansolarcarver import floor_plates as mg
+from urbansolarcarver.geometry import floor_plates as mg
 
 L_SHAPE = Polygon([(0, 0), (60, 0), (60, 15), (15, 15), (15, 60), (0, 60)])
 

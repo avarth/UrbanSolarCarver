@@ -63,7 +63,7 @@ def test_exception_classes_keep_their_builtin_bases():
     assert all(issubclass(c, UrbanSolarCarverError) for c in (ConfigError, InputError, StageChainError, RunCancelled))
 
 def test_config_warnings_land_in_an_active_run_context():
-    from urbansolarcarver.pydantic_schemas import UserConfig
+    from urbansolarcarver.settings.pydantic_schemas import UserConfig
     context = RunContext()
     with warnings.catch_warnings():
         warnings.simplefilter("error")

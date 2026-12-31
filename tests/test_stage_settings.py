@@ -2,8 +2,8 @@
 import pytest
 
 from _stage_scene import CUBE_CUTOFF, daylight_cube_config
-from urbansolarcarver.pydantic_schemas import UserConfig
-from urbansolarcarver.stage_settings import (
+from urbansolarcarver.settings.pydantic_schemas import UserConfig
+from urbansolarcarver.settings.stage_settings import (
     ExportingSettings, MassingSettings, PreprocessingSettings,
     RunOptions, ThresholdingSettings, applied_smoothing_radius_m, stages_to_rerun,
 )
@@ -143,7 +143,7 @@ def test_applied_smoothing_radius(kind, voxel_size, smoothing, expected):
 
 
 def test_stages_needed_for_lists_the_path_in_pipeline_order():
-    from urbansolarcarver.stage_settings import stages_needed_for
+    from urbansolarcarver.settings.stage_settings import stages_needed_for
     assert stages_needed_for(["preprocessing"]) == ["preprocessing"]
     assert stages_needed_for(("massing",)) == ["preprocessing", "thresholding", "massing"]
     assert stages_needed_for({"massing", "exporting"}) == ["preprocessing", "thresholding", "exporting", "massing"]
@@ -152,7 +152,7 @@ def test_stages_needed_for_lists_the_path_in_pipeline_order():
 
 
 def test_stages_needed_for_refuses_an_unknown_stage():
-    from urbansolarcarver.stage_settings import stages_needed_for
+    from urbansolarcarver.settings.stage_settings import stages_needed_for
     with pytest.raises(ValueError, match="rendering"):
         stages_needed_for(["exporting", "rendering"])
 
@@ -176,7 +176,7 @@ def test_no_module_but_stage_settings_reads_the_private_stage_table():
     ("weighted_sum", 0.0, 1.0, 0.0),
 ])
 def test_requested_smoothing_radius_is_the_radius_before_clipping(kind, voxel_size, smoothing, expected):
-    from urbansolarcarver.stage_settings import requested_smoothing_radius_m
+    from urbansolarcarver.settings.stage_settings import requested_smoothing_radius_m
     assert requested_smoothing_radius_m(kind, voxel_size, smoothing) == pytest.approx(expected)
 
 

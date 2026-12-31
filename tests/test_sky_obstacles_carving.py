@@ -10,7 +10,7 @@ import pytest
 import torch
 import trimesh
 
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 pytestmark = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -21,8 +21,8 @@ WHOLE_SKY = {"name": "everything", "outlines": [[[0, 0], [120, 0], [240, 0], [36
 
 
 def _settings(**overrides):
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     values = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused",
                   mode="daylight", voxel_size=1.0, grid_step=1.0, ray_length=500.0, device="cpu")
     values.update(overrides)
@@ -35,12 +35,12 @@ def _rectangle(from_deg, to_deg, bottom_deg, top_deg, name="box"):
 
 
 def _table(obstacles, north_deg=0.0):
-    from urbansolarcarver.sky_obstacles import obstacle_table
+    from urbansolarcarver.rays.sky_obstacles import obstacle_table
     return obstacle_table(obstacles, north_deg, CPU)
 
 
 def _blocking(meshes):
-    from urbansolarcarver.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
     return build_blocking_mesh(list(meshes), CPU)
 
 
@@ -58,8 +58,8 @@ def _roof_points(count):
 
 
 def _sky(settings, points, normals, target=None, **keywords):
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.rays.voxelization import voxelize
     grid, origin, extent, res = voxelize(_target() if target is None else target, settings, device=CPU)
     return carve_with_sky_patch_rays(grid, origin, extent, res, points, normals, settings, None, ray_batch_size=0,
                                      **keywords)
@@ -81,9 +81,9 @@ def _context_box():
 
 
 def _scores(case, epw_path, with_context, **keywords):
-    from urbansolarcarver.carving import carve_with_sun_rays
-    from urbansolarcarver.sun import sample_period
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sun_rays
+    from urbansolarcarver.sun_and_sky.sun import sample_period
+    from urbansolarcarver.rays.voxelization import voxelize
     points, normals = _mixed_points()
     context = {"blocking_mesh": _blocking([_context_box()])} if with_context else {}
     if case == "time-based":
@@ -127,9 +127,9 @@ def test_sub_rays_behind_an_obstacle_are_dropped_one_by_one():
     """An obstacle over the western half of one patch of the lowest band, 1 degree inside its edges: of the 4
     sub-rays each roof point traces toward that patch, only those behind the obstacle are dropped, the same ones
     the direction lookup finds behind it."""
-    from urbansolarcarver.ray_tracing import SkySubRays, sky_sub_ray_directions
-    from urbansolarcarver.sky_obstacles import behind_obstacles
-    from urbansolarcarver.sky_patches import fetch_tregenza_patch_cells, tregenza_patch_cells
+    from urbansolarcarver.rays.ray_tracing import SkySubRays, sky_sub_ray_directions
+    from urbansolarcarver.rays.sky_obstacles import behind_obstacles
+    from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_cells, tregenza_patch_cells
     patch = 7
     sin_low, sin_high, az_low, az_high = tregenza_patch_cells()[patch]
     bottom, top = np.degrees(np.arcsin(sin_low)) + 1.0, np.degrees(np.arcsin(sin_high)) - 1.0
@@ -212,8 +212,8 @@ def test_a_point_enclosed_by_walls_and_an_obstacle_is_fully_blocked(rays_per_pat
 
 
 def test_view_cells_refuse_obstacles():
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.view_regions import ViewCells
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.settings.view_regions import ViewCells
     direction = np.array([1.0, 0.0, 0.0])
     half = np.radians(0.25)
     cells = ViewCells(cells=np.array([[-np.sin(half), np.sin(half), np.pi / 2 - half, np.pi / 2 + half]]),
@@ -231,9 +231,9 @@ def test_view_cells_refuse_obstacles():
 def test_noon_sun_behind_a_south_obstacle_is_dropped_at_any_north(north_deg, example_epw_path):
     """On 21 December from 11:00 to 13:00 the sun stands between bearings 150 and 210: an obstacle over them
     drops every sun ray, whichever way the model's north points."""
-    from urbansolarcarver.carving import carve_with_sun_rays
-    from urbansolarcarver.sun import sample_period
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sun_rays
+    from urbansolarcarver.sun_and_sky.sun import sample_period
+    from urbansolarcarver.rays.voxelization import voxelize
     settings = _settings(mode="time-based", epw_path=str(example_epw_path), north_deg=north_deg, start_month=12,
                          start_day=21, start_hour=11, end_month=12, end_day=21, end_hour=13)
     points, normals = _roof_points(4)
@@ -252,9 +252,9 @@ def test_noon_sun_behind_a_south_obstacle_is_dropped_at_any_north(north_deg, exa
 
 def test_an_obstacle_away_from_the_sun_drops_no_sun_ray(example_epw_path):
     """The same sun with an obstacle in the north: no ray is dropped, and the RayDrop is still returned."""
-    from urbansolarcarver.carving import carve_with_sun_rays
-    from urbansolarcarver.sun import sample_period
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sun_rays
+    from urbansolarcarver.sun_and_sky.sun import sample_period
+    from urbansolarcarver.rays.voxelization import voxelize
     settings = _settings(mode="time-based", epw_path=str(example_epw_path), start_month=12, start_day=21,
                          start_hour=11, end_month=12, end_day=21, end_hour=13)
     points, normals = _roof_points(4)
@@ -270,7 +270,7 @@ def test_an_obstacle_away_from_the_sun_drops_no_sun_ray(example_epw_path):
 def test_the_context_weight_is_never_below_zero():
     """On a GPU the blocked sums and the obstacle sums get the same weights through separate atomic adds, in
     different orders, so their difference can be 1 ulp below zero when the context blocks nothing."""
-    from urbansolarcarver.context_geometry import sub_ray_drop
+    from urbansolarcarver.rays.context_geometry import sub_ray_drop
     behind = 0.3
     blocked = float(np.nextafter(behind, 0.0))            # 1 ulp less than the obstacles' share
     rays = torch.tensor([4], dtype=torch.int32)

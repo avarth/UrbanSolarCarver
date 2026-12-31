@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Union
 import json
 
 from ..errors import StageChainError
-from ..load_config import load_config, user_config
+from ..settings.load_config import load_config, user_config
 from ._stage_io import LoadedManifest, load_upstream
 
 if TYPE_CHECKING:

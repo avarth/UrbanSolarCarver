@@ -2,8 +2,8 @@
 schema command itself, and the archetype command."""
 import pytest
 
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import UserConfig
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.pydantic_schemas import UserConfig
 
 _PERIOD = {"start_month", "start_day", "start_hour", "end_month", "end_day", "end_hour"}
 

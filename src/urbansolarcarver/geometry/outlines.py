@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .errors import InputError, OutlinesNotFacesError
+from ..errors import InputError, OutlinesNotFacesError
 
 ARC_TOLERANCE = 0.05          # m: the most a straight segment of an arc may be off the arc
 _SAME_POINT = 1e-9            # m: an end point within this of the start closes the polyline

@@ -13,10 +13,10 @@ import trimesh
 
 from _plot_scene import VIEW_CUTOFF_CARVING_LESS, plot_scene
 from test_view_mode import SOUTH
-from urbansolarcarver.carving import view_cell_ray_set
-from urbansolarcarver.context_geometry import build_blocking_mesh
-from urbansolarcarver.ray_tracing import mesh_blocks_sky_sub_rays
-from urbansolarcarver.view_measure import ViewMeasure
+from urbansolarcarver.envelope.carving import view_cell_ray_set
+from urbansolarcarver.rays.context_geometry import build_blocking_mesh
+from urbansolarcarver.rays.ray_tracing import mesh_blocks_sky_sub_rays
+from urbansolarcarver.envelope.view_measure import ViewMeasure
 
 
 def _open_weight_on_meshes(measure: ViewMeasure, meshes) -> float:

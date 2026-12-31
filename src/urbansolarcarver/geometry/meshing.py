@@ -39,8 +39,8 @@ from scipy import ndimage as ndi
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from trimesh import repair
 
-from .run_context import report_issue
-from .stage_settings import ExportingSettings
+from ..run_context import report_issue
+from ..settings.stage_settings import ExportingSettings
 
 
 def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_size: float):

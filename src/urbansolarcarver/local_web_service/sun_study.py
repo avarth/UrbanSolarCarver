@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-from ..site_location import SiteLocation, ladybug_location
+from ..settings.site_location import SiteLocation, ladybug_location
 from .api_models import SunChart, SunChartDay, SunHourLine, SunPosition, SunPositions
 from .project_names import ProjectError
 
@@ -56,7 +56,7 @@ def parse_date(text: str) -> tuple[int, int]:
 def _sunpath(site: SunSite):
     """Ladybug's sunpath at the site's location (site.site, else the weather file's) with the project's North; ProjectError 404
     without either."""
-    from ..sun import TIME_BASES, _initialize_sunpath
+    from ..sun_and_sky.sun import TIME_BASES, _initialize_sunpath
     if site.time_basis not in TIME_BASES:
         raise ProjectError(f"The time basis must be one of {', '.join(TIME_BASES)}.", status_code=422)
     has_weather_file = site.epw_path is not None and Path(site.epw_path).is_file()
@@ -69,7 +69,7 @@ def _sunpath(site: SunSite):
 def _sun(sunpath, month: int, day: int, minute: int, time_basis: str):
     """The sun at *minute* of the day, a clock time in *time_basis* (sun.get_sun_vectors reads the clocks the same way)."""
     from ladybug.dt import DateTime
-    from ..sun import _one_hour_earlier
+    from ..sun_and_sky.sun import _one_hour_earlier
     date_time = DateTime(month, day, minute // 60, minute % 60)
     if time_basis == "daylight_saving":
         date_time = _one_hour_earlier(date_time)

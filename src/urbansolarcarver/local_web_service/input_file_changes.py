@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..errors import InputError
-from ..io import load_mesh
+from ..geometry.io import load_mesh
 from . import picked_surfaces, project_config, project_location, site_input, surface_sets, test_surfaces, uploads
 from .api_models import InputFileInfo, InputFilesReply, ProjectJson, SurfaceSetJson
 from .criteria import has_typed_location

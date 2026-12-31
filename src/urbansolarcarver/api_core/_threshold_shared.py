@@ -20,15 +20,15 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ..column_postprocessing import carve_above_scores, limit_column_slope
+from ..envelope.column_postprocessing import carve_above_scores, limit_column_slope
 from ..compute_device import resolve_compute_device
-from ..context_geometry import context_occupancy
+from ..rays.context_geometry import context_occupancy
 from ..errors import StageChainError
-from ..io import load_optional_mesh
-from ..mode_registry import MODES
-from ..pydantic_schemas import ThresholdSpec
+from ..geometry.io import load_optional_mesh
+from ..settings.mode_registry import MODES
+from ..settings.pydantic_schemas import ThresholdSpec
 from ..run_context import report_issue, report_progress
-from ..stage_settings import (
+from ..settings.stage_settings import (
     RunOptions, ThresholdingSettings, applied_smoothing_radius_m, requested_smoothing_radius_m,
 )
 from ._diagnostics import score_statistics, warn_score_anomalies

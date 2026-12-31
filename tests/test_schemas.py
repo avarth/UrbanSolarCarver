@@ -7,15 +7,15 @@ import pytest
 from pydantic import ValidationError
 
 from urbansolarcarver.errors import ConfigError
-from urbansolarcarver.load_config import build_config
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import ThresholdSpec
+from urbansolarcarver.settings.load_config import build_config
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec
 from urbansolarcarver.run_context import RunContext, run_context
 
 
 def _make_config(**overrides):
     """Build a minimal valid UserConfig dict, then apply overrides."""
-    from urbansolarcarver.pydantic_schemas import UserConfig
+    from urbansolarcarver.settings.pydantic_schemas import UserConfig
     base = {
         "max_volume_path": "dummy.ply",
         "test_surface_path": "dummy_srf.ply",
@@ -79,23 +79,23 @@ class TestGridStepValidation:
 
     def test_grid_step_unset_by_default_is_half_the_voxel_size(self):
         """The schema gives the share the engine uses, which the app's line under Voxel size says."""
-        from urbansolarcarver.pydantic_schemas import resolve_grid_step
+        from urbansolarcarver.settings.pydantic_schemas import resolve_grid_step
         cfg = _make_config(voxel_size=0.5, grid_step=None)
         assert cfg.grid_step is None
         assert resolve_grid_step(cfg.grid_step, cfg.voxel_size) == 0.25
         assert resolve_grid_step(None, 1.0) == 0.5
         assert resolve_grid_step(None, 0.25) == 0.125
         assert resolve_grid_step(0.3, 1.0) == 0.3
-        from urbansolarcarver.pydantic_schemas import UserConfig
+        from urbansolarcarver.settings.pydantic_schemas import UserConfig
         assert UserConfig.model_fields["grid_step"].default is None
         assert UserConfig.model_json_schema()["properties"]["grid_step"]["automatic_voxels"] == resolve_grid_step(None, 1.0)
 
     def test_the_schema_lists_the_mesh_formats(self):
-        from urbansolarcarver.pydantic_schemas import UserConfig
+        from urbansolarcarver.settings.pydantic_schemas import UserConfig
         assert UserConfig.model_json_schema()["properties"]["final_mesh_format"]["enum"] == ["ply", "obj", "stl", "glb"]
 
     def test_the_schema_lists_the_sun_positions_per_hour_the_config_accepts(self):
-        from urbansolarcarver.pydantic_schemas import UserConfig
+        from urbansolarcarver.settings.pydantic_schemas import UserConfig
         listed = UserConfig.model_json_schema()["properties"]["sun_steps_per_hour"]["enum"]
         accepted = []
         for steps in range(-1, 121):
@@ -115,17 +115,17 @@ class TestSlopeLimit:
 
     @staticmethod
     def _property():
-        from urbansolarcarver.pydantic_schemas import UserConfig
+        from urbansolarcarver.settings.pydantic_schemas import UserConfig
         return UserConfig.model_json_schema()["properties"]["max_slope_deg"]
 
     @pytest.mark.parametrize("mode", sorted(MODES))
     def test_an_unset_slope_limit_is_the_number_the_schema_gives_in_the_weighted_modes_and_off_in_the_others(self, mode):
-        from urbansolarcarver.pydantic_schemas import resolve_max_slope_deg
+        from urbansolarcarver.settings.pydantic_schemas import resolve_max_slope_deg
         expected = self._property()["automatic_value"] if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
         assert resolve_max_slope_deg(mode, None) == expected
 
     def test_an_explicit_slope_limit_applies_as_given_and_the_schemas_off_value_switches_it_off(self):
-        from urbansolarcarver.pydantic_schemas import resolve_max_slope_deg
+        from urbansolarcarver.settings.pydantic_schemas import resolve_max_slope_deg
         off = self._property()["off_value"]
         assert off == self._property()["anyOf"][0]["maximum"]
         for mode in MODES:
@@ -134,8 +134,8 @@ class TestSlopeLimit:
 
 
 def test_an_unset_score_smoothing_is_the_multiple_of_the_voxel_size_the_schema_gives():
-    from urbansolarcarver.pydantic_schemas import UserConfig
-    from urbansolarcarver.stage_settings import requested_smoothing_radius_m
+    from urbansolarcarver.settings.pydantic_schemas import UserConfig
+    from urbansolarcarver.settings.stage_settings import requested_smoothing_radius_m
     voxels = UserConfig.model_json_schema()["properties"]["score_smoothing"]["automatic_voxels"]
     assert requested_smoothing_radius_m("weighted_sum", 2.0, None) == voxels * 2.0 > 0
 
@@ -253,7 +253,7 @@ class TestThresholdRoundTrip:
                    end_month=1, end_day=1, end_hour=16)
 
     def _reload(self, cfg, **changes):
-        from urbansolarcarver.pydantic_schemas import UserConfig
+        from urbansolarcarver.settings.pydantic_schemas import UserConfig
         import warnings
         dumped = cfg.model_dump()
         dumped.update(changes)
@@ -489,12 +489,12 @@ class TestTimeBasis:
 
     @pytest.mark.parametrize("mode", ["irradiance", "benefit"])
     def test_standard_is_ignored_with_a_warning_in_epw_hour_modes(self, mode):
-        from urbansolarcarver.pydantic_schemas import UrbanSolarCarverWarning
+        from urbansolarcarver.settings.pydantic_schemas import UrbanSolarCarverWarning
         with pytest.warns(UrbanSolarCarverWarning, match="does not use: time_basis"):
             _make_config(mode=mode, time_basis="standard", **self._PERIOD)
 
     def test_ignored_with_a_warning_in_a_mode_without_a_period(self):
-        from urbansolarcarver.pydantic_schemas import UrbanSolarCarverWarning
+        from urbansolarcarver.settings.pydantic_schemas import UrbanSolarCarverWarning
         with pytest.warns(UrbanSolarCarverWarning, match="does not use: time_basis"):
             _make_config(mode="daylight", time_basis="solar")
 
@@ -632,13 +632,13 @@ class TestLoadConfigOverridesAndPaths:
 
     def test_flat_period_overrides_win_over_yaml_block(self, tmp_path):
         """Flat start_*/end_* overrides, as a config file or -o gives them."""
-        from urbansolarcarver.load_config import load_config
+        from urbansolarcarver.settings.load_config import load_config
         cfg = load_config(str(self._write(tmp_path)), ["start_month=11", "end_hour=15"])
         assert (cfg.start_month, cfg.end_hour, cfg.end_month) == (11, 15, 12)
 
     def test_relative_yaml_paths_resolve_against_yaml_folder(self, tmp_path, monkeypatch):
         from pathlib import Path
-        from urbansolarcarver.load_config import load_config
+        from urbansolarcarver.settings.load_config import load_config
         path = self._write(tmp_path)
         monkeypatch.chdir(tmp_path)  # a different working directory
         cfg = load_config(str(path))
@@ -649,13 +649,13 @@ class TestLoadConfigOverridesAndPaths:
 
 class TestBuildConfig:
     def test_relative_paths_resolve_against_the_base_folder(self, tmp_path):
-        from urbansolarcarver.load_config import build_config
+        from urbansolarcarver.settings.load_config import build_config
         conf = build_config({"max_volume_path": "vol.ply", "test_surface_path": "srf.ply",
                              "out_dir": "out", "mode": "daylight"}, base_folder=tmp_path)
         assert conf.max_volume_path == str(tmp_path / "vol.ply")
 
     def test_field_errors_are_structured(self):
-        from urbansolarcarver.load_config import build_config
+        from urbansolarcarver.settings.load_config import build_config
         from urbansolarcarver.errors import ConfigError
         with pytest.raises(ConfigError) as caught:
             build_config({"max_volume_path": "v", "test_surface_path": "s", "out_dir": "o",
@@ -663,7 +663,7 @@ class TestBuildConfig:
         assert [e.field for e in caught.value.errors] == ["voxel_size"]
 
     def test_whole_config_checks_have_no_field(self):
-        from urbansolarcarver.load_config import build_config
+        from urbansolarcarver.settings.load_config import build_config
         from urbansolarcarver.errors import ConfigError
         with pytest.raises(ConfigError) as caught:
             build_config({"max_volume_path": "v", "test_surface_path": "s", "out_dir": "o",
@@ -683,7 +683,7 @@ class TestBuildConfig:
         ({"mode": "daylight", "threshold": "headtail"}, "threshold_method_removed", ("threshold",), {"method": "headtail"}),
     ])
     def test_a_check_of_the_config_gives_its_code_its_settings_and_its_values(self, values, code, settings, error_values):
-        from urbansolarcarver.load_config import build_config
+        from urbansolarcarver.settings.load_config import build_config
         from urbansolarcarver.errors import ConfigError
         with pytest.raises(ConfigError) as caught:
             build_config({"max_volume_path": "v", "test_surface_path": "s", "out_dir": "o", **values})
@@ -692,13 +692,13 @@ class TestBuildConfig:
         assert "Value error" not in str(caught.value) and error.message in str(caught.value)
 
     def test_parse_overrides_reads_key_value_items_and_mappings(self):
-        from urbansolarcarver.load_config import parse_overrides
+        from urbansolarcarver.settings.load_config import parse_overrides
         assert parse_overrides(["voxel_size=2.5", "mode = daylight"]) == {
             "voxel_size": 2.5, "mode": "daylight"}
         assert parse_overrides({"voxel_size": 2.5}) == {"voxel_size": 2.5}
 
     def test_parse_overrides_expands_an_analysis_period_mapping(self):
-        from urbansolarcarver.load_config import parse_overrides
+        from urbansolarcarver.settings.load_config import parse_overrides
         period = {"st_month": 12, "st_day": 21, "st_hour": 10,
                   "end_month": 12, "end_day": 21, "end_hour": 14}
         values = parse_overrides({"analysis_period": period})
@@ -712,7 +712,7 @@ class TestBuildConfig:
     ])
     def test_parse_overrides_reports_a_malformed_item_as_a_config_error(self, overrides):
         from urbansolarcarver.errors import ConfigError
-        from urbansolarcarver.load_config import parse_overrides
+        from urbansolarcarver.settings.load_config import parse_overrides
         with pytest.raises(ConfigError) as caught:
             parse_overrides(overrides)
         assert caught.value.errors[0].field is None

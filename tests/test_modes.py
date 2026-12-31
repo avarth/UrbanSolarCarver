@@ -97,7 +97,7 @@ class TestBenefitWeights:
         (the documented formula, with no hidden harm subtraction)."""
         import torch
         from ladybug.epw import EPW
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         # Shoulder-season days: a genuine mix of cold and warm hours.
         hoys = list(range(24 * 100, 24 * 110))  # ~April 10-20
@@ -121,7 +121,7 @@ class TestBenefitWeights:
         all-zero weights. It must not pass the empty hour-of-year list to
         Ladybug, which treats an empty list as the whole year."""
         import torch
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         hoys = list(range(24 * 190, 24 * 195))  # July days
         with pytest.warns(UserWarning, match="no hours in the analysis period"):
@@ -138,7 +138,7 @@ class TestBenefitWeights:
         matrix, 0), and can only reduce weights vs the default formula."""
         import torch
         from ladybug.epw import EPW
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         # Wide shoulder-to-summer window: guaranteed hot AND cold hours.
         hoys = list(range(24 * 100, 24 * 200))  # ~April 10 – July 19
@@ -169,7 +169,7 @@ class TestBenefitWeights:
         weights over the same hours, because the simulated-weights path is a
         pure hourly re-weighting of the same sky integration."""
         import torch
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         hoys = list(range(24 * 40, 24 * 50))
         ones = np.ones(8760)
@@ -188,7 +188,7 @@ class TestBenefitWeights:
         Scaling the irradiance before the Perez sky gave values up to 13 % off, because that sky depends on the brightness.
         gendaymtx rounds the sums of the two irradiance skies, which moves a patch by up to 0.3 %."""
         import torch
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         def irradiance(hoys):
             return compute_EPW_based_weights("irradiance", str(example_epw_path), hoys, torch.device("cpu"), north=30.0)
@@ -212,7 +212,7 @@ class TestBenefitWeights:
         """The first four hours of 1 January: cold hours, all at night."""
         import torch
         from urbansolarcarver.run_context import RunContext, run_context
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         context = RunContext()
         with run_context(context):
@@ -225,7 +225,7 @@ class TestBenefitWeights:
         default benefit weights: the Heaviside step is the binary special case."""
         import torch
         from ladybug.epw import EPW
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         hoys = list(range(24 * 100, 24 * 110))
         bal, off = 15.0, 2.0
@@ -245,7 +245,7 @@ class TestBenefitWeights:
         """With include_harm, the simulated-weights path must equal
         clip(benefit-scaled − harm-scaled, 0)."""
         import torch
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         hoys = list(range(24 * 150, 24 * 160))
         rng = np.random.default_rng(5)
@@ -268,7 +268,7 @@ class TestBenefitWeights:
 
     def test_simulated_weights_zero_in_period_warns(self, example_epw_path):
         import torch
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         hoys = list(range(24 * 10, 24 * 20))
         schedule = np.zeros(8760)
@@ -284,7 +284,7 @@ class TestBenefitWeights:
         """With a cold-only window the composite equals the default formula
         (and the empty hot-hour list must never reach Ladybug)."""
         import torch
-        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
         hoys = list(range(24 * 5, 24 * 15))  # early January
         kw = dict(balance_temperature=15.0, balance_offset=2.0)
@@ -301,7 +301,7 @@ class TestBenefitWeights:
 import subprocess
 import sys
 
-LIGHT_MODULES = ("mode_registry", "archetype_defaults", "errors", "run_context")
+LIGHT_MODULES = ("settings.mode_registry", "settings.archetype_defaults", "errors", "run_context")
 
 
 @pytest.mark.parametrize("name", LIGHT_MODULES)
@@ -324,8 +324,8 @@ def test_light_module_imports_with_the_standard_library_alone(name):
 @pytest.mark.parametrize("mode", ["benefit", "irradiance", "time-based",
                                   "tilted_plane", "radiative_cooling", "daylight"])
 def test_example_configs_agree_with_the_starting_values(mode):
-    from urbansolarcarver.mode_registry import MODES
-    from urbansolarcarver.pydantic_schemas import expand_analysis_period
+    from urbansolarcarver.settings.mode_registry import MODES
+    from urbansolarcarver.settings.pydantic_schemas import expand_analysis_period
     path = Path(__file__).parents[1] / "configs" / f"config_{mode.replace('-', '_')}.yaml"
     raw = path.read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf")
@@ -335,7 +335,7 @@ def test_example_configs_agree_with_the_starting_values(mode):
 
 
 def test_the_modes_keep_their_order_and_have_a_description():
-    from urbansolarcarver.mode_registry import MODES
+    from urbansolarcarver.settings.mode_registry import MODES
     assert list(MODES) == ["time-based", "irradiance", "benefit", "daylight",
                            "radiative_cooling", "tilted_plane", "view"]
     assert all(spec.description for spec in MODES.values())
@@ -343,7 +343,7 @@ def test_the_modes_keep_their_order_and_have_a_description():
 
 def test_the_view_mode_description_covers_distant_features_and_targets():
     """GET /modes and the command line show it: a Views criterion looks at regions or at targets, one kind per criterion."""
-    from urbansolarcarver.mode_registry import MODES
+    from urbansolarcarver.settings.mode_registry import MODES
     description = MODES["view"].description
     assert "view_regions" in description and "view_targets" in description
     assert "Requires view regions." not in description
@@ -351,13 +351,13 @@ def test_the_view_mode_description_covers_distant_features_and_targets():
 
 @pytest.mark.parametrize("name", ["moonlight", "Benefit", None, ["benefit"], {"mode": "benefit"}])
 def test_mode_spec_is_none_for_what_is_not_the_name_of_a_mode(name):
-    from urbansolarcarver.mode_registry import MODES, mode_spec
+    from urbansolarcarver.settings.mode_registry import MODES, mode_spec
     assert mode_spec("benefit") is MODES["benefit"]
     assert mode_spec(name) is None
 
 
 def test_simulated_weights_read_the_archetype_defaults():
-    from urbansolarcarver.archetype_defaults import ARCHETYPE_DEFAULTS
+    from urbansolarcarver.settings.archetype_defaults import ARCHETYPE_DEFAULTS
     from urbansolarcarver.typical_room.room_properties import expand_shoebox, ZoneParams
     zone = ZoneParams.from_archetype(
         floor_area=100.0, volume=300.0, u_opaque=0.6, area_opaque=200.0,
@@ -369,7 +369,7 @@ def test_simulated_weights_read_the_archetype_defaults():
 
 
 def test_starting_values_cannot_be_changed_in_place():
-    from urbansolarcarver.mode_registry import MODES
+    from urbansolarcarver.settings.mode_registry import MODES
     for spec in MODES.values():
         with pytest.raises(TypeError):
             spec.starting_values["voxel_size"] = 99.0

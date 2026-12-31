@@ -2,7 +2,7 @@
 
 Reads the thresholding manifest, builds floor plates that follow the
 maximum volume's footprint, which preprocessing saved as ``footprint.json``
-(``urbansolarcarver.floor_plates``), and writes them
+(``urbansolarcarver.geometry.floor_plates``), and writes them
 as ``plates.json`` (outlines in world coordinates) and ``plates.obj`` (one
 closed prism per plate), and as ``plates.<format>`` too when
 ``final_mesh_format`` is not OBJ, with a manifest, diagnostics and the run
@@ -21,13 +21,13 @@ import shapely
 import shapely.affinity
 from shapely.errors import GEOSException
 
-from .. import floor_plates as mg
+from ..geometry import floor_plates as mg
 from ..errors import StageChainError
-from ..io import float32_resolution, save_glb, save_mesh
-from ..load_config import user_config
-from ..pydantic_schemas import MassingManifest
+from ..geometry.io import float32_resolution, save_glb, save_mesh
+from ..settings.load_config import user_config
+from ..settings.pydantic_schemas import MassingManifest
 from ..run_context import Issue, RunContext, report_issue, report_progress, stage_context
-from ..stage_settings import MassingSettings, RunOptions
+from ..settings.stage_settings import MassingSettings, RunOptions
 from ._reporting import write_run_report
 from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
 from .massing_plan import MassingPlan, bay_depths, short_of
@@ -181,8 +181,8 @@ def _ground_cells(chain, shape, device_name: str):
     if terrain_path is None:
         return None
     from ..compute_device import resolve_compute_device
-    from ..context_geometry import below_ground_cells, ground_heights
-    from ..io import load_mesh
+    from ..rays.context_geometry import below_ground_cells, ground_heights
+    from ..geometry.io import load_mesh
     path = Path(terrain_path)
     if not path.is_absolute() and not path.is_file():
         path = chain.pre.folder / path
@@ -208,7 +208,7 @@ def massing(threshold_manifest, cfg: Union[user_config, str, Path],
     the maximum volume over the floor's full height, at most
     ``plate_tolerance`` of its volume lies outside the carved envelope, and
     (with ``plate_stacking: supported``) it is built on the floor below.
-    See :mod:`urbansolarcarver.floor_plates`.
+    See :mod:`urbansolarcarver.geometry.floor_plates`.
 
     Parameters
     ----------

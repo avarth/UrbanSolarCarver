@@ -20,12 +20,12 @@ import torch
 from .carving import (
     _resolve_batch_size, _run_batches, _validate_cubic_resolution, sky_patch_ray_set, sun_ray_set,
 )
-from .compute_device import resolve_compute_device
-from .mode_registry import MODES, MODES_NEEDING_PERIOD
-from .ray_tracing import trace_point_access_dda
-from .stage_settings import PreprocessingSettings
-from .sun import sample_period
-from .warp_kernels import require_dda_backend
+from ..compute_device import resolve_compute_device
+from ..settings.mode_registry import MODES, MODES_NEEDING_PERIOD
+from ..rays.ray_tracing import trace_point_access_dda
+from ..settings.stage_settings import PreprocessingSettings
+from ..sun_and_sky.sun import sample_period
+from ..rays.warp_kernels import require_dda_backend
 
 
 class PointAccessResult(NamedTuple):
@@ -104,7 +104,7 @@ def test_point_access_evaluation(
     ------
     ValueError
         For ``tilted_plane``, whose planes have no rays toward the sky, and
-        for ``view``, whose view kept :class:`~urbansolarcarver.view_measure.ViewMeasure` measures.
+        for ``view``, whose view kept :class:`~urbansolarcarver.envelope.view_measure.ViewMeasure` measures.
     """
     mode = settings.mode
     if mode == "tilted_plane":

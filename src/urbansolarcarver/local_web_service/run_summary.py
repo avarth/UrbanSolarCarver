@@ -14,9 +14,9 @@ from typing import TypeVar
 import numpy as np
 from pydantic import BaseModel
 
-from ..pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdingManifest, UserConfig
-from ..site_location import ladybug_location, site_of
-from ..stage_settings import stage_folder
+from ..settings.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdingManifest, UserConfig
+from ..settings.site_location import ladybug_location, site_of
+from ..settings.stage_settings import stage_folder
 from .api_models import (
     CarvingSummary, ChainSummary, CriterionCarvingSummary, CriterionEntry, EnvelopeSummary, KeptVolumeSummary, MassingSummary, PerformanceSummary,
     ProjectJson, RunSummary, SkippedSurfaces, SkyDome, StageRecord,
@@ -252,7 +252,7 @@ def build_sky_dome(store: ProjectStore, name: str, criterion_id: str | None = No
         return None
     manifest, manifest_folder = preprocessing
     import torch
-    from ..sky_patches import fetch_tregenza_patch_directions, tregenza_solid_angles
+    from ..sun_and_sky.sky_patches import fetch_tregenza_patch_directions, tregenza_solid_angles
     patch_weights = np.load(resolve_stored_path(manifest_folder, manifest.patch_weights_path))
     return SkyDome(
         directions=fetch_tregenza_patch_directions(torch.device("cpu")).numpy().tolist(),
@@ -393,8 +393,8 @@ def sun_path_for_config(config: UserConfig) -> SunPath:
 
 def _analysis_period_date_times(config: UserConfig) -> list:
     """The times of the engine's analysis period every 5 minutes (it handles a period that runs over midnight)."""
-    from ..sun import sample_period
-    from ..stage_settings import PreprocessingSettings
+    from ..sun_and_sky.sun import sample_period
+    from ..settings.stage_settings import PreprocessingSettings
     date_times, _ = sample_period(PreprocessingSettings.from_config(config), STEPS_PER_HOUR_OF_PERIOD_PATH)
     return date_times
 
@@ -478,7 +478,7 @@ def _sun_vectors(config: UserConfig, date_times, min_altitude: float, time_basis
         return []
     import torch
     from ..run_context import RunContext, run_context
-    from ..sun import get_sun_vectors
+    from ..sun_and_sky.sun import get_sun_vectors
     with run_context(RunContext()):
         vectors = get_sun_vectors(config.epw_path, date_times, min_altitude, torch.device("cpu"), config.north_deg,
                                   time_basis, site=site_of(config))

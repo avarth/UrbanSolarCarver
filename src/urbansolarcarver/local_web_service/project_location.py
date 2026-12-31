@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from ..cold_period import cold_period_from_weather_file
-from ..site_location import SiteLocation, distance_km
+from ..sun_and_sky.cold_period import cold_period_from_weather_file
+from ..settings.site_location import SiteLocation, distance_km
 from . import location_data
 from .api_models import ColdPeriodDates, ColdPeriodReply, NearestCityReply, ProjectJson, SiteLocationReply
 from .criteria import has_typed_location

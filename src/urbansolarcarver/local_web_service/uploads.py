@@ -10,7 +10,7 @@ from pathlib import Path
 import trimesh
 
 from ..errors import InputError, OutlinesNotFacesError
-from ..io import load_mesh
+from ..geometry.io import load_mesh
 from .project_names import ProjectError, check_not_a_windows_device_name, is_name_character, with_joined_accents
 
 MESH_EXTENSIONS = (".ply", ".obj", ".stl", ".glb", ".dxf")

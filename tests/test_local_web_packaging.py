@@ -10,9 +10,9 @@ import pytest
 
 from urbansolarcarver.local_web_service.project_pictures import EXAMPLE_PICTURE_FILE_NAME
 from urbansolarcarver.local_web_service.project_config import SERVICE_OWNED_SETTINGS
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import UserConfig
-from urbansolarcarver.stage_settings import (
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.pydantic_schemas import UserConfig
+from urbansolarcarver.settings.stage_settings import (
     ExportingSettings, MassingSettings, PreprocessingSettings, RunOptions, ThresholdingSettings,
 )
 

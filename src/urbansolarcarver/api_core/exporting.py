@@ -15,18 +15,18 @@ from typing import TYPE_CHECKING, Optional, Union, overload
 import numpy as np
 
 log = logging.getLogger(__name__)
-from ..load_config import user_config
+from ..settings.load_config import user_config
 from ._util import (
     ThresholdedGrid, _resolve_cfg, ensure_diag, write_json, load_thresholded_grid,
 )
 from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
 from ._reporting import write_run_report
-from ..pydantic_schemas import ExportingManifest
-from ..io import save_mesh
+from ..settings.pydantic_schemas import ExportingManifest
+from ..geometry.io import save_mesh
 from ..compute_device import resolve_compute_device
 from ..run_context import Issue, RunContext, stage_context
-from ..stage_settings import ExportingSettings, RunOptions
-from ..meshing import finalize_mesh
+from ..settings.stage_settings import ExportingSettings, RunOptions
+from ..geometry.meshing import finalize_mesh
 
 if TYPE_CHECKING:
     from .thresholding import ThresholdingResult
@@ -76,7 +76,7 @@ def exporting(
     (logical AND), and converts the resulting carved voxel field into a
     triangle mesh suitable for downstream CAD / BIM / visualisation workflows.
 
-    Mesh extraction proceeds through :func:`~urbansolarcarver.meshing.finalize_mesh`,
+    Mesh extraction proceeds through :func:`~urbansolarcarver.geometry.meshing.finalize_mesh`,
     which supports two strategies (selected by ``cfg.apply_smoothing``):
 
     * **cubic** (``apply_smoothing=False``, default): a 3x3x3 neighbour

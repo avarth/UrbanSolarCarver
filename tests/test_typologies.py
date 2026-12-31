@@ -88,7 +88,7 @@ def test_threshold_ignores_empty_cells(tmp_path, epw):
     """The mask over the building must not depend on scores stored in air: neither the cutoff a rule works out from the
     scores, nor the comparison with it."""
     from urbansolarcarver.api_core.thresholding import thresholding
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
 
     run = cases.run(build(SceneSpec("courtyard")), tmp_path / "a", epw, "benefit", threshold="performance_kept",
                     performance_kept=0.9, performance_readout=True)
@@ -110,7 +110,7 @@ def test_mask_is_false_on_empty_cells(tmp_path, epw):
 def test_a_lower_cutoff_removes_what_a_higher_one_does_and_more(tmp_path, epw):
     """Carving more never keeps a voxel that carving less removed."""
     from urbansolarcarver.api_core.thresholding import thresholding
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
 
     run = cases.run(build(SceneSpec("towers")), tmp_path / "a", epw, "benefit")
     masks = []
@@ -224,7 +224,7 @@ def test_cpu_cuda_parity(tmp_path, epw, mode):
 def test_threaded_cpu_accumulation_matches_sequential(tmp_path, epw, mode, monkeypatch):
     """Warp's CPU atomic_add is not atomic across threads: threaded batches
     must not share an accumulation buffer (lost updates, run-to-run noise)."""
-    import urbansolarcarver.carving as C
+    import urbansolarcarver.envelope.carving as C
 
     scene = build(SceneSpec("courtyard"))
     over = dict(ray_batch_size=4000)

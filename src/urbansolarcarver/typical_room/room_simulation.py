@@ -51,7 +51,7 @@ from typing import Tuple
 
 import numpy as np
 
-from ..archetype_defaults import FREE_RUNNING_DEFAULTS
+from ..settings.archetype_defaults import FREE_RUNNING_DEFAULTS
 from .room_properties import H_MS, HOURS, ZoneParams, loss_coefficient
 
 log = logging.getLogger(__name__)

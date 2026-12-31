@@ -2,12 +2,12 @@
 import pytest
 import yaml
 
-from urbansolarcarver.check_settings import CheckSettings, settings_digest
-from urbansolarcarver.chain_config import CRITERION_KEYS, load_chain
+from urbansolarcarver.settings.check_settings import CheckSettings, settings_digest
+from urbansolarcarver.settings.chain_config import CRITERION_KEYS, load_chain
 from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
-from urbansolarcarver.load_config import build_config
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.stage_settings import PreprocessingSettings
+from urbansolarcarver.settings.load_config import build_config
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.stage_settings import PreprocessingSettings
 
 RIDGE = {"name": "Ridge", "outlines": [[[170, 0], [190, 0], [190, 10], [170, 10]]]}
 PERIOD = dict(start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)

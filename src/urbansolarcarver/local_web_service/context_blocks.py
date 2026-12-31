@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..sites import Site, check_site, site_polygon, site_volume
+from ..geometry.sites import Site, check_site, site_polygon, site_volume
 from .api_models import ContextBlockJson, ContextBlocksReply
 from .project_names import ProjectError
 from .site_input import OVERLAP_AREA, SITE_GROUND_SPACING

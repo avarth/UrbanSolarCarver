@@ -319,8 +319,8 @@ def sky_rays(run: Run, dirs: np.ndarray, pw: np.ndarray):
     (irradiance, benefit) each weight is also multiplied by the cosine
     between the ray and its surface's normal.
     """
-    from urbansolarcarver.mode_registry import MODES
-    from urbansolarcarver.sky_patches import sub_ray_directions, tregenza_patch_cells
+    from urbansolarcarver.settings.mode_registry import MODES
+    from urbansolarcarver.sun_and_sky.sky_patches import sub_ray_directions, tregenza_patch_cells
     incidence = MODES[run.cfg["mode"]].incidence
     count = int(run.cfg.get("rays_per_patch", 4))
     if count == 1:
@@ -340,7 +340,7 @@ def sky_rays(run: Run, dirs: np.ndarray, pw: np.ndarray):
 
 def sky_scores(run: Run, substeps: int = 10) -> np.ndarray:
     import torch
-    from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions
+    from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_directions
     dirs = fetch_tregenza_patch_directions(torch.device("cpu")).numpy().astype(float)
     pw = np.load(run.pre / "patch_weights.npy").astype(float)
     o, n, d, w = sky_rays(run, dirs, pw)

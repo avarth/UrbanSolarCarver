@@ -8,9 +8,9 @@ The three stages live in submodules:
  - massing.py: stacked floor plates that follow the footprint; massing_plan.py decides which modules are built
    (trimming to the rules, rules per site, the transfer), massing.py reads the envelope and writes the files
 Private helpers for these stages are in `_util`, `_diagnostics` and
-`_reporting`; the geometry code is in `urbansolarcarver.surface_sampling`,
-`urbansolarcarver.voxelization` and `urbansolarcarver.meshing`, and the
-ray-tracing code in `urbansolarcarver.carving`.
+`_reporting`; the geometry code is in `urbansolarcarver.geometry.surface_sampling`,
+`urbansolarcarver.rays.voxelization` and `urbansolarcarver.geometry.meshing`, and the
+ray-tracing code in `urbansolarcarver.envelope.carving`.
 """
 
 # Staged API

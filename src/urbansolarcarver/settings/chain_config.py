@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Union
 
-from .errors import ConfigError, ConfigFieldError
+from ..errors import ConfigError, ConfigFieldError
 from .load_config import (
     _resolve_path_fields, _wrap_value_error, build_config, parse_overrides, read_yaml_mapping, user_config,
 )
@@ -116,7 +116,7 @@ def load_chain(
         file's folder.
     overrides : list[str] | Mapping[str, Any] | None
         Top-level settings that replace the YAML's: ``"key=value"`` strings or a mapping, as for
-        :func:`~urbansolarcarver.load_config.load_config`. Shared settings only: a criterion setting in the overrides
+        :func:`~urbansolarcarver.settings.load_config.load_config`. Shared settings only: a criterion setting in the overrides
         is refused.
 
     Raises

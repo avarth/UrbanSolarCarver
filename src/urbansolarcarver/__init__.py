@@ -31,8 +31,8 @@ __all__ = [
 ]
 
 # Light imports that don't touch torch/warp
-from .chain_config import ChainConfig, Criterion, load_chain  # noqa: E402,F401
-from .load_config import build_config, load_config, user_config  # noqa: E402,F401
+from .settings.chain_config import ChainConfig, Criterion, load_chain  # noqa: E402,F401
+from .settings.load_config import build_config, load_config, user_config  # noqa: E402,F401
 
 # Static-analysis-only imports: give IDEs/type checkers the lazy names
 # without triggering the heavy torch/warp imports at runtime.

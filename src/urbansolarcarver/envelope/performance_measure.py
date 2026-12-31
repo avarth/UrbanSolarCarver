@@ -37,12 +37,12 @@ import numpy as np
 import torch
 
 from .carving import SkyPatchRaySet, _resolve_batch_size, drop_blocked_patch_rays, tregenza_rays
-from .check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, CheckSettings
-from .compute_device import resolve_compute_device
-from .ray_tracing import trace_min_bin_dda, trace_point_access_dda
-from .sky_patches import sky_metric_patch_values
+from ..settings.check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, CheckSettings
+from ..compute_device import resolve_compute_device
+from ..rays.ray_tracing import trace_min_bin_dda, trace_point_access_dda
+from ..sun_and_sky.sky_patches import sky_metric_patch_values
 from .view_measure import _cell_count, _flat_occupancy, trace_in_batches
-from .warp_kernels import require_dda_backend
+from ..rays.warp_kernels import require_dda_backend
 
 
 @dataclass

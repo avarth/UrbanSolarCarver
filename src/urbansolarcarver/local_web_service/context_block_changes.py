@@ -10,7 +10,7 @@ from pathlib import Path
 
 import trimesh
 
-from ..io import save_mesh
+from ..geometry.io import save_mesh
 from . import project_config, surface_sets
 from .api_models import ContextBlockJson, ContextBlocksReply
 from .context_blocks import BLOCKS_MESH_PATH, CONTEXT_ROLE, block_meshes, blocks_reply, refused_blocks

@@ -77,7 +77,7 @@ class TestStageBoundaryValidation:
     cryptic numpy/torch failures deep in a stage."""
 
     def _cfg(self, tmp_path):
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         return user_config(
             max_volume_path="dummy", test_surface_path="dummy",
             out_dir=str(tmp_path), mode="irradiance", epw_path="dummy",
@@ -87,7 +87,7 @@ class TestStageBoundaryValidation:
         )
 
     def _write_pre_manifest(self, tmp_path, scores, manifest_shape):
-        from urbansolarcarver.pydantic_schemas import PreprocessingManifest, schema_to_json
+        from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest, schema_to_json
         pre_dir = tmp_path / "preprocessing"
         pre_dir.mkdir(parents=True, exist_ok=True)
         scores_path = pre_dir / "scores.npy"
@@ -123,19 +123,19 @@ class TestStageBoundaryValidation:
 
 class TestOverrideParsing:
     def test_scientific_notation(self):
-        from urbansolarcarver.load_config import parse_override_value
+        from urbansolarcarver.settings.load_config import parse_override_value
         assert parse_override_value("1e-3") == pytest.approx(0.001)
         assert parse_override_value("2E5") == pytest.approx(200000.0)
 
     def test_inf_nan_stay_strings(self):
         """'inf'/'nan' as config values are almost certainly typos. They
         stay strings so that schema validation produces a clear error."""
-        from urbansolarcarver.load_config import parse_override_value
+        from urbansolarcarver.settings.load_config import parse_override_value
         assert parse_override_value("inf") == "inf"
         assert parse_override_value("nan") == "nan"
 
     def test_plain_types_unchanged(self):
-        from urbansolarcarver.load_config import parse_override_value
+        from urbansolarcarver.settings.load_config import parse_override_value
         assert parse_override_value("3") == 3
         assert parse_override_value("3.5") == 3.5
         assert parse_override_value("true") is True
@@ -257,7 +257,7 @@ def _measure_under_the_grid(resolution):
     """The performance measure of one test point 1 m under the middle of a grid of 1 m voxels with its corner at the origin,
     facing up into it, with the same value for every sky patch."""
     import torch
-    from urbansolarcarver.performance_measure import PerformanceMeasure
+    from urbansolarcarver.envelope.performance_measure import PerformanceMeasure
     measure = PerformanceMeasure(
         metric="solar_energy", unit="kWh/m²", patch_values=np.ones(145), scale=1.0,
         points=np.array([[resolution / 2, resolution / 2, -1.0]]), normals=np.array([[0.0, 0.0, 1.0]]), skip_bits=None,
@@ -281,7 +281,7 @@ class TestThresholdingOfWrittenScores:
         np.save(vg_path, np.ones(scores.shape, dtype=bool), allow_pickle=False)
         measure_path = pre_dir / "performance_measure.npz"
         _measure_under_the_grid(scores.shape[0]).save(measure_path)
-        from urbansolarcarver.pydantic_schemas import PreprocessingManifest, schema_to_json
+        from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest, schema_to_json
         pm = PreprocessingManifest(grid_step=1.0, score_unit="m²", max_volume_lowest_z=0.0, max_volume_highest_z=10.0,
             run_id="test1234",
             scores_path=str(scores_path),
@@ -297,7 +297,7 @@ class TestThresholdingOfWrittenScores:
         )
         (pre_dir / "manifest.json").write_text(schema_to_json(pm), encoding="utf-8")
 
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy",
             out_dir=str(tmp_path / sub), mode="irradiance", epw_path="dummy",
@@ -373,7 +373,7 @@ class TestScoreSmoothing:
         np.save(scores_path, scores, allow_pickle=False)
         vg_path = pre_dir / "voxel_grid.npy"
         np.save(vg_path, np.ones(scores.shape, dtype=bool), allow_pickle=False)
-        from urbansolarcarver.pydantic_schemas import PreprocessingManifest, schema_to_json
+        from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest, schema_to_json
         pm = PreprocessingManifest(grid_step=1.0, score_unit="m²", max_volume_lowest_z=0.0, max_volume_highest_z=10.0,
             run_id="test1234",
             scores_path=str(scores_path),
@@ -396,7 +396,7 @@ class TestScoreSmoothing:
         scores = rng.uniform(0, 100, size=(16, 16, 16)).astype(np.float32)
         pre_dir = self._make_preprocessing_output(tmp_path, scores, voxel_size=0.5)
 
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
             mode="irradiance", epw_path="dummy",
@@ -418,7 +418,7 @@ class TestScoreSmoothing:
         """The minimum radius is half a voxel, which is 0.25 m here."""
         scores = np.random.default_rng(42).uniform(0, 100, size=(16, 16, 16)).astype(np.float32)
         pre_dir = self._make_preprocessing_output(tmp_path, scores, voxel_size=0.5)
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
             mode="irradiance", epw_path="dummy",
@@ -439,7 +439,7 @@ class TestScoreSmoothing:
         scores = rng.uniform(0, 100, size=(16, 16, 16)).astype(np.float32)
         pre_dir = self._make_preprocessing_output(tmp_path, scores, voxel_size=2.0)
 
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
             mode="irradiance", epw_path="dummy",
@@ -462,7 +462,7 @@ class TestScoreSmoothing:
         scores = np.ones((8, 8, 8), dtype=np.float32) * 3.0
         pre_dir = self._make_preprocessing_output(tmp_path, scores, kind="violation_count", voxel_size=1.0)
 
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
             mode="time-based", epw_path="dummy",
@@ -483,7 +483,7 @@ class TestScoreSmoothing:
         scores = rng.uniform(0, 50, size=(8, 8, 8)).astype(np.float32)
         pre_dir = self._make_preprocessing_output(tmp_path, scores, voxel_size=1.0)
 
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
             mode="irradiance", epw_path="dummy",
@@ -521,8 +521,8 @@ def test_curved_own_facade_is_not_shaded_by_its_own_skin(tmp_path):
     those are the building's skin, not obstructions."""
     import trimesh
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.geometry.io import save_mesh
     tower = trimesh.creation.cylinder(radius=8.0, height=12.0, sections=64)
     tower.apply_translation((0.3, 0.7, 6.0))
     facets = trimesh.creation.cylinder(radius=8.0, height=12.0, sections=12)  # coarser, inside
@@ -568,7 +568,7 @@ def test_thresholding_refuses_a_config_of_another_mode(tmp_path):
     from _stage_scene import daylight_cube_config
     from urbansolarcarver import preprocessing, thresholding
     from urbansolarcarver.errors import StageChainError
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     run = tmp_path / "run"
     daylight = daylight_cube_config(tmp_path)
     with warnings.catch_warnings():

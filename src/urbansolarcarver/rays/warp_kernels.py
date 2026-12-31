@@ -46,8 +46,8 @@ Coordinate conventions
 import logging
 from typing import Any
 
-from .errors import WarpBackendUnavailableError
-from .compute_device import resolve_compute_device, warp_device_name
+from ..errors import WarpBackendUnavailableError
+from ..compute_device import resolve_compute_device, warp_device_name
 
 log = logging.getLogger(__name__)
 

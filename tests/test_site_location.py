@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from urbansolarcarver.site_location import SiteLocation, distance_km, ladybug_location, site_of
+from urbansolarcarver.settings.site_location import SiteLocation, distance_km, ladybug_location, site_of
 
 GOLDEN = "src/urbansolarcarver/example_projects/weather/USA_CO_Golden-NREL.724666_TMY3.epw"
 
@@ -47,8 +47,8 @@ def test_sun_vectors_with_the_files_own_location_typed_are_identical(example_epw
     import torch
     from ladybug.dt import DateTime
 
-    from urbansolarcarver.sun import get_sun_vectors
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
+    from urbansolarcarver.settings.weather_file import read_weather_file
     own = read_weather_file(str(example_epw_path)).location
     moments = [DateTime(6, 21, hour) for hour in range(5, 20)]
     plain = get_sun_vectors(str(example_epw_path), moments)
@@ -61,7 +61,7 @@ def test_sun_vectors_at_a_moved_site_follow_ladybugs_sunpath_there():
     from ladybug.dt import DateTime
     from ladybug.sunpath import Sunpath
 
-    from urbansolarcarver.sun import get_sun_vectors
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
     moments = [DateTime(12, 21, 12)]
     vector = get_sun_vectors(None, moments, min_altitude=0.0, site=SiteLocation(40.6, 22.95, 2.0))[0]
     expected = Sunpath(40.6, 22.95, 2.0).calculate_sun_from_date_time(moments[0]).sun_vector_reversed
@@ -71,7 +71,7 @@ def test_sun_vectors_at_a_moved_site_follow_ladybugs_sunpath_there():
 def test_sun_vectors_without_a_site_or_a_weather_file_are_refused():
     from ladybug.dt import DateTime
 
-    from urbansolarcarver.sun import get_sun_vectors
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
     with pytest.raises(ValueError, match="No location"):
         get_sun_vectors(None, [DateTime(6, 21, 12)])
 
@@ -80,7 +80,7 @@ def test_a_time_zone_unlike_the_longitude_shifts_the_clock_not_solar_time():
     # Model frame with north_deg 0: +Y north, +X east. Madrid (3.70 W) keeps UTC+1, so its solar noon is after 12:00 clock time.
     from ladybug.dt import DateTime
 
-    from urbansolarcarver.sun import get_sun_vectors
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
     madrid_utc1 = SiteLocation(40.42, -3.70, 1.0)
     noon = [DateTime(3, 21, 12)]
     solar_noon = get_sun_vectors(None, noon, min_altitude=0.0, time_basis="solar", site=madrid_utc1)[0]
@@ -92,7 +92,7 @@ def test_a_time_zone_unlike_the_longitude_shifts_the_clock_not_solar_time():
 def test_locations_at_the_limits_find_the_sun():
     from ladybug.dt import DateTime
 
-    from urbansolarcarver.sun import get_sun_vectors
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
     for site in (SiteLocation(89.5, 0.0, 0.0), SiteLocation(0.0, 180.0, 12.0), SiteLocation(-14.3, -170.7, 14.0)):
         moments = [DateTime(6, 21, hour) for hour in range(24)]
         assert len(get_sun_vectors(None, moments, min_altitude=0.0, site=site)) > 0
@@ -106,7 +106,7 @@ def test_sun_ray_set_follows_the_typed_location_without_a_weather_file():
 
     from ladybug.sunpath import Sunpath
 
-    from urbansolarcarver.carving import sun_ray_set
+    from urbansolarcarver.envelope.carving import sun_ray_set
     settings = SimpleNamespace(epw_path=None, min_altitude=5.0, north_deg=0.0, time_basis="standard",
                                latitude=40.6, longitude=22.95, time_zone=2.0)
     points = np.zeros((1, 3), dtype=np.float32)

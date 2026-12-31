@@ -19,7 +19,7 @@ from typing import Callable, Mapping
 
 from ..errors import ConfigError, InputError, RunCancelled, StageChainError, ViewRegionTooSmallError
 from ..run_context import CRITERIA_PROGRESS, IssueValue, RunContext
-from ..stage_settings import PIPELINE_STAGES
+from ..settings.stage_settings import PIPELINE_STAGES
 from . import project_config, simulation, stored_files, study_changes, test_surfaces, typical_building, view_features
 from .api_models import FieldErrorReply, StartRunReply
 from .project_config import naming_criterion

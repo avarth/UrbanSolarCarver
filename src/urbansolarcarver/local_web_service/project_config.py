@@ -16,12 +16,12 @@ from typing import Annotated, get_args
 import yaml
 from pydantic import TypeAdapter, ValidationError
 
-from ..chain_config import CRITERION_KEYS, load_chain
+from ..settings.chain_config import CRITERION_KEYS, load_chain
 from ..errors import ConfigError, ConfigFieldError
-from ..grid_planning import MAX_GRID_VOXELS, VoxelGridPlan, check_voxel_grid_budget, plan_voxel_grid
-from ..load_config import build_config, build_config_from_mode_starting_values
-from ..mode_registry import MODES, mode_spec
-from ..pydantic_schemas import UserConfig, config_field_errors
+from ..settings.grid_planning import MAX_GRID_VOXELS, VoxelGridPlan, check_voxel_grid_budget, plan_voxel_grid
+from ..settings.load_config import build_config, build_config_from_mode_starting_values
+from ..settings.mode_registry import MODES, mode_spec
+from ..settings.pydantic_schemas import UserConfig, config_field_errors
 from . import view_features
 from .api_models import ConfigReply, CriterionEntry, GridPlanReply, ProjectJson, TimeZoneOrigin
 from .criteria import (

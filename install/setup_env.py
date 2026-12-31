@@ -482,7 +482,7 @@ def self_contained_install(args, cuda_version: str | None) -> None:
 
 SKY_CHECK = (
     "from pathlib import Path; import torch, urbansolarcarver; "
-    "from urbansolarcarver.sky_patches import compute_EPW_based_weights; "
+    "from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights; "
     "epw = next((Path(urbansolarcarver.__file__).parent / 'example_projects' / 'weather').glob('*.epw')); "
     "w = compute_EPW_based_weights('irradiance', str(epw), list(range(4320, 4344)), torch.device('cpu')); "
     "assert w.shape == (145,) and float(w.sum()) > 0, w; print('sky OK')"
@@ -574,7 +574,7 @@ def verify_and_warm_up(vpy: Path) -> None:
     # compute time instead of compilation.
     log("Precompiling Warp compute kernels (one-time, cached)...")
     r = run([str(vpy), "-c",
-             "from urbansolarcarver.warp_kernels import warmup_kernels; "
+             "from urbansolarcarver.rays.warp_kernels import warmup_kernels; "
              "print('warm' if warmup_kernels() else 'skipped')"],
             capture=True, check=False)
     if r.returncode == 0 and "warm" in r.stdout:

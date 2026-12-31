@@ -34,11 +34,11 @@ import torch
 import trimesh
 from scipy import ndimage as ndi
 
-from .errors import InputError
-from .compute_device import resolve_compute_device, warp_device_name
-from .grid_planning import check_voxel_grid_budget, plan_voxel_grid
-from .session import session_cache
-from .stage_settings import PreprocessingSettings
+from ..errors import InputError
+from ..compute_device import resolve_compute_device, warp_device_name
+from ..settings.grid_planning import check_voxel_grid_budget, plan_voxel_grid
+from ..session import session_cache
+from ..settings.stage_settings import PreprocessingSettings
 from .warp_kernels import _warp_available, dda_backend_available
 
 if _warp_available:

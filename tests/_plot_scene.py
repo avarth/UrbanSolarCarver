@@ -50,8 +50,8 @@ DAYLIGHT_CUTOFF_CARVING_LESS = 0.11841
 def grid_before_2026_12_28():
     """The voxel grid where it lay until 2026-12-28, centred on the maximum volume, for the tests that compare a run with
     results recorded before that day."""
-    from urbansolarcarver import voxelization
-    from urbansolarcarver.grid_planning import VoxelGridPlan
+    from urbansolarcarver.rays import voxelization
+    from urbansolarcarver.settings.grid_planning import VoxelGridPlan
 
     def centred(bounds, voxel_size, margin_frac):
         low, high = np.asarray(bounds, dtype=np.float64)
@@ -112,7 +112,7 @@ class PlotScene:
         """A validated config of *mode* on this scene whose run folder is *folder*. With *epw_path* the analysis
         period is ``JANUARY_DAY``; tilted_plane gets 45 degrees and a sky-patch mode its cutoff of ``PLOT_CUTOFFS``;
         *values* override any setting."""
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         settings = dict(
             max_volume_path=str(self.volume), test_surface_path=str(self.facade), context_path=str(self.context),
             out_dir=str(folder), mode=mode, north_deg=self.north_deg, **SCENE_SETTINGS,

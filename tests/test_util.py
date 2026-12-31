@@ -11,8 +11,8 @@ class TestEstimateGridMemory:
         """The dry-run estimate must mirror voxelize_mesh, which always
         builds a CUBIC grid sized to the longest bounding-box side."""
         import trimesh
-        from urbansolarcarver.grid_planning import estimate_grid_memory
-        from urbansolarcarver.voxelization import voxelize_mesh
+        from urbansolarcarver.settings.grid_planning import estimate_grid_memory
+        from urbansolarcarver.rays.voxelization import voxelize_mesh
 
         slab = trimesh.creation.box(extents=(40.0, 10.0, 5.0))
         est = estimate_grid_memory(2.0, slab.bounds, margin_frac=0.01)

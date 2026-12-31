@@ -22,7 +22,7 @@ from urbansolarcarver.api_core import chain as chain_module
 from urbansolarcarver.engine_requests import RunRequest, handle_engine_request
 from urbansolarcarver.local_web_service.stage_records import _criterion_stages
 from urbansolarcarver.run_context import RunContext
-from urbansolarcarver.stage_settings import PIPELINE_STAGES, stages_needed_for
+from urbansolarcarver.settings.stage_settings import PIPELINE_STAGES, stages_needed_for
 
 # Ids that are not positions, so a rule that mixes up an id with its place in the chain shows.
 CRITERION_IDS = ("a", "b", "c")

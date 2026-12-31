@@ -12,10 +12,10 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .chain_config import ChainConfig, is_chain_file, load_chain
-from .load_config import load_config, user_config
+from .settings.chain_config import ChainConfig, is_chain_file, load_chain
+from .settings.load_config import load_config, user_config
 from .run_context import RunContext, run_context
-from .stage_settings import PIPELINE_STAGES
+from .settings.stage_settings import PIPELINE_STAGES
 
 # ``key=value`` strings, or a mapping of typed values.
 Overrides = Union[List[str], Dict[str, Any]]
@@ -47,7 +47,7 @@ class RunRequest(_EngineRequest):
 
 
 class CheckRequest(_EngineRequest):
-    """Run one Simulate study (:func:`urbansolarcarver.solar_check.simulate_study`) into *out_dir*.
+    """Run one Simulate study (:func:`urbansolarcarver.envelope.solar_check.simulate_study`) into *out_dir*.
 
     The columns are ``open`` and the geometry the settings name (``geometry``): ``max_volume`` (*max_volume_path*), or the
     ``envelope`` or ``massing`` from *run_folder*; ``open`` alone for ``none``.  *context_path* and *terrain_path* block in every
@@ -113,9 +113,9 @@ def _run_chain(request: RunRequest, chain: ChainConfig, context: RunContext) -> 
 def _check(request: CheckRequest, context: RunContext) -> None:
     """Run the study; progress goes to the context's callback per kernel launch and a cancel raises RunCancelled
     between launches (solar_check.evaluate_test_points)."""
-    from .check_settings import build_check_settings
+    from .settings.check_settings import build_check_settings
     from .run_context import stage_context
-    from .solar_check import simulate_study
+    from .envelope.solar_check import simulate_study
     settings = build_check_settings(request.settings)
     context.raise_if_cancelled()
     with stage_context("check"):

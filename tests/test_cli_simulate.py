@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 
 from local_web_test_support import add_project_with_inputs
 from test_local_web_simulate import add_study, plane_bytes
-from urbansolarcarver import solar_check
+from urbansolarcarver.envelope import solar_check
 from urbansolarcarver.carver_cli import app
 from urbansolarcarver.check_files import (COVERED_POINTS, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, STANDING_PREFIX, STEEP_POINTS,
                                           SUMMARY_FILE, VALUES_FILE)

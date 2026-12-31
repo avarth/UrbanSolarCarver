@@ -16,7 +16,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ..archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, SHOEBOX_EXPOSURE_DEFAULTS
+from ..settings.archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, SHOEBOX_EXPOSURE_DEFAULTS
 
 
 class NoWindowsError(ValueError):

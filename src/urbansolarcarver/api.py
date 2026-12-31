@@ -7,8 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
-from .chain_config import ChainConfig, Criterion, load_chain  # noqa: F401 (public names of this module)
-from .load_config import build_config, load_config, user_config
+from .settings.chain_config import ChainConfig, Criterion, load_chain  # noqa: F401 (public names of this module)
+from .settings.load_config import build_config, load_config, user_config
 from .api_core import (
     preprocessing, thresholding, exporting, massing,
     PreprocessingResult, ThresholdingResult, ExportingResult, MassingResult,
@@ -16,7 +16,7 @@ from .api_core import (
 from .api_core.chain import ChainResult, run_chain
 from .api_core.pipeline_result import PipelineResult
 from .run_context import RunContext, report_progress, run_context, stage_context
-from .stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
+from .settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
 
 # The stage whose output each stage reads.
 _UPSTREAM_STAGE = {

@@ -51,7 +51,7 @@ def run(scene: Scene, root: Path, epw: str, mode: str, score_share: float | None
     (default: the mode's in ``MODE_DEFAULTS``), unless *over* gives a threshold of its own. With ``carve_above`` in *over* the
     voxels above a carved run go too, so more than *score_share* is removed."""
     from urbansolarcarver import exporting, preprocessing, thresholding
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
 
     files = scene.write(root / "scene")
     cfg = config(files, root / "out", epw, mode, **over)

@@ -31,9 +31,10 @@ UrbanSolarCarver/
 └── README.md               Project landing page
 ```
 
-## The Python package in seven layers
+## The Python package in ten layers
 
-Each module of `src/urbansolarcarver/` sits in one layer. A module may import from the layers below it, never from a
+The engine is in folders, and the introduction of each folder's `__init__.py` says what its files are for. Each folder and
+loose file of `src/urbansolarcarver/` sits in one layer. A module may import from the layers below it, never from a
 layer above. The layers, top first:
 
 | Layer | What it holds |
@@ -42,13 +43,16 @@ layer above. The layers, top first:
 | 2. Browser UI service | `local_web_service/`: projects, criteria, studies and runs. `server.py` starts the service, and `request_handlers/` holds the functions that answer the app's requests, one file for each subject. The code that stores a project is in files of its own (see below) |
 | 3. Requests | `engine_requests`: one entry point that runs a stage chain or a Simulate study for the service |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
-| 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains; `thresholding.py` runs its stage, `_threshold_shared.py` holds what every mode uses, `_threshold_performance.py` the weighted modes and `_threshold_view.py` the view mode), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
-| 6. Engine | voxels, test points, rays and kernels, sky and sun weights, `sky_obstacles.py` (the table of 0.5 degree cells for band obstacles and its lookup), scoring, meshing, floor plates, file reading, `typical_room/` (the typical building: `room_properties.py`, `room_simulation.py`, `window_sun.py`, and `simulated_weights.py` for the whole calculation and the weights file); under it `outlines` (the closed polylines of DXF and OBJ files and the faces of DXF files, read with ezdxf) |
-| 7. Settings and basics | config models and loading, the mode registry, errors, run context, the compute device, the weather file reader |
+| 5. Stages | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains; `thresholding.py` runs its stage, `_threshold_shared.py` holds what every mode uses, `_threshold_performance.py` the weighted modes and `_threshold_view.py` the view mode) |
+| 6. Envelope | `envelope/`: scoring and carving the maximum volume, the column rules, the performance and the view that are kept, `access_evaluation`, and `solar_check` (Simulate) |
+| 7. Parts of the engine | `geometry/` (meshes, outlines, test points, floor plates, sites), `rays/` (voxels, rays and kernels, context, sky obstacles), `sun_and_sky/` (the sun, the sky patches, the cold period) and `typical_room/` (the typical building: its room, the simulated year, the sun through its windows and the weights file). None of the four uses another |
+| 8. Engine basics | `session` (the values kept between runs) and `check_files` (the files of a Simulate study) |
+| 9. Settings | `settings/`: config models and loading, the mode registry, the weather file reader |
+| 10. Basics | `errors`, `run_context`, `compute_device`, `package_version` |
 
 The exact list of modules in each layer is the `[tool.importlinter]` section of `pyproject.toml`. A second rule there
 keeps the settings modules free of torch, Warp and the web server, so the CLI and the service can read configs without
-starting the GPU stack. One orders the files of `typical_room/`. Two more order the service: the files that store a project (table below) may not use the request handlers or
+starting the GPU stack. Four order the files of `envelope/`, `geometry/`, `settings/` and `typical_room/`, and one keeps the stages from using Simulate or the sites. Two more order the service: the files that store a project (table below) may not use the request handlers or
 a file further down the table, and the handlers of one subject may not use those of another.
 
 The service stores a project in these files. Each file may use the ones above it in this table, never one below. Files in the
@@ -68,7 +72,7 @@ Except for `projects.py`, which has the class `ProjectStore`, these files hold f
 `criterion_changes.add_criterion(store, name, mode)`.
 
 `tests/test_architecture.py` runs these rules with every test run (`lint-imports` from the repository gives the same
-report). A new module must be added to a layer, or the test fails. An exception would be listed with
+report). A new folder or loose file, or a new file in one of those four folders, must be added to a layer, or the test fails. An exception would be listed with
 `ignore_imports` and a comment saying why; there is none today.
 
 ## The app

@@ -10,7 +10,7 @@ import yaml
 from local_web_test_support import (
     box_bytes, make_worker, run_and_wait, upload, write_fake_chain_run, write_fake_run,
 )
-from urbansolarcarver.chain_config import load_chain
+from urbansolarcarver.settings.chain_config import load_chain
 from urbansolarcarver.local_web_service.api_models import ProjectJson
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service import input_file_changes, new_projects, run_summary, surface_sets

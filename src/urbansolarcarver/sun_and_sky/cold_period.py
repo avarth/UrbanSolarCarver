@@ -23,7 +23,7 @@ from typing import Sequence
 
 import numpy as np
 
-from .weather_file import read_weather_file
+from ..settings.weather_file import read_weather_file
 
 DAYS_IN_YEAR = 365
 HOURS_IN_DAY = 24

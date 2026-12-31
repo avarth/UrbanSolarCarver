@@ -149,7 +149,7 @@ def test_cancel_stops_parallel_cpu_batches(tmp_path):
 
 def test_cancelled_batches_launch_nothing_more(tmp_path):
     import torch
-    from urbansolarcarver.carving import _run_batches
+    from urbansolarcarver.envelope.carving import _run_batches
     from urbansolarcarver.run_context import run_context
     context = RunContext(on_progress=lambda s, d, t: context.cancel() if d == 1 else None)
     launched = []
@@ -174,7 +174,7 @@ def test_final_progress_call_survives_a_late_finished_batch(monkeypatch):
     import types
 
     import torch
-    from urbansolarcarver import carving
+    from urbansolarcarver.envelope import carving
     from urbansolarcarver.run_context import run_context
 
     _parallel_batches_need_two_workers()
@@ -216,7 +216,7 @@ def test_a_failing_worker_stops_the_other_workers(monkeypatch):
     import types
 
     import torch
-    from urbansolarcarver import carving
+    from urbansolarcarver.envelope import carving
 
     _parallel_batches_need_two_workers()
     told_to_stop, gave_up_waiting = threading.Event(), threading.Event()

@@ -17,7 +17,7 @@ import numpy as np
 import trimesh
 
 from ..errors import InputError
-from ..io import load_mesh
+from ..geometry.io import load_mesh
 from . import uploads
 from .api_models import CriterionEntry, ProjectJson
 from .criteria import default_criterion_name, joined_test_surfaces_path

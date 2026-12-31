@@ -9,9 +9,9 @@ import trimesh
 
 from urbansolarcarver import exporting, preprocessing, thresholding
 from urbansolarcarver.errors import InputError
-from urbansolarcarver.load_config import user_config
+from urbansolarcarver.settings.load_config import user_config
 from urbansolarcarver.run_context import RunContext, run_context
-from urbansolarcarver.sky_patches import (
+from urbansolarcarver.sun_and_sky.sky_patches import (
     compute_radiative_cooling_weights, fetch_tregenza_patch_directions, fetch_tregenza_patch_solid_angles, sky_emissivity_deficit,
 )
 

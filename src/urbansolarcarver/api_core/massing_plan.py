@@ -20,8 +20,8 @@ import functools
 import numpy as np
 import shapely
 
-from .. import floor_plates as mg
-from ..stage_settings import MassingSettings
+from ..geometry import floor_plates as mg
+from ..settings.stage_settings import MassingSettings
 
 MAX_REFILL_ROUNDS = 12         # batches of modules put back after trimming (each draws the plates again)
 

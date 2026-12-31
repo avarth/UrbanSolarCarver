@@ -25,8 +25,8 @@ import trimesh
 from shapely.geometry import Polygon
 
 from ..errors import InputError
-from ..outlines import read_outlines
-from ..sites import Site, check_site, site_polygon, site_rise
+from ..geometry.outlines import read_outlines
+from ..geometry.sites import Site, check_site, site_polygon, site_rise
 from .api_models import ImportedOutline, OutlinesReply, TerrainHeightsReply
 from .site_input import OVERLAP_AREA, site_of
 from .project_names import ProjectError

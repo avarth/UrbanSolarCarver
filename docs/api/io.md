@@ -7,4 +7,4 @@ Mesh loading and saving through Trimesh.
 - **`validate_inputs`** checks that the files a preprocessing run needs exist (meshes, and the EPW for the modes that read one).
 - **`load_meshes`** loads the maximum volume and the test surfaces, and reports coordinates that a float32 PLY file has rounded.
 
-::: urbansolarcarver.io
+::: urbansolarcarver.geometry.io

@@ -4,7 +4,7 @@ import pytest
 import trimesh
 
 from urbansolarcarver.errors import InputError
-from urbansolarcarver.io import USC_TO_GLTF, load_mesh, save_mesh
+from urbansolarcarver.geometry.io import USC_TO_GLTF, load_mesh, save_mesh
 
 
 def test_missing_file_is_an_input_error(tmp_path):

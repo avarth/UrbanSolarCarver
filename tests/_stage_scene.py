@@ -32,8 +32,8 @@ def cube_config(folder, offset=(0.0, 0.0, 0.0), **settings):
     """Write the scene meshes, moved by *offset*, into *folder* (vol.ply, srf.ply) and return a validated config on them:
     daylight, 1 m voxels and sample spacing, the CPU, the run folder ``folder / "run"``, without the performance readout.
     A sky-patch mode carves at ``CUBE_CUTOFF``, which is measured for daylight. *settings* change any of it."""
-    from urbansolarcarver.io import save_mesh
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.geometry.io import save_mesh
+    from urbansolarcarver.settings.load_config import user_config
     volume_path, surface_path = folder / "vol.ply", folder / "srf.ply"
     # save_mesh writes double-precision PLY far from the origin (trimesh's export uses float32).
     save_mesh(cube_volume(offset), str(volume_path))

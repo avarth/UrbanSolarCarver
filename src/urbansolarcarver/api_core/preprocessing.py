@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Tuple, Union
 import numpy as np
-from ..load_config import user_config
+from ..settings.load_config import user_config
 from ._util import _resolve_cfg, dump_config_snapshot, ensure_diag, device_summary
 from ..compute_device import resolve_compute_device
 from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
@@ -19,27 +19,27 @@ from ._diagnostics import (
     PreprocessingPlotInputs, score_statistics, warn_score_anomalies,
     write_preprocessing_diagnostics,
 )
-from .. import floor_plates
-from ..pydantic_schemas import PreprocessingManifest
+from ..geometry import floor_plates
+from ..settings.pydantic_schemas import PreprocessingManifest
 from ..errors import InputError
 from ..run_context import Issue, RunContext, report_issue, stage_context
-from ..stage_settings import PreprocessingSettings, RunOptions, has_performance_measure
+from ..settings.stage_settings import PreprocessingSettings, RunOptions, has_performance_measure
 from ..check_files import slopes_of
-from ..carving import carve_with_sky_patch_rays, carve_with_sun_rays, carve_with_planes
-from ..sky_obstacles import obstacle_table
-from ..context_geometry import (
+from ..envelope.carving import carve_with_sky_patch_rays, carve_with_sun_rays, carve_with_planes
+from ..rays.sky_obstacles import obstacle_table
+from ..rays.context_geometry import (
     below_ground_cells, build_blocking_mesh, context_occupancy, ground_heights, remove_below_ground,
     remove_context_columns, subtract_columns,
 )
-from ..io import load_meshes, load_optional_mesh, load_view_targets, validate_inputs
-from ..sun import sample_period
-from ..voxelization import voxelize
-from ..surface_sampling import SkippedSurfaces, sample_surface
-from ..mode_registry import MODES, MODES_NEEDING_PERIOD
-from ..view_regions import cells_of_run, outlines_of
-from ..view_measure import ViewMeasure
-from ..performance_measure import build_performance_measure
-from ..view_targets import MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, target_samples
+from ..geometry.io import load_meshes, load_optional_mesh, load_view_targets, validate_inputs
+from ..sun_and_sky.sun import sample_period
+from ..rays.voxelization import voxelize
+from ..geometry.surface_sampling import SkippedSurfaces, sample_surface
+from ..settings.mode_registry import MODES, MODES_NEEDING_PERIOD
+from ..settings.view_regions import cells_of_run, outlines_of
+from ..envelope.view_measure import ViewMeasure
+from ..envelope.performance_measure import build_performance_measure
+from ..envelope.view_targets import MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, target_samples
 
 log = logging.getLogger(__name__)
 

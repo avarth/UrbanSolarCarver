@@ -47,11 +47,11 @@ import numpy as np
 import torch
 
 from .carving import _resolve_batch_size, _run_batches, view_cell_ray_set
-from .compute_device import resolve_compute_device
-from .ray_tracing import trace_min_bin_dda, trace_point_access_dda
-from .view_regions import ViewCells
+from ..compute_device import resolve_compute_device
+from ..rays.ray_tracing import trace_min_bin_dda, trace_point_access_dda
+from ..settings.view_regions import ViewCells
 from .view_targets import TargetSamples, target_ray_set
-from .warp_kernels import require_dda_backend
+from ..rays.warp_kernels import require_dda_backend
 
 # Below this a test point's open weight counts as no view left.
 NO_VIEW_TOLERANCE = 1e-12

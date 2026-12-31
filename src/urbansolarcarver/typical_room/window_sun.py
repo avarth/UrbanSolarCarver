@@ -18,7 +18,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ..site_location import SiteLocation, solar_irradiance_wea_at
+from ..settings.site_location import SiteLocation, solar_irradiance_wea_at
 from .room_properties import HOURS
 
 

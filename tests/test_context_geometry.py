@@ -8,11 +8,11 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.context_geometry import (
+from urbansolarcarver.rays.context_geometry import (
     context_occupancy, ground_heights, remove_below_ground, remove_context_columns,
 )
-from urbansolarcarver.grid_planning import plan_voxel_grid
-from urbansolarcarver.voxelization import voxelize_solid_warp
+from urbansolarcarver.settings.grid_planning import plan_voxel_grid
+from urbansolarcarver.rays.voxelization import voxelize_solid_warp
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 VOXEL = 1.0

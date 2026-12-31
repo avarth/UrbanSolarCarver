@@ -27,14 +27,14 @@ from scipy import ndimage
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from urbansolarcarver.access_evaluation import test_point_access_evaluation  # noqa: E402
+from urbansolarcarver.envelope.access_evaluation import test_point_access_evaluation  # noqa: E402
 from urbansolarcarver.api import preprocessing  # noqa: E402
-from urbansolarcarver.api_core.thresholding import _apply_score_smoothing  # noqa: E402
-from urbansolarcarver.column_postprocessing import carve_above_scores, limit_column_slope  # noqa: E402
-from urbansolarcarver.load_config import user_config  # noqa: E402
-from urbansolarcarver.mode_registry import MODES  # noqa: E402
+from urbansolarcarver.api_core._threshold_shared import apply_score_smoothing  # noqa: E402
+from urbansolarcarver.envelope.column_postprocessing import carve_above_scores, limit_column_slope  # noqa: E402
+from urbansolarcarver.settings.load_config import user_config  # noqa: E402
+from urbansolarcarver.settings.mode_registry import MODES  # noqa: E402
 from urbansolarcarver.session import CarverSession  # noqa: E402
-from urbansolarcarver.stage_settings import PreprocessingSettings  # noqa: E402
+from urbansolarcarver.settings.stage_settings import PreprocessingSettings  # noqa: E402
 
 EXAMPLES = REPO / "examples" / "test_inputs"
 EPW = REPO / "examples" / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw"
@@ -149,7 +149,7 @@ def run_case(geometry, mode, out):
     settings = PreprocessingSettings.from_config(cfg)
     sample_area = settings.grid_step ** 2
     raw = np.load(run / "preprocessing" / "scores.npy").reshape(occ.shape)
-    smoothed, *_ = _apply_score_smoothing(raw, "weighted_sum", voxel, None, occ=occ)
+    smoothed, _ = apply_score_smoothing(raw, "weighted_sum", voxel, None, occ)
     removal = carve_above_scores(smoothed, occ, 1)
     total_mass = float(smoothed[occ].sum())
     print(f"{case}: preprocessing {seconds:.1f} s, peak GPU {peak_mb or 0:.0f} MB, grid {res}^3, "

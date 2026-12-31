@@ -19,8 +19,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import torch
 
-from .compute_device import warp_device_name
-from .view_regions import outline_mask
+from ..compute_device import warp_device_name
+from ..settings.view_regions import outline_mask
 
 CELL_DEG = 0.5
 COLUMNS = 720

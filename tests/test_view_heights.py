@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 import torch
 
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 pytestmark = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -36,8 +36,8 @@ def _flat(voxel):
 
 
 def _settings(**overrides):
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     values = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused", mode="daylight",
                   voxel_size=1.0, grid_step=1.0, ray_length=RAY_LENGTH, device="cpu", rays_per_patch=4)
     values.update(overrides)
@@ -46,7 +46,7 @@ def _settings(**overrides):
 
 def _one_cell():
     """One view cell 0.5 degrees wide in altitude and azimuth around SIGHT_LINE."""
-    from urbansolarcarver.view_regions import ViewCells
+    from urbansolarcarver.settings.view_regions import ViewCells
     alt = np.arcsin(SIGHT_LINE[2])
     half = np.radians(0.25)
     cells = np.array([[np.sin(alt - half), np.sin(alt + half), np.pi / 2 - half, np.pi / 2 + half]])
@@ -64,7 +64,7 @@ def _points(extra=()):
 
 
 def _heights(points, normals, ray_batch_size=0, blocking_mesh=None):
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
     grid = torch.zeros((RES, RES, RES), dtype=torch.uint8)
     result = carve_with_sky_patch_rays(grid, np.zeros(3), EXTENT, RES, points, normals, _settings(), None,
                                        ray_batch_size=ray_batch_size, blocking_mesh=blocking_mesh,
@@ -75,8 +75,8 @@ def _heights(points, normals, ray_batch_size=0, blocking_mesh=None):
 @pytest.mark.parametrize("point_weights", [None, [1.0, 0.5, 0.8]], ids=["no point weights", "point weights"])
 def test_scores_are_the_same_with_and_without_the_height_field(point_weights):
     """Without and with per-point weights (edge_taper), the branch production view runs take."""
-    from urbansolarcarver.carving import view_cell_ray_set
-    from urbansolarcarver.ray_tracing import trace_and_score_dda
+    from urbansolarcarver.envelope.carving import view_cell_ray_set
+    from urbansolarcarver.rays.ray_tracing import trace_and_score_dda
     points, normals = _points()
     rays = view_cell_ray_set(CPU, points, normals, _one_cell(), (0, 1), 4)
     weights = None if point_weights is None else torch.tensor(point_weights)
@@ -97,7 +97,7 @@ def test_scores_are_the_same_with_and_without_the_height_field(point_weights):
 
 
 def test_max_values_and_point_values_come_together():
-    from urbansolarcarver.ray_tracing import trace_and_score_dda
+    from urbansolarcarver.rays.ray_tracing import trace_and_score_dda
     one = torch.zeros((1, 3))
     with pytest.raises(ValueError, match="max_values and point_values"):
         trace_and_score_dda((0.0, 0.0, 0.0), EXTENT, RES, one, one, torch.zeros(1, dtype=torch.int32),
@@ -105,7 +105,7 @@ def test_max_values_and_point_values_come_together():
 
 
 def test_a_voxel_holds_the_height_of_its_highest_viewer():
-    from urbansolarcarver.carving import VIEW_HEIGHT_NONE
+    from urbansolarcarver.envelope.carving import VIEW_HEIGHT_NONE
     heights = _heights(*_points())
     assert heights.dtype == np.float32 and heights.shape == (RES ** 3,)
     assert heights[_flat(CROSSED_BY_BOTH)] == pytest.approx(9.0)
@@ -126,7 +126,7 @@ def test_the_height_field_is_the_same_in_one_batch_and_in_many():
 def test_a_skipped_sight_line_leaves_no_height():
     """A context box 1 m along C's sight line blocks its sub-rays; B's still cross."""
     import trimesh
-    from urbansolarcarver.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
     box = trimesh.creation.box(extents=(0.6, 0.6, 0.6))
     box.apply_translation(np.array(HIGHER) + SIGHT_LINE)
     heights = _heights(*_points(), blocking_mesh=build_blocking_mesh([box], CPU))
@@ -185,7 +185,7 @@ def test_the_height_field_is_the_same_whatever_the_part_size(tmp_path, monkeypat
     """At 169 * 7 pairs a part holds 7 cells of the 169 test points; a maximum does not depend on the order."""
     south = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
     whole, _ = _preprocess(tmp_path / "a", "view", view_regions=[south])
-    monkeypatch.setattr("urbansolarcarver.carving.VIEW_RAYS_PER_PART", 169 * 7)
+    monkeypatch.setattr("urbansolarcarver.envelope.carving.VIEW_RAYS_PER_PART", 169 * 7)
     in_parts, _ = _preprocess(tmp_path / "b", "view", view_regions=[south])
     heights = np.load(whole / "view_heights.npy")
     assert (heights > 0).sum() > 100

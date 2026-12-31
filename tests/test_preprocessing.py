@@ -40,7 +40,7 @@ class TestScoreAnomalyDetection:
 def _cube_and_test_surface_config(tmp_path, test_surface):
     """The conftest cube as the max volume, *test_surface* as the test surface, sampled every 2 m."""
     import trimesh
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     trimesh.creation.box(extents=(10.0, 10.0, 10.0)).export(str(tmp_path / "max_volume.ply"))
     test_surface.export(str(tmp_path / "test_surface.ply"))
     return user_config(max_volume_path=str(tmp_path / "max_volume.ply"), test_surface_path=str(tmp_path / "test_surface.ply"),
@@ -82,7 +82,7 @@ def test_a_test_surface_smaller_than_the_sample_spacing_is_sampled_once(tmp_path
     """A 1 cm square sampled every 2 m is not refused: it gets one sample point, on the square."""
     import trimesh
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.pydantic_schemas import PreprocessingManifest
+    from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest
     square = trimesh.Trimesh([[0.3, 0.3, -6], [0.31, 0.3, -6], [0.31, 0.31, -6], [0.3, 0.31, -6]], [[0, 1, 2], [0, 2, 3]],
                              process=False)
     result = preprocessing(_cube_and_test_surface_config(tmp_path, square), tmp_path / "out")
@@ -97,8 +97,8 @@ def test_manifest_written_by_preprocessing(tmp_path, tmp_mesh_files):
     """The manifest a real run writes validates against the schema, points at
     files that exist, and matches the arrays it describes."""
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.pydantic_schemas import PreprocessingManifest
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest
     vol_path, srf_path = tmp_mesh_files
     cfg = user_config(
         max_volume_path=str(vol_path), test_surface_path=str(srf_path),
@@ -121,8 +121,8 @@ def test_manifest_written_by_preprocessing(tmp_path, tmp_mesh_files):
 def test_manifest_records_the_sample_spacing_used_when_unset(tmp_path, tmp_mesh_files):
     """An unset grid_step samples at half the voxel size, and the manifest says so."""
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.pydantic_schemas import PreprocessingManifest
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest
     vol_path, srf_path = tmp_mesh_files
     cfg = user_config(
         max_volume_path=str(vol_path), test_surface_path=str(srf_path),
@@ -136,7 +136,7 @@ def test_a_skipped_surface_is_saved_in_world_coordinates(tmp_path):
     import json
     import trimesh
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     flat = trimesh.Trimesh([[500, 0, 0], [504, 0, 0], [504, 4, 0], [500, 4, 0]], [[0, 1, 2], [0, 2, 3]], process=False)
     bent = trimesh.Trimesh([[510, 0, 0], [514, 0, 0], [514, 1, 3], [510, 0, 3]], [[0, 1, 2], [0, 2, 3]], process=False)
     surfaces_path, volume_path = tmp_path / "surfaces.ply", tmp_path / "volume.ply"

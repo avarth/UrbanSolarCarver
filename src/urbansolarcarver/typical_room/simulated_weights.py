@@ -14,9 +14,9 @@ from typing import Sequence, Tuple
 
 import numpy as np
 
-from ..archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, OPERATIONS
-from ..site_location import SiteLocation
-from ..weather_file import read_weather_file
+from ..settings.archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, OPERATIONS
+from ..settings.site_location import SiteLocation
+from ..settings.weather_file import read_weather_file
 from .room_properties import HOURS, ZoneParams, check_window_opening, expand_shoebox, loss_coefficient, window_conductance
 from .room_simulation import _conditioned_weights, _free_running_weights
 from .window_sun import _shading_factors, _summed_gains, _window_gains, sun_up_hours

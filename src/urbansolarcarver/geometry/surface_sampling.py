@@ -47,9 +47,9 @@ from shapely import contains_xy
 from shapely.geometry import LineString, Polygon
 from shapely.geometry.polygon import orient
 
-from .errors import InputError
-from .run_context import report_issue
-from .stage_settings import PreprocessingSettings
+from ..errors import InputError
+from ..run_context import report_issue
+from ..settings.stage_settings import PreprocessingSettings
 
 
 @dataclass

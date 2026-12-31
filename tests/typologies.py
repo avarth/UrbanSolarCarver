@@ -57,7 +57,7 @@ class Scene:
     def write(self, folder: Path) -> tuple[Path, Path]:
         """PLY files with float64 vertices, so translated copies of a scene
         carry identical geometry (float32 rounding differs with magnitude)."""
-        from urbansolarcarver.io import _export_ply_double
+        from urbansolarcarver.geometry.io import _export_ply_double
         folder.mkdir(parents=True, exist_ok=True)
         vol, srf = folder / "max_volume.ply", folder / "test_surfaces.ply"
         _export_ply_double(self.volume, str(vol))
@@ -68,7 +68,7 @@ class Scene:
         """The context as ``context.ply`` (float64 vertices) in *folder*; None when the scene has none."""
         if self.context is None:
             return None
-        from urbansolarcarver.io import _export_ply_double
+        from urbansolarcarver.geometry.io import _export_ply_double
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "context.ply"
         _export_ply_double(self.context, str(path))

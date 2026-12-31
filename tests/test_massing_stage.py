@@ -10,14 +10,14 @@ import yaml
 
 from _chain_scene import SOUTH_CUTOFF
 from urbansolarcarver.check_files import run_geometry_files
-from urbansolarcarver.io import GLTF_TO_USC
+from urbansolarcarver.geometry.io import GLTF_TO_USC
 
 
 def _run_upstream(tmp_path, volume, voxel=1.0, **cfg_over):
     """Preprocess and threshold *volume* (daylight mode, CPU); returns (cfg_path, thr_dir). The facade stands to the volume as
     the south one of _chain_scene.py does, whose cutoff it takes; most tests replace the mask (:func:`_set_mask`)."""
     from urbansolarcarver import preprocessing, thresholding
-    from urbansolarcarver.load_config import load_config
+    from urbansolarcarver.settings.load_config import load_config
     vol_path = tmp_path / "max_volume.ply"
     volume.export(vol_path)
     lo, hi = volume.bounds
@@ -58,7 +58,7 @@ def _box(extents, center_xy=(0.0, 0.0), z0=0.0):
 
 def _massing(cfg_path, thr_dir, out, **over):
     from urbansolarcarver import massing
-    from urbansolarcarver.load_config import load_config
+    from urbansolarcarver.settings.load_config import load_config
     conf = load_config(str(cfg_path), [f"{k}={v}" for k, v in over.items()])
     return massing(thr_dir, conf, out)
 
@@ -81,7 +81,7 @@ def test_full_envelope_gives_every_floor_the_footprint(tmp_path):
 
 @pytest.mark.parametrize("mesh_format", ["ply", "stl", "glb"])
 def test_massing_writes_the_plates_in_the_chosen_format_besides_the_obj(tmp_path, mesh_format):
-    from urbansolarcarver.pydantic_schemas import MassingManifest
+    from urbansolarcarver.settings.pydantic_schemas import MassingManifest
     # Georeferenced with fractional coordinates: float32 rounds y near 4 200 000 m to 0.5 m.
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20], center_xy=(500000.37, 4200000.61)))
     _set_mask(thr, lambda occ: occ)
@@ -111,7 +111,7 @@ def test_massing_writes_the_plates_in_the_chosen_format_besides_the_obj(tmp_path
 
 
 def test_massing_in_obj_writes_one_mesh_file_named_twice_in_the_manifest(tmp_path):
-    from urbansolarcarver.pydantic_schemas import MassingManifest
+    from urbansolarcarver.settings.pydantic_schemas import MassingManifest
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
     _set_mask(thr, lambda occ: occ)
     _massing(cfg, thr, tmp_path / "m", final_mesh_format="ply")
@@ -157,7 +157,7 @@ def _south_kinked_box(centre_xy, kink):
 def test_a_kink_in_a_facade_is_straight_only_within_the_float32_precision_of_the_footprint(
         tmp_path, monkeypatch, centre_xy, kink, straight):
     """The massing cuts modules on the facades it is given as straight or bent; the kinked south facade is the bent one of four."""
-    from urbansolarcarver import floor_plates
+    from urbansolarcarver.geometry import floor_plates
     split, facades_cut = floor_plates.split_facades, []
 
     def spy(*args, **kwargs):
@@ -173,7 +173,7 @@ def test_a_kink_in_a_facade_is_straight_only_within_the_float32_precision_of_the
 
 def test_a_six_degree_bend_in_a_facade_near_the_origin_stays_a_bend():
     from shapely.geometry import Polygon
-    from urbansolarcarver import floor_plates as mg
+    from urbansolarcarver.geometry import floor_plates as mg
     turn = np.radians(6.0)
     bent = Polygon([(0, 0), (20, 0), (20, 15), (12.3, 15),
                     (12.3 - 7.7 * np.cos(turn), 15 - 7.7 * np.sin(turn)), (0, 15 - 7.7 * np.sin(turn))])
@@ -233,7 +233,7 @@ def test_a_module_wholly_below_the_ground_is_not_built_and_the_ground_supports_t
 def test_massing_traces_the_terrain_on_the_device_of_the_run(tmp_path, monkeypatch):
     # Another device would have its kernels compiled first: about 25 s on the CPU of a machine that carves on the GPU.
     import torch
-    from urbansolarcarver import context_geometry
+    from urbansolarcarver.rays import context_geometry
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]), terrain_path=_sloped_terrain(tmp_path, 3.0))
     devices, trace = [], context_geometry.ground_heights
 
@@ -339,7 +339,7 @@ def test_the_new_building_model_builds_a_ground_floor_with_supported_stacking(tm
     carved at 864.58 kWh, which keeps 3,974 of its 6,338 voxels (70 % of the score is above it)."""
     from pathlib import Path
     from urbansolarcarver import api
-    from urbansolarcarver.load_config import build_config_from_mode_starting_values
+    from urbansolarcarver.settings.load_config import build_config_from_mode_starting_values
     from urbansolarcarver.run_context import RunContext
     examples = Path(__file__).resolve().parent.parent / "examples"
     _join_keeping_panels([examples / "test_inputs" / "new_building" / "neighbor_roofs.ply",
@@ -396,7 +396,7 @@ def test_footprint_not_matching_the_voxels_falls_back(tmp_path):
 
 
 def test_empty_footprint_falls_back_to_voxels(tmp_path, monkeypatch):
-    from urbansolarcarver import floor_plates as mg
+    from urbansolarcarver.geometry import floor_plates as mg
     monkeypatch.setattr(mg, "footprint_polygons", lambda mesh, offset_xy: [])
     cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))     # preprocessing writes []
     saved = json.loads((tmp_path / "out" / "preprocessing" / "footprint.json").read_text(encoding="utf-8"))
@@ -652,7 +652,7 @@ def _massing_with(cfg_path, thr_dir, out, **settings):
     """_massing with settings a command-line override cannot hold (lists and mappings), written into a copy of the config."""
     import yaml
     from urbansolarcarver import massing
-    from urbansolarcarver.load_config import load_config
+    from urbansolarcarver.settings.load_config import load_config
     config = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     path = cfg_path.with_name(f"config_{out.name}.yaml")
     path.write_text(yaml.safe_dump({**config, **settings}), encoding="utf-8")
@@ -757,8 +757,8 @@ def _plan(tmp_path, volume, **values):
     """The plan of *volume* with nothing carved, and its settings."""
     from urbansolarcarver.api_core._util import load_thresholded_grid
     from urbansolarcarver.api_core.massing import plan_of
-    from urbansolarcarver.load_config import load_config
-    from urbansolarcarver.stage_settings import MassingSettings
+    from urbansolarcarver.settings.load_config import load_config
+    from urbansolarcarver.settings.stage_settings import MassingSettings
     cfg, thr = _run_upstream(tmp_path, volume)
     _set_mask(thr, lambda occ: occ)
     path = cfg.with_name("config_plan.yaml")
@@ -804,7 +804,7 @@ def test_rules_over_all_sites_as_one_plot_name_a_site_the_form_leaves_empty(tmp_
 
 def test_a_site_whose_only_modules_are_too_narrow_to_draw_is_named_as_empty(tmp_path):
     """One module kept on West is 5 m deep where a plate is at least 6 m wide: no floor is drawn there although a module is kept."""
-    from urbansolarcarver import floor_plates as mg
+    from urbansolarcarver.geometry import floor_plates as mg
     from urbansolarcarver.api_core.massing_plan import bays_by_site, site_polygons
     plan, _source, _settings = _plan(tmp_path, _box([30, 10, 20]), min_plate_dimension=6.0, development_sites=TWO_SITES)
     xy = (plan.cells_ij + 0.5) * plan.voxel_size

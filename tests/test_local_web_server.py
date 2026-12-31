@@ -37,8 +37,8 @@ from urbansolarcarver.local_web_service.request_handlers.runs import WEBSOCKET_C
 from urbansolarcarver.local_web_service.server import (
     WEBSOCKET_CLOSE_FORBIDDEN, WEBSOCKET_CLOSE_UNAUTHORIZED, openapi_document,
 )
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.stage_settings import PIPELINE_STAGES
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.stage_settings import PIPELINE_STAGES
 
 
 @pytest.fixture
@@ -1367,7 +1367,7 @@ def test_default_warm_up_prepares_the_cpu():
     import torch
 
     from urbansolarcarver.errors import WarpBackendUnavailableError
-    from urbansolarcarver.warp_kernels import require_dda_backend
+    from urbansolarcarver.rays.warp_kernels import require_dda_backend
     try:
         require_dda_backend(torch.device("cpu"))
     except WarpBackendUnavailableError as error:     # only an environment where Warp cannot run on the CPU may fail the warm-up
@@ -1423,7 +1423,7 @@ def client_with_two_criteria(client_with_inputs):
 
 
 def test_the_criterion_keys_are_listed_sorted(client):
-    from urbansolarcarver.chain_config import CRITERION_KEYS
+    from urbansolarcarver.settings.chain_config import CRITERION_KEYS
     reply = client.get("/api/criterion-keys")
     # with the removed carve_fraction, so the app sends one a project still carries with its criterion, where the engine refuses it
     assert reply.status_code == 200 and reply.json() == sorted({*CRITERION_KEYS, "carve_fraction"}) and "mode" in reply.json()

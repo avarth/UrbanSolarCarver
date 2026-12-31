@@ -10,10 +10,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Sequence
 
-from ..check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, SHOWN_VIEWPOINT_SETTINGS, CheckSettings, build_check_settings
+from ..settings.check_settings import CHECK_METRICS, DEFAULT_CHECK_METRIC, SHOWN_VIEWPOINT_SETTINGS, CheckSettings, build_check_settings
 from ..errors import ConfigError
-from ..mode_registry import MODES
-from ..pydantic_schemas import UserConfig
+from ..settings.mode_registry import MODES
+from ..settings.pydantic_schemas import UserConfig
 from .api_models import CriterionEntry, MetricInfo, ProjectJson, StudyEntry
 from .criteria import MODE_LABELS, free_colour
 from .project_names import ProjectError

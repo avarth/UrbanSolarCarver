@@ -25,7 +25,7 @@ import numpy as np
 import trimesh
 
 from ..errors import InputError
-from ..io import load_mesh
+from ..geometry.io import load_mesh
 from . import input_file_changes, inspection, test_surfaces
 from .api_models import FacingIntoMassReply
 from .criteria import OPTIONAL_SERVICE_PATHS
@@ -46,7 +46,7 @@ _kept_lock = threading.Lock()
 def surfaces_facing_into(mesh: trimesh.Trimesh, surface_of_face: np.ndarray, surface_count: int,
                          masses: list[trimesh.Trimesh]) -> np.ndarray:
     """Whether each of the *surface_count* surfaces of *mesh* faces into one of *masses* (the rule of the module docstring)."""
-    from ..solar_check import points_inside
+    from ..envelope.solar_check import points_inside
     flagged = np.zeros(surface_count, dtype=bool)
     areas = np.asarray(mesh.area_faces, dtype=float)
     usable = (areas > 0) & (mesh.face_normals[:, 2] <= MAX_FLAGGED_NORMAL_Z)

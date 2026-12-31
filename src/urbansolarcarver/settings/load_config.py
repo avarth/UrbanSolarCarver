@@ -15,8 +15,8 @@ from typing import Any, Dict, List, Mapping, Optional, Union
 import yaml
 from pydantic import ValidationError
 
-from .errors import ConfigError, ConfigFieldError
-from .errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
+from ..errors import ConfigError, ConfigFieldError
+from ..errors import UrbanSolarCarverWarning  # noqa: F401 (re-exported)
 from .mode_registry import mode_spec
 from .pydantic_schemas import UserConfig as user_config
 from .pydantic_schemas import config_field_errors, expand_analysis_period
@@ -244,7 +244,7 @@ def load_config(
         If *path* does not exist.
     ConfigError
         On malformed YAML, a file that lists ``criteria:`` (use
-        :func:`~urbansolarcarver.chain_config.load_chain`), an override string
+        :func:`~urbansolarcarver.settings.chain_config.load_chain`), an override string
         without ``=``, or invalid values (a ``ValueError`` listing all
         validation errors in one message).
     """

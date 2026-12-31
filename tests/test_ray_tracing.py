@@ -5,7 +5,7 @@ import pytest
 import numpy as np
 import torch
 
-from urbansolarcarver.ray_tracing import (
+from urbansolarcarver.rays.ray_tracing import (
     generate_sky_patch_rays,
     generate_sun_rays,
     auto_batch_size,
@@ -87,7 +87,7 @@ def _counts_by_fine_sampling(origins, directions, scale, res, ray_length, step):
 
 class TestFusedCountKernel:
     @pytest.mark.skipif(
-        not __import__("urbansolarcarver.warp_kernels", fromlist=["dda_backend_available"])
+        not __import__("urbansolarcarver.rays.warp_kernels", fromlist=["dda_backend_available"])
         .dda_backend_available(torch.device("cpu")),
         reason="Warp CPU unavailable",
     )
@@ -99,7 +99,7 @@ class TestFusedCountKernel:
         miss corner clips shorter than that; the exact DDA must count at
         least what the reference counts and at most a sliver more.
         """
-        from urbansolarcarver.ray_tracing import trace_and_count_dda
+        from urbansolarcarver.rays.ray_tracing import trace_and_count_dda
 
         res, scale, voxel, ray_len = 20, 20.0, 1.0, 60.0
         rng = np.random.default_rng(3)
@@ -127,13 +127,13 @@ class TestFusedCountKernel:
 
 class TestFusedScorePointWeighted:
     @pytest.mark.skipif(
-        not __import__("urbansolarcarver.warp_kernels", fromlist=["dda_backend_available"])
+        not __import__("urbansolarcarver.rays.warp_kernels", fromlist=["dda_backend_available"])
         .dda_backend_available(torch.device("cpu")),
         reason="Warp CPU unavailable",
     )
     def test_point_weights_scale_scores(self):
         """Per-ray contribution must be patch_weight × point_weight."""
-        from urbansolarcarver.ray_tracing import trace_and_score_dda
+        from urbansolarcarver.rays.ray_tracing import trace_and_score_dda
 
         res, scale, ray_len = 8, 8.0, 20.0
         # Two vertical rays in different columns, same patch, different points.
@@ -162,8 +162,8 @@ class TestFusedScorePointWeighted:
         torch.testing.assert_close(w[5, 5, :], b[5, 5, :] * 0.25)
 
     def test_point_args_must_come_together(self):
-        from urbansolarcarver.ray_tracing import trace_and_score_dda
-        from urbansolarcarver.warp_kernels import dda_backend_available
+        from urbansolarcarver.rays.ray_tracing import trace_and_score_dda
+        from urbansolarcarver.rays.warp_kernels import dda_backend_available
         if not dda_backend_available(torch.device("cpu")):
             pytest.skip("Warp CPU unavailable")
         with pytest.raises(ValueError, match="together"):

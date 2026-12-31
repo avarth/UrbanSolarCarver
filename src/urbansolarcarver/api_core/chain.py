@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Collection, Iterable, Optional, Union
 
-from ..chain_config import ChainConfig, load_chain
+from ..settings.chain_config import ChainConfig, load_chain
 from ..run_context import (
     CRITERIA_PROGRESS, Issue, RunContext, criterion_context, report_progress, run_context, stage_context,
 )
-from ..stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
+from ..settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
 from ._stage_io import load_upstream
 from .exporting import ExportingResult, exporting
 from .massing import MassingResult, massing

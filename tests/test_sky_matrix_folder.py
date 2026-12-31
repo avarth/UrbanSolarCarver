@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import torch
 
-from urbansolarcarver.sky_patches import compute_EPW_based_weights
+from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
 
 WINTER_HOURS = list(range(0, 1416))         # January and February
 SUMMER_HOURS = list(range(4344, 5088))      # July
