@@ -12,15 +12,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from urbansolarcarver.simulated_weights import (
-    HOURS,
-    MASS_CLASSES,
-    ZoneParams,
-    read_simulated_weights,
-    simulate,
-    attribute_solar_gains,
-    write_simulated_weights,
-)
+from urbansolarcarver.typical_room.room_properties import HOURS, MASS_CLASSES, ZoneParams
+from urbansolarcarver.typical_room.room_simulation import attribute_solar_gains, simulate
+from urbansolarcarver.typical_room.simulated_weights import read_simulated_weights, write_simulated_weights
 
 _REF_PATH = Path(__file__).parent / "data" / "oracle_5r1c_reference.json"
 _REF = json.loads(_REF_PATH.read_text(encoding="utf-8"))
@@ -239,7 +233,7 @@ def example_archetype_run_with_daily_profile(tmp_path_factory, example_epw_path)
     """One generator run of the example archetype with a 24-value occupancy
     profile, shared by the end-to-end and the profile checks (each run is a
     full-year 5R1C simulation of several seconds)."""
-    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
 
     epw = str(example_epw_path)
     out = generate_simulated_weights(
@@ -263,7 +257,7 @@ class TestGenerateSimulatedWeights:
     def test_daily_occupancy_profile(self, tmp_path, example_archetype_run_with_daily_profile):
         """A 24-value profile is tiled over the year and recorded in meta;
         wrong lengths are rejected (before the simulation starts)."""
-        from urbansolarcarver.simulated_weights import generate_simulated_weights
+        from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
 
         epw, (_b, _h, meta) = example_archetype_run_with_daily_profile
         assert meta["archetype"]["internal_gains_w_m2"] == OFFICE_LIKE_DAY
@@ -276,9 +270,9 @@ class TestGenerateSimulatedWeights:
     def test_meta_holds_the_annual_demand_of_the_zone(self, example_archetype_run_with_daily_profile):
         """heating_kwh_m2 and cooling_kwh_m2 are simulate() of the same zone,
         solar and internal gains, per m² of floor."""
-        from urbansolarcarver.simulated_weights import (
-            ZoneParams, expand_shoebox, simulate, transmitted_solar_from_epw,
-        )
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox, ZoneParams
+        from urbansolarcarver.typical_room.room_simulation import simulate
+        from urbansolarcarver.typical_room.window_sun import transmitted_solar_from_epw
         from urbansolarcarver.weather_file import read_weather_file
 
         epw, (_b, _h, meta) = example_archetype_run_with_daily_profile
@@ -293,14 +287,14 @@ class TestGenerateSimulatedWeights:
         assert meta["heating_kwh_m2"] > 0.0 and meta["cooling_kwh_m2"] > 0.0
 
     def test_meta_holds_the_hours_with_the_sun_up(self, example_archetype_run_with_daily_profile):
-        from urbansolarcarver.simulated_weights import sun_up_hours
+        from urbansolarcarver.typical_room.window_sun import sun_up_hours
 
         epw, (_b, _h, meta) = example_archetype_run_with_daily_profile
         assert meta["sun_up"] == [int(v) for v in sun_up_hours(epw)]
 
 
 def test_missing_windows_raises(tmp_path):
-    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
     with pytest.raises(ValueError, match="windows"):
         generate_simulated_weights("dummy.epw", {"floor_area": 10.0},
                         tmp_path / "u.json")
@@ -350,7 +344,7 @@ class TestExpandShoebox:
     }
 
     def test_derived_areas(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         arch = expand_shoebox(self.BASE)
         assert arch["floor_area"] == pytest.approx(80.0)
         assert arch["volume"] == pytest.approx(240.0)
@@ -366,29 +360,29 @@ class TestExpandShoebox:
         assert "width" not in arch and "wwr" not in arch
 
     def test_orientation_rotates_azimuths(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         arch = expand_shoebox({**self.BASE, "orientation": 30.0})
         azimuths = sorted(az for az, _, _ in arch["windows"])
         assert azimuths == [pytest.approx(120.0), pytest.approx(210.0)]
 
     def test_passthrough_without_shoebox_keys(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         explicit = {"floor_area": 100.0, "windows": [[180, 10, 0.6]]}
         assert expand_shoebox(explicit) == explicit
 
     def test_rejects_mixed_forms(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         with pytest.raises(ValueError, match="not both"):
             expand_shoebox({**self.BASE, "floor_area": 100.0})
 
     def test_rejects_incomplete_geometry(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         bad = {k: v for k, v in self.BASE.items() if k != "height"}
         with pytest.raises(ValueError, match="height"):
             expand_shoebox(bad)
 
     def test_rejects_bad_wwr(self):
-        from urbansolarcarver.simulated_weights import NoWindowsError, expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox, NoWindowsError
         with pytest.raises(ValueError, match="wwr keys"):
             expand_shoebox({**self.BASE, "wwr": {"southeast": 0.3}})
         with pytest.raises(ValueError, match=r"\[0, 1\)"):
@@ -402,7 +396,7 @@ def shoebox_run_with_gains_key_inside_the_archetype(tmp_path_factory, example_ep
     """One unshaded generator run of the TestExpandShoebox archetype with
     internal_gains_w_m2 = 7.5 given inside it. It serves the gains-key check
     and is the unshaded side of the hot-season shading check."""
-    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
 
     epw = str(example_epw_path)
     arch = dict(TestExpandShoebox.BASE)
@@ -422,7 +416,7 @@ class TestGainsFromArchetype:
 
     def test_both_gains_keys_raise(self, tmp_path, example_epw_path):
         epw = str(example_epw_path)
-        from urbansolarcarver.simulated_weights import generate_simulated_weights
+        from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
         arch = dict(TestExpandShoebox.BASE)
         arch["internal_gains_w_m2"] = 5.0
         arch["internal_gains_profile_w_m2"] = [5.0] * 24
@@ -434,21 +428,21 @@ class TestShadingCoefficients:
     """Declared shading multipliers: permanent + hot-period, scalar or per-facade."""
 
     def test_normalize_scalar_and_mapping(self):
-        from urbansolarcarver.simulated_weights import _normalize_shading
+        from urbansolarcarver.typical_room.window_sun import _normalize_shading
         assert _normalize_shading(0.8, "x") == {
             "north": 0.8, "east": 0.8, "south": 0.8, "west": 0.8}
         out = _normalize_shading({"south": 0.5}, "x")
         assert out["south"] == 0.5 and out["north"] == 1.0
 
     def test_normalize_rejects_bad_values(self):
-        from urbansolarcarver.simulated_weights import _normalize_shading
+        from urbansolarcarver.typical_room.window_sun import _normalize_shading
         with pytest.raises(ValueError, match="facade keys"):
             _normalize_shading({"southeast": 0.5}, "x")
         with pytest.raises(ValueError, match=r"\[0, 1\]"):
             _normalize_shading(1.5, "x")
 
     def test_hot_months_mask(self):
-        from urbansolarcarver.simulated_weights import _hot_months_mask
+        from urbansolarcarver.typical_room.window_sun import _hot_months_mask
         mask = _hot_months_mask([6, 7, 8, 9])
         assert mask.sum() == (30 + 31 + 31 + 30) * 24
         assert not mask[0]                      # Jan 1
@@ -457,7 +451,7 @@ class TestShadingCoefficients:
             _hot_months_mask([0, 13])
 
     def test_nearest_cardinal_binning(self):
-        from urbansolarcarver.simulated_weights import _nearest_cardinal
+        from urbansolarcarver.typical_room.window_sun import _nearest_cardinal
         assert _nearest_cardinal(350) == "north"
         assert _nearest_cardinal(44) == "north"
         assert _nearest_cardinal(46) == "east"
@@ -465,7 +459,7 @@ class TestShadingCoefficients:
         assert _nearest_cardinal(225) == "west"
 
     def test_hot_requires_months_and_vice_versa(self):
-        from urbansolarcarver.simulated_weights import _shading_factors
+        from urbansolarcarver.typical_room.window_sun import _shading_factors
         windows = [[180.0, 10.0, 0.6]]
         with pytest.raises(ValueError, match="requires hot_months"):
             _shading_factors(windows, None, 0.5, None)
@@ -474,9 +468,7 @@ class TestShadingCoefficients:
 
     @pytest.mark.slow
     def test_hot_only_leaves_cold_season_untouched(self, tmp_path, shoebox_run_with_gains_key_inside_the_archetype):
-        from urbansolarcarver.simulated_weights import (
-            generate_simulated_weights, read_simulated_weights,
-        )
+        from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights, read_simulated_weights
         epw, arch, plain = shoebox_run_with_gains_key_inside_the_archetype
         arch = dict(arch, shading_hot=0.3, hot_months=[7, 8])
         shaded = read_simulated_weights(
@@ -496,7 +488,8 @@ class TestShadingCoefficients:
         shading_permanent only through _shading_factors (and copies it into
         meta), so equal factors mean equal weights, without running two
         full-year simulations."""
-        from urbansolarcarver.simulated_weights import _shading_factors, expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
+        from urbansolarcarver.typical_room.window_sun import _shading_factors
         windows = expand_shoebox(dict(TestExpandShoebox.BASE))["windows"]
         scalar = _shading_factors(windows, 0.8, None, None)
         mapping = _shading_factors(
@@ -508,7 +501,7 @@ class TestShadingCoefficients:
 
 
 def test_shoebox_extras_without_dimensions_are_rejected():
-    from urbansolarcarver.simulated_weights import expand_shoebox
+    from urbansolarcarver.typical_room.room_properties import expand_shoebox
     with pytest.raises(ValueError, match="missing"):
         expand_shoebox({"wwr": {"south": 0.4}})
 
@@ -560,7 +553,7 @@ class TestSeparateUValues:
     WALLS = 108 - 16.8          # opaque walls of the 10 x 8 x 3 box (TestExpandShoebox)
 
     def _h_op(self, arch):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         expanded = expand_shoebox(arch)
         return expanded["u_opaque"] * expanded["area_opaque"]
 
@@ -575,7 +568,7 @@ class TestSeparateUValues:
         assert self._h_op(both) == pytest.approx(walls + 0.3 * 80 + 0.2 * 80)
 
     def test_u_opaque_keeps_its_meaning_and_counts_an_exposed_floor(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         old = expand_shoebox(TestExpandShoebox.BASE)
         assert old["u_opaque"] == 0.6 and old["area_opaque"] == pytest.approx(self.WALLS + 80)
         with_floor = expand_shoebox({**TestExpandShoebox.BASE, "floor_exposed": True})
@@ -584,7 +577,7 @@ class TestSeparateUValues:
         assert no_roof["area_opaque"] == pytest.approx(self.WALLS)
 
     def test_bad_combinations_raise(self):
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         with pytest.raises(ValueError, match="not both"):
             expand_shoebox({**TestExpandShoebox.BASE, "u_wall": 0.5, "u_roof": 0.3})
         with pytest.raises(ValueError, match="u_roof is needed"):
@@ -609,7 +602,7 @@ class TestMassCapacity:
             assert by_capacity == by_class
 
     def test_the_mass_area_is_that_of_the_nearest_class(self):
-        from urbansolarcarver.simulated_weights import nearest_mass_class
+        from urbansolarcarver.typical_room.room_properties import nearest_mass_class
         assert [nearest_mass_class(c) for c in (40, 230, 280, 300, 320)] == [
             "very_light", "heavy", "heavy", "heavy", "very_heavy"]
         assert nearest_mass_class(212.5) == "medium"        # a tie takes the lighter class
@@ -626,7 +619,7 @@ class TestMassCapacity:
 
 class TestShadingPeriod:
     def test_a_period_equals_the_months_it_spans(self):
-        from urbansolarcarver.simulated_weights import _hot_months_mask, _hot_period_mask, _shading_factors
+        from urbansolarcarver.typical_room.window_sun import _hot_months_mask, _hot_period_mask, _shading_factors
         np.testing.assert_array_equal(_hot_period_mask([152, 243]), _hot_months_mask([6, 7, 8]))
         windows = [[180.0, 10.0, 0.6], [90.0, 5.0, 0.6]]
         by_months = _shading_factors(windows, 0.9, 0.5, [6, 7, 8])
@@ -635,12 +628,12 @@ class TestShadingPeriod:
             np.testing.assert_array_equal(months_series, period_series)
 
     def test_a_period_wraps_the_new_year(self):
-        from urbansolarcarver.simulated_weights import _hot_months_mask, _hot_period_mask
+        from urbansolarcarver.typical_room.window_sun import _hot_months_mask, _hot_period_mask
         np.testing.assert_array_equal(_hot_period_mask([335, 59]), _hot_months_mask([12, 1, 2]))
         assert _hot_period_mask([100, 100]).sum() == 24
 
     def test_bad_periods_raise(self):
-        from urbansolarcarver.simulated_weights import _hot_period_mask, _shading_factors
+        from urbansolarcarver.typical_room.window_sun import _hot_period_mask, _shading_factors
         windows = [[180.0, 10.0, 0.6]]
         for period in ([0, 10], [10, 366], [1.5, 10], [10], None):
             with pytest.raises(ValueError, match="shading_hot_period"):
@@ -655,7 +648,7 @@ class TestShadingPeriod:
 def test_the_irradiance_on_a_window_is_ladybugs_directional_irradiance(example_epw_path):
     """transmitted_solar_from_epw places the sun once for all the windows and transposes onto each plane as Ladybug's
     Wea.directional_irradiance does: the same values, exactly, for walls, a tilted plane and a skylight."""
-    from urbansolarcarver.simulated_weights import transmitted_solar_from_epw
+    from urbansolarcarver.typical_room.window_sun import transmitted_solar_from_epw
     from urbansolarcarver.weather_file import read_weather_file
 
     epw = str(example_epw_path)
@@ -669,7 +662,7 @@ def test_the_irradiance_on_a_window_is_ladybugs_directional_irradiance(example_e
 def test_the_sun_is_up_when_ladybug_gives_direct_sun(example_epw_path):
     """sun_up_hours places the sun where transmitted_solar_from_epw does: no
     direct sun reaches a surface in an hour marked 0."""
-    from urbansolarcarver.simulated_weights import sun_up_hours
+    from urbansolarcarver.typical_room.window_sun import sun_up_hours
     from urbansolarcarver.weather_file import read_weather_file
 
     epw = str(example_epw_path)
@@ -685,7 +678,7 @@ def test_the_sun_is_up_when_ladybug_gives_direct_sun(example_epw_path):
 def test_hourly_gains_and_ventilation_equal_the_flat_values(tmp_path, shoebox_run_with_gains_key_inside_the_archetype):
     """8760 equal values of internal gains and ventilation give the weights of
     the flat values (the shared unshaded run: 7.5 W/m², 0.8 ach)."""
-    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
 
     epw, arch, (benefit, harm, meta) = shoebox_run_with_gains_key_inside_the_archetype
     hourly = dict(arch, internal_gains_w_m2=[7.5] * HOURS, ach_vent=[arch["ach_vent"]] * HOURS)
@@ -705,7 +698,7 @@ def _flat_series(value):
 def test_a_version_1_file_and_one_with_rooms_per_direction_are_read(tmp_path):
     """Version 1 has no rooms per direction; a version 2 file written 2026-10-30 to 31 may hold their series
     (hourly.directions), which are ignored: the room's own series are read."""
-    import urbansolarcarver.simulated_weights as sw
+    import urbansolarcarver.typical_room.simulated_weights as sw
     path = write_simulated_weights(tmp_path / "w.json", *_flat_series(0.5), {"x": 1})
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == sw.SCHEMA_VERSION == 2 and "directions" not in payload["hourly"]
@@ -719,7 +712,7 @@ def test_a_version_1_file_and_one_with_rooms_per_direction_are_read(tmp_path):
 
 
 def test_the_generator_reports_the_share_done(tmp_path, monkeypatch):
-    import urbansolarcarver.simulated_weights as sw
+    import urbansolarcarver.typical_room.simulated_weights as sw
 
     def room_weights(epw_path, arch, gains, eps, outdoor_temperature, progress=None, operation="conditioned", site=None):
         progress(0.5)
@@ -736,17 +729,17 @@ def test_the_generator_reports_the_share_done(tmp_path, monkeypatch):
 
 
 def test_the_hourly_march_reports_the_share_of_the_year_done():
-    import urbansolarcarver.simulated_weights as sw
+    from urbansolarcarver.typical_room import room_simulation
     p = ZoneParams.from_archetype(floor_area=24.0, volume=72.0, u_opaque=0.5, area_opaque=20.0, u_window=2.8, area_window=4.0,
                                   ach_vent=0.5, ach_infiltration=0.2)
     shares = []
-    sw._march(p, np.full(HOURS, 5.0), np.zeros(HOURS), np.zeros(HOURS), progress=shares.append)
+    room_simulation._march(p, np.full(HOURS, 5.0), np.zeros(HOURS), np.zeros(HOURS), progress=shares.append)
     assert len(shares) == 20 and shares[0] == pytest.approx(438 / HOURS) and shares[-1] == 1.0
     assert shares == sorted(shares)
 
 
 def test_the_sun_up_hours_follow_the_site(example_epw_path):
-    from urbansolarcarver.simulated_weights import sun_up_hours
+    from urbansolarcarver.typical_room.window_sun import sun_up_hours
     from urbansolarcarver.site_location import SiteLocation
 
     own = sun_up_hours(str(example_epw_path))
@@ -756,7 +749,7 @@ def test_the_sun_up_hours_follow_the_site(example_epw_path):
 
 @pytest.mark.slow
 def test_the_window_gains_follow_the_site(example_epw_path):
-    from urbansolarcarver.simulated_weights import transmitted_solar_from_epw
+    from urbansolarcarver.typical_room.window_sun import transmitted_solar_from_epw
     from urbansolarcarver.site_location import SiteLocation
 
     windows = [(180.0, 1.0, 0.6)]
@@ -767,7 +760,7 @@ def test_the_window_gains_follow_the_site(example_epw_path):
 
 @pytest.mark.slow
 def test_weights_with_the_files_own_location_typed_are_identical(tmp_path, example_epw_path):
-    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
     from urbansolarcarver.site_location import SiteLocation
 
     archetype = _example_archetype_without_gains()

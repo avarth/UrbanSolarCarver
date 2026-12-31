@@ -111,10 +111,21 @@ layers = [
   "engine_requests",
   "api",
   "api_core | solar_check | access_evaluation | sites",
-  "performance_measure : view_measure : view_curve : view_targets : carving : scoring : context_geometry : voxelization : floor_plates : meshing : surface_sampling : sun : sky_patches : sky_obstacles : simulated_weights : ray_tracing : warp_kernels : io : column_postprocessing : cold_period : session : check_files",
+  "performance_measure : view_measure : view_curve : view_targets : carving : scoring : context_geometry : voxelization : floor_plates : meshing : surface_sampling : sun : sky_patches : sky_obstacles : typical_room : ray_tracing : warp_kernels : io : column_postprocessing : cold_period : session : check_files",
   "outlines",
   "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : site_location : archetype_defaults : grid_planning : view_regions : package_version",
   "weather_file",
+]
+
+[[tool.importlinter.contracts]]
+name = "The typical room: the weights file, the simulation and the sun of the windows, the room"
+type = "layers"
+containers = ["urbansolarcarver.typical_room"]
+exhaustive = true
+layers = [
+  "simulated_weights",
+  "room_simulation | window_sun",
+  "room_properties",
 ]
 
 # server.py puts the request handlers together, and nothing below them may call them.

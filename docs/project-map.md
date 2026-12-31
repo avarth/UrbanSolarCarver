@@ -43,12 +43,12 @@ layer above. The layers, top first:
 | 3. Requests | `engine_requests`: one entry point that runs a stage chain or a Simulate study for the service |
 | 4. API | `api`: the public Python API (`run_pipeline`, `run_chain` and the stage functions) |
 | 5. Stages and checks | `api_core/` (preprocessing, thresholding, exporting, massing with its `massing_plan`, chains; `thresholding.py` runs its stage, `_threshold_shared.py` holds what every mode uses, `_threshold_performance.py` the weighted modes and `_threshold_view.py` the view mode), `solar_check` (Simulate), `access_evaluation`, `sites` (the volume of a site, built by the service) |
-| 6. Engine | voxels, test points, rays and kernels, sky and sun weights, `sky_obstacles.py` (the table of 0.5 degree cells for band obstacles and its lookup), scoring, meshing, floor plates, file reading; under it `outlines` (the closed polylines of DXF and OBJ files and the faces of DXF files, read with ezdxf) |
+| 6. Engine | voxels, test points, rays and kernels, sky and sun weights, `sky_obstacles.py` (the table of 0.5 degree cells for band obstacles and its lookup), scoring, meshing, floor plates, file reading, `typical_room/` (the typical building: `room_properties.py`, `room_simulation.py`, `window_sun.py`, and `simulated_weights.py` for the whole calculation and the weights file); under it `outlines` (the closed polylines of DXF and OBJ files and the faces of DXF files, read with ezdxf) |
 | 7. Settings and basics | config models and loading, the mode registry, errors, run context, the compute device, the weather file reader |
 
 The exact list of modules in each layer is the `[tool.importlinter]` section of `pyproject.toml`. A second rule there
 keeps the settings modules free of torch, Warp and the web server, so the CLI and the service can read configs without
-starting the GPU stack. Two more order the service: the files that store a project (table below) may not use the request handlers or
+starting the GPU stack. One orders the files of `typical_room/`. Two more order the service: the files that store a project (table below) may not use the request handlers or
 a file further down the table, and the handlers of one subject may not use those of another.
 
 The service stores a project in these files. Each file may use the ones above it in this table, never one below. Files in the

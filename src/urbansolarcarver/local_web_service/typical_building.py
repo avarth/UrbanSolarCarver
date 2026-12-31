@@ -44,8 +44,11 @@ import numpy as np
 import yaml
 
 from ..errors import ConfigError, ConfigFieldError
-from ..simulated_weights import (FREE_RUNNING_DEFAULTS, HOURS, NoAirChangeError, NoWindowsError, OpaqueHeatLossError, ZoneParams,
-                                 _shading_factors, expand_shoebox, read_simulated_weights)
+from ..archetype_defaults import FREE_RUNNING_DEFAULTS
+from ..typical_room.room_properties import (HOURS, NoAirChangeError, NoWindowsError,
+                                            OpaqueHeatLossError, ZoneParams, expand_shoebox)
+from ..typical_room.simulated_weights import read_simulated_weights
+from ..typical_room.window_sun import _shading_factors
 from ..site_location import SiteLocation
 from . import project_location, user_preferences
 from .api_models import ProjectJson, TypicalBuildingEntry, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingWeightsReply
@@ -696,7 +699,7 @@ def calculate(store, name: str, values: dict | None = None, progress=None) -> st
     7 s). ProjectError: 404 without a building (NO_BUILDING_MESSAGE) or a weather file (NO_WEATHER_FILE_MESSAGE), 422 when the
     generator fails.
     """
-    from ..simulated_weights import generate_simulated_weights
+    from ..typical_room.simulated_weights import generate_simulated_weights
     if values is None:
         building = building_of(store.read_project_json(name))
         if building is None:

@@ -159,7 +159,7 @@ def test_benefit_with_weights_artifact(tmp_path, example_epw_path):
     artifact's benefit weight, and the artifact's provenance is recorded in the diagnostics."""
     import numpy as _np
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.simulated_weights import write_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import write_simulated_weights
 
     def run(name, benefit):
         artifact = write_simulated_weights(
@@ -192,7 +192,7 @@ def test_benefit_with_weights_artifact_writes_the_comparison_plot(tmp_path, exam
     them against the simple balance-point weights and records the result."""
     import numpy as _np
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.simulated_weights import write_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import write_simulated_weights
 
     artifact = write_simulated_weights(
         tmp_path / "u.json", _np.full(8760, 0.8), _np.zeros(8760),

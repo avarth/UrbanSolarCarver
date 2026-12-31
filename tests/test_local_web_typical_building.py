@@ -16,7 +16,7 @@ from _epw import BUNDLED_EPW
 from local_web_test_support import (
     FakeEngine, box_bytes, create_project, make_worker, run_and_wait, upload, wait_until_finished,
 )
-from urbansolarcarver import simulated_weights
+from urbansolarcarver.typical_room import room_properties, simulated_weights
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.local_web_service import (
     criterion_changes, input_file_changes, new_projects, project_config, surface_sets, typical_building,
@@ -166,7 +166,7 @@ def test_the_average_room_is_a_box_turned_45_degrees():
     as_box = {key: value for key, value in DEFAULT.items() if key != "depth"} | {
         "room": "box", "width": 24.0, "length": 24.0, "orientation": 45.0, "wwr": {"north": 0.4, "east": 0.4, "south": 0.4, "west": 0.4}}
     assert typical_building.archetype_of(typical_building.validate(as_box), BUNDLED_EPW) == archetype
-    expanded = simulated_weights.expand_shoebox({key: value for key, value in archetype.items()
+    expanded = room_properties.expand_shoebox({key: value for key, value in archetype.items()
                                                  if key not in ("internal_gains_w_m2", "shading_hot", "shading_hot_period")})
     assert sorted(azimuth for azimuth, _area, _g in expanded["windows"]) == [45.0, 135.0, 225.0, 315.0]
     assert expanded["area_opaque"] == pytest.approx(4 * 24 * 3 * 0.6)      # the walls only: roof and floor adiabatic
@@ -202,7 +202,7 @@ def test_a_capacity_of_a_class_gives_the_zone_of_that_class():
     """80 and 260 kJ/m²K are the capacities of the ISO 13790 classes very light and heavy, so a box given one has the zone of its
     class."""
     def zone(archetype):
-        expanded = simulated_weights.expand_shoebox({key: value for key, value in archetype.items()
+        expanded = room_properties.expand_shoebox({key: value for key, value in archetype.items()
                                                      if key not in ("internal_gains_w_m2", "shading_hot", "shading_hot_period",
                                                                     "operation", "vent_above", "vent_ach")})
         expanded.pop("windows")

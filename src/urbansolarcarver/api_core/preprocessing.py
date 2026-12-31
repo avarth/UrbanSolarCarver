@@ -965,7 +965,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
     if settings.mode == "benefit" and settings.simulated_weights_path:
         # Provenance: which physics-derived schedule weighted this carve.
-        from ..simulated_weights import read_simulated_weights
+        from ..typical_room.simulated_weights import read_simulated_weights
         _b, _h, u_meta = read_simulated_weights(settings.simulated_weights_path)
         summary["simulated_weights"] = {
             "path": str(settings.simulated_weights_path),

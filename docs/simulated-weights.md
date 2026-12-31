@@ -34,11 +34,11 @@ The attribution perturbs each hour's solar gain by ±10 W (a larger step than th
 | `benefit[t]` | degree-hours below the band that one more watt-hour of sun at hour *t* removes over the year, × the zone's heat loss coefficient H |
 | `harm[t]` | degree-hours above the band that it adds, × H |
 
-The factor H (W/K: windows, opaque fabric and the mean ventilation, windows closed, `simulated_weights.loss_coefficient`) makes the series a share of the watt-hour in [0, 1], as the conditioned ones are. In steady state a watt-hour that all goes into warming a room below the band removes 1/H degree-hours, which counts 1; one that arrives while the room is already in the band counts 0, until the mass carries it into a colder hour. Benefit minus harm is a comfort balance in one unit. The functions are `simulate_free_running` and `attribute_free_running`.
+The factor H (W/K: windows, opaque fabric and the mean ventilation, windows closed, `room_properties.loss_coefficient`) makes the series a share of the watt-hour in [0, 1], as the conditioned ones are. In steady state a watt-hour that all goes into warming a room below the band removes 1/H degree-hours, which counts 1; one that arrives while the room is already in the band counts 0, until the mass carries it into a colder hour. Benefit minus harm is a comfort balance in one unit. The functions are `simulate_free_running` and `attribute_free_running`.
 
 ## Origin and validation
 
-The engine is an **independent implementation**, written directly from the ISO 13790 Annex C equation set in NumPy (`urbansolarcarver/simulated_weights.py`). It is **not** a fork, port, or adaptation of an existing simulator.
+The engine is an **independent implementation**, written directly from the ISO 13790 Annex C equation set in NumPy (`urbansolarcarver/typical_room/room_simulation.py`). It is **not** a fork, port, or adaptation of an existing simulator.
 
 It is **cross-validated against [RC_BuildingSimulator](https://github.com/architecture-building-systems/RC_BuildingSimulator)**, the ETH Zurich Architecture & Building Systems group's MIT-licensed implementation of the same annex (Jayathissa et al., "Optimising building net energy demand with dynamic BIPV shading", *Applied Energy* 202, 2017). The validation setup:
 

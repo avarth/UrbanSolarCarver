@@ -278,7 +278,7 @@ def _patch_radiation(settings: CheckSettings) -> np.ndarray:
     _datetimes, hoys = sample_period(settings, steps_per_hour=1)
     simulated = None
     if settings.metric == "useful_solar_energy" and settings.simulated_weights_path:
-        from .simulated_weights import read_simulated_weights
+        from .typical_room.simulated_weights import read_simulated_weights
         benefit, harm, _meta = read_simulated_weights(settings.simulated_weights_path)
         simulated = (benefit, harm)
     weights = compute_EPW_based_weights(
