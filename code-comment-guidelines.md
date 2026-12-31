@@ -119,6 +119,7 @@ These rules borrow from ASD-STE100, a standard for clear technical English used 
 - Use one word for one thing. If the code says `parcel`, do not write "plot" or "lot" in the comment.
 - Put the condition before the result: "If the file is empty, the function returns None."
 - Name the thing. Avoid "this" or "it" when the reader could pick the wrong object.
+- Say only what a thing can have or do. A normal is a vector and has no sides, so write "in front of the surface" and not "on the outward side of its normal".
 - Give numbers with units. Write "waits 30 seconds" and not "waits a while".
 - Spell out an abbreviation at first use in the file, unless every reader of the project knows it.
 - Remove words that add no fact: "simply", "just", "obviously", "robust", "powerful", "seamless", "note that".
@@ -332,6 +333,19 @@ def solar_declination(day_of_year):
 6. Does the diff leave unrelated comments and tool instructions untouched?
 7. Did you check every citation that you added against its source?
 8. Did you run every example that you added or changed?
+
+### Second reading
+
+If you wrote or rewrote the comments of a whole file, have them read once more by someone who has not seen the code or this conversation. An LLM can start a new agent for this. For a change of a few comments, read them again yourself.
+
+The reader lists each place where a person would ask "what do you mean by that?":
+
+- A thing is said to have or do something that it cannot.
+- A project term is not explained in the file or in a named place.
+- A rule or limit has no reason. "A part never spans two regions" needs "because the view is measured for each region separately". If the reason is not known, section 3 applies.
+- A word such as "it", "this" or "them" can mean two things.
+
+Explain a term once, in the module docstring or at the parameter it belongs to. Check every corrected sentence against the code again.
 
 In your reply, tell the user about contradictions you found, reasons you could not find, citations you could not check and comments you removed.
 
