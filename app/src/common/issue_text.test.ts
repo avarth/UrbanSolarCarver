@@ -48,7 +48,7 @@ test("an unknown code, or one whose values are not there, keeps the engine's wor
 
 test("a warning the app knows is said in plain words with the setting that changes it", () => {
   expect(said("everything_carved", { rule: "cutoff" })).toEqual({ text: "The whole volume was removed. The cutoff is probably too low.", setting: "threshold" });
-  expect(said("nothing_carved", { rule: "cutoff" })).toEqual({ text: "Nothing was removed. The cutoff is probably too high.", setting: "threshold" });
+  expect(said("nothing_carved", { rule: "cutoff", no_scores: false })).toEqual({ text: "Nothing was removed. The cutoff is probably too high.", setting: "threshold" });
   expect(said("smoothing_radius_clipped", { radius_m: "4" }))
     .toEqual({ text: "Score smoothing was reduced to 4 m, the maximum for this voxel size.", setting: "score_smoothing" });
   expect(said("test_points_blocked", { points: 12, all_points: 400, looking_at: "sky", context_hides: true }).text).toMatch(/^12 of 400 test points have no view of the sky/);
@@ -56,8 +56,8 @@ test("a warning the app knows is said in plain words with the setting that chang
 
 test("a cutoff that carves everything or nothing links to the performance to keep in a weighted criterion, to the cutoff in Sun hours", () => {
   for (const code of ["everything_carved", "nothing_carved"]) {
-    for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) expect(said(code, { rule: "cutoff" }, mode).setting).toBe("performance_kept");
-    for (const mode of ["time-based", "view"]) expect(said(code, { rule: "cutoff" }, mode).setting).toBe("threshold");
+    for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) expect(said(code, { rule: "cutoff", no_scores: false }, mode).setting).toBe("performance_kept");
+    for (const mode of ["time-based", "view"]) expect(said(code, { rule: "cutoff", no_scores: false }, mode).setting).toBe("threshold");
   }
 });
 
@@ -122,10 +122,25 @@ test("the settings a mode does not use are named by their labels", () => {
   expect(said("settings_unused_by_mode", { settings: ["edge_taper", "voxel_size"] }).text).toBe("This mode does not use: Lower weight near edges, Voxel size.");
 });
 
+test("a cutoff is not blamed when no voxel has a score", () => {
+  expect(said("nothing_carved", { rule: "cutoff", no_scores: true }, "irradiance"))
+    .toEqual({ text: "Nothing was removed, because no voxel blocks what this criterion protects.", setting: null });
+});
+
+test("a dew point outside the formula's range is shown with the range the engine sends", () => {
+  expect(said("dew_point_outside_fit", { dew_point_celsius: "31.0", lowest_celsius: "-20", highest_celsius: "30" })).toEqual({
+    text: "The night dew point, 31.0 °C, is outside the range of the sky emissivity formula (−20 to 30 °C). The cooling weights may be inaccurate.",
+    setting: "dew_point_celsius",
+  });
+});
+
 test("the kinds of zero weights point to the setting each depends on", () => {
   expect(said("zero_patch_weights", { cause: "no_cold_hours" }).setting).toBe("balance_temperature");
   expect(said("zero_patch_weights", { cause: "harm_exceeds_benefit" }).setting).toBe("include_harm");
   expect(said("zero_patch_weights", { cause: "no_benefit" }).setting).toBe("start_month");
+  expect(said("zero_patch_weights", { cause: "no_sun" })).toEqual({
+    text: "The weather file has no sunlight in the hours that count, so nothing was removed. Change the analysis period.", setting: "start_month",
+  });
 });
 
 test("a study whose surfaces gave no point says it ran on its geometry's points, with the spacing and the count", () => {

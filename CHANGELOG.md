@@ -256,6 +256,17 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Solar heating weighted by the typical building: each hour's sky is computed before it is weighted.** The sun and sky
+  radiation of an hour was multiplied by its weight first, so the sky model took the hour for a darker one and spread its
+  light differently. With the example building and the weather of Golden, single sky patches had 0.93 to 1.15 times the
+  right weight and all together 1.4 % too much. On the model `multiple_buildings` at 2 m, 0.8 % of the voxels change. Run
+  the analysis of such criteria again to update them: they are not marked out of date. The rule of the cold hours is not
+  affected.
+- **A period without sun is named.** Solar energy and Solar heating say that the hours that count have no sunlight, and
+  with a typed cutoff the run no longer says that the cutoff is too high when no voxel has a score.
+- **Night cooling: the range of the dew point.** The warning comes outside -20 to 30 °C, the range Berdahl and Martin
+  (1984) give for their formula, in place of -15 to 25 °C, which had no source. The coefficients are credited to Li, Jiang
+  and Coimbra (2017).
 - **Start screen: project folders with a name that is not allowed are named.** A project folder renamed outside the app to a
   name such as "Plot, version 2.1" was left out of the list without a word. A line under the projects folder now names it
   and says which names are allowed.

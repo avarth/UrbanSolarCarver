@@ -84,16 +84,22 @@ def test_no_performance_on_an_empty_site():
     assert issues == [("performance_no_open_rays", {})]
 
 
+@pytest.mark.parametrize("scores, no_scores", [(SCORES, False), (np.zeros_like(SCORES), True)])
+def test_a_cutoff_is_not_blamed_when_no_voxel_has_a_score(scores, no_scores):
+    issues = _issues_of(carve_at_cutoff, _criterion("cutoff", 9.0, values=scores))
+    assert issues == [("nothing_carved", {"rule": "cutoff", "no_scores": no_scores})]
+
+
 @pytest.mark.parametrize("cutoff, kept, share, codes", [
     (2.5, [True, True, False, False], 0.85, []),
-    (9.0, [True] * 4, 0.6, ["nothing_carved"]),
-    (0.5, [False] * 4, 1.0, ["everything_carved"]),
+    (9.0, [True] * 4, 0.6, [("nothing_carved", {"rule": "cutoff", "no_scores": False})]),
+    (0.5, [False] * 4, 1.0, [("everything_carved", {"rule": "cutoff"})]),
 ])
 def test_user_cutoff_is_applied_and_measured(cutoff, kept, share, codes):
     carving, issues = _carve(_criterion("cutoff", cutoff))
     assert _kept(carving) == kept and carving.value == cutoff
     assert carving.performance == pytest.approx(share) and carving.summary["performance"]["asked"] is None
-    assert issues == [(code, {"rule": "cutoff"}) for code in codes]
+    assert issues == codes
 
 
 @pytest.mark.parametrize("carve", [

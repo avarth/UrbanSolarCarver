@@ -132,7 +132,7 @@ def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: E
         taken = figures_at(float(criterion.threshold.value), curve, measure, masking.at, device=options.device,
                            progress=progress(curve_part, 1.0))
         masks = masking.at(taken.cutoff)
-        warn_of_cutoff(taken.cutoff, masks, voxels)
+        warn_of_cutoff(taken.cutoff, masks, criterion)
     else:
         taken = cutoff_keeping(asked, curve, measure, masking.at, decided_values=masking.compared[voxels.decide],
                                device=options.device, progress=progress(curve_part, 1.0))

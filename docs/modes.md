@@ -11,7 +11,7 @@ USC supports seven carving modes, each using a different strategy to determine w
 | `benefit` | Weighted | Heating-benefit sky | EPW + analysis period (+ balance temperature or a simulated-weights file) |
 | `daylight` | Weighted | CIE overcast luminance | None (no EPW, no analysis period) |
 | `tilted_plane` | Binary | Geometric fixed angle | Angle specification only |
-| `radiative_cooling` | Weighted | Martin-Berdahl + Bliss | Dew point temperature (no EPW) |
+| `radiative_cooling` | Weighted | Clear-sky emissivity + Bliss | Dew point temperature (no EPW) |
 | `view` | Weighted | Solid angle of the view regions | `view_regions` (no EPW, no analysis period) |
 
 ## The site's location (`latitude`, `longitude`, `time_zone`)
@@ -237,7 +237,7 @@ On the two cubes the largest excess is a step between two neighboring scores: a 
 | `already_there` | The least carving gives the share asked or more, so no score is cut. It is a normal result, without a warning. On the packaged examples a share of 70 % would already be there for the Daylight criterion of *Tower beside a park* (73.3 %) and for the Daylight (85.7 %) and roofs criteria of *Gap plot in a row of townhouses*, so these examples come with a higher share |
 | `not_reached` | No cut reaches the share. The result is the least carving that reaches the most, with the issue `performance_kept_not_reached` |
 
-When nothing reaches the test surfaces on an empty site, no score is cut and the run reports `performance_no_open_rays`.
+When nothing reaches the test surfaces on an empty site, no score is cut and the run reports `performance_no_open_rays`. For `irradiance` and `benefit`, a period whose hours have no sun is reported too (`zero_patch_weights` with the cause `no_sun`).
 
 **The least carving.** The slope limit acts at every setting, also when no score is cut. In a chain the least a criterion can carve is therefore what its slope limit alone takes from the volume it received, and that alone can raise the performance above the share asked. In the example *Tower beside a park* the Daylight criterion receives a volume at 68.8 % and its slope limit alone brings it to 73.3 %. `max_slope_deg: 90` switches the slope limit off.
 
@@ -531,7 +531,7 @@ Rays are built and traced in parts of at most 20 million, so memory does not gro
 
 ## radiative_cooling (experimental)
 
-Weights sky patches by their radiative cooling potential, using the Martin-Berdahl atmospheric emissivity model and a Bliss angular attenuation factor. The aim is to keep access to the cold sky dome for passive nighttime cooling. The model uses one representative night-time dew point and reads no weather file.
+Weights sky patches by their radiative cooling potential, using the clear-sky emissivity formula of Berdahl and Martin (1984) with the coefficients of Li, Jiang and Coimbra (2017), and a Bliss angular attenuation factor. The aim is to keep access to the cold sky dome for passive nighttime cooling. The model uses one representative night-time dew point and reads no weather file. A dew point outside −20 to 30 °C is reported, the range Berdahl and Martin expect their formula to be useful in.
 
 **Use case**: hot-arid climates where nighttime radiative cooling is a significant design strategy.
 

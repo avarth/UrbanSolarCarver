@@ -799,9 +799,9 @@ class UserConfig(BaseModel):
             "benefit mode only: path to a simulated_weights.json artifact "
             "(generate with `usc simulate-weights`). When set, the balance-point "
             "hour filter is replaced by the artifact's physics-derived "
-            "hourly weights: each hour's radiation is scaled by benefit[t] "
-            "before the sky matrix, and with include_harm the harm[t]-"
-            "scaled matrix is subtracted (clipped at zero). "
+            "hourly weights: the sky of each hour is computed and "
+            "multiplied by benefit[t], and with include_harm the same with "
+            "harm[t] is subtracted (clipped at zero). "
             "balance_temperature and balance_offset are then unused. "
             "None (default) = the built-in balance-point filter."
         ),
