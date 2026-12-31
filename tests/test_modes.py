@@ -183,6 +183,43 @@ class TestBenefitWeights:
         )
         torch.testing.assert_close(w_sched, w_irr, rtol=1e-3, atol=1e-2)
 
+    def test_simulated_weights_scale_the_finished_sky_of_each_hour(self, example_epw_path):
+        """A year of two halves with weights 0.3 and 0.9 is 0.3 times the one sky plus 0.9 times the other, patch by patch.
+        Scaling the irradiance before the Perez sky gave values up to 13 % off, because that sky depends on the brightness.
+        gendaymtx rounds the sums of the two irradiance skies, which moves a patch by up to 0.3 %."""
+        import torch
+        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+
+        def irradiance(hoys):
+            return compute_EPW_based_weights("irradiance", str(example_epw_path), hoys, torch.device("cpu"), north=30.0)
+
+        first, second = list(range(24 * 60, 24 * 70)), list(range(24 * 170, 24 * 180))
+        schedule = np.zeros(8760)
+        schedule[first], schedule[second] = 0.3, 0.9
+        weights = compute_EPW_based_weights(
+            "benefit", str(example_epw_path), first + second, torch.device("cpu"), north=30.0,
+            simulated_weights=(schedule, np.zeros(8760)),
+        )
+        torch.testing.assert_close(weights, 0.3 * irradiance(first) + 0.9 * irradiance(second), rtol=5e-3, atol=5e-3)
+
+    @pytest.mark.parametrize("mode, values", [
+        ("irradiance", {}),
+        ("benefit", {}),
+        ("benefit", {"simulated_weights": (np.ones(8760), np.ones(8760))}),
+        ("benefit", {"simulated_weights": (np.ones(8760), np.ones(8760)), "include_harm": True}),
+    ])
+    def test_a_period_without_sun_is_reported_as_such(self, example_epw_path, mode, values):
+        """The first four hours of 1 January: cold hours, all at night."""
+        import torch
+        from urbansolarcarver.run_context import RunContext, run_context
+        from urbansolarcarver.sky_patches import compute_EPW_based_weights
+
+        context = RunContext()
+        with run_context(context):
+            weights = compute_EPW_based_weights(mode, str(example_epw_path), [0, 1, 2, 3], torch.device("cpu"), **values)
+        assert not weights.any()
+        assert [(issue.code, issue.values) for issue in context.issues] == [("zero_patch_weights", {"cause": "no_sun"})]
+
     def test_simulated_weights_binary_schedule_equals_heaviside(self, example_epw_path):
         """A 0/1 schedule built from the balance filter must reproduce the
         default benefit weights: the Heaviside step is the binary special case."""

@@ -1132,6 +1132,7 @@ export const messages = {
   issues: {
     everythingCarved: "The whole volume was removed. The cutoff is probably too low.",
     nothingCarved: "Nothing was removed. The cutoff is probably too high.",
+    nothingScored: "Nothing was removed, because no voxel blocks what this criterion protects.",
     viewKeptEverythingCarved: "The whole volume had to be removed to keep this view. Lower the required view.",
     viewKeptAllDecidedCarved: "Only the parts that cannot be carved remain, such as the base volume. Lower the required view.",
     viewHeightEverythingCarved: (height: string) =>
@@ -1174,8 +1175,9 @@ export const messages = {
     noColdHours: "No hour in the analysis period is colder than the balance temperature, so the sun is never useful and nothing was removed. Extend the period or raise the balance temperature.",
     harmEverywhere: "In every part of the sky, the overheating is greater than the useful sun, so nothing was removed. Shorten the period or turn off Subtract summer overheating.",
     zeroWeights: "The sun has no benefit for the typical building in the analysis period, so nothing was removed. Extend the period.",
-    dewPointOutsideFit: (celsius: string) =>
-      `The night dew point, ${celsius} °C, is outside the range of the sky emissivity formula (−15 to 25 °C). The cooling weights may be inaccurate.`,
+    noSunInPeriod: "The weather file has no sunlight in the hours that count, so nothing was removed. Change the analysis period.",
+    dewPointOutsideFit: (celsius: string, lowest: string, highest: string) =>
+      `The night dew point, ${celsius} °C, is outside the range of the sky emissivity formula (${lowest.replace("-", "−")} to ${highest} °C). The cooling weights may be inaccurate.`,
     balancePointUnused: "The balance temperature is not used, because the hours are weighted by the typical building.",
     rayBatchClamped: (size: string) => `Rays per batch was too large and was lowered to ${size}.`,
     keptLargestPart: "Every piece of the envelope is smaller than the limit in Drop pieces smaller than, so only the largest was kept.",

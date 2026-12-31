@@ -27,7 +27,7 @@ Sky hemisphere weighting and solar position computation.
 
 | Module | Contents |
 |--------|----------|
-| [Sky Patches](sky-patches.md) | Tregenza 145-patch geometry, `compute_EPW_based_weights()` (Perez / benefit / CIE), `compute_radiative_cooling_weights()` (Martin-Berdahl) |
+| [Sky Patches](sky-patches.md) | Tregenza 145-patch geometry, `compute_EPW_based_weights()` (Perez / benefit / CIE), `compute_radiative_cooling_weights()` (clear-sky emissivity and Bliss) |
 | [Sun Vectors](sun.md) | `get_sun_vectors()`: solar positions from the EPW location via Ladybug's sunpath, altitude filtering |
 | [Scoring](scoring.md) | `get_weights()` (mode dispatch) |
 | [Simulated Weights](simulated-weights.md) | Simulated benefit weights: `generate_simulated_weights()`, `ZoneParams`, `attribute_solar_gains()` (5R1C + perturbation), `expand_shoebox()`, artifact I/O |

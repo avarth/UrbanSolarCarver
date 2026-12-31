@@ -31,6 +31,8 @@ measurements. Lighting Research and Technology 19(1), 13-14.
 doi:10.1177/096032718701900103
 """
 
+import os
+import subprocess
 import tempfile
 
 import numpy as np
@@ -52,6 +54,14 @@ if TYPE_CHECKING:
 _view_sphere = None
 _sky_matrix_cls = None
 
+# Shares of red, green and blue in the total solar energy, as in Ladybug's
+# SkyMatrix.
+_COLOUR_SHARES = np.array([0.265074126, 0.670114631, 0.064811243])
+
+# In °C. For monthly means from -13 to 24, Berdahl and Martin (1984) expect
+# their formula to be useful from -20 to 30.
+_DEW_POINT_RANGE = (-20, 30)
+
 def _load_view_sphere() -> "ViewSphere":
     """Return the Ladybug ViewSphere, which is created once."""
     global _view_sphere
@@ -72,7 +82,6 @@ def gendaymtx_path() -> str:
         If pyradiance or its gendaymtx is missing.
     """
     import importlib.util
-    import os
     from pathlib import Path
 
     spec = importlib.util.find_spec("pyradiance")
@@ -84,6 +93,22 @@ def gendaymtx_path() -> str:
         raise RuntimeError(f"pyradiance is installed but has no gendaymtx at {program}; reinstall it: "
                            "pip install --force-reinstall pyradiance")
     return str(program)
+
+
+def _gendaymtx_output(options: list, wea_file: str) -> bytes:
+    """Run gendaymtx on a weather file and return what it writes.
+
+    Raises
+    ------
+    RuntimeError
+        If gendaymtx is missing or fails.
+    """
+    gendaymtx = gendaymtx_path()
+    completed = subprocess.run([gendaymtx, *options, wea_file], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if completed.returncode != 0:
+        raise RuntimeError(f"gendaymtx ({gendaymtx}) failed with exit code {completed.returncode}: "
+                           f"{completed.stderr.decode(errors='replace').strip()}")
+    return completed.stdout
 
 
 # The number of header lines that SkyMatrix._parse_mtx_data skips.
@@ -129,7 +154,6 @@ def _load_sky_matrix() -> type:
     """
     global _sky_matrix_cls
     if _sky_matrix_cls is None:
-        import subprocess
         from ladybug_radiance.skymatrix import SkyMatrix
 
         class TurnedSkyMatrix(SkyMatrix):
@@ -138,20 +162,15 @@ def _load_sky_matrix() -> type:
             def _run_gendaymtx(self, wea_file, wea_duration):
                 # Ladybug calls this method by its name. It replaces the one of
                 # SkyMatrix.
-                gendaymtx = gendaymtx_path()
                 density = 2 if self.high_density else 1
                 values = []
                 # -d gives the sun only and -s the sky only. -O1 gives solar
                 # energy instead of light, -A the mean over all hours. -r turns
                 # the sky, and counts counterclockwise like Ladybug's north.
                 for component in ('-d', '-s'):
-                    cmds = [gendaymtx, '-m', str(density), component, '-O1', '-A',
-                            '-r', str(float(self.north)), wea_file]
-                    completed = subprocess.run(cmds, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
-                    if completed.returncode != 0:
-                        raise RuntimeError(f"gendaymtx ({gendaymtx}) failed with exit code {completed.returncode}: "
-                                           f"{completed.stderr.decode(errors='replace').strip()}")
-                    values.append(self._parse_mtx_data(_with_ladybug_header(completed.stdout), wea_duration, density))
+                    output = _gendaymtx_output(
+                        ['-m', str(density), component, '-O1', '-A', '-r', str(float(self.north))], wea_file)
+                    values.append(self._parse_mtx_data(_with_ladybug_header(output), wea_duration, density))
                 return values[0], values[1]
 
         _sky_matrix_cls = TurnedSkyMatrix
@@ -496,8 +515,7 @@ def compute_radiative_cooling_weights(
     Parameters
     ----------
     dewpoint_celsius : float
-        Outdoor dew point in °C. A value outside -15 to 25 °C is reported. The
-        source of this range is not documented.
+        Outdoor dew point in °C. A value outside -20 to 30 °C is reported.
     bliss_k : float
         The constant k in equation 2. Must be positive.
     device : torch.device
@@ -554,12 +572,14 @@ def compute_radiative_cooling_weights(
         raise ValueError(
             f"bliss_k must be positive (typical range 1.5–2.0), got {bliss_k}"
         )
-    if dewpoint_celsius < -15.0 or dewpoint_celsius > 25.0:
+    lowest, highest = _DEW_POINT_RANGE
+    if not lowest <= dewpoint_celsius <= highest:
         report_issue(
             "dew_point_outside_fit",
-            f"Dew point {dewpoint_celsius:.1f} °C is outside the Martin-Berdahl fit "
-            f"range [−15, 25] °C; radiative cooling weights may be inaccurate.",
+            f"Dew point {dewpoint_celsius:.1f} °C is outside the range of the sky emissivity formula "
+            f"({lowest} to {highest} °C); radiative cooling weights may be inaccurate.",
             dew_point_celsius=f"{dewpoint_celsius:.1f}",
+            lowest_celsius=f"{lowest}", highest_celsius=f"{highest}",
         )
     # Equation 1. The limit of 0.999 keeps 1 - eps positive for equation 2.
     x = torch.as_tensor(dewpoint_celsius / 100.0, dtype=torch.float32, device=device)
@@ -596,16 +616,14 @@ def compute_radiative_cooling_weights(
         return torch.full_like(raw, fill_value=1.0 / raw.numel())
     return (raw / total).to(torch.float32)
 
-def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
-                              expected_patches: int, site: "SiteLocation | None" = None) -> np.ndarray:
-    """Return the solar energy of each patch, with a weight for every hour.
+def _hourly_patch_energy(epw_path: str, lb_north: float, expected_patches: int,
+                         site: "SiteLocation | None" = None) -> np.ndarray:
+    """Return the solar energy of each patch in each hour of the year.
 
     Parameters
     ----------
     epw_path : str
         Weather file.
-    hourly_weights : (8760,) array
-        Factor for the direct and diffuse irradiance of each hour, 0 or more.
     lb_north : float
         North in degrees counterclockwise from +Y, as in Ladybug.
     expected_patches : int
@@ -614,21 +632,32 @@ def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
 
     Returns
     -------
-    (expected_patches,) float64 array
-        Sum over the hours, in kWh/m².
-    """
-    from ladybug.wea import Wea
+    (expected_patches, 8760) float64 array
+        Direct plus diffuse energy in kWh/m². Negative values count as 0.
 
-    w = np.asarray(hourly_weights, dtype=np.float64)
+    Raises
+    ------
+    RuntimeError
+        If gendaymtx fails or returns another number of patches.
+    """
     wea = solar_irradiance_wea_at(epw_path, site)
-    dni = wea.direct_normal_irradiance
-    dhi = wea.diffuse_horizontal_irradiance
-    dni.values = [float(v) * float(s) for v, s in zip(dni.values, w)]
-    dhi.values = [float(v) * float(s) for v, s in zip(dhi.values, w)]
-    SkyMatrix = _load_sky_matrix()
-    sky = SkyMatrix(Wea(wea.location, dni, dhi), north=lb_north,
-                    high_density=False)
-    return _summed_patch_irradiance(sky, expected_patches, np.float64)
+    energy = np.zeros((expected_patches, 8760))
+    with tempfile.TemporaryDirectory(prefix="usc_sky_matrix_") as folder:
+        wea_file = os.path.join(folder, "sky.wea")
+        wea.write(wea_file)
+        for component in ("-d", "-s"):
+            # Without -A, gendaymtx returns every hour. -of writes binary
+            # numbers, which are faster to read than text.
+            output = _gendaymtx_output(["-m", "1", component, "-O1", "-of", "-r", str(float(lb_north))], wea_file)
+            _, _, numbers = output.partition(b"\n\n")
+            colours = np.frombuffer(numbers, dtype=np.float32)
+            if colours.size != (expected_patches + 1) * 8760 * 3:
+                raise RuntimeError(f"gendaymtx returned {colours.size} values for {expected_patches} patches and 8760 hours")
+            # The first patch is the ground.
+            sky = colours.reshape(expected_patches + 1, 8760, 3)[1:]
+            energy += np.clip(sky @ _COLOUR_SHARES, 0.0, None)
+    # From W/m² per steradian, over one hour.
+    return energy * tregenza_solid_angles()[:, None] / 1000.0
 
 
 def _period_mask(hoys_list) -> np.ndarray:
@@ -638,6 +667,16 @@ def _period_mask(hoys_list) -> np.ndarray:
         if int(h) < 8760:
             mask[int(h)] = 1.0
     return mask
+
+
+def _report_no_sun(mode: str) -> None:
+    """Report that the hours that count have no solar radiation."""
+    report_issue(
+        "zero_patch_weights",
+        f"{mode} mode: the weather file has no solar radiation in the hours that count, so all patch weights are zero "
+        f"and nothing is carved. Change the analysis period.",
+        cause="no_sun",
+    )
 
 
 def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: float, expected_patches: int,
@@ -666,18 +705,36 @@ def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: 
     Returns
     -------
     (expected_patches,) float64 array
-        In kWh/m². All 0 if no hour of the period has a benefit.
+        In kWh/m². If all are 0, the reason is reported.
     """
     period = _period_mask(hoys_list)
     w_ben = np.asarray(benefit, dtype=np.float64) * period
     if not w_ben.any():
+        report_issue(
+            "zero_patch_weights",
+            "benefit mode (simulated_weights_path): the artifact's benefit "
+            "weights are zero everywhere in the analysis period, so "
+            "all patch weights are zero and the carve will be "
+            "degenerate. Widen the period or check the artifact.",
+            cause="no_benefit",
+        )
         return np.zeros(expected_patches)
-    weights = _scaled_cumulative_matrix(epw_path, w_ben, lb_north, expected_patches, site)
+    energy = _hourly_patch_energy(epw_path, lb_north, expected_patches, site)
+    weights = energy @ w_ben
+    if not weights.any():
+        _report_no_sun("benefit")
+        return weights
     if include_harm:
-        w_harm = np.asarray(harm, dtype=np.float64) * period
-        if w_harm.any():
-            weights = np.clip(weights - _scaled_cumulative_matrix(epw_path, w_harm, lb_north, expected_patches, site),
-                              0.0, None)
+        weights = np.clip(weights - energy @ (np.asarray(harm, dtype=np.float64) * period), 0.0, None)
+        if not weights.any():
+            report_issue(
+                "zero_patch_weights",
+                "benefit mode (simulated_weights_path, include_harm): "
+                "harm exceeds benefit for every sky patch, so all "
+                "weights are zero and the carve will be "
+                "degenerate.",
+                cause="harm_exceeds_benefit",
+            )
     return weights
 
 
@@ -730,9 +787,8 @@ def compute_EPW_based_weights(
     -------
     (145,) float32 torch.Tensor
         Never negative. Daylight weights sum to 1. Those of irradiance and
-        benefit are in kWh/m² on a plane that faces the patch. The weights of
-        irradiance and benefit can all be 0, for example for hours without sun.
-        Not every such case is reported.
+        benefit are in kWh/m² on a plane that faces the patch. If the
+        weights of irradiance or benefit are all 0, the reason is reported.
 
     Raises
     ------
@@ -770,9 +826,9 @@ def compute_EPW_based_weights(
     weights become 0, because they would protect voxels from carving for
     blocking the harmful sun.
 
-    With `simulated_weights`, the irradiance of each hour is multiplied by its
-    benefit or harm before the sky is computed. Weighting finished skies would
-    give other values, because the Perez distribution depends on the irradiance.
+    With `simulated_weights`, the energy of each hour in each patch is
+    multiplied by the benefit or harm of the hour. The sky is computed first,
+    from the full irradiance, because the Perez distribution depends on it.
 
     References
     ----------
@@ -803,8 +859,7 @@ def compute_EPW_based_weights(
         return overcast_brightness / overcast_brightness.sum()
     
     if key in ('irradiance', 'benefit'):
-        import os as _os
-        if not epw_path or not _os.path.isfile(epw_path):
+        if not epw_path or not os.path.isfile(epw_path):
             raise FileNotFoundError(
                 f"compute_EPW_based_weights: EPW file required for mode "
                 f"'{key}', got {epw_path!r}"
@@ -829,36 +884,16 @@ def compute_EPW_based_weights(
             high_density=False,
         )
         weights = _summed_patch_irradiance(sky, P, np.float32)
+        if not weights.any():
+            _report_no_sun(key)
         return torch.from_numpy(weights).to(device)
 
     if key == 'benefit':
         weather = read_weather_file(epw_path)
 
         if simulated_weights is not None:
-            benefit_series, harm_series = simulated_weights
-            if not (np.asarray(benefit_series, dtype=np.float64) * _period_mask(hoys_list)).any():
-                report_issue(
-                    "zero_patch_weights",
-                    "benefit mode (simulated_weights_path): the artifact's benefit "
-                    "weights are zero everywhere in the analysis period, so "
-                    "all patch weights are zero and the carve will be "
-                    "degenerate. Widen the period or check the artifact.",
-                    cause="no_benefit",
-                )
-                return torch.zeros(P, device=device)
-            weights_np = _simulated_patch_weights(epw_path, benefit_series, harm_series, hoys_list,
-                                                  lb_north, P, include_harm, site)
-            if include_harm and not weights_np.any():
-                report_issue(
-                    "zero_patch_weights",
-                    "benefit mode (simulated_weights_path, include_harm): "
-                    "harm exceeds benefit for every sky patch, so all "
-                    "weights are zero and the carve will be "
-                    "degenerate.",
-                    cause="harm_exceeds_benefit",
-                )
-            return torch.from_numpy(
-                weights_np.astype(np.float32)).to(device)
+            weights_np = _simulated_patch_weights(epw_path, *simulated_weights, hoys_list, lb_north, P, include_harm, site)
+            return torch.from_numpy(weights_np.astype(np.float32)).to(device)
 
         dry_bulb = weather.dry_bulb_temperature()
         t_cutoff = float(balance_temperature) - float(balance_offset)
@@ -893,6 +928,9 @@ def compute_EPW_based_weights(
             return _summed_patch_irradiance(sky, P, np.float32)
 
         weights_np = _cumulative_patch_matrix(cold_hoys)
+        if not weights_np.any():
+            _report_no_sun(key)
+            return torch.from_numpy(weights_np).to(device)
 
         if include_harm:
             t_hot = float(balance_temperature) + float(balance_offset)

@@ -83,7 +83,8 @@ function sentenceOf(code: string, values: ValueReader, labelOf: (settingName: st
           return { text, setting: "view_from_height_m" };
         }
         case "cutoff":
-          return { text: words.nothingCarved, setting: replacingSettingOf("threshold", mode) };
+          return values.isTrue("no_scores") ? { text: words.nothingScored, setting: null }
+            : { text: words.nothingCarved, setting: replacingSettingOf("threshold", mode) };
       }
       return null;
     case "nothing_left_to_carve":
@@ -144,10 +145,12 @@ function sentenceOf(code: string, values: ValueReader, labelOf: (settingName: st
           return { text: words.harmEverywhere, setting: "include_harm" };
         case "no_benefit":
           return { text: words.zeroWeights, setting: "start_month" };
+        case "no_sun":
+          return { text: words.noSunInPeriod, setting: "start_month" };
       }
       return null;
     case "dew_point_outside_fit":
-      return { text: words.dewPointOutsideFit(values.text("dew_point_celsius")), setting: "dew_point_celsius" };
+      return { text: words.dewPointOutsideFit(values.text("dew_point_celsius"), values.text("lowest_celsius"), values.text("highest_celsius")), setting: "dew_point_celsius" };
     case "balance_point_unused":
       return { text: words.balancePointUnused, setting: null };
     case "ray_batch_size_clamped":

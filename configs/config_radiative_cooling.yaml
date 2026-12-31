@@ -1,6 +1,6 @@
 # UrbanSolarCarver: Radiative cooling mode [EXPERIMENTAL]
 # Carves voxels based on long-wave radiative cooling potential of the night sky.
-# Uses Martin-Berdahl (1984) emissivity and Bliss (1961) angular attenuation.
+# Uses the clear-sky emissivity of Berdahl and Martin (1984) with the coefficients of Li et al. (2017), and Bliss (1961) angular attenuation.
 # Assumes clear sky, horizontal analysis surfaces (flat roofs).
 # Typical use: urban heat island mitigation, passive cooling envelope design.
 #

@@ -178,11 +178,8 @@ def test_benefit_with_weights_artifact(tmp_path, example_epw_path):
     assert (full[cube] > 0).all(), "every voxel of the cube lies between the surface and the sky"
     # Every hour of 1 to 5 January in Golden is below the balance point, so the balance-point filter gives weight 1
     # to each hour, as the all-ones artifact does: an ignored artifact gives a ratio of 1.00. The Perez sky of an
-    # hour depends on its direct and diffuse irradiance nonlinearly, so scaling both by 0.8 scales the patch weights
-    # by about 0.8, not exactly (measured: 0.793 of the total, 0.747 to 0.852 per voxel).
-    assert scores[cube].sum() / full[cube].sum() == pytest.approx(0.8, abs=0.02)
-    ratio = scores[cube] / full[cube]
-    assert ((ratio > 0.7) & (ratio < 0.9)).all()
+    # hour is computed before it is weighted, so 0.8 in every hour gives 0.8 of every score.
+    np.testing.assert_allclose(scores[cube] / full[cube], 0.8, rtol=1e-3)
     diag = json.loads(
         (result.out_dir / "diagnostics" / "diagnostic.json").read_text())
     assert diag["simulated_weights"]["method"] == "test-schedule"

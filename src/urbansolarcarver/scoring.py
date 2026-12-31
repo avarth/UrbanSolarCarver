@@ -78,7 +78,7 @@ def get_weights(
       *balance_offset* is subtracted (clipped at 0).
     - daylight: CIE standard overcast sky luminance; needs no EPW.
     - radiative_cooling: long-wave cooling potential from the dew point
-      (Martin-Berdahl emissivity, Bliss angular law), normalized to sum to 1.
+      (emissivity of Li et al. 2017, Bliss angular law), normalized to sum to 1.
 
     'time-based' and 'tilted_plane' do not use sky-patch weights and raise
     ValueError here.
@@ -113,8 +113,8 @@ def get_weights(
         benefit only: subtract hot-hour irradiance, as described above.
     simulated_weights_path : str, optional
         benefit only: file of simulated hourly benefit/harm weights, read
-        with :func:`read_simulated_weights`; each hour's irradiance is
-        scaled by its weight instead of the 0/1 temperature filter.
+        with :func:`read_simulated_weights`; each hour's sky is
+        multiplied by its weight instead of the 0/1 temperature filter.
     site : SiteLocation, optional
         irradiance and benefit: the typed location where the sun and sky are
         computed, with the weather file's radiation; default the file's own

@@ -10,6 +10,7 @@ import trimesh
 from urbansolarcarver import exporting, preprocessing, thresholding
 from urbansolarcarver.errors import InputError
 from urbansolarcarver.load_config import user_config
+from urbansolarcarver.run_context import RunContext, run_context
 from urbansolarcarver.sky_patches import (
     compute_radiative_cooling_weights, fetch_tregenza_patch_directions, fetch_tregenza_patch_solid_angles, sky_emissivity_deficit,
 )
@@ -18,8 +19,8 @@ from urbansolarcarver.sky_patches import (
 @pytest.mark.parametrize("dew_point, cos_zenith, deficit", [
     (10.0, 1.0, 0.39004),       # eps 0.81635
     (10.0, 0.5, 0.15213),       # the same sky at 60 degrees from the zenith: twice the path
-    (-15.0, 1.0, 0.51803),      # eps 0.69391, the dry end of the fit
-    (25.0, 1.0, 0.23307),       # eps 0.92731, the humid end
+    (-15.0, 1.0, 0.51803),      # eps 0.69391, a dry sky
+    (25.0, 1.0, 0.23307),       # eps 0.92731, a humid sky
 ])
 def test_the_emissivity_deficit_at_hand_values(dew_point, cos_zenith, deficit):
     assert float(sky_emissivity_deficit(dew_point, 1.8, cos_zenith)) == pytest.approx(deficit, abs=1e-5)
@@ -28,6 +29,15 @@ def test_the_emissivity_deficit_at_hand_values(dew_point, cos_zenith, deficit):
 def test_the_deficit_clamps_the_emissivity_and_the_horizon():
     assert float(sky_emissivity_deficit(60.0, 1.8, 1.0)) == pytest.approx(0.02154, abs=1e-5)    # eps 1.2956 taken as 0.999
     assert float(sky_emissivity_deficit(10.0, 1.8, 0.0)) == 0.0                                  # cos zenith taken as 1e-3
+
+
+@pytest.mark.parametrize("dew_point, reported", [(-20.0, False), (30.0, False), (-20.5, True), (30.5, True)])
+def test_a_dew_point_outside_the_range_of_the_formula_is_reported_with_the_range(dew_point, reported):
+    context = RunContext()
+    with run_context(context):
+        compute_radiative_cooling_weights(dew_point, 1.8, torch.device("cpu"))
+    values = {"dew_point_celsius": f"{dew_point:.1f}", "lowest_celsius": "-20", "highest_celsius": "30"}
+    assert [(issue.code, issue.values) for issue in context.issues] == ([("dew_point_outside_fit", values)] if reported else [])
 
 
 def test_the_patch_weights_are_view_factor_times_deficit_summing_to_one():
