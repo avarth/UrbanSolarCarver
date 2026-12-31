@@ -148,6 +148,7 @@ Write a docstring for every public module, class, function and method. For a pri
 
 - Start with a one-line summary. For a function, method or property, phrase it as a command: "Return the density", not "Returns the density".
 - For a class, use a noun phrase that says what one object is: "Voxel masks for one criterion", not "Hold the voxel masks".
+- If the function carries out a method, add one or two sentences after the summary that state, in academic terms, its purpose and its algorithmic approach. A small helper does not need them.
 - Describe what the caller needs to know. Leave implementation details in comments.
 - Do not repeat the function name as a sentence. `"""Process data."""` on `process_data` says nothing.
 - State units, valid ranges, handling of missing values and side effects such as writing a file or modifying an argument.
@@ -241,7 +242,8 @@ Write each explanation in one place and point to it from the others. Two copies 
 
 ### Background
 
-- Explain the idea in plain words before the formula. Assume a programmer who does not know the field.
+- Explain the idea in plain words before the formula. Assume a reader with PhD-level knowledge of the subject and elementary programming skills.
+- If a function calculates a physical or geometric quantity, present its physical or mathematical basis briefly in `Notes`. Formulas are welcome there.
 - Define each scientific term at first use.
 - Write the formula in plain text with the variable names from the code. Use LaTeX only if the project publishes rendered documentation.
 - If the paper uses other symbols, say which symbol matches which variable.
