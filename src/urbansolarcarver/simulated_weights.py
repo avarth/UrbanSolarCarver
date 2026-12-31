@@ -1,36 +1,53 @@
-"""Simulated benefit weights for benefit mode (ISO 13790 5R1C).
+"""Calculate how useful the sun is in each hour of the year for one room.
 
-Implements the ISO 13790 Annex C simple hourly method ("5R1C": five
-thermal conductances and one heat capacity, as an electrical-circuit
-analogue of a single building zone) and derives, by perturbation, the
-marginal benefit and harm of solar gain at every hour of the year:
+A typical room is simulated over a year with the simple hourly method of ISO
+13790 (2008, Annex C). The solar gain of each hour is then changed a little, to
+see what one more watt-hour in that hour does over the year. The result is two
+series of 8760 values between 0 and 1. `benefit` is the heating that a
+watt-hour saves, and `harm` the cooling that it adds. A room without heating and
+cooling is judged by its degree-hours outside a comfort band.
 
-    benefit[t] = -dQ_heating / dPhi_sol(t)   in [0, 1]
-    harm[t]    = +dQ_cooling / dPhi_sol(t)   in [0, 1]
+Contents
+--------
+- Room: `ZoneParams` and `expand_shoebox`.
+- Heated and cooled: `simulate` and `attribute_solar_gains`.
+- Without heating and cooling, called free-running: `simulate_free_running` and
+  `attribute_free_running`.
+- Sun: `transmitted_solar_from_epw` and `sun_up_hours`.
+- `generate_simulated_weights` does the whole calculation and writes the file.
 
-Q_heating and Q_cooling are the annual demands [Wh] and Phi_sol(t) is the
-solar gain entering the zone in hour t [W].  The two series are written to
-a ``simulated_weights.json`` artifact that benefit mode can use in place of
-its balance-point Heaviside filter.
+Conventions
+-----------
+Index 0 of an hourly series is the first hour of 1 January, in a year of 365
+days. Powers are in W, conductances in W/K, areas in m² and temperatures in
+°C. Heating power is positive and cooling power negative. Azimuths are in
+degrees clockwise from north.
 
-Provenance: this is an independent implementation written directly from
-the ISO 13790 Annex C equation set (not a fork or port of an existing
-simulator). It is cross-validated against ETH Zurich's RC_BuildingSimulator
-(MIT, https://github.com/architecture-building-systems/RC_BuildingSimulator;
-Jayathissa et al., Applied Energy 202, 2017) on three archetype scenarios
-(medium office, heavy masonry, light insulated) driven by the bundled
-Golden TMY3 EPW.  The reference simulator's derived conductances are fed
-in directly, so the comparison tests the hourly recurrence: annual heating
-and cooling demands agree within 1 Wh (or a relative 1e-6), and hourly air
-and mass temperatures and demands agree at sampled hours.
-Reference data: ``tests/data/oracle_5r1c_reference.json``;
-regression: ``tests/test_simulated_weights.py``. The equations, the artifact,
-the coefficient provenance and the declared limitations:
-``docs/simulated-weights.md``.
+The module can be imported without torch and Ladybug.
 
-This module is deliberately NumPy-only at import time (no torch, no
-ladybug) so it stays usable as a standalone generator; the EPW-facing
-helper imports Ladybug lazily.
+Background
+----------
+The method treats the room as an electrical circuit with five conductances and
+one heat capacity (5R1C). Three temperatures are unknown: those of the air, the
+internal surfaces and the thermal mass. Only the mass stores heat.
+
+The tests compare `simulate` with RC_BuildingSimulator of ETH Zurich. For three
+rooms, annual heating and cooling agree within 1 Wh or one part in a million.
+The conductances come from that program, so `ZoneParams.from_archetype` is not
+part of this comparison.
+
+ISO 13790 was withdrawn in 2017 and replaced by ISO 52016-1. More about the
+method, the file and its limits is in `docs/simulated-weights.md`.
+
+References
+----------
+ISO 13790:2008. Energy performance of buildings - Calculation of energy use for
+space heating and cooling.
+Jayathissa, P., Luzzatto, M., Schmidli, J., Hofer, J., Nagy, Z. and Schlueter,
+A. (2017). Optimising building net energy demand with dynamic BIPV shading.
+Applied Energy 202, 726-735. doi:10.1016/j.apenergy.2017.05.083
+RC_BuildingSimulator:
+https://github.com/architecture-building-systems/RC_BuildingSimulator
 """
 from __future__ import annotations
 
@@ -49,29 +66,36 @@ from .weather_file import read_weather_file
 
 
 class NoWindowsError(ValueError):
-    """The room has no window on any side, so the sun does nothing in it."""
+    """Error for a box in which no wall has a window.
+
+    A room given by its areas gets a plain ValueError instead.
+    """
 
 
 class OpaqueHeatLossError(ValueError):
-    """The walls (and an exposed roof and floor) lose more heat than the thermal mass can pass on: H_tr,op >= H_tr,ms."""
+    """Error for walls that lose more heat than the thermal mass can pass on.
+
+    The opaque parts are the walls, and the roof and floor if they are exposed.
+    """
 
 
 class NoAirChangeError(ValueError):
-    """The room has no fresh air and no infiltration, in some hour or in all."""
+    """Error for a room without fresh air and infiltration in some hour."""
 
 
 log = logging.getLogger(__name__)
 
 HOURS = 8760
 
-# ISO 13790 fixed coupling coefficients (§7.2.2.2, §12.2.2)
-H_IS = 3.45      # W/m²K, air node to internal-surface node
-H_MS = 9.1       # W/m²K, internal-surface node to mass node
-LAMBDA_AT = 4.5  # A_tot = LAMBDA_AT * floor_area (area of all internal surfaces)
+# Heat transfer between the air and the internal surfaces, and between the
+# surfaces and the mass, in W/(m²K) (ISO 13790, 7.2.2.2 and 12.2.2).
+H_IS = 3.45
+H_MS = 9.1
+# Area of all internal surfaces per m² of floor (ISO 13790, 7.2.2.2).
+LAMBDA_AT = 4.5
 
-# ISO 13790 Table 12 mass classes: (A_m per m² floor area [m²/m²],
-# C_m per m² floor area [J/(m²K)]), where A_m is the effective mass area and
-# C_m the internal heat capacity.
+# ISO 13790, Table 12, per m² of floor: the effective mass area A_m in m² and
+# the heat capacity C_m in J/K.
 MASS_CLASSES = {
     "very_light": (2.5, 80_000.0),
     "light":      (2.5, 110_000.0),
@@ -82,25 +106,42 @@ MASS_CLASSES = {
 
 
 def nearest_mass_class(capacity_kj_m2k: float) -> str:
-    """The Table-12 class whose C_m per m² floor is nearest to the given
-    capacity [kJ/(m²K)]; on a tie the lighter class."""
+    """Return the mass class nearest to a heat capacity in kJ/(m²K) of floor.
+
+    If two classes are equally near, the lighter one is returned.
+    """
     return min(MASS_CLASSES, key=lambda name: abs(
         MASS_CLASSES[name][1] / 1000.0 - float(capacity_kj_m2k)))
 
 
 @dataclass(frozen=True)
 class ZoneParams:
-    """5R1C parameters: conductances (``h_*``) in W/K, ``c_m`` in J/K,
-    areas (``floor_area``, ``a_m``, ``a_t``) in m², set-points in °C.
+    """Thermal properties of one room for the simple hourly method.
 
-    ``h_tr_em`` is exterior to mass, ``h_tr_w`` windows, ``h_tr_is`` air to
-    internal surfaces, ``h_tr_ms`` surfaces to mass, ``h_ve`` ventilation:
-    one value, or an (8760,) array of one value per hour when the
-    ventilation follows a schedule.
-
-    Use :meth:`from_archetype` to derive them from physical archetype
-    inputs per the standard; tests may also construct directly from
-    known conductances (e.g. values from the reference simulator).
+    Attributes
+    ----------
+    floor_area : float
+        Floor area in m².
+    h_tr_em : float
+        Conductance between the outdoor air and the mass, in W/K.
+    h_tr_w : float
+        Conductance of the windows, between the outdoor air and the surfaces.
+    h_tr_is : float
+        Conductance between the internal surfaces and the air.
+    h_tr_ms : float
+        Conductance between the internal surfaces and the mass.
+    h_ve : float or numpy.ndarray
+        Conductance of the air change. One value, or one per hour, shape
+        (8760,).
+    c_m : float
+        Heat capacity of the mass in J/K.
+    a_m : float
+        Effective area of the mass in m².
+    a_t : float
+        Area of all internal surfaces in m².
+    t_set_heating, t_set_cooling : float
+        Set points in °C. For a free-running room, the limits of the comfort
+        band.
     """
     floor_area: float
     h_tr_em: float
@@ -131,33 +172,76 @@ class ZoneParams:
         t_set_cooling: float = ARCHETYPE_DEFAULTS["t_set_cooling"],
         mass_capacity_kj_m2k: "float | None" = None,
     ) -> "ZoneParams":
-        """Derive the network from archetype inputs per ISO 13790.
+        """Return the thermal properties of a room from its building data.
 
-        - A_tot = 4.5 · A_f;  H_tr,is = 3.45 · A_tot
-        - (A_m, C_m) from the Table-12 mass class, or, with
-          ``mass_capacity_kj_m2k``, C_m = capacity · 1000 · A_f and A_m of
-          the class nearest in capacity (the lighter one on a tie)
-        - H_tr,ms = 9.1 · A_m
-        - H_tr,op = U_opaque · A_opaque;  H_tr,w = U_window · A_window
-        - H_tr,em = 1 / (1/H_tr,op − 1/H_tr,ms)   (§12.2.2 serial split)
-        - H_ve = 1200 · b_ek · V · ACH_tot/3600, with 1200 J/(m³K) the
-          volumetric heat capacity of air and the heat-recovery
-          adjustment b_ek = 1 − (ACH_vent/ACH_tot) · η_hr (Annex E).
+        The conductances follow ISO 13790. That of the opaque parts is split in
+        two in series, with the mass between them.
 
-        Units: areas in m², ``volume`` in m³, U-values in W/(m²K), air
-        change rates in 1/h, ``heat_recovery`` (η_hr) as a fraction 0-1,
-        set-points in °C, ``mass_capacity_kj_m2k`` in kJ/(m²K) of floor.
-        ``ach_vent`` is one value or 8760 hourly values (a ventilation
-        schedule); then ``h_ve`` is hourly too, heat recovery applying to
-        the ventilation part of each hour. ``mass_class`` defaults to the
-        archetype default ("medium") when no capacity is given.
+        Parameters
+        ----------
+        floor_area : float
+            Floor area in m².
+        volume : float
+            Air volume in m³.
+        u_opaque : float
+            U-value of the opaque parts in W/(m²K). Must be above 0, which is
+            not checked.
+        area_opaque : float
+            Area of the opaque parts in m². Must be above 0, which is not
+            checked.
+        u_window : float
+            U-value of the windows in W/(m²K).
+        area_window : float
+            Area of the windows in m².
+        ach_vent : float or sequence of float
+            Fresh air in air changes per hour: one value, or 8760 hourly values.
+        ach_infiltration : float
+            Infiltration in air changes per hour, the same in every hour.
+        heat_recovery : float, optional
+            Share of the heat recovered from the fresh air, 0 to 1. The range is
+            not checked. If the infiltration is 0, it must be below 1.
+        mass_class : str, optional
+            A key of `MASS_CLASSES`. If neither this nor `mass_capacity_kj_m2k`
+            is given, "medium".
+        t_set_heating, t_set_cooling : float, optional
+            Set points in °C.
+        mass_capacity_kj_m2k : float, optional
+            Heat capacity per m² of floor in kJ/(m²K), instead of a class. The
+            effective mass area is then that of the nearest class.
 
-        Raises ValueError for an unknown ``mass_class``, for both
-        ``mass_class`` and ``mass_capacity_kj_m2k``, for a capacity that
-        is not positive, and for an ``ach_vent`` that is neither one value
-        nor 8760; OpaqueHeatLossError when H_tr,op >= H_tr,ms (the serial
-        split would be negative or infinite); NoAirChangeError when the
-        total air change rate is not positive (in any hour).
+        Returns
+        -------
+        ZoneParams
+            `h_ve` has one value per hour if `ach_vent` has.
+
+        Raises
+        ------
+        OpaqueHeatLossError
+            If the opaque conductance is not below `h_tr_ms`.
+        NoAirChangeError
+            If the total air change is not above 0 in some hour.
+        ValueError
+            If the mass class is unknown, the capacity is not above 0, both are
+            given, or `ach_vent` has another number of values.
+
+        Notes
+        -----
+        With ach_total = ach_vent + ach_infiltration:
+
+            a_t     = 4.5 * floor_area
+            h_tr_is = 3.45 * a_t
+            h_tr_ms = 9.1 * a_m
+            h_tr_op = u_opaque * area_opaque
+            h_tr_em = 1 / (1 / h_tr_op - 1 / h_tr_ms)
+            h_tr_w  = u_window * area_window
+            b_ek    = 1 - heat_recovery * ach_vent / ach_total
+            h_ve    = 1200 * b_ek * volume * ach_total / 3600
+
+        1200 J/(m³K) is the heat capacity of air per volume. The factor b_ek
+        applies the heat recovery to the fresh air and not to the infiltration.
+        RC_BuildingSimulator gives equation E.27 of ISO 13790 as its source.
+
+        The formula of h_tr_em is that of ISO 13790, 12.2.2.
         """
         if mass_capacity_kj_m2k is not None:
             if mass_class is not None:
@@ -200,8 +284,6 @@ class ZoneParams:
             b_ek = 1.0 - (ach_vent / ach_tot) * heat_recovery
             h_ve = 1200.0 * b_ek * volume * ach_tot / 3600.0
         elif vent.shape == (HOURS,):
-            # The same formula hour by hour: infiltration is constant, the
-            # ventilation follows its schedule.
             ach_tot = vent + ach_infiltration
             if (ach_tot <= 0).any():
                 raise NoAirChangeError("Total air change rate must be positive "
@@ -228,28 +310,49 @@ class ZoneParams:
 
 @dataclass
 class SimulationResult:
-    """Annual outcome of :func:`simulate` (single trajectory)."""
-    q_heating_wh: float    # annual heating demand [Wh]
-    q_cooling_wh: float    # annual cooling demand [Wh]
-    t_air: np.ndarray      # (8760,) air temperature with heating/cooling applied [°C]
-    t_m: np.ndarray        # (8760,) mass temperature at the end of each hour [°C]
-    demand_w: np.ndarray   # (8760,) signed Phi_HC [W] (heating +, cooling −)
+    """Simulated year of a heated and cooled room.
+
+    Attributes
+    ----------
+    q_heating_wh, q_cooling_wh : float
+        Annual heating and cooling demand in Wh. Both are positive.
+    t_air : numpy.ndarray
+        Air temperature of each hour in °C, with heating and cooling.
+    t_m : numpy.ndarray
+        Temperature of the mass at the end of each hour in °C.
+    demand_w : numpy.ndarray
+        Heating (positive) or cooling (negative) power of each hour in W.
+    """
+    q_heating_wh: float
+    q_cooling_wh: float
+    t_air: np.ndarray
+    t_m: np.ndarray
+    demand_w: np.ndarray
 
 
 def _hourly_constants(p: ZoneParams):
-    """Precompute the state-independent quantities of equations C.2-C.11.
+    """Return the quantities that do not depend on temperatures or gains.
 
-    Returns (H_ve, H_tr,1, H_tr,2, H_tr,3, A_m/A_t, the surface-node share
-    of the gains from C.2, and the two coefficients of the mass update
-    C.4). With an hourly ``h_ve`` the ones that depend on it are (8760,)
-    arrays; :func:`_constants_by_hour` gives the values of each hour.
+    If `p.h_ve` is hourly, those that depend on it have the shape (8760,).
+
+    Notes
+    -----
+    h1, h2 and h3 combine the conductances from the outdoor air to the mass that
+    lead through the air, the windows and the surfaces (ISO 13790, C.6 to C.8):
+
+        h1 = air change and air to surfaces, in series
+        h2 = h1 and the windows, in parallel
+        h3 = h2 and surfaces to mass, in series
+
+    m_frac and st_frac are the shares of the gains that reach the mass and the
+    surfaces. Their sum is below 1: the rest is lost through the windows.
     """
     h_ve = p.h_ve
-    h1 = 1.0 / (1.0 / h_ve + 1.0 / p.h_tr_is)            # C.6
-    h2 = h1 + p.h_tr_w                                    # C.7
-    h3 = 1.0 / (1.0 / h2 + 1.0 / p.h_tr_ms)               # C.8
+    h1 = 1.0 / (1.0 / h_ve + 1.0 / p.h_tr_is)
+    h2 = h1 + p.h_tr_w
+    h3 = 1.0 / (1.0 / h2 + 1.0 / p.h_tr_ms)
     m_frac = p.a_m / p.a_t
-    st_frac = 1.0 - m_frac - p.h_tr_w / (H_MS * p.a_t)    # C.2
+    st_frac = 1.0 - m_frac - p.h_tr_w / (H_MS * p.a_t)
     c_h = p.c_m / 3600.0
     denom_m = c_h + 0.5 * (h3 + p.h_tr_em)
     coef_prev = c_h - 0.5 * (h3 + p.h_tr_em)
@@ -257,8 +360,10 @@ def _hourly_constants(p: ZoneParams):
 
 
 def _constants_by_hour(consts):
-    """The constants of :func:`_hourly_constants` hour by hour: a list of
-    8760 tuples of floats, or None when none of them changes by the hour."""
+    """Return the result of `_hourly_constants` as one tuple per hour.
+
+    None if no constant changes from hour to hour.
+    """
     if not any(np.ndim(c) for c in consts):
         return None
     columns = [np.broadcast_to(np.asarray(c, dtype=np.float64), (HOURS,)).tolist()
@@ -267,48 +372,83 @@ def _constants_by_hour(consts):
 
 
 def _air_temperature(p, consts, t_m_prev, t_e, phi_int, phi_sol, phi_hc):
-    """One evaluation of the Annex C chain for a given heating/cooling power.
+    """Return the temperatures of the air and the mass after one hour.
 
-    Temperatures in °C, powers in W: ``t_m_prev`` is the mass temperature
-    at the start of the hour, ``t_e`` the outdoor temperature, ``phi_int``
-    the internal gains, ``phi_sol`` the solar gains and ``phi_hc`` the
-    heating (+) or cooling (−) power.  ``consts`` are the constants of the
-    hour (:func:`_constants_by_hour`).  Returns (theta_air, theta_m_next).
-    All arguments broadcast; the heating/cooling power enters the air node
-    (the standard's base case).
+    The heat balance of the mass is solved with the mean of its temperatures at
+    the start and the end of the hour (Crank-Nicolson). The surfaces and the air
+    store no heat, so their temperatures follow directly.
+
+    Parameters
+    ----------
+    p : ZoneParams
+        The room.
+    consts : tuple
+        Constants of this hour, from `_hourly_constants`.
+    t_m_prev : numpy.ndarray
+        Temperature of the mass at the start of the hour.
+    t_e : float
+        Outdoor temperature.
+    phi_int, phi_sol, phi_hc : float or numpy.ndarray
+        Internal gains, solar gains, and heating (positive) or cooling
+        (negative) power.
+
+    Returns
+    -------
+    t_air, t_m_next : numpy.ndarray
+        Air temperature of the hour, and temperature of the mass at its end.
+
+    Notes
+    -----
+    Half of the internal gains and all of `phi_hc` go to the air. The solar
+    gains and the other half go to the surfaces and the mass.
+
+    The balance of the mass over one hour is:
+
+        c_m / 3600 * (t_m_next - t_m_prev)
+            = phi_m_tot - (h3 + h_tr_em) * (t_m_next + t_m_prev) / 2
+
+    phi_m_tot is all the heat that would flow to the mass at 0 °C. Solved for
+    t_m_next, this is equation C.4 of ISO 13790.
     """
     h_ve, h1, h2, h3, m_frac, st_frac, denom_m, coef_prev = consts
     gains = 0.5 * phi_int + phi_sol
-    phi_ia = 0.5 * phi_int + phi_hc                       # C.1 (+ HC to air)
-    phi_st = st_frac * gains                              # C.2
-    phi_m = m_frac * gains                                # C.3
-    # C.5, with supply-air temperature = t_e (no preheating)
+    # ISO 13790, C.1 to C.3: the parts of the gains. The heating or cooling
+    # power goes to the air.
+    phi_ia = 0.5 * phi_int + phi_hc
+    phi_st = st_frac * gains
+    phi_m = m_frac * gains
+    # C.5. The supply air has the outdoor temperature.
     phi_m_tot = phi_m + p.h_tr_em * t_e + h3 * (
         phi_st + p.h_tr_w * t_e + h1 * (phi_ia / h_ve + t_e)
     ) / h2
-    t_m_next = (t_m_prev * coef_prev + phi_m_tot) / denom_m   # C.4
-    t_m_avg = 0.5 * (t_m_next + t_m_prev)                     # C.9
+    # C.4
+    t_m_next = (t_m_prev * coef_prev + phi_m_tot) / denom_m
+    # C.9
+    t_m_avg = 0.5 * (t_m_next + t_m_prev)
+    # C.10
     t_s = (
         p.h_tr_ms * t_m_avg + phi_st + p.h_tr_w * t_e
         + h1 * (t_e + phi_ia / h_ve)
-    ) / (p.h_tr_ms + p.h_tr_w + h1)                           # C.10
+    ) / (p.h_tr_ms + p.h_tr_w + h1)
+    # C.11
     t_air = (p.h_tr_is * t_s + h_ve * t_e + phi_ia) / (
         p.h_tr_is + h_ve
-    )                                                          # C.11
+    )
     return t_air, t_m_next
 
 
-# How often the hourly march reports its progress: 20 times a year.
+# The simulation reports its progress 20 times a year.
 _PROGRESS_HOURS = HOURS // 20
 
 
 def _rows_started(h: int, n: int, states) -> int:
-    """The number of leading rows the march computes in hour *h*: all *n* of a single trajectory, else the base row and the
-    rows perturbed up to hour *h* (1 + 2·(h + 1)).
+    """Return how many of the `n` rows the simulation computes in hour `h`.
 
-    A row perturbed in a later hour has had the base row's inputs so far, so it holds the base row's state; it is not computed
-    until its hour comes, when it takes the base row's state (each array of *states*, in place). The rows come out the same as
-    when all of them are computed every hour, at about half the work."""
+    Until its own hour comes, a changed row has the same inputs as row 0. It is
+    therefore not computed, but copied from row 0 when it starts. The copy is
+    made here, in place, in each array of `states`. This halves the work and
+    gives the same numbers.
+    """
     if n == 1:
         return 1
     for state in states:
@@ -318,25 +458,45 @@ def _rows_started(h: int, n: int, states) -> int:
 
 def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
            t_m_init: float = 20.0, record_series: bool = False, progress=None):
-    """Step through the 8760 hours of the year, vectorized over trajectories.
+    """Simulate a heated and cooled room over the 8760 hours of a year.
 
-    With ``deltas=None`` runs a single trajectory. With ``deltas=eps`` [W]
-    runs 1 + 2·8760 trajectories: row 0 is the base case, and for each
-    hour t row 1 + 2t has ``phi_sol[t] + eps`` and row 2 + 2t has
-    ``phi_sol[t] - eps`` (central differences for attribution).  The
-    perturbed gains are built one hour at a time, so no (N, 8760) gain
-    matrix is stored.
+    With `deltas`, many years are simulated together, one per row. Row 0 is the
+    year as given. In rows 1 + 2t and 2 + 2t, the solar gain of hour t is larger
+    and smaller by `deltas`, in W.
 
-    Returns (q_h, q_c, series_air, series_tm, series_demand): annual
-    heating and cooling demand [Wh] per trajectory (shape (N,)), and,
-    when ``record_series`` is true, hourly air temperature, mass
-    temperature and signed demand of row 0 (otherwise None).
-    ``progress``, when given, is called with the share of the year done
-    (0 to 1) every :data:`_PROGRESS_HOURS` hours and at the end.
+    Parameters
+    ----------
+    p, t_out, phi_int, phi_sol_base, t_m_init
+        As in `simulate`.
+    deltas : float, optional
+        None simulates only the year as given.
+    record_series : bool
+        Whether to return the hourly values of row 0.
+    progress : callable, optional
+        Called with the share of the year that is done, 0 to 1.
+
+    Returns
+    -------
+    q_h, q_c : numpy.ndarray
+        Annual heating and cooling demand of each row in Wh.
+    series_air, series_tm, series_demand : numpy.ndarray or None
+        Hourly series of row 0, as in `SimulationResult`.
+
+    Notes
+    -----
+    The demand of an hour follows ISO 13790, C.4.2. The air temperature is
+    computed without heating and cooling (t_0) and with a test power of 10 W per
+    m² of floor (t_10). If t_0 is outside the set points, the power that is
+    needed is:
+
+        phi_nd = phi_10 * (t_set - t_0) / (t_10 - t_0)
+
+    This is exact, because the air temperature depends linearly on the power.
+    The power has no upper limit.
     """
     consts = _hourly_constants(p)
     consts_by_hour = _constants_by_hour(consts)
-    phi_10 = 10.0 * p.floor_area  # C.4.2 test load
+    phi_10 = 10.0 * p.floor_area
 
     if deltas is None:
         n = 1
@@ -365,14 +525,10 @@ def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
             phi_sol[2 + 2 * h] -= deltas
         t_m_start = t_m[:k]
 
-        # Step 1: free-float (C.4.2)
         t_air_0, _ = _air_temperature(p, consts, t_m_start, t_e, p_int, phi_sol, 0.0)
         heat = t_air_0 < p.t_set_heating
         cool = t_air_0 > p.t_set_cooling
 
-        # Step 2: 10 W/m² test load and linear interpolation to set-point.
-        # The system is affine in phi_hc, so the interpolation is exact.
-        # Heating and cooling power is unlimited (no maximum-capacity check).
         t_air_10, _ = _air_temperature(p, consts, t_m_start, t_e, p_int, phi_sol,
                                        phi_10)
         slope = t_air_10 - t_air_0
@@ -381,7 +537,6 @@ def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
             phi_nd = phi_10 * (t_set - t_air_0) / slope
         phi_nd = np.where(heat | cool, phi_nd, 0.0)
 
-        # Final evaluation with the applied power advances the state.
         t_air, t_m[:k] = _air_temperature(p, consts, t_m_start, t_e, p_int, phi_sol,
                                           phi_nd)
         q_h[:k] += np.maximum(phi_nd, 0.0)
@@ -398,12 +553,32 @@ def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
 
 def simulate(p: ZoneParams, t_out, phi_int, phi_sol,
              t_m_init: float = 20.0) -> SimulationResult:
-    """Annual 5R1C simulation of a single zone (Wh demands, °C series).
+    """Simulate a heated and cooled room over a year.
 
-    ``t_out``, ``phi_int`` and ``phi_sol`` are hourly arrays of length
-    8760: outdoor dry-bulb [°C], internal gains [W], transmitted solar
-    gains [W].  ``t_m_init`` is the mass temperature at the start of the
-    year [°C].  Raises ValueError if an array does not have shape (8760,).
+    The simple hourly method of ISO 13790 gives, in each hour, the heating or
+    cooling power that keeps the air between the set points.
+
+    Parameters
+    ----------
+    p : ZoneParams
+        The room.
+    t_out : array_like
+        Outdoor air temperature in °C, shape (8760,).
+    phi_int, phi_sol : array_like
+        Internal gains, and solar gains through the windows, in W, shape
+        (8760,).
+    t_m_init : float
+        Temperature of the mass at the start of the year in °C.
+
+    Returns
+    -------
+    SimulationResult
+        Annual demands and hourly series.
+
+    Raises
+    ------
+    ValueError
+        If a series does not have 8760 values.
     """
     t_out = np.asarray(t_out, dtype=np.float64)
     phi_int = np.asarray(phi_int, dtype=np.float64)
@@ -426,21 +601,51 @@ def simulate(p: ZoneParams, t_out, phi_int, phi_sol,
 def attribute_solar_gains(p: ZoneParams, t_out, phi_int, phi_sol,
                      eps: float = 1.0,
                      t_m_init: float = 20.0, progress=None) -> Tuple[np.ndarray, np.ndarray]:
-    """Marginal hourly benefit/harm of solar gain by central-difference perturbation.
+    """Return the benefit and harm of the sun for a heated and cooled room.
 
-    Returns ``(benefit, harm)``, each (8760,) in [0, 1]:
-    the fraction of one extra watt-hour of solar gain at hour t that
-    offsets heating demand / becomes cooling load over the year.
-    ``eps`` is the perturbation size [W]; ``progress``, when given, is
-    called with the share of the year done (0 to 1); the other arguments
-    are as in :func:`simulate`.
+    Each value is the derivative of the annual heating or cooling demand with
+    respect to the solar gain of one hour. It is estimated by central
+    differences: the year is simulated with a slightly larger and a slightly
+    smaller gain.
 
-    Values are marginal at this archetype's operating point.  At hours
-    where the control switches between heating, free-floating and
-    cooling, the derivative is not defined and the central difference
-    gives an average of the one-sided slopes.  Out-of-range values up to
-    0.02 from such switching are clipped silently; larger ones are also
-    clipped but trigger a warning.
+    Parameters
+    ----------
+    p : ZoneParams
+        The room.
+    t_out, phi_int, phi_sol : array_like
+        As in `simulate`. Their shapes are not checked.
+    eps : float
+        Change of the solar gain in W.
+    t_m_init : float
+        Temperature of the mass at the start of the year in °C.
+    progress : callable, optional
+        Called with the share of the year that is done, 0 to 1.
+
+    Returns
+    -------
+    benefit, harm : numpy.ndarray
+        Shape (8760,), 0 to 1. Values outside this range are clipped, with a
+        warning in the log if one is outside by more than 0.02.
+
+    Notes
+    -----
+    With Q the annual demand in Wh as a function of the gain phi_sol[t]:
+
+        benefit[t] = (Q_heating(-eps) - Q_heating(+eps)) / (2 * eps)
+        harm[t]    = (Q_cooling(+eps) - Q_cooling(-eps)) / (2 * eps)
+
+    The mass stores part of the heat, so the sun at noon can save heating in the
+    evening. The value stays below 1, because part of the gain leaves through
+    the walls and windows. The largest is 0.88 for
+    `configs/archetype_example.yaml`.
+
+    The values hold for small changes only. If the air is just at a set point,
+    the result is the mean of the slopes on both sides.
+
+    The simulation ends on 31 December. Heat that the mass would release in
+    January is not counted, so the benefit of the last days is too low. For a
+    heavy and well insulated room it is too low by more than 0.01 in about the
+    last 8 days.
     """
     benefit, harm, _ = _conditioned_weights(p, t_out, phi_int, phi_sol, eps, t_m_init, progress)
     return benefit, harm
@@ -448,13 +653,16 @@ def attribute_solar_gains(p: ZoneParams, t_out, phi_int, phi_sol,
 
 def _conditioned_weights(p: ZoneParams, t_out, phi_int, phi_sol, eps: float = 1.0, t_m_init: float = 20.0,
                          progress=None) -> Tuple[np.ndarray, np.ndarray, SimulationResult]:
-    """:func:`attribute_solar_gains`'s benefit and harm, and :func:`simulate`'s result for the same zone: the attribution's
-    base row is that run, so the year is marched once for both."""
+    """Return the benefit, the harm and the simulated year of `simulate`.
+
+    The parameters are those of `attribute_solar_gains`. The year as given is
+    row 0 of its simulation, so one run gives all three.
+    """
     t_out, phi_int, phi_sol = (np.asarray(a, dtype=np.float64) for a in (t_out, phi_int, phi_sol))
     q_h, q_c, s_air, s_tm, s_dem = _march(p, t_out, phi_int, phi_sol, deltas=float(eps),
                                           t_m_init=t_m_init, record_series=True, progress=progress)
     base = SimulationResult(q_heating_wh=float(q_h[0]), q_cooling_wh=float(q_c[0]), t_air=s_air, t_m=s_tm, demand_w=s_dem)
-    d_qh = (q_h[1::2] - q_h[2::2]) / (2.0 * eps)   # +eps rows minus −eps rows
+    d_qh = (q_h[1::2] - q_h[2::2]) / (2.0 * eps)
     d_qc = (q_c[1::2] - q_c[2::2]) / (2.0 * eps)
     benefit = -d_qh
     harm = d_qc
@@ -469,51 +677,87 @@ def _conditioned_weights(p: ZoneParams, t_out, phi_int, phi_sol, eps: float = 1.
     return np.clip(benefit, 0.0, 1.0), np.clip(harm, 0.0, 1.0), base
 
 
-# ---------------------------------------------------------------------------
-# Free running: no heating or cooling, windows opened for natural ventilation
-# ---------------------------------------------------------------------------
-
-# OPERATIONS and FREE_RUNNING_DEFAULTS (the window opening) live in archetype_defaults.
-
-
 @dataclass
 class FreeRunningResult:
-    """Annual outcome of :func:`simulate_free_running` (single trajectory)."""
-    underheating_kh: float   # degree-hours below the lower limit of the comfort band [K·h]
-    overheating_kh: float    # degree-hours above its upper limit [K·h]
-    hours_below: int         # hours below the lower limit
-    hours_above: int         # hours above the upper limit
-    t_air: np.ndarray        # (8760,) air temperature [°C]
-    t_m: np.ndarray          # (8760,) mass temperature at the end of each hour [°C]
-    window_share: np.ndarray  # (8760,) share of the window opening used, 0 (closed) to 1 (vent_ach)
+    """Simulated year of a room without heating and cooling.
+
+    Attributes
+    ----------
+    underheating_kh, overheating_kh : float
+        Degree-hours below and above the comfort band, in K·h.
+    hours_below, hours_above : int
+        Number of hours below and above the comfort band.
+    t_air, t_m : numpy.ndarray
+        As in `SimulationResult`.
+    window_share : numpy.ndarray
+        How far the windows are open in each hour, 0 (closed) to 1.
+    """
+    underheating_kh: float
+    overheating_kh: float
+    hours_below: int
+    hours_above: int
+    t_air: np.ndarray
+    t_m: np.ndarray
+    window_share: np.ndarray
 
 
 def window_conductance(volume: float, vent_ach: float) -> float:
-    """The extra ventilation conductance [W/K] of windows opened fully: 1200 J/(m³K), the volumetric heat capacity of air, x the
-    volume [m³] x vent_ach [1/h] / 3600."""
+    """Return the conductance that fully open windows add, in W/K.
+
+    `volume` is the air volume of the room in m³ and `vent_ach` the air changes
+    per hour through the windows. The heat capacity of air is 1200 J/(m³K).
+    """
     return 1200.0 * float(volume) * float(vent_ach) / 3600.0
 
 
 def loss_coefficient(p: ZoneParams) -> float:
-    """The zone's steady-state heat loss coefficient [W/K] with its windows closed: the windows, the opaque fabric (H_tr,em in
-    series with H_tr,ms) and the ventilation (its mean over the year when it follows a schedule)."""
+    """Return the heat loss of the room per degree, with closed windows, in W/K.
+
+    It is the sum of the conductances of the windows, the opaque parts and the
+    air change. If `h_ve` is hourly, its mean over the year counts.
+
+    Notes
+    -----
+    The resistance between the air and the internal surfaces is left out. The
+    loss in the simulation is therefore smaller: 248 instead of 262 W/K for
+    `configs/archetype_example.yaml`.
+    """
     h_tr_op = 1.0 / (1.0 / p.h_tr_em + 1.0 / p.h_tr_ms)
     return float(p.h_tr_w + h_tr_op + np.mean(p.h_ve))
 
 
 def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: float, *, deltas: float | None = None,
                 t_m_init: float = 20.0, record_series: bool = False, progress=None):
-    """Step through the 8760 hours of the year free running (no heating or cooling), vectorized over trajectories as
-    :func:`_march` is (``deltas`` gives the 1 + 2·8760 perturbed rows).
+    """Simulate a room without heating and cooling over a year.
 
-    In each hour the air temperature is evaluated with the windows closed and with them fully open (``h_open`` [W/K] added to the
-    ventilation). When the closed air is above ``vent_above`` and opening cools it, the windows open as far as needed to bring
-    it to ``vent_above``, at most fully: the hour's air and mass temperatures are interpolated between the two evaluations by
-    that share. The comfort band runs from the zone's heating to its cooling set point.
+    Each hour is computed with closed and with fully open windows. If the air
+    would be too warm, the result is interpolated between the two. The rows are
+    those of `_march`.
 
-    Returns (under, over, hours_below, hours_above, series_air, series_tm, series_share): degree-hours below and above the band
-    [K·h] and the hours outside it per trajectory (shape (N,)), and, when ``record_series`` is true, the hourly air and mass
-    temperatures and window share of row 0 (otherwise None).
+    Parameters
+    ----------
+    p, t_out, phi_int, phi_sol_base, h_open, vent_above
+        As in `simulate_free_running`.
+    deltas, t_m_init, record_series, progress
+        As in `_march`.
+
+    Returns
+    -------
+    under, over : numpy.ndarray
+        Degree-hours of each row below and above the comfort band, in K·h.
+    below, above : numpy.ndarray
+        Hours of each row below and above the comfort band.
+    series_air, series_tm, series_share : numpy.ndarray or None
+        Hourly series of row 0, as in `FreeRunningResult`.
+
+    Notes
+    -----
+    The windows open just enough to bring the air down to `vent_above`:
+
+        share = (t_closed - vent_above) / (t_closed - t_open)
+
+    The share is limited to 1. It is 0 if the air is not above `vent_above`, or
+    if opening would not cool it.
     """
     open_p = replace(p, h_ve=p.h_ve + h_open)
     closed, opened = _hourly_constants(p), _hourly_constants(open_p)
@@ -560,7 +804,7 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
 
 
 def _hourly_arrays(t_out, phi_int, phi_sol):
-    """The three hourly inputs as float arrays; ValueError if one does not have shape (8760,)."""
+    """Return the series as float arrays. ValueError if one is not hourly."""
     arrays = [np.asarray(a, dtype=np.float64) for a in (t_out, phi_int, phi_sol)]
     for name, arr in zip(("t_out", "phi_int", "phi_sol"), arrays):
         if arr.shape != (HOURS,):
@@ -569,8 +813,14 @@ def _hourly_arrays(t_out, phi_int, phi_sol):
 
 
 def _periodic_start(p, t_out, phi_int, phi_sol, h_open: float, vent_above: float) -> float:
-    """The mass temperature at the end of a free-running year started at 20 °C: the start of a year in a periodic steady state
-    (the mass of a free-running zone keeps the winter's state for weeks, so a fixed start would bias January)."""
+    """Return the temperature of the mass at the start of a typical year.
+
+    It is the temperature at the end of a year that starts at 20 °C, so that the
+    year begins as it ends. A fixed start at 20 °C would change the mass
+    temperature by more than 0.1 K for 3 days with
+    `configs/archetype_example.yaml`, and for 9 to 11 days if the room is heavy
+    and well insulated.
+    """
     *_, series_tm, _ = _march_free(p, t_out, phi_int, phi_sol, h_open, vent_above, record_series=True)
     return float(series_tm[-1])
 
@@ -578,11 +828,37 @@ def _periodic_start(p, t_out, phi_int, phi_sol, h_open: float, vent_above: float
 def simulate_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float = 0.0,
                           vent_above: float = FREE_RUNNING_DEFAULTS["vent_above"],
                           t_m_init: "float | None" = None) -> FreeRunningResult:
-    """Annual simulation of a free-running zone: no heating or cooling, windows opened as :func:`_march_free` describes, the
-    comfort band from the zone's heating to its cooling set point. ``h_open`` [W/K] is the extra ventilation of the windows
-    fully open (:func:`window_conductance`; 0, the default, keeps them closed). ``t_m_init`` is the mass temperature at the start
-    of the year [°C]; None (the default) starts from a periodic steady state (:func:`_periodic_start`). The other arguments are as
-    in :func:`simulate`; ValueError if an array does not have shape (8760,)."""
+    """Simulate a room without heating and cooling over a year.
+
+    The simple hourly method of ISO 13790 gives the air temperature of each
+    hour. The windows open if the room is too warm and the outdoor air can cool
+    it.
+
+    Parameters
+    ----------
+    p : ZoneParams
+        The room. Its set points are the limits of the comfort band.
+    t_out, phi_int, phi_sol : array_like
+        As in `simulate`.
+    h_open : float
+        Conductance that fully open windows add, in W/K, from
+        `window_conductance`. 0 keeps the windows closed.
+    vent_above : float
+        Air temperature in °C above which the windows open.
+    t_m_init : float, optional
+        Temperature of the mass at the start of the year in °C. None takes the
+        temperature at the end of the same year.
+
+    Returns
+    -------
+    FreeRunningResult
+        Hours and degree-hours outside the comfort band, and hourly series.
+
+    Raises
+    ------
+    ValueError
+        If a series does not have 8760 values.
+    """
     t_out, phi_int, phi_sol = _hourly_arrays(t_out, phi_int, phi_sol)
     if t_m_init is None:
         t_m_init = _periodic_start(p, t_out, phi_int, phi_sol, h_open, vent_above)
@@ -595,15 +871,56 @@ def simulate_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float 
 def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float = 0.0,
                            vent_above: float = FREE_RUNNING_DEFAULTS["vent_above"], eps: float = 10.0,
                            t_m_init: "float | None" = None, progress=None) -> Tuple[np.ndarray, np.ndarray]:
-    """Marginal hourly benefit/harm of solar gain in a free-running zone, by central-difference perturbation (``eps`` [W] in one
-    hour at a time).
+    """Return the benefit and harm of the sun for a free-running room.
 
-    Returns ``(benefit, harm)``, each (8760,) in [0, 1]: the degree-hours below the comfort band that one extra watt-hour of
-    solar gain at hour t removes over the year, and the degree-hours above it that it adds, each times the zone's heat loss
-    coefficient (:func:`loss_coefficient`). The product is a share of the watt-hour: in steady state, a watt-hour that all goes
-    into warming a zone below the band removes 1/H degree-hours, which counts 1. Out-of-range values up to 0.02 are clipped
-    silently, larger ones with a warning (as in :func:`attribute_solar_gains`). The other arguments are as in
-    :func:`simulate_free_running`; ``progress`` as in :func:`attribute_solar_gains`.
+    Each value is the derivative of the annual degree-hours outside the comfort
+    band with respect to the solar gain of one hour, by central differences. It
+    is multiplied by the heat loss coefficient to become a share of the gain.
+
+    Parameters
+    ----------
+    p, t_out, phi_int, phi_sol, h_open, vent_above, t_m_init
+        As in `simulate_free_running`.
+    eps : float
+        Change of the solar gain in W.
+    progress : callable, optional
+        Called with the share of the year that is done, 0 to 1.
+
+    Returns
+    -------
+    benefit, harm : numpy.ndarray
+        Shape (8760,), 0 to 1. Values outside this range are clipped, with a
+        warning in the log if one is outside by more than 0.02.
+
+    Raises
+    ------
+    ValueError
+        If a series does not have 8760 values.
+
+    Notes
+    -----
+    With H the `loss_coefficient` in W/K, and under and over the annual
+    degree-hours below and above the band in K·h:
+
+        benefit[t] = H * (under(-eps) - under(+eps)) / (2 * eps)
+        harm[t]    = H * (over(+eps) - over(-eps)) / (2 * eps)
+
+    If a room below the band loses H watts per degree, 1 Wh that all goes into
+    warming it removes 1 / H degree-hours. This counts as 1. The sun warms the
+    surfaces and the mass first, and part of its heat leaves without warming the
+    air. The largest benefit is 0.93 for `configs/archetype_example.yaml`.
+
+    If the air change follows a schedule, H is a mean over the year, and a value
+    can be above 1 before it is clipped. For the same room with fresh air only
+    from 8:00 to 18:00 on weekdays, the largest is 1.06 at 0.8 air changes per
+    hour and 1.50 at 4.
+
+    The slope of the degree-hours jumps where the air crosses a limit of the
+    band. The step of 10 W averages over such jumps.
+
+    The simulation ends on 31 December, so the benefit of the last days is too
+    low. For a heavy and well insulated room it is too low by more than 0.01 in
+    about the last 18 days, or 22 days if the windows stay closed.
     """
     benefit, harm, _ = _free_running_weights(p, t_out, phi_int, phi_sol, h_open, vent_above, eps, t_m_init, progress)
     return benefit, harm
@@ -611,8 +928,11 @@ def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float
 
 def _free_running_weights(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float, vent_above: float, eps: float,
                           t_m_init: "float | None" = None, progress=None) -> Tuple[np.ndarray, np.ndarray, FreeRunningResult]:
-    """:func:`attribute_free_running`'s benefit and harm, and :func:`simulate_free_running`'s result for the same zone: the
-    attribution's base row is that run, so the year is marched once for both."""
+    """Return the benefit, the harm and the year of `simulate_free_running`.
+
+    The parameters are those of `attribute_free_running`. The year as given is
+    row 0 of its simulation, so one run gives all three.
+    """
     t_out, phi_int, phi_sol = _hourly_arrays(t_out, phi_int, phi_sol)
     if t_m_init is None:
         t_m_init = _periodic_start(p, t_out, phi_int, phi_sol, h_open, vent_above)
@@ -622,7 +942,7 @@ def _free_running_weights(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float,
     base = FreeRunningResult(underheating_kh=float(under[0]), overheating_kh=float(over[0]), hours_below=int(below[0]),
                              hours_above=int(above[0]), t_air=s_air, t_m=s_tm, window_share=s_share)
     scale = loss_coefficient(p) / (2.0 * eps)
-    benefit = (under[2::2] - under[1::2]) * scale       # −eps rows minus +eps rows: the underheating one more Wh removes
+    benefit = (under[2::2] - under[1::2]) * scale
     harm = (over[1::2] - over[2::2]) * scale
     tol = 0.02
     for name, arr in (("benefit", benefit), ("harm", harm)):
@@ -633,42 +953,51 @@ def _free_running_weights(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float,
     return np.clip(benefit, 0.0, 1.0), np.clip(harm, 0.0, 1.0), base
 
 
-# ---------------------------------------------------------------------------
-# EPW-facing helper (lazy Ladybug import)
-# ---------------------------------------------------------------------------
-
 def transmitted_solar_from_epw(
     epw_path: str,
     windows: Sequence[Sequence[float]],
     hourly_factors: "Sequence[np.ndarray] | None" = None,
     site: SiteLocation | None = None,
 ) -> np.ndarray:
-    """Hourly transmitted solar gain [W] for a set of windows.
+    """Return the solar gain through a set of windows in each hour.
 
-    ``windows``: sequence of (azimuth_deg, area_m2, g_value) or
-    (azimuth_deg, area_m2, g_value, altitude_deg); azimuth in Ladybug
-    convention (0 = N, 90 = E, 180 = S, 270 = W); g_value is the glazing's
-    total solar energy transmittance (0-1); altitude is that of the
-    window's normal, 0 (the default) for a vertical window, 90 for a
-    horizontal skylight.  The irradiance on each window plane [W/m²] is
-    that of Ladybug's ``Wea.directional_irradiance`` (isotropic sky, ground
-    reflectance 0.2, no obstructions), with the sun placed once for all the
-    windows (:func:`_plane_irradiance`); it is multiplied by area and
-    g_value.
+    The radiation of the weather file is transposed to the plane of each window
+    with an isotropic sky, and multiplied by the area and the g-value.
 
-    ``hourly_factors``: optional per-window hourly transmission multipliers
-    (one (8760,) array per window, e.g. shading coefficients); default 1.
+    Parameters
+    ----------
+    epw_path : str
+        Path of the EPW weather file.
+    windows : sequence of sequence of float
+        For each window: azimuth in degrees, area in m², g-value from 0 to 1
+        and, optionally, the altitude of its normal in degrees. The altitude is
+        0 for a vertical window, which is the default, and 90 for a flat
+        skylight.
+    hourly_factors : sequence of numpy.ndarray, optional
+        For each window, 8760 shares of the sun that pass its shading. 1 is no
+        shading and 0 is no sun. None means no shading.
+    site : SiteLocation, optional
+        Location that places the sun. None takes that of the weather file.
 
-    ``site``: the location that places the sun; default the weather file's own.
+    Returns
+    -------
+    numpy.ndarray
+        Sum of the gains of all windows in W, shape (8760,).
 
-    Returns an (8760,) array of the summed gain over all windows [W].
+    Notes
+    -----
+    Obstructions around the building are not considered. The ground reflects a
+    fifth of the radiation. The g-value does not change with the angle of the
+    sun.
     """
     return _summed_gains(_window_gains(epw_path, windows, site), hourly_factors)
 
 
 def _window_gains(epw_path: str, windows, site: SiteLocation | None = None) -> list:
-    """The unshaded hourly gain of each window [W]: area x g x irradiance on
-    its plane, one (8760,) array per window (see transmitted_solar_from_epw)."""
+    """Return the hourly gain of each window in W, without shading.
+
+    The parameters are those of `transmitted_solar_from_epw`.
+    """
     wea = solar_irradiance_wea_at(epw_path, site)
     hours = _sun_hours(wea)
     gains = []
@@ -680,11 +1009,16 @@ def _window_gains(epw_path: str, windows, site: SiteLocation | None = None) -> l
 
 
 def _sun_hours(wea) -> list:
-    """For each hour of the Wea: the sun's altitude [°] and direction (a Ladybug Vector3D), the direct normal and diffuse
-    horizontal irradiance, and the global horizontal irradiance, as Wea.directional_irradiance computes them. Computed once for
-    all the windows (Ladybug's Sunpath takes about 0.2 s a year, which directional_irradiance pays again for each window)."""
+    """Return the position of the sun and the radiation of each hour of `wea`.
+
+    Each tuple holds the altitude of the sun in degrees, the unit vector to the
+    sun, and the direct normal, diffuse horizontal and global horizontal
+    irradiance in W/m².
+    """
     import math
     from ladybug.sunpath import Sunpath
+    # Wea.directional_irradiance would compute the sun again for every window,
+    # about 0.2 s each time.
     sunpath = Sunpath.from_location(wea.location)
     sunpath.is_leap_year = wea.is_leap_year
     hours = []
@@ -696,7 +1030,7 @@ def _sun_hours(wea) -> list:
 
 
 def _polar_to_vector(azimuth: float, altitude: float):
-    """A unit Vector3D from an azimuth and an altitude in radians, as in Wea.directional_irradiance."""
+    """Return the unit vector for an azimuth and an altitude in radians."""
     import math
     from ladybug_geometry.geometry3d.pointvector import Vector3D
     mult = math.cos(altitude)
@@ -704,9 +1038,26 @@ def _polar_to_vector(azimuth: float, altitude: float):
 
 
 def _plane_irradiance(hours, altitude: float, azimuth: float, ground_reflectance: float = 0.2) -> np.ndarray:
-    """The total irradiance [W/m²] on a plane whose normal has *altitude* and *azimuth* [°], each hour of *hours*
-    (:func:`_sun_hours`): Ladybug's Wea.directional_irradiance with an isotropic sky, step for step in the same order, so the
-    same values."""
+    """Return the hourly irradiance in W/m² on a plane with the given normal.
+
+    `hours` is the result of `_sun_hours`. `altitude` and `azimuth` are in
+    degrees.
+
+    Notes
+    -----
+    With gamma the angle between the sun and the normal, and a the altitude of
+    the normal:
+
+        total = direct * cos(gamma)
+                + diffuse * (1 + sin(a)) / 2
+                + global * ground_reflectance * (1 - sin(a)) / 2
+
+    The direct part is 0 if the sun is below the horizon or behind the plane.
+    The other two assume a sky and a ground of uniform brightness.
+
+    The steps have the same order as in Wea.directional_irradiance of Ladybug,
+    so the results are exactly equal.
+    """
     import math
     normal = _polar_to_vector(math.radians(azimuth), math.radians(altitude))
     sky_view = (math.sin(math.radians(altitude)) / 2) + 0.5
@@ -722,7 +1073,7 @@ def _plane_irradiance(hours, altitude: float, azimuth: float, ground_reflectance
 
 
 def _summed_gains(window_gains, hourly_factors=None) -> np.ndarray:
-    """The sum of the windows' gains, each times its hourly factors if any."""
+    """Return the sum of the window gains, each times its hourly factors."""
     total = np.zeros(HOURS)
     for i, contribution in enumerate(window_gains):
         if hourly_factors is not None:
@@ -732,11 +1083,22 @@ def _summed_gains(window_gains, hourly_factors=None) -> np.ndarray:
 
 
 def sun_up_hours(epw_path: str, site: SiteLocation | None = None) -> np.ndarray:
-    """(8760,) array of 0 and 1: 1 for the hours with the sun above the
-    horizon at *site*, default the weather file's own.
+    """Return 1 for the hours with the sun above the horizon, otherwise 0.
 
-    The sun is placed as :func:`transmitted_solar_from_epw` places it: by a
-    Ladybug Sunpath at the middle of each hour (the Wea's datetimes).
+    The position of the sun is that of the middle of the hour, as for the gains
+    of the windows.
+
+    Parameters
+    ----------
+    epw_path : str
+        Path of the EPW weather file.
+    site : SiteLocation, optional
+        Location that places the sun. None takes that of the weather file.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape (8760,).
     """
     from ladybug.sunpath import Sunpath
     wea = solar_irradiance_wea_at(epw_path, site)
@@ -746,28 +1108,28 @@ def sun_up_hours(epw_path: str, site: SiteLocation | None = None) -> np.ndarray:
                      for moment in wea.datetimes], dtype=np.int8)
 
 
-# ---------------------------------------------------------------------------
-# Shading coefficients (declared multipliers; no shading-device geometry is modelled)
-# ---------------------------------------------------------------------------
-
-# Zero-based day of year on which each month starts (non-leap TMY year).
+# Day of the year, counted from 0, on which each month starts.
 _MONTH_START_DAY = np.cumsum([0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30])
 
 _CARDINALS = ("north", "east", "south", "west")
 
 
 def _nearest_cardinal(azimuth_deg: float) -> str:
-    """Bin an azimuth to the nearest cardinal facade name."""
+    """Return the side of the compass that an azimuth is nearest to.
+
+    Halfway between two sides, the next one clockwise counts: 45 degrees is
+    east.
+    """
     a = float(azimuth_deg) % 360.0
     return _CARDINALS[int(((a + 45.0) % 360.0) // 90.0)]
 
 
 def _normalize_shading(value, name: str) -> dict:
-    """Normalize a shading coefficient (scalar or per-facade mapping).
+    """Return a shading factor for each side of the compass.
 
-    Returns a full {north/east/south/west: float} mapping; facades absent
-    from a mapping default to 1.0 (no shading). Values are transmission
-    multipliers in [0, 1].
+    `value` is one factor for all sides, or a dictionary by side, in which a
+    missing side means 1. ValueError if a side is unknown or a factor is outside
+    0 to 1.
     """
     if isinstance(value, dict):
         unknown = set(value) - set(_CARDINALS)
@@ -785,7 +1147,10 @@ def _normalize_shading(value, name: str) -> dict:
 
 
 def _hot_months_mask(hot_months: Sequence[int]) -> np.ndarray:
-    """(8760,) bool mask: True during the given calendar months (1-12)."""
+    """Return a mask of 8760 hours that is True in the given months.
+
+    ValueError if there is no month, or one is outside 1 to 12.
+    """
     months = sorted({int(m) for m in hot_months})
     if not months or not all(1 <= m <= 12 for m in months):
         raise ValueError(f"hot_months must be month numbers 1-12, "
@@ -797,11 +1162,12 @@ def _hot_months_mask(hot_months: Sequence[int]) -> np.ndarray:
 
 
 def _hot_period_mask(period: Sequence[int]) -> np.ndarray:
-    """(8760,) bool mask: True from the first to the last day of the period.
+    """Return a mask of 8760 hours that is True in a period of the year.
 
-    ``period`` is [first_day, last_day], days of the year 1-365, both
-    included; a first day after the last wraps the new year (e.g.
-    [335, 59] is 1 December to 28 February).
+    `period` holds the first and the last day, 1 to 365, both included. If the
+    first is later than the last, the period passes the new year: [335, 59] is 1
+    December to 28 February. ValueError if it is not two whole numbers from 1 to
+    365.
     """
     try:
         first, last = period
@@ -820,13 +1186,37 @@ def _hot_period_mask(period: Sequence[int]) -> np.ndarray:
 
 def _shading_factors(windows, shading_permanent, shading_hot, hot_months,
                      hot_period=None):
-    """Per-window hourly transmission factors from the declared coefficients.
+    """Return the hourly share of sun that passes the shading of each window.
 
-    Each window is binned to its nearest cardinal facade. The permanent
-    factor applies to all hours; during ``hot_months``, or during the days
-    of ``hot_period`` ([first_day, last_day], see :func:`_hot_period_mask`),
-    the hot factor multiplies on top of it. Returns a list of (8760,)
-    arrays, or None when no shading is declared.
+    Parameters
+    ----------
+    windows : sequence of sequence of float
+        Windows as in `transmitted_solar_from_epw`.
+    shading_permanent : float or dict or None
+        Factor for the whole year, one or by side of the compass.
+    shading_hot : float or dict or None
+        Factor for the hot period. It multiplies the permanent one.
+    hot_months : sequence of int or None
+        Months of the hot period.
+    hot_period : sequence of int or None
+        First and last day of the hot period, instead of `hot_months`.
+
+    Returns
+    -------
+    list of numpy.ndarray or None
+        For each window, 8760 factors. None if there is no shading.
+
+    Raises
+    ------
+    ValueError
+        If `shading_hot` and a period are not given together, if both kinds of
+        period are given, or if a value is not valid.
+
+    Notes
+    -----
+    A window belongs to the side of the compass that it really faces. If the
+    room is turned by 45 degrees, its north wall faces north-east and takes the
+    factor of the east side.
     """
     if hot_months is not None and hot_period is not None:
         raise ValueError("give either hot_months or shading_hot_period, "
@@ -862,13 +1252,9 @@ def _shading_factors(windows, shading_permanent, shading_hot, hot_months,
     return factors
 
 
-# ---------------------------------------------------------------------------
-# Artifact I/O: simulated_weights.json (schema_version 2; version 1 is read)
-# ---------------------------------------------------------------------------
-
 SCHEMA_VERSION = 2
-# Version 2 (2026-10-30) added the series of the rooms per facade direction (hourly.directions), no longer
-# written since 2026-10-31 and ignored when read; a free-running zone's files are version 2 as well.
+# Version 2 files of 30 and 31 October 2026 can also hold rooms per facade
+# direction (hourly.directions). The reader ignores them.
 READABLE_SCHEMA_VERSIONS = (1, 2)
 
 
@@ -877,11 +1263,29 @@ def _rounded(series) -> list:
 
 
 def write_simulated_weights(path, benefit, harm, meta: dict) -> Path:
-    """Write the simulated_weights.json artifact and return its path.
+    """Write a weights file and return its path.
 
-    The schema is described in ``docs/simulated-weights.md``.  Values are
-    rounded to 6 decimals.  Raises ValueError if a series is not 8760
-    finite values in [0, 1].
+    The values are rounded to 6 decimals. A missing folder is created.
+
+    Parameters
+    ----------
+    path : str or Path
+        The file to write.
+    benefit, harm : array_like
+        Hourly series, shape (8760,), 0 to 1.
+    meta : dict
+        Description of the calculation. `docs/simulated-weights.md` lists the
+        keys.
+
+    Returns
+    -------
+    Path
+        The path of the file.
+
+    Raises
+    ------
+    ValueError
+        If a series does not have 8760 finite values from 0 to 1.
     """
     benefit = np.asarray(benefit, dtype=np.float64)
     harm = np.asarray(harm, dtype=np.float64)
@@ -914,13 +1318,25 @@ def _read_payload(path: Path) -> dict:
 
 
 def read_simulated_weights(path) -> Tuple[np.ndarray, np.ndarray, dict]:
-    """Read and validate a simulated_weights.json artifact.
+    """Return the series and the description of a weights file.
 
-    Returns (benefit, harm, meta): two (8760,) float64 arrays and the
-    metadata dict (a file that also holds rooms per facade direction gives
-    the averaged room's).  Raises
-    ValueError if the file cannot be read or parsed, has an unsupported
-    schema_version, or holds invalid series.
+    Parameters
+    ----------
+    path : str or Path
+        The file to read.
+
+    Returns
+    -------
+    benefit, harm : numpy.ndarray
+        Hourly series, shape (8760,), 0 to 1.
+    meta : dict
+        Description of the calculation.
+
+    Raises
+    ------
+    ValueError
+        If the file cannot be read, has an unknown version, or a series does not
+        have 8760 finite values from 0 to 1.
     """
     path = Path(path)
     payload = _read_payload(path)
@@ -943,18 +1359,14 @@ def _validate_series(name: str, arr: np.ndarray) -> None:
                          f"(min {arr.min():.4f}, max {arr.max():.4f})")
 
 
-# ---------------------------------------------------------------------------
-# Generator orchestration
-# ---------------------------------------------------------------------------
-
 _SHOEBOX_KEYS = frozenset({"width", "length", "height"})
-# Keys that only the shoebox form takes besides its dimensions.
 _SHOEBOX_EXTRA_KEYS = frozenset({"wwr", "g_value", "orientation", "u_wall",
                                  "u_roof", "u_floor", "roof_exposed",
                                  "floor_exposed"})
 _EXPLICIT_KEYS = frozenset({"floor_area", "volume", "area_opaque",
                             "area_window", "windows"})
-_FACADES = {  # cardinal name -> (azimuth_deg, horizontal-extent key)
+# For each wall: its azimuth in degrees and the key of its length.
+_FACADES = {
     "north": (0.0, "width"),
     "east": (90.0, "length"),
     "south": (180.0, "width"),
@@ -963,43 +1375,54 @@ _FACADES = {  # cardinal name -> (azimuth_deg, horizontal-extent key)
 
 
 def expand_shoebox(archetype: dict) -> dict:
-    """Expand the shoebox geometry shorthand into explicit archetype areas.
+    """Return the room with areas and windows in place of a simple box.
 
-    Instead of ``floor_area`` / ``volume`` / ``area_opaque`` / ``area_window``
-    / ``windows``, an archetype may describe a rectangular single-zone box:
+    Parameters
+    ----------
+    archetype : dict
+        The room. If it has none of these keys except `u_opaque`, it is copied
+        unchanged:
 
-    - ``width``: east-west dimension (m)
-    - ``length``: north-south dimension (m)
-    - ``height``: storey height (m)
-    - ``wwr``: window-to-wall ratio per facade in [0, 1), keyed by cardinal
-      name (``north`` / ``east`` / ``south`` / ``west``); omitted sides get
-      no window
-    - ``g_value``: glazing solar transmittance for all windows (default 0.6)
-    - ``orientation``: degrees to rotate the box clockwise from north
-      (optional, default 0)
-    - ``roof_exposed`` (default true) and ``floor_exposed`` (default
-      false): whether the roof and the floor lose heat to the outside; a
-      roof or floor that is not exposed is adiabatic (a storey between
-      others, or a slab whose ground loss is left out)
-    - the opaque U values: either ``u_opaque``, one U for the walls and
-      the exposed roof and floor, or ``u_wall`` with ``u_roof`` (needed
-      when the roof is exposed) and ``u_floor`` (needed when the floor is
-      exposed)
+        width, length, height : float
+            Size of the box in m, from west to east, from south to north, and
+            from floor to ceiling. All three are needed.
+        wwr : dict
+            Window share of each wall, from 0 to below 1, by north, east, south
+            and west. A missing wall has no window.
+        g_value : float, optional
+            g-value of all windows.
+        orientation : float, optional
+            Clockwise rotation of the box in degrees.
+        roof_exposed, floor_exposed : bool, optional
+            Whether the roof and the floor lose heat to the outdoor air. By
+            default only the roof does.
+        u_opaque : float
+            U-value of all opaque parts in W/(m²K).
+        u_wall, u_roof, u_floor : float
+            U-values of the parts, instead of `u_opaque`. A part that is exposed
+            needs one.
 
-    Derived: floor area = width x length; volume = floor area x height;
-    per-facade window areas = wwr x facade area; ``area_opaque`` = opaque
-    walls + the exposed roof and floor; ``area_window`` = sum of windows.
-    With ``u_wall``, ``u_opaque`` is the area-weighted U of that opaque
-    area, so H_tr,op = u_wall x opaque walls + u_roof x roof (if exposed)
-    + u_floor x floor (if exposed).
-    Archetypes without any of the shoebox keys above are returned as an
-    unchanged copy.
+    Returns
+    -------
+    dict
+        The other keys, with `floor_area`, `volume`, `area_opaque`,
+        `area_window` and `windows`. If `u_wall` was given, also `u_opaque`, the
+        mean U-value weighted by area.
 
-    Raises ValueError if the shoebox keys are incomplete, mixed with
-    explicit-area keys, non-positive, or define no window; for both
-    ``u_opaque`` and ``u_wall``, for ``u_roof``/``u_floor`` without
-    ``u_wall``, for a missing U of an exposed roof or floor, or for an
-    exposure that is not true or false.
+    Raises
+    ------
+    NoWindowsError
+        If no wall has a window.
+    ValueError
+        If a size or the U-value of an exposed roof or floor is missing, if keys
+        contradict each other, or if the box is mixed with keys for areas. Also
+        if another value is not valid. The range of `g_value` is not checked,
+        and neither is `u_opaque`.
+
+    Notes
+    -----
+    Through a part that is not exposed no heat flows, as between two storeys
+    with the same temperature.
     """
     keys = set(archetype)
     if not keys & (_SHOEBOX_KEYS | _SHOEBOX_EXTRA_KEYS):
@@ -1071,9 +1494,6 @@ def expand_shoebox(archetype: dict) -> dict:
     arch["floor_area"] = floor_area
     arch["volume"] = floor_area * height
     arch["area_window"] = window_area
-    # Opaque envelope = walls minus glazing, plus the roof and the floor
-    # when exposed (by default the roof is and the slab-on-grade floor is
-    # adiabatic, consistent with the explicit-areas examples).
     opaque_walls = gross_walls - window_area
     arch["area_opaque"] = (opaque_walls
                            + (floor_area if exposed["roof"] else 0.0)
@@ -1094,17 +1514,13 @@ _HEATMAP_TITLES = {
 
 
 def _save_heatmaps(benefit: np.ndarray, harm: np.ndarray, path, operation: str = "conditioned") -> "Path | None":
-    """Save the benefit/harm hourly series as day x hour heatmaps, titled for
-    the *operation* of the zone.
+    """Save a picture of the weights by day and hour, and return its path.
 
-    Companion preview for the artifact. Returns the PNG path, or None
-    when matplotlib is unavailable.
-
-    Uses the object-oriented Figure API rather than pyplot: rendering to a
-    PNG must never trigger interactive-backend resolution (a broken or
-    display-less GUI toolkit would make artifact generation fail).
+    None if matplotlib is not installed. `operation` decides the titles.
     """
     try:
+        # pyplot is avoided, because it chooses a backend that may need a
+        # screen. Figure needs none.
         from matplotlib.figure import Figure
     except ImportError:
         return None
@@ -1128,17 +1544,22 @@ def _save_heatmaps(benefit: np.ndarray, harm: np.ndarray, path, operation: str =
     return path
 
 
-# The share of one room's time in each of its steps (measured 2026-11-03: 0.7 s
-# for the weather file and the windows' irradiance, 3.2 s for the attribution,
-# whose base row is the base run), for the progress it reports.
+# Share of the time of each step, for the progress report. Measured on 3
+# November 2026: 0.7 s for the weather and windows, 3.2 s for the weights.
 _ROOM_STEP_SHARES = {"windows": 0.17, "attribution": 0.83}
 
 
 def check_window_opening(operation: str, vent: dict) -> dict:
-    """The window-opening keys (*vent*, the FREE_RUNNING_DEFAULTS keys an archetype gave) checked for *operation*.
+    """Return the settings for opening the windows, checked.
 
-    A free-running zone gets every key, the default where the archetype gave none, as floats; a negative vent_ach is
-    refused.  A conditioned zone takes none, so any key given is refused.  ``usc archetype`` checks its keys here too.
+    `operation` is one of `OPERATIONS`, and `vent` holds the keys of
+    `FREE_RUNNING_DEFAULTS` that the user gave. A free-running room gets all
+    keys, with defaults for the missing ones. Another room gets none.
+
+    Raises
+    ------
+    ValueError
+        If `vent_ach` is negative, or if a heated and cooled room has any key.
     """
     if operation == "free_running":
         vent = {key: float(vent.get(key, default)) for key, default in FREE_RUNNING_DEFAULTS.items()}
@@ -1152,14 +1573,17 @@ def check_window_opening(operation: str, vent: dict) -> dict:
 
 def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, outdoor_temperature,
                   progress=None, operation: str = "conditioned", site: SiteLocation | None = None) -> dict:
-    """The benefit and harm series of one room, its explicit archetype *arch*
-    (after :func:`expand_shoebox`), with the outcome of its base run (keys
-    _OUTCOME_KEYS[operation]) and its archetype as the artifact's meta
-    records it.  See :func:`generate_simulated_weights` for the keys, the
-    gains and *operation*; *outdoor_temperature* returns the weather file's
-    dry-bulb series, read once the archetype has passed its checks.
-    *progress*, when given, is called with the share of the room done (0 to
-    1)."""
+    """Return the weights of one room and the results of its simulated year.
+
+    `arch` is a room from `expand_shoebox`. `outdoor_temperature` is a function
+    that returns the hourly series.
+
+    Returns
+    -------
+    dict
+        `benefit`, `harm`, `archetype` (the room as the file records it) and the
+        keys of `_OUTCOME_KEYS` for this operation.
+    """
     report = progress if progress is not None else (lambda share: None)
     arch = dict(arch)
     vent = {key: arch.pop(key) for key in FREE_RUNNING_DEFAULTS if key in arch}
@@ -1190,16 +1614,14 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
     params = ZoneParams.from_archetype(**arch)
     t_out = outdoor_temperature()
 
-    # The irradiance of each window is computed once for the shaded and the
-    # unshaded sums.
     window_gains = _window_gains(epw_path, windows, site)
     report(_ROOM_STEP_SHARES["windows"])
     phi_sol = _summed_gains(window_gains, shading)
     if shading is not None:
-        # Effective shading factor per hour (shaded / unshaded gain).  Benefit
-        # mode applies the weights to unshaded sky irradiance, so the weight
-        # per transmitted watt-hour must be reduced by the same shading.
         unshaded = _summed_gains(window_gains)
+        # The weights are later multiplied by the radiation of the open sky,
+        # without the shading of the windows. They are therefore reduced by the
+        # share of the sun that the shading lets through.
         f_eff = np.divide(phi_sol, unshaded,
                           out=np.ones(HOURS), where=unshaded > 0.0)
 
@@ -1221,7 +1643,6 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
 
     if operation == "free_running":
         h_open = window_conductance(arch["volume"], vent["vent_ach"])
-        # With the degree-hours of the zone as given, recorded so a reader need not simulate again.
         benefit, harm, free = _free_running_weights(params, t_out, phi_int, phi_sol, h_open, vent["vent_above"],
                                                     _FREE_RUNNING_EPS, progress=attribution_progress)
         outcome = {"underheating_kh": free.underheating_kh, "overheating_kh": free.overheating_kh,
@@ -1229,16 +1650,11 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
                    "comfort_band_c": [params.t_set_heating, params.t_set_cooling],
                    "loss_coefficient_w_k": loss_coefficient(params)}
     else:
-        # With the annual demand of the zone as given (shaded solar and internal gains),
-        # recorded so a reader need not simulate again.
         benefit, harm, base = _conditioned_weights(params, t_out, phi_int, phi_sol, eps, progress=attribution_progress)
         outcome = {"heating_kwh_m2": base.q_heating_wh / 1000.0 / params.floor_area,
                    "cooling_kwh_m2": base.q_cooling_wh / 1000.0 / params.floor_area}
     report(1.0)
     if shading is not None:
-        # Only the fraction f_eff of an extra unshaded watt-hour reaches the
-        # zone; scale the attribution accordingly (f_eff <= 1, so the
-        # [0, 1] bounds are preserved).
         benefit = benefit * f_eff
         harm = harm * f_eff
 
@@ -1261,15 +1677,13 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
     return {"benefit": benefit, "harm": harm, "archetype": arch_meta, **outcome}
 
 
-# The outcome of a room's base run that the artifact's meta records, by operation.
+# Results of the simulated year that are written to the file.
 _OUTCOME_KEYS = {"conditioned": ("heating_kwh_m2", "cooling_kwh_m2"),
                  "free_running": ("underheating_kh", "overheating_kh", "hours_below", "hours_above", "comfort_band_c",
                                   "loss_coefficient_w_k")}
 _METHODS = {"conditioned": "iso13790-5r1c-perturbation", "free_running": "iso13790-5r1c-free-running-perturbation"}
-# The perturbation of the free-running attribution [W]: its degree-hours change in steps where the air crosses a limit of the
-# band, so a larger step than the conditioned eps averages over them.
+# In W. The Notes of attribute_free_running give the reason for this step.
 _FREE_RUNNING_EPS = 10.0
-
 
 
 def generate_simulated_weights(
@@ -1281,52 +1695,62 @@ def generate_simulated_weights(
     progress=None,
     site: SiteLocation | None = None,
 ) -> Path:
-    """Run the full 5R1C weights pipeline: EPW + archetype → artifact.
+    """Calculate the weights of a room and write them to a file.
 
-    ``archetype`` holds the :meth:`ZoneParams.from_archetype` keyword
-    arguments plus ``windows``: a list of [azimuth_deg, area_m2, g_value]
-    or [azimuth_deg, area_m2, g_value, altitude_deg] (or the shoebox
-    geometry shorthand, see :func:`expand_shoebox`).
-    Optional keys: ``shading_permanent``, ``shading_hot`` and
-    ``hot_months`` or ``shading_hot_period`` (transmission multipliers,
-    see :func:`_shading_factors`) and the internal-gain keys below.
-    ``ach_vent`` may be 8760 hourly values (see
-    :meth:`ZoneParams.from_archetype`).
+    The solar gains of the windows are computed from the weather file. The room
+    is simulated over the year, and the effect of the gain of each hour is
+    attributed to that hour.
 
-    ``operation`` (one of OPERATIONS, default ``"conditioned"``) says how
-    the zone is run. Conditioned: ideal heating and cooling to the set
-    points, the weights by :func:`attribute_solar_gains`. Free running: no
-    heating or cooling, the comfort band from ``t_set_heating`` to
-    ``t_set_cooling``, windows opened for natural ventilation by the keys
-    ``vent_above`` [°C] and ``vent_ach`` [1/h] (FREE_RUNNING_DEFAULTS; free
-    running only), the weights by :func:`attribute_free_running`.
+    Parameters
+    ----------
+    epw_path : str
+        Path of the EPW weather file.
+    archetype : dict
+        The room: the arguments of `ZoneParams.from_archetype` and `windows`
+        (see `transmitted_solar_from_epw`), or the box of `expand_shoebox`.
+        Optional keys:
 
-    Internal gains are either a single flat value [W/m²], a 24-value
-    daily occupancy profile [W/m² per hour of day], tiled over the year,
-    or 8760 hourly values from 1 January 0:00.
-    They may come from the ``internal_gains_w_m2`` /
-    ``internal_gains_profile_w_m2`` archetype keys, or be passed as the
-    ``internal_gains_w_m2`` argument (which takes precedence). Default 5.0.
+        operation : str
+            "conditioned" (heated and cooled, the default) or "free_running".
+        vent_above, vent_ach : float
+            For a free-running room: the air temperature in °C above which the
+            windows open, and the air changes per hour that fully open windows
+            add.
+        internal_gains_w_m2 : float or sequence of float
+            Internal gains in W per m² of floor: one value, 24 values for the
+            hours of each day, or 8760 values.
+        internal_gains_profile_w_m2 : sequence of float
+            Another name for the same key. Give only one of the two.
+        shading_permanent, shading_hot, hot_months, shading_hot_period
+            See `_shading_factors`.
+    out_path : str or Path
+        The JSON file to write.
+    internal_gains_w_m2 : float or sequence of float, optional
+        Internal gains that replace those of `archetype`. If neither is given, 5
+        W/m².
+    eps : float
+        Change of the solar gain in W for a heated and cooled room. A
+        free-running room always takes 10 W.
+    progress : callable, optional
+        Called about 20 times with the share of the calculation that is done. It
+        can get 1 more than once. Only the last call comes after the files are
+        written.
+    site : SiteLocation, optional
+        Location that places the sun. None takes that of the weather file. The
+        weather is always that of the file.
 
-    ``eps`` is the solar-gain perturbation [W] used by
-    :func:`attribute_solar_gains`.  ``progress``, when given, is called
-    with the share of the calculation done (0 to 1, rising, by the
-    measured time of each step), about 20 times, and with 1 once
-    the artifact is written.  ``site``, when given, is the location that
-    places the sun (the weather file's own otherwise); the weather is the
-    file's either way.  Writes the JSON artifact to
-    ``out_path`` and, if matplotlib is installed, a heatmap PNG of the
-    series next to it with the same name; returns the artifact
-    path.  The artifact's meta also holds the zone's annual heating and
-    cooling demand per m² of floor (``heating_kwh_m2``, ``cooling_kwh_m2``,
-    in kWh/m²), from :func:`simulate` with the same gains, and ``sun_up``,
-    8760 values of 0 or 1 marking the hours with the sun above the horizon
-    (:func:`sun_up_hours`).  Free running, it holds ``operation`` and, in
-    place of the demands, the zone's degree-hours below and above the band
-    (``underheating_kh``, ``overheating_kh``, in K·h), its hours outside it
-    (``hours_below``, ``hours_above``), the band (``comfort_band_c``) and the
-    loss coefficient the weights are scaled by (``loss_coefficient_w_k``),
-    from :func:`simulate_free_running`.
+    Returns
+    -------
+    Path
+        The path of the JSON file. If matplotlib is installed, a picture with
+        the same name and the ending .png is written beside it.
+
+    Raises
+    ------
+    ValueError
+        If a check refuses a value of the room.
+    FileNotFoundError
+        If the weather file does not exist.
     """
     archetype = dict(archetype)
     operation = archetype.pop("operation", "conditioned")
@@ -1354,7 +1778,6 @@ def generate_simulated_weights(
         "generator": "usc simulate-weights (iso13790-5r1c)",
     }
     artifact = write_simulated_weights(out_path, main["benefit"], main["harm"], meta)
-    # Companion preview so users can inspect the weights without writing code.
     _save_heatmaps(main["benefit"], main["harm"], artifact.with_suffix(".png"), operation)
     report(1.0)
     return artifact
