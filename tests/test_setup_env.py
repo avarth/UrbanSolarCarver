@@ -345,6 +345,18 @@ def test_the_setup_stops_when_the_sky_matrix_cannot_be_computed(monkeypatch, cap
     assert "sky matrix" in output and "pyradiance" in output
 
 
+def test_the_setup_goes_on_and_gives_the_reason_when_the_kernels_are_not_compiled(monkeypatch, capsys, tmp_path):
+    class Passed:
+        returncode, stdout, stderr = 0, "PyTorch 2.14.1\nWarp 1.19\nUrbanSolarCarver OK\nsky OK\ngpu OK", ""
+
+    class Failed:
+        returncode, stdout, stderr = 1, "Ray tracing needs NVIDIA Warp: driver too old", ""
+
+    monkeypatch.setattr(setup_env, "run", lambda command, **kwargs: Failed() if "warmup" in " ".join(map(str, command)) else Passed())
+    setup_env.verify_and_warm_up(tmp_path / "python")
+    assert "driver too old" in capsys.readouterr().out
+
+
 @pytest.mark.slow   # starts Python and runs gendaymtx, about 3 s
 def test_the_sky_check_of_the_setup_passes_here():
     import os

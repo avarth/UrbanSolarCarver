@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from urbansolarcarver.typical_room.room_properties import HOURS, MASS_CLASSES, ZoneParams
+from urbansolarcarver.typical_room.room_properties import HOURS, MASS_CLASSES, NoAirChangeError, ZoneParams
 from urbansolarcarver.typical_room.room_simulation import attribute_solar_gains, simulate
 from urbansolarcarver.typical_room.simulated_weights import read_simulated_weights, write_simulated_weights
 
@@ -155,6 +155,24 @@ class TestFromArchetype:
         too_conductive = dict(self._BASE, u_opaque=50.0)
         with pytest.raises(ValueError, match="serial split"):
             ZoneParams.from_archetype(**too_conductive, mass_class="light")
+
+    @pytest.mark.parametrize("changes, named", [
+        ({"u_opaque": 0.0}, "u_opaque"), ({"u_opaque": -0.5}, "u_opaque"),
+        ({"area_opaque": 0.0}, "area_opaque"), ({"volume": 0.0}, "volume"),
+        ({"heat_recovery": 2.0}, "heat_recovery"), ({"heat_recovery": -0.1}, "heat_recovery"),
+        ({"heat_recovery": float("nan")}, "heat_recovery"),
+    ])
+    def test_a_value_the_method_cannot_use_is_refused_by_name(self, changes, named):
+        with pytest.raises(ValueError, match=named):
+            ZoneParams.from_archetype(**{**self._BASE, **changes})
+
+    @pytest.mark.parametrize("ach_vent", [1.0, [1.0] * HOURS], ids=["one value", "hourly"])
+    def test_full_heat_recovery_needs_infiltration(self, ach_vent):
+        """All heat of the fresh air recovered and no infiltration: the air takes no heat out, and the method divides by that."""
+        air = {**self._BASE, "ach_vent": ach_vent, "heat_recovery": 1.0}
+        with pytest.raises(NoAirChangeError):
+            ZoneParams.from_archetype(**{**air, "ach_infiltration": 0.0})
+        assert np.all(ZoneParams.from_archetype(**{**air, "ach_infiltration": 0.1}).h_ve > 0)
 
 
 # ---------------------------------------------------------------------------

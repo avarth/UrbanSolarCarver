@@ -93,8 +93,9 @@ LATER_VALUE_DEFAULTS = {**FREE_RUNNING_DEFAULTS}
 WEIGHTS_METHOD = "free_running"
 # Part of every weights key. Raise it when a change of the engine gives other
 # weights for the same building. Revision 2 counts the heat that the building
-# still holds on 31 December.
-WEIGHTS_REVISION = "2"
+# still holds on 31 December. Revision 3 multiplies each degree-hour by the heat
+# loss of its own hour.
+WEIGHTS_REVISION = "3"
 DATE_PATTERN = re.compile(r"^(\d{2})-(\d{2})$")
 DAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -320,8 +321,8 @@ def _check_with_the_engine(values: dict) -> None:
                       "lower their U values or give a larger thermal capacity.")]) from error
     except NoAirChangeError as error:
         raise ConfigError(str(error), [ConfigFieldError(
-            "ach_infiltration", "Some hours have no air change (no fresh air and no infiltration): "
-                                "give the infiltration a value above 0.")]) from error
+            "ach_infiltration", "In some hours the outdoor air takes no heat out of the room (no air change, or full heat "
+                                "recovery): give the infiltration a value above 0.")]) from error
     except ValueError as error:
         raise ConfigError(str(error), [ConfigFieldError(None, str(error))]) from error
     try:

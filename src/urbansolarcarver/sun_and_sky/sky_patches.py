@@ -39,6 +39,7 @@ import numpy as np
 import torch
 
 from ..compute_device import resolve_compute_device
+from ..hash_constants import LOWBIAS32_M1, LOWBIAS32_M2, SUB_RAY_SEED
 from typing import TYPE_CHECKING, Sequence
 import math
 from urbansolarcarver.session import session_cache
@@ -346,12 +347,6 @@ def patch_facing_margin(cells: np.ndarray, centres: np.ndarray) -> float:
     return math.sin(worst)
 
 
-# The kernels in warp_kernels.py have the same three constants.
-SUB_RAY_SEED = 0x5EED1234
-_HASH_M1 = 0x7FEB352D
-_HASH_M2 = 0x846CA68B
-
-
 def _lowbias32(x: np.ndarray) -> np.ndarray:
     """Return the integer hash lowbias32 (Chris Wellons) of uint32 numbers.
 
@@ -361,9 +356,9 @@ def _lowbias32(x: np.ndarray) -> np.ndarray:
     x = np.asarray(x, dtype=np.uint32).copy()
     # The products overflow on purpose and keep 32 bits, as in the kernels.
     x ^= x >> np.uint32(16)
-    x *= np.uint32(_HASH_M1)
+    x *= np.uint32(LOWBIAS32_M1)
     x ^= x >> np.uint32(15)
-    x *= np.uint32(_HASH_M2)
+    x *= np.uint32(LOWBIAS32_M2)
     x ^= x >> np.uint32(16)
     return x
 

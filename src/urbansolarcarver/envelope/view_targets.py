@@ -42,6 +42,7 @@ import numpy as np
 import torch
 import trimesh
 
+from ..hash_constants import LOWBIAS32_M1, LOWBIAS32_M2
 from .carving import SkyPatchRaySet
 
 # The most samples over all the targets of a run; a finer spacing is coarsened.
@@ -57,11 +58,11 @@ _MAX_COARSEN_STEPS = 500
 # The multiplier by which a spacing is coarsened once the first, proportional step still leaves too many samples.
 _COARSEN_STEP = 1.05
 
-# The lowbias32 hash (C. Wellons), as in warp_kernels, and the constants that mix the two indices into it.
-_HASH_M1 = 0x7FEB352D
-_HASH_M2 = 0x846CA68B
+# Mixed into the hash: the first with the number of the test point, the second
+# to make a second value from the first.
 _POINT_MULTIPLIER = 0x9E3779B9
 _SECOND_VALUE_XOR = 0x85EBCA6B
+# Keeps the low 32 bits of a number.
 _MASK_32 = 0xFFFFFFFF
 
 
@@ -180,9 +181,9 @@ def _lowbias32(x: torch.Tensor) -> torch.Tensor:
     A product of two 32-bit values may wrap around int64, which leaves its low 32 bits right, and only those are kept.
     """
     x = x ^ (x >> 16)
-    x = (x * _HASH_M1) & _MASK_32
+    x = (x * LOWBIAS32_M1) & _MASK_32
     x = x ^ (x >> 15)
-    x = (x * _HASH_M2) & _MASK_32
+    x = (x * LOWBIAS32_M2) & _MASK_32
     return x ^ (x >> 16)
 
 

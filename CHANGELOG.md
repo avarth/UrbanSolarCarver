@@ -257,6 +257,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Solar heating weighted by the typical building: fresh air on a schedule.** Each degree-hour outside the comfort band was
+  multiplied by the mean heat loss of the year. A room without fresh air at night loses less heat then, so the benefit of some
+  hours came out above 1 and was cut off: up to 1.05 in the four example offices, and 1.50 for a room with 4 air changes per
+  hour in working hours. Each degree-hour now counts with the heat loss of its own hour, and no value there is above 0.97. With
+  the weather of Golden, the benefit of the year's sun is 1.1 to 1.6 % lower in the example offices and at most 0.1 % lower in
+  the apartments. The harm is 8 % higher in the offices and 4 to 5 % in the apartments. Rooms with constant fresh air do not
+  change. Weights calculated before are out of date, and the next analysis calculates them again.
+- **Typical building: values that the calculation cannot use are refused by name.** `volume` 0, `u_opaque` 0 and
+  `area_opaque` 0 stopped `usc simulate-weights` with a division by zero. A `heat_recovery` above 1 was accepted, and so was
+  full heat recovery without infiltration, also in the app.
+- **Compile messages that promised a second attempt.** After a failed compilation of the kernels the app now says that runs
+  fail and that a restart tries again. `usc warmup` and the setup give the reason if the kernels are not ready.
 - **Solar heating weighted by the typical building: the sun of late December counts fully.** The calculation stopped on 31
   December and left out the heat that the building still held for January. The benefit of the last days was too low: 0.2 in
   place of 0.95 to 1.0 on 31 December in the eight example buildings, with the weather of Golden. The solar gain of the whole

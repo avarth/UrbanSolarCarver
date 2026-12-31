@@ -34,7 +34,10 @@ class OpaqueHeatLossError(ValueError):
 
 
 class NoAirChangeError(ValueError):
-    """Error for a room without fresh air and infiltration in some hour."""
+    """Error for a room whose air change takes no heat out in some hour.
+
+    Either there is no air change, or all of its heat is recovered.
+    """
 
 
 HOURS = 8760
@@ -134,13 +137,11 @@ class ZoneParams:
         floor_area : float
             Floor area in m².
         volume : float
-            Air volume in m³.
+            Air volume in m³, above 0.
         u_opaque : float
-            U-value of the opaque parts in W/(m²K). Must be above 0, which is
-            not checked.
+            U-value of the opaque parts in W/(m²K), above 0.
         area_opaque : float
-            Area of the opaque parts in m². Must be above 0, which is not
-            checked.
+            Area of the opaque parts in m², above 0.
         u_window : float
             U-value of the windows in W/(m²K).
         area_window : float
@@ -150,8 +151,8 @@ class ZoneParams:
         ach_infiltration : float
             Infiltration in air changes per hour, the same in every hour.
         heat_recovery : float, optional
-            Share of the heat recovered from the fresh air, 0 to 1. The range is
-            not checked. If the infiltration is 0, it must be below 1.
+            Share of the heat recovered from the fresh air, 0 to 1. If the
+            infiltration is 0, it must be below 1.
         mass_class : str, optional
             A key of `MASS_CLASSES`. If neither this nor `mass_capacity_kj_m2k`
             is given, "medium".
@@ -171,10 +172,11 @@ class ZoneParams:
         OpaqueHeatLossError
             If the opaque conductance is not below `h_tr_ms`.
         NoAirChangeError
-            If the total air change is not above 0 in some hour.
+            If `h_ve` is not above 0 in some hour.
         ValueError
-            If the mass class is unknown, the capacity is not above 0, both are
-            given, or `ach_vent` has another number of values.
+            If `volume`, `u_opaque`, `area_opaque` or `heat_recovery` is out of
+            range. If the mass class is unknown, the capacity is not above 0, or
+            both are given. If `ach_vent` has another number of values.
 
         Notes
         -----
@@ -195,6 +197,11 @@ class ZoneParams:
 
         The formula of h_tr_em is that of ISO 13790, 12.2.2.
         """
+        for name, value in (("volume", volume), ("u_opaque", u_opaque), ("area_opaque", area_opaque)):
+            if not value > 0:
+                raise ValueError(f"{name} must be above 0, got {value!r}")
+        if not 0.0 <= heat_recovery <= 1.0:
+            raise ValueError(f"heat_recovery must be from 0 to 1, got {heat_recovery!r}")
         if mass_capacity_kj_m2k is not None:
             if mass_class is not None:
                 raise ValueError("give either mass_class or "
@@ -245,6 +252,9 @@ class ZoneParams:
         else:
             raise ValueError(f"ach_vent must be a single value or {HOURS} "
                              f"hourly values, got shape {vent.shape}")
+        if np.any(h_ve <= 0):
+            raise NoAirChangeError("The air change must take some heat out of the room in every hour: "
+                                   "with heat_recovery 1, ach_infiltration must be above 0")
         return cls(
             floor_area=floor_area,
             h_tr_em=h_tr_em,
@@ -269,11 +279,11 @@ def window_conductance(volume: float, vent_ach: float) -> float:
     return 1200.0 * float(volume) * float(vent_ach) / 3600.0
 
 
-def loss_coefficient(p: ZoneParams) -> float:
-    """Return the heat loss of the room per degree, with closed windows, in W/K.
+def hourly_loss_coefficient(p: ZoneParams) -> np.ndarray:
+    """Return the heat loss per degree of each hour, with closed windows, in W/K.
 
     It is the sum of the conductances of the windows, the opaque parts and the
-    air change. If `h_ve` is hourly, its mean over the year counts.
+    air change. The shape is (8760,), also if `h_ve` is one value.
 
     Notes
     -----
@@ -282,7 +292,12 @@ def loss_coefficient(p: ZoneParams) -> float:
     `configs/archetype_example.yaml`.
     """
     h_tr_op = 1.0 / (1.0 / p.h_tr_em + 1.0 / p.h_tr_ms)
-    return float(p.h_tr_w + h_tr_op + np.mean(p.h_ve))
+    return np.broadcast_to(p.h_tr_w + h_tr_op + p.h_ve, (HOURS,))
+
+
+def loss_coefficient(p: ZoneParams) -> float:
+    """Return the mean of `hourly_loss_coefficient` over the year, in W/K."""
+    return float(np.mean(hourly_loss_coefficient(p)))
 
 
 _SHOEBOX_KEYS = frozenset({"width", "length", "height"})
@@ -343,7 +358,8 @@ def expand_shoebox(archetype: dict) -> dict:
         If a size or the U-value of an exposed roof or floor is missing, if keys
         contradict each other, or if the box is mixed with keys for areas. Also
         if another value is not valid. The range of `g_value` is not checked,
-        and neither is `u_opaque`.
+        and neither is that of `u_opaque`, which `ZoneParams.from_archetype`
+        checks.
 
     Notes
     -----

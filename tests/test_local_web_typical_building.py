@@ -252,6 +252,7 @@ def test_the_weekday_of_the_first_day_comes_from_the_weather_file(tmp_path):
     (DEFAULT, {"u_floor": "0.4"}, "u_floor"),
     (DEFAULT, {"ach_infiltration": -1.0}, "ach_infiltration"),         # Air
     (DEFAULT, {"ach_infiltration": 0.0}, "ach_infiltration"),          # no air change at night
+    (DEFAULT, {"schedule": "always", "heat_recovery": 1.0, "ach_infiltration": 0.0}, "ach_infiltration"),   # no heat leaves with the air
 ])
 def test_a_bad_value_is_refused_at_its_field(values, changes, field):
     with pytest.raises(ConfigError) as refused:
@@ -271,7 +272,8 @@ def test_the_messages_name_what_to_give():
     assert messages(roof_exposed="yes") == ["Give true or false."]
     assert messages(wwr_ne=0.95) == ["Give a number from 0 to 0.9."]
     assert messages(ach_infiltration=0.0) == [
-        "Some hours have no air change (no fresh air and no infiltration): give the infiltration a value above 0."]
+        "In some hours the outdoor air takes no heat out of the room (no air change, or full heat recovery): "
+        "give the infiltration a value above 0."]
 
 
 def test_a_missing_or_unknown_value_is_refused():
@@ -708,11 +710,13 @@ def test_a_building_stored_before_the_window_opening_calculates_with_its_default
 
 # weights_key(DEFAULT, BUNDLED_EPW) while the calculation stopped on 31 December, without the heat that January gets
 KEY_OF_THE_FIRST_REVISION = "4e26011b9ddf9cf0846127ceb894eedbfcc7b7dd34a8735678af31519d69d3cd"
-KEY_NOW = "74d370282e0991d0f4f72b9516688898cfb96f765a86fc2cda453c66431f9d61"
+# and while every degree-hour counted with the mean heat loss of the year
+KEY_OF_THE_SECOND_REVISION = "74d370282e0991d0f4f72b9516688898cfb96f765a86fc2cda453c66431f9d61"
+KEY_NOW = "ac54a4398e4047dc7b0bd3221b464a707dc1837006c6560630f77972932e498f"
 
 
-def test_weights_calculated_before_the_december_fix_are_out_of_date():
-    assert typical_building.weights_key(DEFAULT, BUNDLED_EPW) != KEY_OF_THE_FIRST_REVISION
+def test_weights_of_an_earlier_calculation_are_out_of_date():
+    assert typical_building.weights_key(DEFAULT, BUNDLED_EPW) not in (KEY_OF_THE_FIRST_REVISION, KEY_OF_THE_SECOND_REVISION)
 
 
 def test_the_key_stays_the_same_until_the_calculation_changes():

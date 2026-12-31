@@ -52,7 +52,7 @@ from typing import Tuple
 import numpy as np
 
 from ..settings.archetype_defaults import FREE_RUNNING_DEFAULTS
-from .room_properties import H_MS, HOURS, ZoneParams, loss_coefficient
+from .room_properties import H_MS, HOURS, ZoneParams, hourly_loss_coefficient
 
 log = logging.getLogger(__name__)
 
@@ -504,11 +504,9 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
     Returns
     -------
     under, over : numpy.ndarray
-        Degree-hours of each row below and above the comfort band, in K·h. In
-        the changed rows they include the effect of the change after 31
-        December.
-    below, above : numpy.ndarray
-        Hours of each row below and above the comfort band.
+        Degree-hours of each row below and above the comfort band, each times
+        the `hourly_loss_coefficient` of its hour, in Wh. In the changed rows
+        they include the effect of the change after 31 December.
     series_air, series_tm, series_share : numpy.ndarray or None
         Hourly series of row 0, as in `FreeRunningResult`.
 
@@ -527,7 +525,7 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
     n = 1 if deltas is None else 1 + 2 * HOURS
     t_m = np.full(n, float(t_m_init))
     under, over = np.zeros(n), np.zeros(n)
-    below, above = np.zeros(n, dtype=np.int64), np.zeros(n, dtype=np.int64)
+    loss = hourly_loss_coefficient(p)
     series_air = np.empty(HOURS) if record_series else None
     series_tm = np.empty(HOURS) if record_series else None
     series_share = np.empty(HOURS) if record_series else None
@@ -546,12 +544,12 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
                          np.clip((t_closed - vent_above) / np.where(cools, drop, 1.0), 0.0, 1.0), 0.0)
         t_air = t_closed - share * drop
         t_m_next = tm_closed - share * (tm_closed - tm_open)
-        return t_m_next, np.maximum(low - t_air, 0.0), np.maximum(t_air - high, 0.0), t_air, share
+        return t_m_next, loss[h] * np.maximum(low - t_air, 0.0), loss[h] * np.maximum(t_air - high, 0.0), t_air, share
 
     for h in range(HOURS):
         if progress is not None and h and h % _PROGRESS_HOURS == 0:
             progress(h / HOURS)
-        k = _rows_started(h, n, (t_m, under, over, below, above))
+        k = _rows_started(h, n, (t_m, under, over))
         phi_sol = np.full(k, float(phi_sol_base[h]))
         if deltas is not None:
             phi_sol[1 + 2 * h] += deltas
@@ -559,8 +557,6 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
         t_m[:k], colder, warmer, t_air, share = hour(h, t_m[:k], phi_sol)
         under[:k] += colder
         over[:k] += warmer
-        below[:k] += t_air < low
-        above[:k] += t_air > high
         if record_series:
             series_air[h], series_tm[h], series_share[h] = t_air[0], t_m[0], share[0]
 
@@ -570,7 +566,15 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
         over += warmer
     if progress is not None:
         progress(1.0)
-    return under, over, below, above, series_air, series_tm, series_share
+    return under, over, series_air, series_tm, series_share
+
+
+def _free_running_result(p, t_air, t_m, window_share) -> FreeRunningResult:
+    """Return a simulated year with its hours and degree-hours outside the band."""
+    colder, warmer = p.t_set_heating - t_air, t_air - p.t_set_cooling
+    return FreeRunningResult(underheating_kh=float(colder[colder > 0].sum()), overheating_kh=float(warmer[warmer > 0].sum()),
+                             hours_below=int((colder > 0).sum()), hours_above=int((warmer > 0).sum()),
+                             t_air=t_air, t_m=t_m, window_share=window_share)
 
 
 def _hourly_arrays(t_out, phi_int, phi_sol):
@@ -632,10 +636,8 @@ def simulate_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float 
     t_out, phi_int, phi_sol = _hourly_arrays(t_out, phi_int, phi_sol)
     if t_m_init is None:
         t_m_init = _periodic_start(p, t_out, phi_int, phi_sol, h_open, vent_above)
-    under, over, below, above, s_air, s_tm, s_share = _march_free(
-        p, t_out, phi_int, phi_sol, h_open, vent_above, t_m_init=t_m_init, record_series=True)
-    return FreeRunningResult(underheating_kh=float(under[0]), overheating_kh=float(over[0]), hours_below=int(below[0]),
-                             hours_above=int(above[0]), t_air=s_air, t_m=s_tm, window_share=s_share)
+    _, _, *series = _march_free(p, t_out, phi_int, phi_sol, h_open, vent_above, t_m_init=t_m_init, record_series=True)
+    return _free_running_result(p, *series)
 
 
 def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float = 0.0,
@@ -644,8 +646,9 @@ def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float
     """Return the benefit and harm of the sun for a free-running room.
 
     Each value is the derivative of the annual degree-hours outside the comfort
-    band with respect to the solar gain of one hour, by central differences. It
-    is multiplied by the heat loss coefficient to become a share of the gain.
+    band with respect to the solar gain of one hour, by central differences. The
+    degree-hours are multiplied by the heat loss coefficient of their hour, so
+    that the value is a share of the gain.
 
     Parameters
     ----------
@@ -669,21 +672,22 @@ def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float
 
     Notes
     -----
-    With H the `loss_coefficient` in W/K, and under and over the annual
-    degree-hours below and above the band in K·h:
+    With H[h] the `hourly_loss_coefficient` in W/K, and cold[h] and hot[h] the
+    kelvins below and above the band in the hour h:
 
-        benefit[t] = H * (under(-eps) - under(+eps)) / (2 * eps)
-        harm[t]    = H * (over(+eps) - over(-eps)) / (2 * eps)
+        under = sum over h of H[h] * cold[h]
+        over  = sum over h of H[h] * hot[h]
+        benefit[t] = (under(-eps) - under(+eps)) / (2 * eps)
+        harm[t]    = (over(+eps) - over(-eps)) / (2 * eps)
 
     If a room below the band loses H watts per degree, 1 Wh that all goes into
     warming it removes 1 / H degree-hours. This counts as 1. The sun warms the
     surfaces and the mass first, and part of its heat leaves without warming the
     air. The largest benefit is 0.93 for `configs/archetype_example.yaml`.
 
-    If the air change follows a schedule, H is a mean over the year, and a value
-    can be above 1 before it is clipped. For the same room with fresh air only
-    from 8:00 to 18:00 on weekdays, the largest is 1.06 at 0.8 air changes per
-    hour and 1.50 at 4.
+    H changes from hour to hour if the fresh air follows a schedule. At night
+    without fresh air the room loses less heat per degree, so 1 Wh removes more
+    degree-hours, and each of them counts less.
 
     The slope of the degree-hours jumps where the air crosses a limit of the
     band. The step of 10 W averages over such jumps.
@@ -705,14 +709,11 @@ def _free_running_weights(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float,
     t_out, phi_int, phi_sol = _hourly_arrays(t_out, phi_int, phi_sol)
     if t_m_init is None:
         t_m_init = _periodic_start(p, t_out, phi_int, phi_sol, h_open, vent_above)
-    under, over, below, above, s_air, s_tm, s_share = _march_free(
-        p, t_out, phi_int, phi_sol, h_open, vent_above, deltas=float(eps), t_m_init=t_m_init, record_series=True,
-        progress=progress)
-    base = FreeRunningResult(underheating_kh=float(under[0]), overheating_kh=float(over[0]), hours_below=int(below[0]),
-                             hours_above=int(above[0]), t_air=s_air, t_m=s_tm, window_share=s_share)
-    scale = loss_coefficient(p) / (2.0 * eps)
-    benefit = (under[2::2] - under[1::2]) * scale
-    harm = (over[1::2] - over[2::2]) * scale
+    under, over, *series = _march_free(p, t_out, phi_int, phi_sol, h_open, vent_above, deltas=float(eps), t_m_init=t_m_init,
+                                       record_series=True, progress=progress)
+    base = _free_running_result(p, *series)
+    benefit = (under[2::2] - under[1::2]) / (2.0 * eps)
+    harm = (over[1::2] - over[2::2]) / (2.0 * eps)
     tol = 0.02
     for name, arr in (("benefit", benefit), ("harm", harm)):
         low, high = float(arr.min()), float(arr.max())

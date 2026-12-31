@@ -115,7 +115,7 @@ layers = [
   "geometry | rays | sun_and_sky | typical_room",
   "session | check_files",
   "settings",
-  "run_context : errors : compute_device : package_version",
+  "run_context : errors : compute_device : package_version : hash_constants",
 ]
 
 [[tool.importlinter.contracts]]

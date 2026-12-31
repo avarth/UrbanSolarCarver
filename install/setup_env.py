@@ -568,19 +568,17 @@ def verify_and_warm_up(vpy: Path) -> None:
         print((r.stdout + r.stderr).strip())
 
     # ── 7. Precompile Warp kernels ──
-    # Warp JIT-compiles kernels on first use (~3-10 s, once per machine,
+    # Warp JIT-compiles kernels on first use (up to half a minute, once per machine,
     # cached on disk). Doing it now, while the user already expects the
     # installer to take time, means the first carving run reflects real
     # compute time instead of compilation.
     log("Precompiling Warp compute kernels (one-time, cached)...")
-    r = run([str(vpy), "-c",
-             "from urbansolarcarver.rays.warp_kernels import warmup_kernels; "
-             "print('warm' if warmup_kernels() else 'skipped')"],
-            capture=True, check=False)
-    if r.returncode == 0 and "warm" in r.stdout:
+    r = run([str(vpy), "-m", "urbansolarcarver.carver_cli", "warmup"], capture=True, check=False)
+    if r.returncode == 0:
         log("Warp kernels compiled and cached", "ok")
     else:
-        log("Kernel precompilation skipped; kernels will compile on first run", "warn")
+        log("The Warp kernels could not be compiled. Runs will fail if the first run cannot compile them either.", "warn")
+        print((r.stdout + r.stderr).strip())
 
 
 # ── Main ───────────────────────────────────────────────────────────────

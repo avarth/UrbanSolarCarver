@@ -48,7 +48,7 @@ layer above. The layers, top first:
 | 7. Parts of the engine | `geometry/` (meshes, outlines, test points, floor plates, sites), `rays/` (voxels, rays and kernels, context, sky obstacles), `sun_and_sky/` (the sun, the sky patches, the cold period) and `typical_room/` (the typical building: its room, the simulated year, the sun through its windows and the weights file). None of the four uses another |
 | 8. Engine basics | `session` (the values kept between runs) and `check_files` (the files of a Simulate study) |
 | 9. Settings | `settings/`: config models and loading, the mode registry, the weather file reader |
-| 10. Basics | `errors`, `run_context`, `compute_device`, `package_version` |
+| 10. Basics | `errors`, `run_context`, `compute_device`, `package_version`, `hash_constants` |
 
 The exact list of modules in each layer is the `[tool.importlinter]` section of `pyproject.toml`. A second rule there
 keeps the settings modules free of torch, Warp and the web server, so the CLI and the service can read configs without

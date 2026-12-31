@@ -1,6 +1,6 @@
 """Background preparation of the compute device, started when ``usc ui`` starts.
 
-Warp compiles its kernels on first use, which takes seconds. ``GpuWarmUp`` does that on a daemon thread
+Warp compiles its kernels on first use, which can take half a minute. ``GpuWarmUp`` does that on a daemon thread
 while the person opens a project and adds files, and reports how far it has come. Nothing in the service
 waits for it: a run started before it ends only pays the compile time itself.
 Importing this module does not import torch or Warp; the warm-up thread does.
@@ -32,8 +32,8 @@ def prepare_compute_device(device: str) -> str | None:
     resolved_device = resolve_compute_device(device)
     require_dda_backend(resolved_device)    # raises WarpBackendUnavailableError with the reason and the repair
     if not warmup_kernels(resolved_device):
-        raise RuntimeError(f"The Warp kernels could not be compiled for device '{resolved_device}' ahead of time; "
-                           "they will compile when the first run needs them.")
+        raise RuntimeError(f"The Warp kernels could not be compiled for device '{resolved_device}', so runs will fail. "
+                           "Restart the app to try again. The reason is in the window in which the app was started.")
     return torch.cuda.get_device_name(resolved_device) if resolved_device.type == "cuda" else None
 
 
