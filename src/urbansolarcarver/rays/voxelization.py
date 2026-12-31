@@ -1,29 +1,14 @@
-"""
-UrbanSolarCarver: voxelization
+"""Turn the maximum volume into a grid of voxels.
 
-Rasterizes the maximum volume into a padded cubic occupancy grid. Used by
-preprocessing.
+`voxelize` takes the settings of a run and calls `voxelize_mesh`, which makes
+the grid. `voxelize_solid_warp` finds the voxels inside a mesh with NVIDIA Warp.
 
-Pipeline entry point
---------------------
-voxelize(envelope_mesh, settings, device=None)
-    voxelize_mesh with the preprocessing settings; raises on an empty grid.
-
-Public API
-----------
-voxelize_mesh(mesh, voxel_size=1.0, margin_frac=0.2, device=None)
-    Rasterize a watertight mesh into a padded cubic occupancy grid. The
-    result is cached in the active CarverSession under a key made of the
-    mesh arrays, voxel size, margin and device (_voxelize_cache_key).
-
-voxelize_solid_warp(vertices, faces, grid_origin, voxel_size, resolution, device)
-    The Warp parity voxelizer voxelize_mesh uses (kernel in warp_kernels);
-    None when Warp cannot run on the device.
-
-Data types and units
---------------------
-- Voxel grids: torch.Tensor, shape (D, D, D), uint8/bool, 1 = inside.
-- voxel_size is in world units.
+Conventions
+-----------
+Lengths are in metres, and the grid is in the frame of the mesh. The grid is a
+cube with res voxels per axis, indexed as [x, y, z], and 1 means occupied. Along
+each axis, voxel i begins at origin + i * voxel_size and its centre is at
+origin + (i + 0.5) * voxel_size.
 """
 
 import logging
@@ -49,32 +34,27 @@ _log = logging.getLogger(__name__)
 
 
 def voxelize(envelope_mesh, settings: PreprocessingSettings, device: torch.device | None = None):
-    """
-    Rasterize the envelope into a padded cubic voxel grid.
+    """Return the maximum volume as a cube of voxels with empty space around it.
 
     Parameters
     ----------
     envelope_mesh : trimesh.Trimesh
+        The maximum volume, a closed mesh.
     settings : PreprocessingSettings
-        Supplies ``voxel_size`` and ``margin_frac``.
-    device : torch.device or None
-        Device for the returned grid; None picks CUDA when available.
+        Gives `voxel_size` and `margin_frac`.
+    device : torch.device, optional
+        Device of the grid. None means CUDA if it is available, and the CPU
+        otherwise.
 
     Returns
     -------
-    voxel_grid : torch.Tensor (D, D, D), uint8
-        1 indicates inside/filled.
-    grid_origin : np.ndarray(3,)
-        World-space min corner for index (0,0,0).
-    grid_extent : float
-        Physical cube size (meters).
-    grid_resolution : int
-        Number of voxels per side (D).
+    tuple
+        As from `voxelize_mesh`.
 
     Raises
     ------
     InputError
-        If voxelization returns an empty grid.
+        If no voxel is occupied. The errors of `voxelize_mesh` are passed on.
     """
     voxel_grid, grid_origin, grid_extent, grid_resolution = voxelize_mesh(
         envelope_mesh,
@@ -90,12 +70,11 @@ def voxelize(envelope_mesh, settings: PreprocessingSettings, device: torch.devic
 
 
 def _voxelize_cache_key(args, kwargs) -> str:
-    """Cache key for voxelize_mesh: SHA-1 of the vertex and face arrays, plus
-    voxel_size, margin_frac and device.
+    """Return the key under which the session cache stores a grid.
 
-    The raw arrays are hashed instead of trimesh's mesh identifier because
-    that identifier is rotation-invariant: rotated copies of a mesh would
-    share a key but need different grids.
+    It is a hash of the vertices and faces, with the voxel size, the margin and
+    the device. The identifier of trimesh cannot be used, because a mesh keeps
+    it when it is rotated.
     """
     import hashlib
     mesh = args[0]
@@ -111,84 +90,77 @@ def voxelize_mesh(
     margin_frac: float = 0.2,
     device: torch.device = None
 ) -> Tuple[torch.Tensor, np.ndarray, float, int]:
-    """
-    Rasterize a watertight mesh into a padded binary voxel grid.
+    """Return a closed mesh as a cube of voxels with empty space around it.
+
+    Solid voxelization: a voxel is occupied if its centre is inside the mesh. It
+    is also occupied if a line through its centre along x, y or z meets the
+    surface within the voxel. Cavities that are closed on all sides are filled.
+    If trimesh is used instead of Warp, the voxels at the surface can differ.
+
+    If a session is active, its cache keeps the result. This needs the mesh as
+    the first argument without its name, and `voxel_size` and `margin_frac` with
+    their names.
 
     Parameters
     ----------
     mesh : trimesh.Trimesh
-    voxel_size : float
-        Edge length of one voxel in world units.
-    margin_frac : float
-        Padding on each side as a fraction of the longest side of the mesh's
-        axis-aligned bounding box.
-    device : torch.device or None
-        Device for the returned tensor and for the Warp voxelizer; None
-        picks CUDA when available, else CPU.
+        Should be closed. With an open mesh, the grid can be wrong. This gives
+        no error, and the log only says `watertight=False`.
+    voxel_size : float, default 1.0
+        Edge length of a voxel.
+    margin_frac : float, default 0.2
+        Least empty space on each side, as a share of the longest side of the
+        bounding box, rounded up to whole voxels. With 0, a closed cavity can
+        stay empty.
+    device : torch.device, optional
+        Device of the grid. None means CUDA if it is available, and the CPU
+        otherwise.
 
     Returns
     -------
-    voxels : (D, D, D) uint8 torch.Tensor
-        1 where inside/filled, 0 otherwise.
-    origin : (3,) np.ndarray
-        World-space min corner of the grid.
+    voxels : (res, res, res) uint8 tensor
+        1 where occupied. The cache can return the same tensor again, so do not
+        change it.
+    origin : (3,) array
+        Lower corner of the grid.
     grid_extent : float
-        Side length of the cubic domain in world units (D * voxel_size).
+        Edge length of the grid.
     resolution : int
-        Number of voxels per side (D).
+        Voxels per axis.
 
     Raises
     ------
     ValueError
-        If voxel_size <= 0, margin_frac < 0, or the grid would have more
-        than ``grid_planning.MAX_GRID_VOXELS`` voxels (checked before
-        anything is allocated).
+        If `voxel_size` is not above 0 or `margin_frac` is negative.
+    ConfigError
+        If the grid would have more than `MAX_GRID_VOXELS` voxels.
     RuntimeError
-        If the Warp voxelizer fails (for example out of memory), or the
-        trimesh voxelization fails.
-
-    Notes
-    -----
-    - Uses the Warp parity voxelizer (``voxelize_solid_warp`` below,
-      on CUDA or the Warp CPU device); only when Warp cannot run on
-      *device* does it use trimesh voxelization plus fill.  Sealed interior
-      cavities are then filled with scipy's binary_fill_holes.
-    - The grid is axis-aligned and cubic; the lower corner of the mesh bounding
-      box lies on a voxel corner (grid_planning.plan_voxel_grid).
-    - Results are cached per session (see `_voxelize_cache_key`).
+        If the device is not available or the voxelization fails. Trimesh is
+        used only if Warp cannot run on the device, not after an error of Warp.
     """
-
     device = resolve_compute_device(device)
 
-    # Size the grid and check it against the budget before anything is
-    # allocated (the Warp voxelizer alone needs 8 bytes per voxel).
+    # Check the size of the grid before any memory is used for it.
     plan = plan_voxel_grid(mesh.bounds, voxel_size, margin_frac)
     check_voxel_grid_budget(plan)
     resolution, grid_extent, origin = plan.resolution, plan.extent, plan.origin
 
-    # --- Rasterize: Warp parity voxelizer (CUDA or Warp CPU), or the
-    # trimesh rasterize-and-fill path when Warp cannot run on *device*.
-    # The Warp kernel casts one ray per grid column along each axis and
-    # marks a voxel inside when at least 2 of the 3 parities agree.  It is
-    # much faster than trimesh's CPU rasterizer and does not need the fill
-    # fallbacks used below.  A Warp run that fails (out of memory, a driver
-    # error) raises instead of switching to trimesh: trimesh classifies
-    # boundary voxels differently, and the session cache would keep that
-    # other grid for this geometry.
+    # An error of Warp is not caught here. Trimesh gives a different grid at the
+    # surface, and the session cache would then keep that grid.
     grid_np = voxelize_solid_warp(
         mesh.vertices, mesh.faces, origin, voxel_size, resolution, device
     )
 
     if grid_np is None:
-        # Voxelize with trimesh.  The default 'subdivide' method produces
-        # surface-only voxels; we then fill the interior.
         try:
+            # This gives only the voxels at the surface. The inside is filled
+            # below.
             vox = mesh.voxelized(pitch=voxel_size)
 
-            # Try trimesh's orthographic fill first: it fills a voxel when
-            # the surface blocks it in all 6 axis directions, so it tolerates
-            # small gaps in the surface shell (binary_fill_holes does not).
             try:
+                # This fills a voxel if there are surface voxels on both sides
+                # of it along all three axes. Unlike the default fill, it
+                # tolerates small gaps in the surface.
                 vox = vox.fill(method='orthographic')
             except Exception as exc:
                 _log.warning("Orthographic fill failed (%s), trying default fill", exc)
@@ -197,19 +169,15 @@ def voxelize_mesh(
                 except Exception as exc2:
                     _log.warning("Default fill also failed (%s), proceeding with surface-only voxels", exc2)
 
-            raw_grid = vox.matrix  # (Dx, Dy, Dz) bool, tightly cropped to mesh AABB
+            raw_grid = vox.matrix
 
-            # Embed the cropped grid into the padded cubic grid.
-            # trimesh's transform maps voxel indices to voxel CENTERS, so
-            # vox.transform[:3, 3] is the center of trimesh voxel (0,0,0).
-            # Our voxel m has center origin + (m + 0.5) * voxel_size; solve
-            # for m to align the two lattices.  (Treating the transform as
-            # a corner would bias the embed by half a voxel.)
+            # Trimesh gives the centre of its first voxel. Voxel m of this grid
+            # has its centre at origin + (m + 0.5) * voxel_size, which is solved
+            # for m.
             vox_center0 = np.asarray(vox.transform[:3, 3])
             offset = np.round((vox_center0 - origin) / voxel_size - 0.5).astype(int)
 
             grid_np = np.zeros((resolution, resolution, resolution), dtype=bool)
-            # Clip insertion to valid bounds
             src_start = np.maximum(-offset, 0)
             dst_start = np.maximum(offset, 0)
             src_end = np.minimum(np.array(raw_grid.shape), np.array(grid_np.shape) - offset)
@@ -221,18 +189,16 @@ def voxelize_mesh(
         except Exception as e:
             raise RuntimeError(f"voxelize_mesh: trimesh voxelization failed: {e}")
 
-    # --- Cavity fill: skip when the grid has no sealed interior voids ---
-    # If all empty voxels form a single connected component (6-connectivity),
-    # that component is the exterior, there are no sealed cavities, and
-    # binary_fill_holes would change nothing.  Labelling is much cheaper
-    # than running the full fill.
     surface_count = int(grid_np.sum())
     if surface_count == 0:
         filled = grid_np
     else:
         empty_space = ~grid_np
-        # 6-connectivity: cavities must be fully enclosed (not diagonally
-        # connected to the exterior) to count as interior voids.
+        # With a margin, there is always empty space around the mesh. If all
+        # empty voxels are connected, they are that space, and there is no
+        # closed cavity. Finding that out is faster than the fill. Voxels are
+        # connected if they share a face, so a gap along an edge does not open a
+        # cavity.
         _, num_empty_components = ndi.label(empty_space)
         if num_empty_components <= 1:
             _log.debug(
@@ -272,35 +238,46 @@ def voxelize_solid_warp(
     span_min: "np.ndarray | None" = None,
     span_max: "np.ndarray | None" = None,
 ) -> "np.ndarray | None":
-    """Solid-voxelize a triangle mesh by parity ray casting along x, y and z
-    against a Warp BVH (bounding volume hierarchy).
+    """Return which voxels are inside a closed mesh.
 
-    A voxel is occupied when at least 2 of the 3 axis parity tests find its
-    centre inside (a majority vote, so one axis confused by a small hole or
-    a grazing ray does not decide the result; trimesh's orthographic fill
-    uses the same idea), or when the mesh surface passes through it.  Runs
-    on CUDA or the Warp CPU device; voxelization.py uses trimesh's slower
-    rasterize-and-fill only when this returns None, and lets anything it
-    raises propagate.
+    Uses the parity rule: a ray from outside a closed body is inside it after an
+    odd number of crossings with its surface. Each voxel centre is tested along
+    x, y and z and is inside if at least two of the three agree. One ray that is
+    misled by a small hole or an edge therefore does not decide.
 
-    With *centre_only* the surface-through rule is left out: a voxel is
-    occupied only when its centre is inside (the context rule).  *span_min*
-    and *span_max* (same frame as *grid_origin*) move the start and end of
-    the per-axis rays out to them where they lie beyond the grid, so a mesh
-    larger than the grid keeps a correct parity inside it; votes are still
-    written only for cells of the grid.  The defaults give the maximum
-    volume's voxelization unchanged.
+    Parameters
+    ----------
+    vertices : (n, 3) array
+    faces : (m, 3) int array
+    grid_origin : (3,) array
+        Lower corner of the grid.
+    voxel_size : float
+    resolution : int
+        Voxels per axis.
+    device : torch.device
+    centre_only : bool, default False
+        True for only the voxels whose centre is inside. False adds the voxels
+        in which one of the rays meets the surface.
+    span_min, span_max : (3,) arrays, optional
+        Lower and upper corner of the mesh, if it reaches out of the grid. With
+        them, the rays start and end outside the mesh, which the parity rule
+        needs. None means that the mesh lies inside the grid. Use them with
+        `centre_only`, because each crossing outside the grid would otherwise
+        add a voxel at its border.
 
     Returns
     -------
-    np.ndarray | None
-        (resolution, resolution, resolution) bool occupancy array, or None
-        when the Warp backend is unavailable on *device*.
+    (res, res, res) bool array or None
+        None if Warp cannot run on the device.
 
     Raises
     ------
     ValueError
         If the mesh has no vertices or no faces.
+
+    Notes
+    -----
+    At most 256 crossings per ray are followed.
     """
     if not dda_backend_available(device):
         return None

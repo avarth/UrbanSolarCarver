@@ -1,30 +1,42 @@
-"""
-UrbanSolarCarver Performance Measure Module
+"""Measure how much sun or sky still reaches the test points past a building.
 
-How much of what the check measures (daylight, solar energy, useful solar
-gains, cooling sky) reaches the test points of a weighted criterion through
-a voxel occupancy. :func:`build_performance_measure` makes a
-:class:`PerformanceMeasure` from what preprocessing has at hand: the test
-points and their normals in the grid's local frame, the value the mode's
-check metric gives each Tregenza patch, the grid, the mass the skin rule
-reads, and which rays the context, the terrain and the band obstacles block.
-It needs no mesh afterwards, so thresholding can trace it on voxels alone:
-:meth:`PerformanceMeasure.open_weight` gives each point's weight through an
-occupancy, and :meth:`PerformanceMeasure.open_curve` the weight by the
-smallest bin crossed, which gives the performance at every candidate cutoff
-in one trace (as :meth:`view_measure.ViewMeasure.open_curve` does for views).
+The performance of a criterion is the share of the sun or sky on its test
+surfaces that remains when the building stands. It is found by tracing rays from
+the test points to the sky through the voxels of the building.
 
-The rays are the check's (:mod:`solar_check`): every test point toward every
-patch it faces, each ray times the cosine to its surface. The edge taper of
-the carving does not weigh or remove any of them.
+A measure also stores which rays the context, the terrain and the far obstacles
+block. It therefore needs no mesh, and the thresholding stage can use it for any
+set of voxels.
 
-Core Functions
---------------
-1. performance_patch_values(mode, settings, patch_weights) -> (patch_values, scale, metric, unit)
-2. build_performance_measure(...) -> PerformanceMeasure
-3. PerformanceMeasure.save(path) / PerformanceMeasure.load(path)
-4. PerformanceMeasure.open_weight(occupancy, device) -> (points,)
-5. PerformanceMeasure.open_curve(bin_of_voxel, bin_count, device) -> (bin_count + 1,)
+The points, rays and weights are those of `solar_check` with the settings of the
+run. The carving can weigh them differently. For example, the setting
+`edge_taper` changes the weight of a test point there, but not here.
+
+Contents
+--------
+- `performance_patch_values` gives the value of each sky patch for a mode.
+- `build_performance_measure` makes a `PerformanceMeasure`.
+- `PerformanceMeasure.open_weight` measures one building.
+- `PerformanceMeasure.open_curve` measures the buildings of many cutoffs at
+  once.
+
+Conventions
+-----------
+Lengths are in metres. Coordinates are in the local frame of the grid. Shapes
+are given with P for test points and res for voxels per axis. There are 145 sky
+patches (Tregenza).
+
+Background
+----------
+A ray is open if nothing blocks it. The open weight of a test point is the sum
+over its open rays, where N is the number of rays to each patch and θ is the
+angle between the ray and the normal of the test surface:
+
+    open weight = sum of (value of the patch / N * cos θ)
+
+The performance is the sum of the open weights of all test points, divided by
+the same sum on the empty site. The empty site has no building, but it keeps the
+context, the terrain and the far obstacles.
 """
 
 from __future__ import annotations
@@ -47,23 +59,39 @@ from ..rays.warp_kernels import require_dda_backend
 
 @dataclass
 class PerformanceMeasure:
-    """What :meth:`open_weight` and :meth:`open_curve` need to measure a criterion's performance, without a mesh.
+    """Rays, weights and grid with which a criterion is measured.
 
-    ``metric`` is the check metric (a key of ``check_settings.CHECK_METRICS``)
-    and ``unit`` its unit; ``patch_values`` holds the metric's value per
-    Tregenza patch before the cosine, and ``scale`` turns a sum of weights
-    into the metric's unit. ``points`` and ``normals`` are all the test
-    points and their normals in the grid's local frame. ``skip_bits`` is the
-    ``np.packbits`` of the rays' skip mask, one entry per sub-ray (per ray
-    with ``rays_per_patch`` 1) in the order the rays are built in, 1 where it
-    is not traced (blocked, or facing away); None when nothing blocks any.
-    ``origin``, ``extent`` and ``resolution`` are the grid's minimum corner,
-    its cubic extent in metres and its voxels per side, and ``skin_bits`` the
-    ``np.packbits`` of the solid mass the skin rule reads, flat in the grid's
-    C order. ``open_empty`` is each point's open weight on an empty site, in
-    the same units as :meth:`open_weight` (times ``scale``: the metric).
+    Attributes
+    ----------
+    metric : str
+        Key in `CHECK_METRICS`, such as "sky_component".
+    unit : str
+        Unit of the metric.
+    patch_values : (145,) float64 array
+        Value of each sky patch for the metric, without the cosine of incidence.
+    scale : float
+        Factor from an open weight to the unit of the metric.
+    points, normals : (P, 3) float64 arrays
+        All test points and their normals.
+    skip_bits : uint8 array or None
+        1 for each ray that is not traced, because it is blocked or because the
+        test surface does not face it. Packed with `np.packbits`, in the order
+        of the rays from `_rays`, or of their sub-rays. None if nothing can
+        block a ray.
+    ray_length : float
+    rays_per_patch : int
+        1, or the number of sub-rays per patch.
+    origin : (3,) float64 array
+        Lower corner of the grid.
+    extent : float
+        Edge length of the grid.
+    resolution : int
+        Voxels per axis.
+    skin_bits : uint8 array
+        `skin_mass` of `build_performance_measure`, packed with `np.packbits`.
+    open_empty : (P,) float64 array or None
+        Open weight of each test point on the empty site.
     """
-
     metric: str
     unit: str
     patch_values: np.ndarray
@@ -80,7 +108,7 @@ class PerformanceMeasure:
     open_empty: "np.ndarray | None" = None
 
     def save(self, path) -> None:
-        """Write the measure to one ``.npz`` file at *path*, readable without pickle."""
+        """Write the measure to one compressed `.npz` file."""
         arrays = dict(
             metric=np.array(self.metric, dtype=str),
             unit=np.array(self.unit, dtype=str),
@@ -103,7 +131,7 @@ class PerformanceMeasure:
 
     @classmethod
     def load(cls, path) -> "PerformanceMeasure":
-        """Read a measure written by :meth:`save`."""
+        """Read a measure that `save` has written."""
         with np.load(Path(path), allow_pickle=False) as data:
             return cls(
                 metric=str(data["metric"]),
@@ -123,22 +151,29 @@ class PerformanceMeasure:
             )
 
     def open_weight(self, occupancy, device=None, progress: Callable[[float], None] | None = None) -> np.ndarray:
-        """The open weight of every test point through *occupancy*: (points,), float64.
+        """Return the open weight of each test point past a building.
 
-        A ray counts, with its patch's value times the cosine to its
-        surface, when nothing of the site blocks it and it reaches no
-        occupied voxel. *occupancy* is an (X, Y, Z) array or tensor on the
-        measure's grid, nonzero where occupied. Times ``scale``, the result
-        is the check metric at each point. *device* defaults to ``'auto'``.
+        Parameters
+        ----------
+        occupancy : (res, res, res) array or tensor
+            The building, nonzero where occupied.
+        device : torch.device or str, optional
+            None means CUDA if it is available, and the CPU otherwise.
+        progress : callable, optional
+            Called with the finished share of the work, from 0 to 1. None
+            reports to the active run.
 
-        *progress*, when given, is called with the share of the trace done,
-        from 0 to 1; without it the run context gets the progress.
+        Returns
+        -------
+        (P,) float64 array
+            Multiply it by `scale` for the unit of the metric. `solar_check`
+            traces meshes and not voxels, so its values can differ where the
+            building blocks.
 
         Raises
         ------
         ValueError
-            If *occupancy* does not have ``resolution ** 3`` cells, or the
-            skip bits do not match the measure's rays.
+            If `occupancy` has another number of voxels than the grid.
         """
         device = self._device_for(device, occupancy=occupancy)
         occupied = _flat_occupancy(occupancy, device)
@@ -152,24 +187,41 @@ class PerformanceMeasure:
                 surface_normals=rays.surface_normals, skin_occupancy=skin, sub_rays=rays.sub_rays,
                 incidence=rays.incidence, skip=skip)
 
-        # The buffer holds each point's open weight, then each point's blocked weight.
+        # The second half of the result is the blocked weight of each point.
         return self._trace_all(_trace, 2 * num_points, device, progress)[:num_points]
 
     def open_curve(self, bin_of_voxel, bin_count: int, device=None,
                    progress: Callable[[float], None] | None = None) -> np.ndarray:
-        """The weight of the rays, over all the test points, by the smallest bin they cross: (bin_count + 1,), float64.
+        """Return the weight of the rays by the smallest bin that they cross.
 
-        *bin_of_voxel* is an (X, Y, Z) integer grid; a voxel is occupied when
-        its bin is below *bin_count*. Entry ``b`` is the weight of the rays
-        whose smallest bin is ``b``, the last entry that of the rays that
-        cross no occupied voxel. So the open weight of the voxels whose bin
-        is at most ``j`` is the sum of the entries after ``j``. *device* and
-        *progress* are as in :meth:`open_weight`.
+        One pass over the rays gives the open weight for every cutoff that the
+        bins stand for.
+
+        Parameters
+        ----------
+        bin_of_voxel : (res, res, res) int array or tensor
+            Bin of each voxel, from 0. `bin_count` or more means an empty voxel.
+        bin_count : int
+            Number of bins.
+        device, progress
+            As in `open_weight`.
+
+        Returns
+        -------
+        (bin_count + 1,) float64 array
+            Sums over all test points. The last entry is for the rays that no
+            voxel blocks.
 
         Raises
         ------
         ValueError
-            As :meth:`open_weight`, for *bin_of_voxel* in place of the occupancy.
+            If `bin_of_voxel` has another number of voxels than the grid.
+
+        Notes
+        -----
+        A building of the voxels with a bin up to j blocks every ray whose
+        smallest bin is j or less. Its open weight is therefore the sum of the
+        entries after j.
         """
         device = self._device_for(device, bin_of_voxel=bin_of_voxel)
         bin_count = int(bin_count)
@@ -184,11 +236,18 @@ class PerformanceMeasure:
                 surface_normals=rays.surface_normals, skin_occupancy=skin, sub_rays=rays.sub_rays,
                 incidence=rays.incidence, skip=skip)
 
-        # The histogram, then the open weight of each point, which the tracer always writes.
+        # The tracer also writes the open weight of each test point, which is
+        # left out here.
         return self._trace_all(_trace, bin_count + 1 + len(self.points), device, progress)[:bin_count + 1]
 
     def _device_for(self, device, **grid) -> torch.device:
-        """The device to trace on; ValueError when the named *grid* does not have the measure's number of cells."""
+        """Return the device to trace on, after checking Warp and the grid.
+
+        Parameters
+        ----------
+        **grid
+            One grid, under the name that the error message gives it.
+        """
         device = resolve_compute_device(device)
         require_dda_backend(device)
         cells = int(self.resolution) ** 3
@@ -199,18 +258,18 @@ class PerformanceMeasure:
         return device
 
     def _grid(self) -> tuple:
-        """The grid arguments of the tracers: minimum corner, extent and resolution."""
+        """Return the lower corner, the edge length and the voxels per axis."""
         return tuple(float(v) for v in self.origin), float(self.extent), int(self.resolution)
 
     def _skin(self, device) -> torch.Tensor:
-        """The solid mass the skin rule reads, flat on *device*."""
+        """Return the solid mass before the carving, as a flat tensor."""
         return _flat_occupancy(np.unpackbits(self.skin_bits, count=int(self.resolution) ** 3), device)
 
     def _rays(self, device) -> SkyPatchRaySet:
-        """Every test point's rays toward the patches it faces, on *device*, with the metric's values and the cosine.
+        """Return the rays of all test points to the sky patches that they face.
 
-        They are chosen on the CPU whatever *device* is: rounding could keep
-        another ray on another device, and the skip bits go by the rays' order.
+        The rays are always chosen on the CPU. `skip_bits` depends on their
+        order, and another device could round differently and keep other rays.
         """
         origins, directions, patch_ids, point_ids, sub_rays = tregenza_rays(
             torch.device("cpu"), self.points, self.normals, self.rays_per_patch)
@@ -222,7 +281,15 @@ class PerformanceMeasure:
             incidence=True)
 
     def _trace_all(self, trace, size: int, device, progress) -> np.ndarray:
-        """The sums *trace* adds to a buffer of *size* entries over every ray (:func:`view_measure.trace_in_batches`)."""
+        """Return the sums that a tracing function adds up over all rays.
+
+        Parameters
+        ----------
+        trace : callable
+            Called for each batch, as `trace_in_batches` describes.
+        size : int
+            Number of sums.
+        """
         rays = self._rays(device)
         return trace_in_batches(
             rays, self.skip_bits, trace, size, _resolve_batch_size(device, ray_batch_size=0), "performance measure",
@@ -230,21 +297,37 @@ class PerformanceMeasure:
 
 
 def performance_patch_values(mode: str, settings, patch_weights: np.ndarray) -> tuple[np.ndarray, float, str, str]:
-    """``(patch_values, scale, metric, unit)`` of the check metric of *mode*.
+    """Return the value of each sky patch for the metric that belongs to a mode.
 
-    *patch_values* is the metric's value per Tregenza patch before the
-    cosine, (145,) float64, and *scale* turns a sum of them into *unit*. For
-    irradiance and benefit the values are *patch_weights*, the carving's own,
-    which the check computes with the same function. For daylight and
-    radiative_cooling they are the check's for *settings* (a
-    PreprocessingSettings), from :func:`sky_patches.sky_metric_patch_values`:
-    the carving scales its weights differently and can leave out the lowest
-    patches (``min_sky_elevation_deg``).
+    Parameters
+    ----------
+    mode : {'irradiance', 'benefit', 'daylight', 'radiative_cooling'}
+    settings : PreprocessingSettings
+    patch_weights : (145,) array
+        Weights of the carving. Only used for irradiance and benefit, whose
+        metrics have the same weights.
+
+    Returns
+    -------
+    patch_values : (145,) float64 array
+        Without the cosine of incidence.
+    scale : float
+        Factor from an open weight to the unit.
+    metric : str
+        Key in `CHECK_METRICS`.
+    unit : str
 
     Raises
     ------
     ValueError
-        If *mode* is not one of these four.
+        If `mode` is another one.
+
+    Notes
+    -----
+    For daylight and radiative cooling, the carving leaves out the cosine of
+    incidence and divides the weights by their sum. For radiative cooling, it
+    also multiplies each patch by the sine of its altitude. It can leave out the
+    lowest patches (`min_sky_elevation_deg`), which the metric counts.
     """
     if mode not in ("irradiance", "benefit", "daylight", "radiative_cooling"):
         raise ValueError(f"performance measure: mode '{mode}' does not weigh the sky patches")
@@ -258,13 +341,23 @@ def performance_patch_values(mode: str, settings, patch_weights: np.ndarray) -> 
 
 
 def _skip_bits(rays: SkyPatchRaySet, blocking_mesh, obstacles, ray_length: float) -> "np.ndarray | None":
-    """The packed skip mask of *rays*: what the context, the terrain and the band obstacles block, as the carver finds it
-    (:func:`carving.drop_blocked_patch_rays`), or None when there is nothing to block them."""
+    """Return which rays need no tracing, packed with `np.packbits`.
+
+    These are the rays that the context, the terrain or a far obstacle blocks,
+    and the sub-rays that the test surface does not face.
+
+    Returns
+    -------
+    uint8 array or None
+        In the order of `rays`, or of their sub-rays. None if there is nothing
+        that can block them.
+    """
     if blocking_mesh is None and obstacles is None:
         return None
     kept, skip, _drop = drop_blocked_patch_rays(rays, blocking_mesh, ray_length, obstacles=obstacles)
     if skip is None:
-        # Rays without sub-rays leave the set when blocked: the ones missing from it are those to skip.
+        # Without sub-rays, the blocked rays are removed instead of marked. They
+        # are found by comparing the rays before and after.
         num_points = int(rays.surface_normals.shape[0])
         every, left = (r.patch_ids.long() * num_points + r.point_ids.long() for r in (rays, kept))
         skip = ~torch.isin(every, left)
@@ -273,35 +366,44 @@ def _skip_bits(rays: SkyPatchRaySet, blocking_mesh, obstacles, ray_length: float
 
 def build_performance_measure(*, mode, settings, points, normals, patch_weights, blocking_mesh, obstacles, skin_mass,
                               origin, extent, resolution, device) -> PerformanceMeasure:
-    """The measure of a weighted criterion, with its blocked rays found and its empty-site values traced.
+    """Return the measure of a criterion, with its values on the empty site.
 
     Parameters
     ----------
-    mode : str
-        ``"daylight"``, ``"irradiance"``, ``"benefit"`` or ``"radiative_cooling"``.
+    mode : {'irradiance', 'benefit', 'daylight', 'radiative_cooling'}
     settings : PreprocessingSettings
-        Gives ``ray_length``, ``rays_per_patch`` and what the metric reads.
-    points, normals : array, shape (P, 3)
-        Every test point and its outward unit normal, in the grid's local
-        frame, also the points the edge taper gives no weight.
-    patch_weights : array, shape (145,)
-        The carving's weight per sky patch (:func:`performance_patch_values`).
-    blocking_mesh : context_geometry.BlockingMesh or None
-        The context and terrain, on *device*; they block here also when the
-        scoring leaves them out (``context_blocks_rays`` off), as in the check.
-    obstacles : sky_obstacles.ObstacleTable or None
-        The band obstacles.
-    skin_mass : array or tensor, shape (X, Y, Z)
-        The solid mass the carver's skin rule read, nonzero where solid.
-    origin, extent, resolution
-        The grid's minimum corner, its cubic extent in metres and its voxels per side.
+    points, normals : (P, 3) arrays
+        All test points and their normals, pointing outwards. Also those to
+        which `edge_taper` gives no weight.
+    patch_weights : (145,) array
+        Weights of the carving, see `performance_patch_values`.
+    blocking_mesh : BlockingMesh or None
+        Context and terrain. Give them also if the setting `context_blocks_rays`
+        is off, because `solar_check` always counts them.
+    obstacles : ObstacleTable or None
+        Far obstacles.
+    skin_mass : (res, res, res) array or tensor
+        Solid mass before the carving, nonzero where solid. This is the maximum
+        volume without the columns that the context takes, plus the voxels
+        inside the context and below the ground. The carving must have used the
+        same for the skin of its test surfaces.
+    origin : (3,) array
+        Lower corner of the grid.
+    extent : float
+        Edge length of the grid.
+    resolution : int
+        Voxels per axis.
     device : torch.device or str
-        The device to trace on.
+        Device of `blocking_mesh` and of the tracing.
+
+    Returns
+    -------
+    PerformanceMeasure
 
     Raises
     ------
     ValueError
-        If *mode* is another one.
+        If `mode` is another one.
     """
     patch_values, scale, metric, unit = performance_patch_values(mode, settings, patch_weights)
     device = resolve_compute_device(device)
