@@ -257,6 +257,11 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Solar heating weighted by the typical building: the sun of late December counts fully.** The calculation stopped on 31
+  December and left out the heat that the building still held for January. The benefit of the last days was too low: 0.2 in
+  place of 0.95 to 1.0 on 31 December in the eight example buildings, with the weather of Golden. The solar gain of the whole
+  year now counts 0.7 to 1.4 % more there, and 11.5 % more for a heavy, well insulated room. Degree-hours, heating and cooling
+  of the year stay the same. Weights calculated before are out of date, and the next analysis calculates them again.
 - **Solar heating weighted by the typical building: each hour's sky is computed before it is weighted.** The sun and sky
   radiation of an hour was multiplied by its weight first, so the sky model took the hour for a darker one and spread its
   light differently. With the example building and the weather of Golden, single sky patches had 0.93 to 1.15 times the

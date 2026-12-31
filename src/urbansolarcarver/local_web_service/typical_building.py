@@ -91,6 +91,10 @@ LATER_VALUE_DEFAULTS = {**FREE_RUNNING_DEFAULTS}
 # opened by vent_above and vent_ach. Part of every weights key, so the weights of the conditioned room calculated before
 # (2026-10-31) are out of date.
 WEIGHTS_METHOD = "free_running"
+# Part of every weights key. Raise it when a change of the engine gives other
+# weights for the same building. Revision 2 counts the heat that the building
+# still holds on 31 December.
+WEIGHTS_REVISION = "2"
 DATE_PATTERN = re.compile(r"^(\d{2})-(\d{2})$")
 DAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -559,13 +563,14 @@ def _file_digest(path: Path) -> str:
 
 
 def weights_key(values: dict, weather_path: Path | str | None, site: SiteLocation | None = None) -> str:
-    """The key of the weights these values and this weather file give: the sha256 of the values as sorted JSON, of WEIGHTS_METHOD
-    and of the weather file's bytes (a project without a weather file has a key of its own, which no calculation gives). A key of
-    LATER_VALUE_DEFAULTS at its default is left out, so a building stored before it keeps its key. A typed *site* is added to the key;
-    without one the key is what it was before sites."""
+    """The key of the weights these values and this weather file give: the sha256 of the values as sorted JSON, of WEIGHTS_METHOD,
+    of WEIGHTS_REVISION and of the weather file's bytes (a project without a weather file has a key of its own, which no
+    calculation gives). A key of LATER_VALUE_DEFAULTS at its default is left out, so a building stored before it keeps its key. A typed *site* is added to the key;
+    without one the key holds nothing about the site."""
     hashed = {key: value for key, value in values.items() if key not in LATER_VALUE_DEFAULTS or value != LATER_VALUE_DEFAULTS[key]}
     digest = hashlib.sha256(json.dumps(hashed, sort_keys=True).encode("utf-8"))
     digest.update(b"\0method:" + WEIGHTS_METHOD.encode("ascii"))
+    digest.update(b"\0revision:" + WEIGHTS_REVISION.encode("ascii"))
     digest.update(b"\0weather:")
     digest.update(_file_digest(Path(weather_path)).encode("ascii") if weather_path is not None else b"none")
     if site is not None:
@@ -576,8 +581,7 @@ def weights_key(values: dict, weather_path: Path | str | None, site: SiteLocatio
 def current_key(store, name: str, project_json: ProjectJson | None = None) -> str:
     """The key of the project's building, weather file and typed location now; NO_BUILDING_KEY when the project has no building.
 
-    Only a typed location is part of the key: with the weather file's own location the key is the one it was before locations
-    could be typed, so earlier weights stay current."""
+    Only a typed location is part of the key, not the weather file's own location."""
     project_json = store.read_project_json(name) if project_json is None else project_json
     building = building_of(project_json)
     if building is None:

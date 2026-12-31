@@ -17,17 +17,17 @@ On top of the simulation sits **perturbation attribution**: for every hour of th
 | `benefit[t]` | fraction of a marginal joule of solar gain at hour *t* that offsets heating over the year |
 | `harm[t]` | fraction that becomes cooling load |
 
-Attributing against the annual totals captures **thermal lag**: a noon gain stored in the mass and released into the cold evening still earns heating credit. All 17,521 year-simulations (the base run plus two per hour) run as one vectorized NumPy batch, in seconds. A run perturbed at hour t has the base run's inputs until then, so it is computed only from hour t on, starting from the base run's state (about half the work, the same numbers); the base run is the batch's first row, which also gives the outcome the artifact records.
+Attributing against the annual totals captures **thermal lag**: a noon gain stored in the mass and released into the cold evening still earns heating credit. All 17,521 year-simulations (the base run plus two per hour) run as one vectorized NumPy batch, in seconds. A run perturbed at hour t has the base run's inputs until then, so it is computed only from hour t on, starting from the base run's state (about half the work, the same numbers). After 31 December the runs continue into January, with the weather of the same year, until 1 % of their differences in mass temperature is left: the heat that the mass still holds at the end of December counts for the January hours it warms. The base run is the batch's first row, which also gives the outcome the artifact records.
 
 ### Free running
 
 The zone can also run **free** (archetype key `operation: free_running`; the browser app always uses it): no heating or cooling system, only passive performance. The two set points become the limits of a **comfort band** (`t_set_heating` to `t_set_cooling`), and the windows open for natural ventilation:
 
 - In each hour the air temperature is evaluated with the windows closed and with them fully open (`vent_ach` extra air changes per hour, default 4). When the closed air would be above `vent_above` (default 25 °C) and opening cools it, the windows open as far as needed to bring the air to `vent_above`, at most fully; the hour's air and mass temperatures are interpolated between the two evaluations by that share. They stay shut when outdoors is warmer.
-- The year starts from a **periodic steady state**: the mass temperature at the end of a first year run from 20 °C, since a free-running zone's mass keeps the winter's state for weeks.
+- The year starts from a **periodic steady state**: the mass temperature at the end of a first year run from 20 °C, since a start at 20 °C would change the mass temperature by more than 0.1 K for 3 days (the example archetype) to 11 days (a heavy, well insulated room).
 - The outcome is in **degree-hours**: in each hour, how many degrees the air is below the band (underheating) or above it (overheating), added over the year (K·h).
 
-The attribution perturbs each hour's solar gain by ±10 W (a larger step than the conditioned ±1 W, because degree-hours change in steps where the air crosses a limit of the band) and gives:
+The attribution perturbs each hour's solar gain by ±10 W (a larger step than the conditioned ±1 W, because the slope of the degree-hours jumps where the air crosses a limit of the band) and gives:
 
 | Series | Meaning |
 |--------|---------|

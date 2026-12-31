@@ -205,6 +205,40 @@ def _rows_started(h: int, n: int, states) -> int:
     return 3 + 2 * h
 
 
+def _effect_after_new_year(t_m, phi_sol_base, hour):
+    """Return what the changed solar gains of a year still do after its end.
+
+    On 31 December the mass still holds some of the changed heat. The rows
+    therefore continue into January, with the inputs of the same year, until 1 %
+    of their differences in mass temperature is left.
+
+    Parameters
+    ----------
+    t_m : numpy.ndarray
+        Mass temperature of each row at the end of the year in °C.
+    phi_sol_base : array_like
+        Solar gains of the year in W, without changes.
+    hour : callable
+        The function `hour` of `_march` or `_march_free`. For the rows in one
+        hour it returns the next mass temperature, the two results that are
+        added over the year, and other values.
+
+    Returns
+    -------
+    first, second : numpy.ndarray
+        Sums of the two results of `hour` for each row, minus those of row 0.
+    """
+    first, second = np.zeros(t_m.size), np.zeros(t_m.size)
+    enough = 0.01 * np.ptp(t_m)
+    for h in range(HOURS):
+        if h % 24 == 0 and np.ptp(t_m) <= enough:
+            break
+        t_m, a, b, *_ = hour(h, t_m, float(phi_sol_base[h]))
+        first += a - a[0]
+        second += b - b[0]
+    return first, second
+
+
 def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
            t_m_init: float = 20.0, record_series: bool = False, progress=None):
     """Simulate a heated and cooled room over the 8760 hours of a year.
@@ -227,7 +261,8 @@ def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
     Returns
     -------
     q_h, q_c : numpy.ndarray
-        Annual heating and cooling demand of each row in Wh.
+        Annual heating and cooling demand of each row in Wh. In the changed rows
+        it includes the effect of the change after 31 December.
     series_air, series_tm, series_demand : numpy.ndarray or None
         Hourly series of row 0, as in `SimulationResult`.
 
@@ -258,27 +293,15 @@ def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
     series_tm = np.empty(HOURS) if record_series else None
     series_demand = np.empty(HOURS) if record_series else None
 
-    for h in range(HOURS):
-        if progress is not None and h and h % _PROGRESS_HOURS == 0:
-            progress(h / HOURS)
-        if consts_by_hour is not None:
-            consts = consts_by_hour[h]
+    def hour(h, t_m_start, phi_sol):
+        c = consts if consts_by_hour is None else consts_by_hour[h]
         t_e = float(t_out[h])
         p_int = float(phi_int[h])
-        k = _rows_started(h, n, (t_m, q_h, q_c))
-        if deltas is None:
-            phi_sol = float(phi_sol_base[h])
-        else:
-            phi_sol = np.full(k, float(phi_sol_base[h]))
-            phi_sol[1 + 2 * h] += deltas
-            phi_sol[2 + 2 * h] -= deltas
-        t_m_start = t_m[:k]
-
-        t_air_0, _ = _air_temperature(p, consts, t_m_start, t_e, p_int, phi_sol, 0.0)
+        t_air_0, _ = _air_temperature(p, c, t_m_start, t_e, p_int, phi_sol, 0.0)
         heat = t_air_0 < p.t_set_heating
         cool = t_air_0 > p.t_set_cooling
 
-        t_air_10, _ = _air_temperature(p, consts, t_m_start, t_e, p_int, phi_sol,
+        t_air_10, _ = _air_temperature(p, c, t_m_start, t_e, p_int, phi_sol,
                                        phi_10)
         slope = t_air_10 - t_air_0
         t_set = np.where(heat, p.t_set_heating, p.t_set_cooling)
@@ -286,15 +309,30 @@ def _march(p, t_out, phi_int, phi_sol_base, *, deltas: float | None = None,
             phi_nd = phi_10 * (t_set - t_air_0) / slope
         phi_nd = np.where(heat | cool, phi_nd, 0.0)
 
-        t_air, t_m[:k] = _air_temperature(p, consts, t_m_start, t_e, p_int, phi_sol,
-                                          phi_nd)
-        q_h[:k] += np.maximum(phi_nd, 0.0)
-        q_c[:k] += np.maximum(-phi_nd, 0.0)
-        if record_series:
-            series_air[h] = t_air if np.isscalar(t_air) else t_air[0]
-            series_tm[h] = t_m if np.isscalar(t_m) else t_m[0]
-            series_demand[h] = phi_nd if np.isscalar(phi_nd) else phi_nd[0]
+        t_air, t_m_next = _air_temperature(p, c, t_m_start, t_e, p_int, phi_sol,
+                                           phi_nd)
+        return t_m_next, np.maximum(phi_nd, 0.0), np.maximum(-phi_nd, 0.0), t_air, phi_nd
 
+    for h in range(HOURS):
+        if progress is not None and h and h % _PROGRESS_HOURS == 0:
+            progress(h / HOURS)
+        k = _rows_started(h, n, (t_m, q_h, q_c))
+        if deltas is None:
+            phi_sol = float(phi_sol_base[h])
+        else:
+            phi_sol = np.full(k, float(phi_sol_base[h]))
+            phi_sol[1 + 2 * h] += deltas
+            phi_sol[2 + 2 * h] -= deltas
+        t_m[:k], heating, cooling, t_air, phi_nd = hour(h, t_m[:k], phi_sol)
+        q_h[:k] += heating
+        q_c[:k] += cooling
+        if record_series:
+            series_air[h], series_tm[h], series_demand[h] = t_air[0], t_m[0], phi_nd[0]
+
+    if deltas is not None:
+        heating, cooling = _effect_after_new_year(t_m, phi_sol_base, hour)
+        q_h += heating
+        q_c += cooling
     if progress is not None:
         progress(1.0)
     return q_h, q_c, series_air, series_tm, series_demand
@@ -391,10 +429,8 @@ def attribute_solar_gains(p: ZoneParams, t_out, phi_int, phi_sol,
     The values hold for small changes only. If the air is just at a set point,
     the result is the mean of the slopes on both sides.
 
-    The simulation ends on 31 December. Heat that the mass would release in
-    January is not counted, so the benefit of the last days is too low. For a
-    heavy and well insulated room it is too low by more than 0.01 in about the
-    last 8 days.
+    Heat that the mass still holds on 31 December counts too. It is followed
+    into January, with the weather of the same year.
     """
     benefit, harm, _ = _conditioned_weights(p, t_out, phi_int, phi_sol, eps, t_m_init, progress)
     return benefit, harm
@@ -468,7 +504,9 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
     Returns
     -------
     under, over : numpy.ndarray
-        Degree-hours of each row below and above the comfort band, in K·h.
+        Degree-hours of each row below and above the comfort band, in K·h. In
+        the changed rows they include the effect of the change after 31
+        December.
     below, above : numpy.ndarray
         Hours of each row below and above the comfort band.
     series_air, series_tm, series_share : numpy.ndarray or None
@@ -495,33 +533,41 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
     series_share = np.empty(HOURS) if record_series else None
     low, high = p.t_set_heating, p.t_set_cooling
 
-    for h in range(HOURS):
-        if progress is not None and h and h % _PROGRESS_HOURS == 0:
-            progress(h / HOURS)
+    def hour(h, t_m_start, phi_sol):
         c = closed_by_hour[h] if closed_by_hour is not None else closed
         o = opened_by_hour[h] if opened_by_hour is not None else opened
         t_e = float(t_out[h])
         p_int = float(phi_int[h])
-        k = _rows_started(h, n, (t_m, under, over, below, above))
-        phi_sol = np.full(k, float(phi_sol_base[h]))
-        if deltas is not None:
-            phi_sol[1 + 2 * h] += deltas
-            phi_sol[2 + 2 * h] -= deltas
-        t_closed, tm_closed = _air_temperature(p, c, t_m[:k], t_e, p_int, phi_sol, 0.0)
-        t_open, tm_open = _air_temperature(open_p, o, t_m[:k], t_e, p_int, phi_sol, 0.0)
+        t_closed, tm_closed = _air_temperature(p, c, t_m_start, t_e, p_int, phi_sol, 0.0)
+        t_open, tm_open = _air_temperature(open_p, o, t_m_start, t_e, p_int, phi_sol, 0.0)
         drop = t_closed - t_open
         cools = drop > 0.0
         share = np.where((t_closed > vent_above) & cools,
                          np.clip((t_closed - vent_above) / np.where(cools, drop, 1.0), 0.0, 1.0), 0.0)
         t_air = t_closed - share * drop
-        t_m[:k] = tm_closed - share * (tm_closed - tm_open)
-        under[:k] += np.maximum(low - t_air, 0.0)
-        over[:k] += np.maximum(t_air - high, 0.0)
+        t_m_next = tm_closed - share * (tm_closed - tm_open)
+        return t_m_next, np.maximum(low - t_air, 0.0), np.maximum(t_air - high, 0.0), t_air, share
+
+    for h in range(HOURS):
+        if progress is not None and h and h % _PROGRESS_HOURS == 0:
+            progress(h / HOURS)
+        k = _rows_started(h, n, (t_m, under, over, below, above))
+        phi_sol = np.full(k, float(phi_sol_base[h]))
+        if deltas is not None:
+            phi_sol[1 + 2 * h] += deltas
+            phi_sol[2 + 2 * h] -= deltas
+        t_m[:k], colder, warmer, t_air, share = hour(h, t_m[:k], phi_sol)
+        under[:k] += colder
+        over[:k] += warmer
         below[:k] += t_air < low
         above[:k] += t_air > high
         if record_series:
             series_air[h], series_tm[h], series_share[h] = t_air[0], t_m[0], share[0]
 
+    if deltas is not None:
+        colder, warmer = _effect_after_new_year(t_m, phi_sol_base, hour)
+        under += colder
+        over += warmer
     if progress is not None:
         progress(1.0)
     return under, over, below, above, series_air, series_tm, series_share
@@ -642,9 +688,8 @@ def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float
     The slope of the degree-hours jumps where the air crosses a limit of the
     band. The step of 10 W averages over such jumps.
 
-    The simulation ends on 31 December, so the benefit of the last days is too
-    low. For a heavy and well insulated room it is too low by more than 0.01 in
-    about the last 18 days, or 22 days if the windows stay closed.
+    Heat that the mass still holds on 31 December counts too, as in
+    `attribute_solar_gains`.
     """
     benefit, harm, _ = _free_running_weights(p, t_out, phi_int, phi_sol, h_open, vent_above, eps, t_m_init, progress)
     return benefit, harm

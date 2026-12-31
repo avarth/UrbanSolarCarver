@@ -99,6 +99,23 @@ def test_the_attribution_is_one_more_watt_hour_in_one_hour():
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("operation", ["conditioned", "free_running"])
+def test_the_sun_of_december_counts_the_heat_that_january_gets(operation):
+    """The heat that the mass keeps on 31 December is released in January. The same year started on 1 July has no end near
+    December, so both must give each hour the same value. The room is heavy and well insulated: it keeps heat for weeks."""
+    p = _zone(mass_class="very_heavy", u_opaque=0.2, u_window=1.0, ach_vent=0.3, ach_infiltration=0.1)
+    attribute = room_simulation.attribute_solar_gains if operation == "conditioned" else room_simulation.attribute_free_running
+    driving = [np.asarray(_REF["driving"][key], dtype=np.float64) for key in ("t_out", "internal_gains", "solar_medium_office")]
+    to_july = 181 * 24
+    from_january = attribute(p, *driving)
+    from_july = [np.roll(series, to_july) for series in attribute(p, *(np.roll(series, -to_july) for series in driving))]
+    december = slice(334 * 24, HOURS)
+    assert from_july[0][december].mean() > 0.1
+    for value, expected in zip(from_january, from_july):
+        assert value[december] == pytest.approx(expected[december], abs=0.01)
+
+
+@pytest.mark.slow
 def test_a_zone_always_below_the_band_counts_most_of_its_sun():
     """A room that never reaches 20 °C: every watt-hour of sun warms it while it is too cold, so it counts close to 1 (the 5R1C
     splits it among air, surfaces and mass, so not exactly 1) and never harms."""
