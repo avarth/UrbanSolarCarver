@@ -12,7 +12,7 @@ from typing import NamedTuple, Optional
 import numpy as np
 
 from .run_context import report_issue
-from .stage_settings import stage_folder
+from .settings.stage_settings import stage_folder
 
 POINTS_FILE = "check_points.npz"
 VALUES_FILE = "check_values.npz"

@@ -16,7 +16,7 @@ import torch
 import trimesh
 
 from _plot_scene import FACADE_HEIGHT, FACADE_NORTHING, SCENE_SETTINGS, plot_scene
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 pytestmark = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -87,7 +87,7 @@ class TargetRun:
 
     def open_and_built_rays_of_sample(self):
         """Per sample, the rays the run kept open (not skipped) and the rays it built, from its parts and skip masks."""
-        from urbansolarcarver.view_targets import target_ray_set
+        from urbansolarcarver.envelope.view_targets import target_ray_set
         points, normals = self.args[4], self.args[5]
         opened = np.zeros(len(self.samples.points), dtype=np.int64)
         built = np.zeros(len(self.samples.points), dtype=np.int64)
@@ -105,7 +105,7 @@ def _preprocess(folder, monkeypatch, targets, volume=None, facade=None, **values
     """Preprocess the scene (or the *volume* and *facade* meshes given) in mode view with *targets*, a list of
     ``(name, mesh)``; *values* override any setting."""
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     folder = Path(folder)
     volume = _box([0.0, 2.0, 0.0], [12.0, 8.0, 12.0]) if volume is None else volume
     facade = _square_facing_y(0.0, +1) if facade is None else facade
@@ -147,7 +147,7 @@ class Thresholded:
 def _threshold(run, folder, threshold, **values) -> Thresholded:
     """Threshold the preprocessed *run* with *threshold* (and *values* overriding its settings) into *folder*."""
     from urbansolarcarver import thresholding
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     settings = {**run.settings, "threshold": threshold}
     settings.update({key: str(value) if isinstance(value, Path) else value for key, value in values.items()})
     result = thresholding(run.out_dir, user_config(**settings), Path(folder) / "thresholding")
@@ -165,7 +165,7 @@ def _between_the_squares(centres):
 def test_a_target_file_without_faces_is_refused_by_name(tmp_path):
     from urbansolarcarver import preprocessing
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     empty = tmp_path / "empty.ply"
     empty.write_bytes(b"")
     config = user_config(**SCENE_SETTINGS, mode="view", out_dir=str(tmp_path / "run"),
@@ -179,7 +179,7 @@ def test_a_target_file_without_faces_is_refused_by_name(tmp_path):
 def test_a_missing_target_file_is_refused_by_name(tmp_path):
     from urbansolarcarver import preprocessing
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     config = user_config(**SCENE_SETTINGS, mode="view", out_dir=str(tmp_path / "run"),
                          max_volume_path=str(_write(tmp_path, "volume", _box([0, 2, 0], [12, 8, 12]))),
                          test_surface_path=str(_write(tmp_path, "facade", _square_facing_y(0.0, +1))),
@@ -267,7 +267,7 @@ def test_ray_drop_adds_over_parts(tmp_path, monkeypatch):
     wall = _write(tmp_path, "wall", _box([0.0, 0.5, 0.0], [12.0, 1.0, 6.0]))
     target = [("Pavilion", _target_with_a_hidden_back())]
     whole = _preprocess(tmp_path / "a", monkeypatch, target, context_path=wall)
-    monkeypatch.setattr("urbansolarcarver.carving.VIEW_RAYS_PER_PART", 300)
+    monkeypatch.setattr("urbansolarcarver.envelope.carving.VIEW_RAYS_PER_PART", 300)
     in_parts = _preprocess(tmp_path / "b", monkeypatch, target, context_path=wall)
     assert len(whole.result.view_parts) == 1 and len(in_parts.result.view_parts) > 10
     one, summed = whole.result.ray_drop, in_parts.result.ray_drop
@@ -294,7 +294,7 @@ def test_target_in_max_volume_warns(tmp_path, monkeypatch):
 
 @pytest.mark.filterwarnings("ignore:preprocessing. the view targets")
 def test_targets_coarsened_warns(tmp_path, monkeypatch):
-    monkeypatch.setattr("urbansolarcarver.view_targets.MAX_TARGET_SAMPLES", 20)
+    monkeypatch.setattr("urbansolarcarver.envelope.view_targets.MAX_TARGET_SAMPLES", 20)
     run = _preprocess(tmp_path, monkeypatch, [("Church", _square_facing_y(TARGET_Y, -1))])
     [issue] = [issue for issue in run.issues if issue.code == "view_targets_coarsened"]
     assert "Church" in issue.message and "voxel_size" in issue.message
@@ -315,8 +315,8 @@ def _two_targets():
 def test_a_target_run_writes_a_measure_of_its_samples_that_reads_back_the_same(tmp_path, monkeypatch):
     """Two targets, parts of ten samples (81 test points each) and a wall 6 m high in front of the facade, so the parts
     carry skip masks: the measure holds the run's samples, names and frame, and reads back the same."""
-    from urbansolarcarver.view_measure import ViewMeasure
-    monkeypatch.setattr("urbansolarcarver.carving.VIEW_RAYS_PER_PART", 81 * 10)
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
+    monkeypatch.setattr("urbansolarcarver.envelope.carving.VIEW_RAYS_PER_PART", 81 * 10)
     wall = _write(tmp_path, "wall", _box([0.0, 0.5, 0.0], [12.0, 1.0, 6.0]))
     run = _preprocess(tmp_path, monkeypatch, _two_targets(), context_path=wall)
     measure = ViewMeasure.load(run.out_dir / "view_measure.npz")
@@ -507,7 +507,7 @@ def test_a_target_away_from_the_plot_scores_nothing(tmp_path, monkeypatch):
 
 def _rays_as_given(origins, directions, lengths, normals=None):
     """A SkyPatchRaySet of rays as given, one test point per ray, each with its length."""
-    from urbansolarcarver.carving import SkyPatchRaySet
+    from urbansolarcarver.envelope.carving import SkyPatchRaySet
     origins = torch.as_tensor(origins, dtype=torch.float32)
     count = origins.shape[0]
     normals = torch.as_tensor(directions if normals is None else normals, dtype=torch.float32)
@@ -520,13 +520,13 @@ def _rays_as_given(origins, directions, lengths, normals=None):
 
 def _wall_at_y(y):
     """A blocking mesh: a square at *y* spanning x and z -10 to 10."""
-    from urbansolarcarver.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
     return build_blocking_mesh([_square_facing_y(y, -1, x=(-10.0, 10.0), z=(-10.0, 10.0))], CPU)
 
 
 def test_the_context_test_of_rays_as_given_keeps_the_lengths_of_the_rays_it_keeps():
     """A wall at y = 5; one ray 10 m long goes up +y into it, the other, 3 m long, down -y away from it."""
-    from urbansolarcarver.carving import drop_blocked_patch_rays
+    from urbansolarcarver.envelope.carving import drop_blocked_patch_rays
     rays = _rays_as_given([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]], [10.0, 3.0])
     kept, skip, _ = drop_blocked_patch_rays(rays, _wall_at_y(5.0), ray_length=60.0)
     assert skip is None and kept.origins.shape[0] == 1
@@ -537,7 +537,7 @@ def test_the_target_context_test_keeps_every_ray_and_marks_the_blocked_ones():
     """Three rays up +y, a wall at y = 5 in the context and one at y = 8 among the targets: a 4 m ray reaches neither,
     a 6 m one the context, a 9 m one the target. Every ray stays, the skip mask marks the two blocked, and the ray
     drop counts one for the context and one for the target."""
-    from urbansolarcarver.carving import _drop_blocked_by_length
+    from urbansolarcarver.envelope.carving import _drop_blocked_by_length
     rays = _rays_as_given([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 6.0, 0.0]], [[0.0, 1.0, 0.0]] * 3,
                           [4.0, 6.0, 3.0])
     kept, skip, blocking = _drop_blocked_by_length(rays, _wall_at_y(5.0), _wall_at_y(8.0))
@@ -552,8 +552,8 @@ def test_the_target_context_test_keeps_every_ray_and_marks_the_blocked_ones():
 def test_a_target_ray_does_not_reach_the_face_it_ends_at():
     """Test points facing the target face head on, their rays ending 1 cm before it (as target_ray_set builds them):
     the mesh test starts 1 cm off the test surface and still stops short of the face."""
-    from urbansolarcarver.carving import _drop_blocked_by_length
-    from urbansolarcarver.view_targets import TARGET_END_OFFSET_M
+    from urbansolarcarver.envelope.carving import _drop_blocked_by_length
+    from urbansolarcarver.envelope.view_targets import TARGET_END_OFFSET_M
     distances = np.linspace(0.5, 40.0, 200)
     origins = np.column_stack([np.linspace(-5.0, 5.0, 200), 8.0 - distances, np.zeros(200)])
     rays = _rays_as_given(origins, [[0.0, 1.0, 0.0]] * 200, distances - TARGET_END_OFFSET_M)
@@ -564,13 +564,13 @@ def test_a_target_ray_does_not_reach_the_face_it_ends_at():
 def test_the_target_context_test_in_small_launches_gives_what_one_launch_gives(monkeypatch):
     """Rays up +y at many lengths, every other one starting past the context wall at y = 5, and a target wall at y = 8:
     launched 7 rays at a time, the skip mask and the sums per test point are those of one launch."""
-    from urbansolarcarver.carving import _drop_blocked_by_length
+    from urbansolarcarver.envelope.carving import _drop_blocked_by_length
     count = 200
     starts = np.where(np.arange(count) % 2 == 0, 0.0, 6.0)
     origins = np.column_stack([np.linspace(-5.0, 5.0, count), starts, np.zeros(count)])
     rays = _rays_as_given(origins, [[0.0, 1.0, 0.0]] * count, np.linspace(1.0, 12.0, count))
     _, one_skip, one = _drop_blocked_by_length(rays, _wall_at_y(5.0), _wall_at_y(8.0))
-    import urbansolarcarver.carving as carving
+    import urbansolarcarver.envelope.carving as carving
     launch_sizes, launch = [], carving.mesh_blocks_rays
 
     def counting_launch(mesh, origins, *args, **kwargs):
@@ -578,7 +578,7 @@ def test_the_target_context_test_in_small_launches_gives_what_one_launch_gives(m
         return launch(mesh, origins, *args, **kwargs)
 
     monkeypatch.setattr(carving, "mesh_blocks_rays", counting_launch)
-    monkeypatch.setattr("urbansolarcarver.ray_tracing._SUB_RAYS_PER_MESH_LAUNCH", 7)
+    monkeypatch.setattr("urbansolarcarver.rays.ray_tracing._SUB_RAYS_PER_MESH_LAUNCH", 7)
     _, sliced_skip, sliced = _drop_blocked_by_length(rays, _wall_at_y(5.0), _wall_at_y(8.0))
     assert max(launch_sizes) == 7 and sum(launch_sizes) > count
     assert 0 < int(one.context_of_point.sum()) < count and int(one.targets_of_point.sum()) > 0
@@ -588,11 +588,11 @@ def test_the_target_context_test_in_small_launches_gives_what_one_launch_gives(m
 
 
 def test_cells_and_targets_together_are_refused():
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
-    from urbansolarcarver.view_regions import ViewCells
-    from urbansolarcarver.view_targets import target_samples
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.view_regions import ViewCells
+    from urbansolarcarver.envelope.view_targets import target_samples
     settings = PreprocessingSettings.from_config(user_config(
         max_volume_path="unused", test_surface_path="unused", out_dir="unused", mode="daylight", device="cpu"))
     cells = ViewCells(cells=np.array([[0.0, 0.1, 0.0, 0.1]]), centres=np.array([[1.0, 0.0, 0.0]]),
@@ -607,8 +607,8 @@ def test_cells_and_targets_together_are_refused():
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA device")
 def test_lengths_on_another_device_than_the_rays_are_refused():
-    from urbansolarcarver.ray_tracing import mesh_blocks_rays
-    from urbansolarcarver.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.ray_tracing import mesh_blocks_rays
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
     cuda = torch.device("cuda")
     mesh = build_blocking_mesh([_square_facing_y(5.0, -1, x=(-10.0, 10.0), z=(-10.0, 10.0))], cuda)
     origins = torch.zeros((1, 3), device=cuda)

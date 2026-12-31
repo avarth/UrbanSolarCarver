@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 import torch
 
-from urbansolarcarver.view_curve import (
+from urbansolarcarver.envelope.view_curve import (
     bins_of, candidate_cutoffs, view_kept_per_candidate, volume_kept_per_candidate,
 )
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 pytestmark = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -24,8 +24,8 @@ LOW = {"name": "Low", "outline": [[160, -20], [200, -20], [200, 0], [160, 0]]}
 
 def _scene():
     """The measure, the occupied voxels and their values."""
-    from urbansolarcarver.view_measure import ViewMeasure
-    from urbansolarcarver.view_regions import view_cells
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
+    from urbansolarcarver.settings.view_regions import view_cells
     cells = view_cells([SOUTH, LOW], 0.0, 2.0)
     first_of_low = int(np.argmax(cells.region_of_cell == 1))
     parts = [(0, first_of_low // 2), (first_of_low // 2, first_of_low), (first_of_low, len(cells.weights))]

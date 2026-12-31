@@ -17,7 +17,7 @@ from urbansolarcarver.local_web_service.picked_surfaces import JOINED_MASS, flat
 from urbansolarcarver.local_web_service.project_names import ProjectError, new_project_name
 from urbansolarcarver.local_web_service.site_input import site_reasons
 from urbansolarcarver.local_web_service.study_figures import study_figures
-from urbansolarcarver.sites import check_site, site_from_dict
+from urbansolarcarver.geometry.sites import check_site, site_from_dict
 
 
 def cases_of(file_name):

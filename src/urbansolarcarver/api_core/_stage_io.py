@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 from ..errors import StageChainError
 from ..package_version import __version__
-from ..pydantic_schemas import (
+from ..settings.pydantic_schemas import (
     ExportingManifest, MassingManifest, PreprocessingManifest, StageManifest, ThresholdingManifest,
     schema_from_json, schema_to_json,
 )

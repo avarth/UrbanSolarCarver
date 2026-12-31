@@ -12,7 +12,7 @@ import pytest
 import torch
 import trimesh
 
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")),
                                        reason="Warp CPU unavailable")
@@ -20,8 +20,8 @@ CPU = torch.device("cpu")
 
 
 def _settings(**overrides):
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     values = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused",
                   mode="daylight", voxel_size=1.0, grid_step=1.0, ray_length=500.0, device="cpu")
     values.update(overrides)
@@ -30,7 +30,7 @@ def _settings(**overrides):
 
 # ------------------------------------------------------------------ the patch cells and directions
 def test_patch_cells_hold_their_centres_and_cover_the_sky():
-    from urbansolarcarver.sky_patches import (fetch_tregenza_patch_directions, tregenza_patch_cells,
+    from urbansolarcarver.sun_and_sky.sky_patches import (fetch_tregenza_patch_directions, tregenza_patch_cells,
                                               tregenza_solid_angles)
     cells = tregenza_patch_cells()
     centres = fetch_tregenza_patch_directions(CPU).numpy().astype(np.float64)
@@ -46,8 +46,8 @@ def test_patch_cells_hold_their_centres_and_cover_the_sky():
 @REQUIRES_WARP_CPU
 @pytest.mark.parametrize("side", [2, 3, 4])
 def test_kernel_directions_match_the_numpy_definition_and_stay_in_their_cells(side):
-    from urbansolarcarver.ray_tracing import SkySubRays, sky_sub_ray_directions
-    from urbansolarcarver.sky_patches import fetch_tregenza_patch_cells, sub_ray_directions, tregenza_patch_cells
+    from urbansolarcarver.rays.ray_tracing import SkySubRays, sky_sub_ray_directions
+    from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_cells, sub_ray_directions, tregenza_patch_cells
     cells = tregenza_patch_cells()
     point_ids = np.repeat(np.array([0, 1, 7, 123456]), 145)
     patch_ids = np.tile(np.arange(145), 4)
@@ -67,7 +67,7 @@ def test_kernel_directions_match_the_numpy_definition_and_stay_in_their_cells(si
 
 
 def test_directions_repeat_for_a_point_and_differ_between_points():
-    from urbansolarcarver.sky_patches import sub_ray_directions, tregenza_patch_cells
+    from urbansolarcarver.sun_and_sky.sky_patches import sub_ray_directions, tregenza_patch_cells
     cells = tregenza_patch_cells()
     a = sub_ray_directions([5] * 145, np.arange(145), 2, cells)
     np.testing.assert_array_equal(a, sub_ray_directions([5] * 145, np.arange(145), 2, cells))
@@ -76,9 +76,9 @@ def test_directions_repeat_for_a_point_and_differ_between_points():
 
 
 def test_every_patch_a_surface_faces_in_part_keeps_its_ray():
-    from urbansolarcarver.carving import _tregenza_facing_margin
-    from urbansolarcarver.ray_tracing import generate_sky_patch_rays
-    from urbansolarcarver.sky_patches import (fetch_tregenza_patch_directions, sub_ray_directions,
+    from urbansolarcarver.envelope.carving import _tregenza_facing_margin
+    from urbansolarcarver.rays.ray_tracing import generate_sky_patch_rays
+    from urbansolarcarver.sun_and_sky.sky_patches import (fetch_tregenza_patch_directions, sub_ray_directions,
                                               tregenza_patch_cells)
     rng = np.random.default_rng(3)
     normals = rng.normal(size=(200, 3))
@@ -106,7 +106,7 @@ def test_rays_per_patch_defaults_to_4_and_accepts_square_counts():
 
 
 def test_rays_per_patch_is_read_only_by_the_sky_patch_modes():
-    from urbansolarcarver.mode_registry import MODES
+    from urbansolarcarver.settings.mode_registry import MODES
     readers = {name for name, spec in MODES.items() if "rays_per_patch" in spec.extra_params}
     assert readers == {"irradiance", "benefit", "daylight", "view", "radiative_cooling"}
     assert "rays_per_patch" in _settings().effective_values()
@@ -115,7 +115,7 @@ def test_rays_per_patch_is_read_only_by_the_sky_patch_modes():
 
 # ------------------------------------------------------------------ what the sub-rays trace
 def _access(points, normals, settings, occupancy=None, res=8, extent=8.0):
-    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    from urbansolarcarver.envelope.access_evaluation import test_point_access_evaluation as evaluate
     occ = np.zeros((res,) * 3, bool) if occupancy is None else occupancy
     return evaluate(torch.from_numpy(occ), (0.0, 0.0, 0.0), extent, res,
                     np.asarray(points, np.float32), np.asarray(normals, np.float32), settings, device="cpu")
@@ -143,8 +143,8 @@ def test_sub_rays_close_the_gaps_between_patch_centres_far_away():
     about 13 m at 60 m, while the strip's height spreads each row over only
     2 m, so the voxels between the rows score 0; 2 x 2 sub-rays per patch
     leave none in the wall's section facing the strip's middle."""
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.rays.voxelization import voxelize
     wall = trimesh.creation.box(extents=(1.0, 40.0, 60.0))
     wall.apply_translation([60.5, 0.0, 30.0])
     points = np.array([[0.0, y, z] for y in np.arange(-20.0, 20.01, 0.5) for z in np.arange(0.0, 2.01, 0.5)],
@@ -168,8 +168,8 @@ def test_sub_rays_close_the_gaps_between_patch_centres_far_away():
 
 @REQUIRES_WARP_CPU
 def test_scores_do_not_depend_on_the_batch_size():
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.rays.voxelization import voxelize
     box = trimesh.creation.box(extents=(10.0, 10.0, 10.0))
     box.apply_translation([20.0, 0.0, 5.0])
     points = np.array([[0.0, y, 1.0] for y in np.arange(-3.0, 3.01, 1.0)], np.float32)
@@ -185,8 +185,8 @@ def test_scores_do_not_depend_on_the_batch_size():
 
 @REQUIRES_WARP_CPU
 def test_return_rays_gives_the_traced_sub_rays():
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.rays.voxelization import voxelize
     box = trimesh.creation.box(extents=(4.0, 4.0, 4.0))
     box.apply_translation([10.0, 0.0, 2.0])
     points = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 1.0]], np.float32)
@@ -203,7 +203,7 @@ def test_return_rays_gives_the_traced_sub_rays():
 
 # ------------------------------------------------------------------ context
 def _blocking(mesh):
-    from urbansolarcarver.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
     return build_blocking_mesh([mesh], CPU)
 
 
@@ -212,8 +212,8 @@ def test_context_blocks_sub_rays_one_by_one():
     """A context wall east of a roof point hides the eastern sky up to about
     45°; with sub-rays the drop counts every sub-ray the point faces, and
     a closed context box around a second point blocks all of its."""
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
-    from urbansolarcarver.voxelization import voxelize
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.rays.voxelization import voxelize
     wall = trimesh.creation.box(extents=(2.0, 400.0, 10.0))
     wall.apply_translation([11.0, 0.0, 5.0])
     enclosure = trimesh.creation.box(extents=(4.0, 4.0, 4.0))

@@ -8,8 +8,8 @@ import pytest
 import torch
 
 from _geometry import box_between
-from urbansolarcarver.context_geometry import build_blocking_mesh
-from urbansolarcarver.ray_tracing import (
+from urbansolarcarver.rays.context_geometry import build_blocking_mesh
+from urbansolarcarver.rays.ray_tracing import (
     SkySubRays, follow_mass_behind_skin_dda, mesh_blocks_rays, trace_and_score_dda, trace_min_bin_dda,
     trace_point_access_dda,
 )

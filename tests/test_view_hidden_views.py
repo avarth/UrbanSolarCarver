@@ -13,7 +13,7 @@ from test_view_ground import _terrain_sheet
 from test_view_mode import SOUTH, _scores, _wall_before_the_facade
 from test_view_threshold import _view
 from urbansolarcarver.errors import UrbanSolarCarverWarning
-from urbansolarcarver.load_config import build_config
+from urbansolarcarver.settings.load_config import build_config
 
 BELOW_THE_HORIZON = {"name": "Sea", "outline": [[150, -20], [210, -20], [210, 0], [150, 0]]}
 
@@ -118,7 +118,7 @@ def test_a_daylight_criterion_in_the_same_chain_keeps_the_context_blocking(tmp_p
     """A chain of daylight then view with protect_hidden_views on, the wall as context: the daylight criterion's
     preprocessing reports rays dropped by the context as it does alone."""
     from urbansolarcarver import preprocessing, run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     wall = _wall_before_the_facade(tmp_path)
     alone_folder = tmp_path / "alone"
     scene = plot_scene(alone_folder)

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 
-from urbansolarcarver import sky_patches
+from urbansolarcarver.sun_and_sky import sky_patches
 
 OLD_HEADER = b"#?RADIANCE\ngendaymtx -m 1 -d -O1 -A sky.wea\nLATLONG= 39.74 -105.18\nNROWS=146\nNCOLS=1\nNCOMP=3\nFORMAT=ascii\n\n"
 NEW_HEADER = OLD_HEADER.replace(b"NCOLS=1\n", b"NCOLS=1\nNAVERAGED=8760\n")    # Radiance 6, as in pyradiance

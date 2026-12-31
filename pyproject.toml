@@ -110,11 +110,53 @@ layers = [
   "local_web_service",
   "engine_requests",
   "api",
-  "api_core | solar_check | access_evaluation | sites",
-  "performance_measure : view_measure : view_curve : view_targets : carving : scoring : context_geometry : voxelization : floor_plates : meshing : surface_sampling : sun : sky_patches : sky_obstacles : typical_room : ray_tracing : warp_kernels : io : column_postprocessing : cold_period : session : check_files",
+  "api_core",
+  "envelope",
+  "geometry | rays | sun_and_sky | typical_room",
+  "session | check_files",
+  "settings",
+  "run_context : errors : compute_device : package_version",
+]
+
+[[tool.importlinter.contracts]]
+name = "Envelope: the checks of a finished envelope above the carving"
+type = "layers"
+containers = ["urbansolarcarver.envelope"]
+exhaustive = true
+layers = [
+  "solar_check | access_evaluation",
+  "performance_measure : view_measure : view_curve : view_targets : carving : scoring : column_postprocessing",
+]
+
+[[tool.importlinter.contracts]]
+name = "Geometry: sites, meshes and floors, outlines"
+type = "layers"
+containers = ["urbansolarcarver.geometry"]
+exhaustive = true
+layers = [
+  "sites",
+  "io : meshing : surface_sampling : floor_plates",
   "outlines",
-  "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : run_context : errors : compute_device : site_location : archetype_defaults : grid_planning : view_regions : package_version",
+]
+
+[[tool.importlinter.contracts]]
+name = "Settings: the weather file reader at the bottom"
+type = "layers"
+containers = ["urbansolarcarver.settings"]
+exhaustive = true
+layers = [
+  "chain_config : load_config : check_settings : stage_settings : pydantic_schemas : mode_registry : site_location : archetype_defaults : grid_planning : view_regions",
   "weather_file",
+]
+
+[[tool.importlinter.contracts]]
+name = "The stages do not use the checks of a finished envelope or the sites"
+type = "forbidden"
+source_modules = ["urbansolarcarver.api_core"]
+forbidden_modules = [
+  "urbansolarcarver.envelope.solar_check",
+  "urbansolarcarver.envelope.access_evaluation",
+  "urbansolarcarver.geometry.sites",
 ]
 
 [[tool.importlinter.contracts]]
@@ -166,12 +208,12 @@ modules = [
 name = "Settings modules load without torch, Warp or the web server"
 type = "forbidden"
 source_modules = [
-  "urbansolarcarver.chain_config",
-  "urbansolarcarver.load_config",
-  "urbansolarcarver.check_settings",
-  "urbansolarcarver.stage_settings",
-  "urbansolarcarver.pydantic_schemas",
-  "urbansolarcarver.mode_registry",
+  "urbansolarcarver.settings.chain_config",
+  "urbansolarcarver.settings.load_config",
+  "urbansolarcarver.settings.check_settings",
+  "urbansolarcarver.settings.stage_settings",
+  "urbansolarcarver.settings.pydantic_schemas",
+  "urbansolarcarver.settings.mode_registry",
   "urbansolarcarver.run_context",
   "urbansolarcarver.errors",
 ]

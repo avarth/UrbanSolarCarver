@@ -84,7 +84,7 @@ def test_scores_are_the_same_whatever_the_part_size(tmp_path, monkeypatch):
     scores are summed in another order: measured 2026-11-28, they differ by up to 1.7e-5 of their value."""
     wall = _wall_before_the_facade(tmp_path, height=FACADE_HEIGHT / 2)
     whole = _scores(tmp_path / "a", view_regions=[SOUTH], context_path=wall)
-    monkeypatch.setattr("urbansolarcarver.carving.VIEW_RAYS_PER_PART", 2000)
+    monkeypatch.setattr("urbansolarcarver.envelope.carving.VIEW_RAYS_PER_PART", 2000)
     in_parts = _scores(tmp_path / "b", view_regions=[SOUTH], context_path=wall)
     assert _ray_drop(tmp_path / "b") == _ray_drop(tmp_path / "a")
     assert _ray_drop(tmp_path / "a")["rays_dropped"] > 0
@@ -103,7 +103,7 @@ def test_regions_above_the_sub_ray_limit_run_with_larger_cells_and_say_so(tmp_pa
     """The limit is lowered to 2,000 sub-rays so the run stays small: SOUTH at 1 degree is 60 by 40 cells, 9,600
     sub-rays at the default 4 rays per cell."""
     from urbansolarcarver import preprocessing
-    monkeypatch.setattr("urbansolarcarver.view_regions.MAX_VIEW_SUB_RAYS", 2000)
+    monkeypatch.setattr("urbansolarcarver.settings.view_regions.MAX_VIEW_SUB_RAYS", 2000)
     scene = plot_scene(tmp_path)
     result = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH]), tmp_path / "run" / "preprocessing")
     [issue] = [issue for issue in result.issues if issue.code == "view_cells_coarsened"]

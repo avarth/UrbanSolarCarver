@@ -102,7 +102,7 @@ def draw_case(seed: int, device: str) -> tuple:
 def _threshold_again(run, root, **cfg_over):
     """The result of thresholding the run's analysis again into *root*, with *cfg_over* over its settings."""
     from urbansolarcarver.api_core.thresholding import thresholding
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.load_config import user_config
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return thresholding(run.pre, user_config(**dict(run.cfg, **cfg_over)), root)
@@ -264,7 +264,7 @@ def _write_chain_scene(scene, panel_sets, folder: Path) -> tuple[Path, list[Path
     """The max volume and, for each set of panel indices, a test surface file made of those panels."""
     import trimesh
     from typologies import _panel_mesh
-    from urbansolarcarver.io import _export_ply_double
+    from urbansolarcarver.geometry.io import _export_ply_double
     folder.mkdir(parents=True, exist_ok=True)
     volume = folder / "max_volume.ply"
     _export_ply_double(scene.volume, str(volume))
@@ -314,8 +314,8 @@ def run_chain_case(seed: int, epw: str, device: str, workdir: Path, modes: tuple
     from _cutoffs import cutoff_removing
     from urbansolarcarver import preprocessing, run_chain
     from urbansolarcarver.api_core.thresholding import thresholding
-    from urbansolarcarver.chain_config import CRITERION_KEYS, load_chain
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.chain_config import CRITERION_KEYS, load_chain
+    from urbansolarcarver.settings.load_config import user_config
 
     modes = tuple(modes)
     root = workdir / f"chain_case_{seed}"

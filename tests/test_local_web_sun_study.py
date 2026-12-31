@@ -7,7 +7,7 @@ from local_web_test_support import create_project, upload
 from urbansolarcarver.local_web_service import sun_study
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.sun_study import SunSite
-from urbansolarcarver.site_location import SiteLocation
+from urbansolarcarver.settings.site_location import SiteLocation
 
 
 def config(epw, north_deg=0.0, time_basis="standard"):

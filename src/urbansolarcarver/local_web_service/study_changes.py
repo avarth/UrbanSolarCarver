@@ -9,7 +9,7 @@ import copy
 import shutil
 
 from ..check_files import run_geometry_files
-from ..check_settings import CHECK_METRICS
+from ..settings.check_settings import CHECK_METRICS
 from . import test_surfaces
 from .api_models import StudyEntry
 from .criteria import copy_name, find_criterion

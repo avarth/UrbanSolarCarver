@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from urbansolarcarver.cold_period import (
+from urbansolarcarver.sun_and_sky.cold_period import (
     DAYS_IN_YEAR,
     ColdPeriod,
     cold_day_span,

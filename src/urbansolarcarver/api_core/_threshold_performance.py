@@ -12,7 +12,7 @@ on an empty site. Shares are between 0 and 1.
 from __future__ import annotations
 
 from ..errors import StageChainError
-from ..performance_measure import PerformanceMeasure
+from ..envelope.performance_measure import PerformanceMeasure
 from ..run_context import report_issue
 from ._performance_readout import (
     EarlierCurve, Taken, curve_key, cutoff_carving_nothing, cutoff_keeping, figures_at, parts_of, performance_block,

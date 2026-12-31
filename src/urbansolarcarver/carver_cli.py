@@ -39,14 +39,14 @@ from typer import Argument, Option
 from typer.core import TyperGroup
 
 # Light imports only: no torch, warp or api_core at module level.
-from .archetype_defaults import (
+from .settings.archetype_defaults import (
     ARCHETYPE_DEFAULTS, ARCHETYPE_OPTIONAL_KEYS, FREE_RUNNING_DEFAULTS, OPERATIONS, WINDOW_TO_WALL_DEFAULTS,
 )
-from .chain_config import is_chain_file, load_chain
+from .settings.chain_config import is_chain_file, load_chain
 from .errors import UrbanSolarCarverError
-from .load_config import load_config, user_config
+from .settings.load_config import load_config, user_config
 from .run_context import RunContext, run_context
-from .stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
+from .settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
 
 # Windows consoles may use legacy code pages (cp1252 and similar); when output
 # is piped or redirected, printing schema descriptions that contain characters
@@ -317,8 +317,8 @@ def cmd_preprocessing(
     out_dir = out_dir or stage_folder(cfg.out_dir, "preprocessing")
 
     if dry_run:
-        from .grid_planning import estimate_grid_memory
-        from .io import load_mesh
+        from .settings.grid_planning import estimate_grid_memory
+        from .geometry.io import load_mesh
         # The maximum volume read as preprocessing reads it (a DXF's faces in metres, a GLB turned to Z-up); the normals do
         # not change its bounding box, so they are not fixed.
         bounds = load_mesh(cfg.max_volume_path, fix_normals=False).bounds
@@ -509,7 +509,7 @@ def warmup(
 
     typer.secho(f"  Compiling Warp kernels (device={device})...", fg="yellow")
     t0 = time.perf_counter()
-    from .warp_kernels import warmup_kernels
+    from .rays.warp_kernels import warmup_kernels
     ok = warmup_kernels(None if device == "auto" else device)
     elapsed = time.perf_counter() - t0
     if ok:
@@ -892,7 +892,7 @@ def schema(
     import shutil
     import textwrap
 
-    from .mode_registry import MODES
+    from .settings.mode_registry import MODES
     # A mode uses every field except the ones the registry ties to other modes.
     MODE_PARAMS = {name: set(spec.extra_params) for name, spec in MODES.items()}
     mode_specific = set().union(*MODE_PARAMS.values())

@@ -44,12 +44,12 @@ import numpy as np
 import yaml
 
 from ..errors import ConfigError, ConfigFieldError
-from ..archetype_defaults import FREE_RUNNING_DEFAULTS
+from ..settings.archetype_defaults import FREE_RUNNING_DEFAULTS
 from ..typical_room.room_properties import (HOURS, NoAirChangeError, NoWindowsError,
                                             OpaqueHeatLossError, ZoneParams, expand_shoebox)
 from ..typical_room.simulated_weights import read_simulated_weights
 from ..typical_room.window_sun import _shading_factors
-from ..site_location import SiteLocation
+from ..settings.site_location import SiteLocation
 from . import project_location, user_preferences
 from .api_models import ProjectJson, TypicalBuildingEntry, TypicalBuildingLibraryEntry, TypicalBuildingReply, TypicalBuildingWeightsReply
 from .criteria import WEIGHTS_PATH

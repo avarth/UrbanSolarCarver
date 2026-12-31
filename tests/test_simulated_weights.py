@@ -273,7 +273,7 @@ class TestGenerateSimulatedWeights:
         from urbansolarcarver.typical_room.room_properties import expand_shoebox, ZoneParams
         from urbansolarcarver.typical_room.room_simulation import simulate
         from urbansolarcarver.typical_room.window_sun import transmitted_solar_from_epw
-        from urbansolarcarver.weather_file import read_weather_file
+        from urbansolarcarver.settings.weather_file import read_weather_file
 
         epw, (_b, _h, meta) = example_archetype_run_with_daily_profile
         arch = expand_shoebox(_example_archetype_without_gains())
@@ -649,7 +649,7 @@ def test_the_irradiance_on_a_window_is_ladybugs_directional_irradiance(example_e
     """transmitted_solar_from_epw places the sun once for all the windows and transposes onto each plane as Ladybug's
     Wea.directional_irradiance does: the same values, exactly, for walls, a tilted plane and a skylight."""
     from urbansolarcarver.typical_room.window_sun import transmitted_solar_from_epw
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.settings.weather_file import read_weather_file
 
     epw = str(example_epw_path)
     wea = read_weather_file(epw).solar_irradiance_wea()
@@ -663,7 +663,7 @@ def test_the_sun_is_up_when_ladybug_gives_direct_sun(example_epw_path):
     """sun_up_hours places the sun where transmitted_solar_from_epw does: no
     direct sun reaches a surface in an hour marked 0."""
     from urbansolarcarver.typical_room.window_sun import sun_up_hours
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.settings.weather_file import read_weather_file
 
     epw = str(example_epw_path)
     up = sun_up_hours(epw)
@@ -740,7 +740,7 @@ def test_the_hourly_march_reports_the_share_of_the_year_done():
 
 def test_the_sun_up_hours_follow_the_site(example_epw_path):
     from urbansolarcarver.typical_room.window_sun import sun_up_hours
-    from urbansolarcarver.site_location import SiteLocation
+    from urbansolarcarver.settings.site_location import SiteLocation
 
     own = sun_up_hours(str(example_epw_path))
     assert np.array_equal(own, sun_up_hours(str(example_epw_path), site=SiteLocation(39.74, -105.18, -7.0)))
@@ -750,7 +750,7 @@ def test_the_sun_up_hours_follow_the_site(example_epw_path):
 @pytest.mark.slow
 def test_the_window_gains_follow_the_site(example_epw_path):
     from urbansolarcarver.typical_room.window_sun import transmitted_solar_from_epw
-    from urbansolarcarver.site_location import SiteLocation
+    from urbansolarcarver.settings.site_location import SiteLocation
 
     windows = [(180.0, 1.0, 0.6)]
     own = transmitted_solar_from_epw(str(example_epw_path), windows)
@@ -761,7 +761,7 @@ def test_the_window_gains_follow_the_site(example_epw_path):
 @pytest.mark.slow
 def test_weights_with_the_files_own_location_typed_are_identical(tmp_path, example_epw_path):
     from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
-    from urbansolarcarver.site_location import SiteLocation
+    from urbansolarcarver.settings.site_location import SiteLocation
 
     archetype = _example_archetype_without_gains()
     plain = read_simulated_weights(generate_simulated_weights(str(example_epw_path), archetype, tmp_path / "a.json"))[:2]

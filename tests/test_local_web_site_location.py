@@ -7,7 +7,7 @@ import yaml
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import box_bytes, build_client, create_project
-from urbansolarcarver.load_config import build_config_from_mode_starting_values
+from urbansolarcarver.settings.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service import (
     input_file_changes, new_projects, project_config, project_location, simulation, study_changes, surface_sets, typical_building,
 )
@@ -16,7 +16,7 @@ from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_summary import sun_path_for_config
 from urbansolarcarver.local_web_service.stage_records import missing_inputs
 from urbansolarcarver.local_web_service.studies import metric_infos
-from urbansolarcarver.site_location import SiteLocation
+from urbansolarcarver.settings.site_location import SiteLocation
 
 pytestmark = pytest.mark.skipif(not BUNDLED_EPW.is_file(), reason="the bundled weather file is missing")
 

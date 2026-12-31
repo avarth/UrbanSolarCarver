@@ -43,7 +43,7 @@ def chain_with_rerun_preprocessing(tmp_path):
 
 
 def test_thresholding_manifest_records_the_preprocessing_run_id(tmp_path):
-    from urbansolarcarver.pydantic_schemas import ThresholdingManifest
+    from urbansolarcarver.settings.pydantic_schemas import ThresholdingManifest
     pre, thr = _run_pre_and_thr(tmp_path, _config(tmp_path))
     manifest = ThresholdingManifest.model_validate_json(thr.manifest_path.read_text())
     assert manifest.upstream_run_id == pre.run_id
@@ -82,7 +82,7 @@ def test_rerunning_preprocessing_with_identical_settings_still_refuses_the_old_m
 
 def test_massing_manifest_records_the_thresholding_run_id(tmp_path):
     from urbansolarcarver import massing
-    from urbansolarcarver.pydantic_schemas import MassingManifest
+    from urbansolarcarver.settings.pydantic_schemas import MassingManifest
     conf = _config(tmp_path)
     _pre, thr = _run_pre_and_thr(tmp_path, conf)
     with warnings.catch_warnings():
@@ -236,7 +236,8 @@ def test_massing_with_a_footprint_shapely_rejects_asks_for_a_preprocessing_rerun
     this shapely version; a GEOSException is simulated, since shapely documents
     it for geometries GEOS refuses."""
     from shapely.errors import GEOSException
-    from urbansolarcarver import floor_plates, massing
+    from urbansolarcarver import massing
+    from urbansolarcarver.geometry import floor_plates
     from urbansolarcarver.errors import StageChainError
     conf = _config(tmp_path)
     _pre, thr = _run_pre_and_thr(tmp_path, conf)

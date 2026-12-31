@@ -5,8 +5,8 @@ import pytest
 import torch
 import trimesh
 
-from urbansolarcarver import view_targets
-from urbansolarcarver.view_targets import (
+from urbansolarcarver.envelope import view_targets
+from urbansolarcarver.envelope.view_targets import (
     MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, target_parts, target_ray_set, target_samples)
 
 CPU = torch.device("cpu")

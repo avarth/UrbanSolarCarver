@@ -1,7 +1,7 @@
 """Massing settings in UserConfig."""
 import pytest
 
-from urbansolarcarver.load_config import user_config
+from urbansolarcarver.settings.load_config import user_config
 
 BASE = dict(max_volume_path="v.ply", test_surface_path="s.ply", out_dir="out",
             mode="tilted_plane", tilted_plane_angle_deg=45.0, voxel_size=1.0, grid_step=1.0)

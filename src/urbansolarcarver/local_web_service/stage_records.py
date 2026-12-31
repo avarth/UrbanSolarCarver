@@ -32,9 +32,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import ConfigError
-from ..mode_registry import MODES
-from ..pydantic_schemas import UserConfig
-from ..stage_settings import PIPELINE_STAGES, has_performance_measure, stage_folder, stages_needed_for, stages_to_rerun
+from ..settings.mode_registry import MODES
+from ..settings.pydantic_schemas import UserConfig
+from ..settings.stage_settings import PIPELINE_STAGES, has_performance_measure, stage_folder, stages_needed_for, stages_to_rerun
 from . import project_config, project_location, stored_files, test_surfaces, typical_building, view_features
 from .api_models import ProjectJson, StageRecord, StageState, StageStatusReply
 from .criteria import active_criteria, criterion_run_folder, names_weather_file, uses_typical_building, written_view_target_files

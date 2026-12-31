@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 
-from ...stage_settings import PIPELINE_STAGES
+from ...settings.stage_settings import PIPELINE_STAGES
 from ..api_models import (
     CancelRunReply, MissingInputsReply, RunSummary, SkippedSurfaces, SkyDome, StartRunReply, StartRunRequest, ViewSquaresResult,
     ViewTargetsResult,

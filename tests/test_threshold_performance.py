@@ -13,7 +13,7 @@ from _readout_stubs import StubMeasure
 from urbansolarcarver.api_core import _threshold_performance as performance
 from urbansolarcarver.api_core._threshold_shared import Criterion, Masking, Voxels, carve_at_cutoff
 from urbansolarcarver.errors import StageChainError
-from urbansolarcarver.pydantic_schemas import ThresholdSpec
+from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec
 from urbansolarcarver.run_context import RunContext, run_context
 
 SCORES = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32).reshape(1, 1, 4)

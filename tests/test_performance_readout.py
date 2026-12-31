@@ -19,9 +19,9 @@ from urbansolarcarver.api_core._performance_readout import (
 )
 from urbansolarcarver.api_core._reporting import generate_run_report
 from urbansolarcarver.errors import RunCancelled, StageChainError
-from urbansolarcarver.performance_measure import PerformanceMeasure
+from urbansolarcarver.envelope.performance_measure import PerformanceMeasure
 from urbansolarcarver.run_context import RunContext, run_context
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -621,8 +621,8 @@ def test_the_performance_agrees_with_the_check_of_the_envelope(tmp_path):
     On this 12 m plot, with 82 % of the performance kept, that is 0.9 points at 0.5 m voxels and 2.0 at 1 m, measured 2026-12-23;
     without the clip the two agree within 0.02. The less is carved, the larger it is: 1.5 points at 0.5 m voxels with 70 % kept."""
     from dataclasses import replace
-    from urbansolarcarver.check_settings import CheckSettings
-    from urbansolarcarver.solar_check import run_geometries, solar_check
+    from urbansolarcarver.settings.check_settings import CheckSettings
+    from urbansolarcarver.envelope.solar_check import run_geometries, solar_check
     scene = plot_scene(tmp_path)
     config = scene.config(tmp_path / "run", "daylight", voxel_size=0.5, grid_step=0.5, threshold="performance_kept",
                           performance_kept=0.82, performance_readout=True)

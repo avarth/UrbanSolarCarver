@@ -8,18 +8,18 @@ The geometry pipeline from raw meshes to the output mesh, in three modules, and 
 
 ## Surface sampling
 
-::: urbansolarcarver.surface_sampling
+::: urbansolarcarver.geometry.surface_sampling
 
 ## Voxelization
 
-::: urbansolarcarver.voxelization
+::: urbansolarcarver.rays.voxelization
 
 ## Meshing
 
-::: urbansolarcarver.meshing
+::: urbansolarcarver.geometry.meshing
 
 ## Sites
 
 A site is a closed outline whose vertices carry the ground's elevation, and a height. Its volume stands on the ground inside the outline (linear along the edges, harmonic inside) and has a flat top at its lowest vertex plus its height; see [A site as the input](../ui.md#a-site-as-the-input).
 
-::: urbansolarcarver.sites
+::: urbansolarcarver.geometry.sites

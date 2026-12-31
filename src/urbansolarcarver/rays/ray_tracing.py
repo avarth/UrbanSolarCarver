@@ -31,7 +31,7 @@ from typing import NamedTuple, Optional, Tuple
 import numpy as np
 import torch
 
-from .compute_device import warp_device_name
+from ..compute_device import warp_device_name
 from .warp_kernels import _warp_available
 
 if _warp_available:

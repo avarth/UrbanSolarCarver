@@ -16,8 +16,8 @@ import pytest
 import torch
 import trimesh
 
-from urbansolarcarver.warp_kernels import dda_backend_available
-from urbansolarcarver.stage_settings import PreprocessingSettings
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
+from urbansolarcarver.settings.stage_settings import PreprocessingSettings
 
 WARP_CPU = dda_backend_available(torch.device("cpu"))
 REQUIRES_WARP_CPU = pytest.mark.skipif(not WARP_CPU, reason="Warp CPU unavailable")
@@ -36,9 +36,9 @@ def _vertical_panel_along_x(x_start, x_end, y, facing_positive_y, height=20.0):
 def _box_grid_and_samples(panels, box_min_y, box_max_y, **config):
     """A 20 x (box_max_y - box_min_y) x 20 m box (x from 0 to 20), 1 m
     voxels, CPU: its grid, the panels' sample points and the config."""
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.voxelization import voxelize
-    from urbansolarcarver.surface_sampling import sample_surface
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.rays.voxelization import voxelize
+    from urbansolarcarver.geometry.surface_sampling import sample_surface
 
     max_volume = trimesh.creation.box(extents=(20.0, box_max_y - box_min_y, 20.0))
     max_volume.apply_translation([10.0, (box_min_y + box_max_y) / 2.0, 10.0])
@@ -67,7 +67,7 @@ def _row_heights(kept, occupied, origin, cell, x=10.0):
 
 
 def _tilted_plane_heights_along_y(panels, box_min_y, box_max_y):
-    from urbansolarcarver.carving import carve_with_planes
+    from urbansolarcarver.envelope.carving import carve_with_planes
 
     grid, origin, extent, resolution, points, normals, cfg = _box_grid_and_samples(
         panels, box_min_y, box_max_y, mode="tilted_plane", tilted_plane_angle_deg=45.0)
@@ -121,7 +121,7 @@ def test_facade_on_the_max_volume_face_obstructed_in_sky_scores():
     neighbour's facade (nothing of the max volume behind them) obstruct
     that facade, so they score. Before the skin rule nothing counted them
     and they scored 0."""
-    from urbansolarcarver.carving import carve_with_sky_patch_rays
+    from urbansolarcarver.envelope.carving import carve_with_sky_patch_rays
 
     panels = [_vertical_panel_along_x(0.0, 20.0, 0.3, facing_positive_y=True)]
     grid, origin, extent, resolution, points, normals, cfg = _box_grid_and_samples(
@@ -155,7 +155,7 @@ class TestSkinRuleKernels:
         return 1 * self.res * self.res + y * self.res + 1
 
     def _counts(self, occupancy):
-        from urbansolarcarver.ray_tracing import trace_and_count_dda
+        from urbansolarcarver.rays.ray_tracing import trace_and_count_dda
         counts = torch.zeros(self.res ** 3, dtype=torch.int32)
         trace_and_count_dda((0.0, 0.0, 0.0), self.scale, self.res, self.origin, self.direction,
                             counts, self.ray_length, point_ids=self.point_ids,
@@ -178,7 +178,7 @@ class TestSkinRuleKernels:
 
     @pytest.mark.parametrize("dtype", [torch.int32, torch.float32])
     def test_own_skin_takes_the_value_of_the_voxel_behind(self, dtype):
-        from urbansolarcarver.ray_tracing import follow_mass_behind_skin_dda
+        from urbansolarcarver.rays.ray_tracing import follow_mass_behind_skin_dda
         values = torch.zeros(self.res ** 3, dtype=dtype)
         values[self._flat(0)] = 7
         values[self._flat(3)] = 5
@@ -192,7 +192,7 @@ class TestSkinRuleKernels:
         assert values[self._flat(1)] == 0  # input untouched
 
     def test_skin_with_empty_voxel_behind_keeps_its_value(self):
-        from urbansolarcarver.ray_tracing import follow_mass_behind_skin_dda
+        from urbansolarcarver.rays.ray_tracing import follow_mass_behind_skin_dda
         occupancy = torch.ones(self.res ** 3, dtype=torch.uint8)
         occupancy[self._flat(0)] = 0
         values = torch.zeros(self.res ** 3, dtype=torch.int32)

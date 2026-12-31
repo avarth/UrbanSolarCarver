@@ -4,8 +4,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from ... import __version__
-from ...mode_registry import MODES, ModeSpec
-from ...pydantic_schemas import UserConfig
+from ...settings.mode_registry import MODES, ModeSpec
+from ...settings.pydantic_schemas import UserConfig
 from ..api_models import HealthReply, ModeInfo
 from ..criteria import CRITERION_SETTINGS
 from ..gpu_warm_up import GpuWarmUp

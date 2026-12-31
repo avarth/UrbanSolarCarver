@@ -9,7 +9,7 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -19,8 +19,8 @@ SUN_AND_SKY = ["sky_component", "cooling_sky", "sky_view", "sky_exposure"]
 
 
 def _settings(metric, **values):
-    from urbansolarcarver.check_settings import build_check_settings
-    from urbansolarcarver.check_settings import CHECK_METRICS
+    from urbansolarcarver.settings.check_settings import build_check_settings
+    from urbansolarcarver.settings.check_settings import CHECK_METRICS
     view_from = "surfaces" if CHECK_METRICS[metric].group == "view" else None
     return build_check_settings({"metric": metric, "view_from": view_from, "rays_per_patch": 9, **values})
 
@@ -30,7 +30,7 @@ def _region(name, low, high, bottom=-2, top=2):
 
 
 def _evaluate(metric, points, normals, mesh=None, viewpoint="surface", **values):
-    from urbansolarcarver.solar_check import check_directions, evaluate_test_points, standing_directions
+    from urbansolarcarver.envelope.solar_check import check_directions, evaluate_test_points, standing_directions
     settings = _settings(metric, **values)
     directions = check_directions(settings)
     if viewpoint == "standing":
@@ -39,7 +39,7 @@ def _evaluate(metric, points, normals, mesh=None, viewpoint="surface", **values)
 
 
 def _evaluate_feature(region, normals, viewpoint="surface", **values):
-    from urbansolarcarver.solar_check import evaluate_test_points, feature_directions, standing_directions
+    from urbansolarcarver.envelope.solar_check import evaluate_test_points, feature_directions, standing_directions
     settings = _settings("view_features", view_regions=[region], **values)
     ((_name, _share, directions),) = feature_directions(settings)
     if viewpoint == "standing":
@@ -127,20 +127,20 @@ def test_the_height_of_the_person_is_a_setting():
 
 
 def test_the_sun_and_sky_metrics_are_measured_from_the_surface_through_the_sky_patches():
-    from urbansolarcarver.solar_check import check_directions, sky_patch_values
+    from urbansolarcarver.envelope.solar_check import check_directions, sky_patch_values
     for metric in SUN_AND_SKY:
         directions = check_directions(_settings(metric))
         assert directions.eye_height == 0 and directions.cells is None and sky_patch_values(directions) is not None
 
 
 def test_a_view_metric_has_no_sky_patches_to_draw():
-    from urbansolarcarver.solar_check import check_directions, sky_patch_values
+    from urbansolarcarver.envelope.solar_check import check_directions, sky_patch_values
     for metric in ("view_band", "view_horizontal", "view_sphere"):
         assert sky_patch_values(check_directions(_settings(metric))) is None
 
 
 def test_what_is_shown_of_a_view_study_does_not_change_its_digest_and_the_person_does():
-    from urbansolarcarver.check_settings import settings_digest
+    from urbansolarcarver.settings.check_settings import settings_digest
     digest = settings_digest(_settings("view_band"))
     assert digest == settings_digest(_settings("view_band", viewpoint="standing", include_unsuitable=True))
     assert len({digest, settings_digest(_settings("view_band", person_height_m=1.7)),
@@ -148,7 +148,7 @@ def test_what_is_shown_of_a_view_study_does_not_change_its_digest_and_the_person
 
 
 def test_slopes_are_told_from_level_to_facing_down():
-    from urbansolarcarver.solar_check import slopes_of
+    from urbansolarcarver.envelope.solar_check import slopes_of
     tilted = [[0, math.sin(math.radians(a)), math.cos(math.radians(a))] for a in (0, 20, 45, 90, 180)]
     assert slopes_of(np.asarray(tilted, dtype=np.float32)).tolist() == [0, 20, 45, 90, 180]
 
@@ -165,7 +165,7 @@ def test_a_feature_is_100_percent_when_seen_whole_and_turns_with_north():
 
 
 def test_features_share_the_value_by_solid_angle():
-    from urbansolarcarver.solar_check import feature_directions
+    from urbansolarcarver.envelope.solar_check import feature_directions
     parts = feature_directions(_settings("view_features", view_regions=[_region("Sea", 80, 100), _region("Hill", 200, 210, 0, 4)]))
     assert [name for name, _share, _directions in parts] == ["Sea", "Hill"]
     sea = 20 * 2 * math.sin(math.radians(2))
@@ -174,7 +174,7 @@ def test_features_share_the_value_by_solid_angle():
 
 
 def test_features_around_the_whole_horizon_stay_within_a_bounded_number_of_rays():
-    from urbansolarcarver.solar_check import feature_directions
+    from urbansolarcarver.envelope.solar_check import feature_directions
     horizon = {"name": "Horizon", "outlines": [[[low, -10], [low + 90, -10], [low + 90, 10], [low, 10]] for low in (0, 90, 180, 270)]}
     ((_name, share, directions),) = feature_directions(_settings("view_features", view_regions=[horizon]))
     assert share == 1 and len(directions.directions) <= 180 * 20 * 9
@@ -184,7 +184,7 @@ def test_features_around_the_whole_horizon_stay_within_a_bounded_number_of_rays(
 
 def _scene(tmp_path, test_surface=None, context=None, terrain=None):
     """A 10 m cube as the maximum volume, with the given meshes saved beside it: the paths simulate_study takes."""
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     save_mesh(box_between([0, 0, 0], [10, 10, 10]), str(tmp_path / "max_volume.ply"))
     paths = {"test_surface_path": None, "max_volume_path": tmp_path / "max_volume.ply"}
     for name, mesh in (("test_surface", test_surface), ("context", context), ("terrain", terrain)):
@@ -195,7 +195,7 @@ def _scene(tmp_path, test_surface=None, context=None, terrain=None):
 
 
 def _study(tmp_path, paths, metric, **settings):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     disc = {"ground_disc": settings.pop("ground_disc")} if "ground_disc" in settings else {}
     return simulate_study(paths["test_surface_path"], paths["max_volume_path"],
                           _settings(metric, **{"sample_spacing": 2.0, "rays_per_patch": 4, **settings}),
@@ -303,7 +303,7 @@ def test_ground_around_a_neighbor_does_not_stand_on_it(tmp_path, base):
 
 def test_telling_what_faces_a_feature_does_not_grow_with_points_times_directions():
     import tracemalloc
-    from urbansolarcarver.solar_check import CheckPoints, _faces, feature_directions
+    from urbansolarcarver.envelope.solar_check import CheckPoints, _faces, feature_directions
     ((_name, _share, directions),) = feature_directions(_settings("view_features", view_regions=[SEA]))
     angles = np.linspace(0, 2 * np.pi, 300_000)
     normals = np.column_stack([np.cos(angles), np.sin(angles), np.zeros_like(angles)])
@@ -328,7 +328,7 @@ def test_a_facade_facing_away_from_every_feature_is_marked_and_a_hidden_one_read
 
 @REQUIRES_WARP_CPU
 def test_the_means_by_feature_count_the_points_that_face_it(tmp_path):
-    from urbansolarcarver.solar_check import evaluate_test_points, feature_directions, standing_directions
+    from urbansolarcarver.envelope.solar_check import evaluate_test_points, feature_directions, standing_directions
     result = _study(tmp_path, _scene(tmp_path, context=NEIGHBOR), "view_features", view_from="building", sample_geometry=True,
                     view_regions=[SEA, CITY])
     assert [feature["name"] for feature in result.summary["features"]] == ["Sea", "City"]
@@ -419,7 +419,7 @@ def test_a_view_of_distant_features_is_not_blocked_by_an_obstacle_and_sky_exposu
 
 @REQUIRES_WARP_CPU
 def test_a_stored_view_study_reads_back_with_its_marks(tmp_path):
-    from urbansolarcarver.solar_check import load_solar_check
+    from urbansolarcarver.envelope.solar_check import load_solar_check
     result = _study(tmp_path, _scene(tmp_path, _wall(-1.0, west=True)), "view_features", view_regions=[SEA])
     stored = load_solar_check(result.folder)
     assert list(stored.values) == ["open", "max_volume"] and np.array_equal(stored.left_out, result.left_out)
@@ -436,8 +436,8 @@ def test_the_view_of_a_feature_kept_past_the_maximum_volume_is_the_view_kept_of_
     from test_view_measure_against_meshes import _open_weight_on_meshes
     from test_view_mode import SOUTH
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.solar_check import simulate_study
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.solar_check import simulate_study
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     scene = plot_scene(tmp_path)
     run = preprocessing(scene.config(tmp_path / "run", "view", view_regions=[SOUTH]), tmp_path / "run" / "preprocessing")
     manifest = json.loads((run.out_dir / "manifest.json").read_text(encoding="utf-8"))

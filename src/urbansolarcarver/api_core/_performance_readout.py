@@ -2,7 +2,7 @@
 cutoff that keeps a performance asked.
 
 The performance is what still reaches the test surfaces, in the mode's check metric, as a share of what an empty site gives
-them (:mod:`~urbansolarcarver.performance_measure`); the volume is the share of the maximum volume that is kept. The masks the
+them (:mod:`~urbansolarcarver.envelope.performance_measure`); the volume is the share of the maximum volume that is kept. The masks the
 candidate cutoffs give are nested: a voxel kept at one cutoff is kept at every higher one. So each voxel has one candidate from
 which it is kept, and one trace of the rays gives the performance at every candidate (:func:`performance_curve`).
 
@@ -14,7 +14,7 @@ share: it reads cutoffs at the scores of the voxels that lie between the two, an
 A run that changes only the threshold takes the curve of the run before it in the same folder (:func:`earlier_curve`,
 :func:`curve_key`) and traces its own mask only.
 
-The figures count whole voxels, while the check of an envelope (:mod:`~urbansolarcarver.solar_check`) clips it by the maximum
+The figures count whole voxels, while the check of an envelope (:mod:`~urbansolarcarver.envelope.solar_check`) clips it by the maximum
 volume. The voxels stand out of the maximum volume by up to about half a voxel, so the performance read here is a little lower
 than the check's: by 0.1 to 0.2 points on two of the packaged examples, and by 2 points on a plot of 12 m at 1 m voxels. The
 value before carving is lower by more: 0.5 points on those examples, 5 on that plot.
@@ -29,7 +29,7 @@ from typing import Callable, NamedTuple
 import numpy as np
 
 from ..run_context import active_context
-from ..view_curve import candidate_cutoffs
+from ..envelope.view_curve import candidate_cutoffs
 
 # The most cutoffs the curve takes from the scores; the one that carves nothing is added to them. Every cutoff builds a mask,
 # most of it the slope limit's work: on the district example (232 voxels a side) 33 masks take 6 s and 129 take 23 s. The

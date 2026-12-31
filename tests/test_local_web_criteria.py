@@ -7,7 +7,7 @@ import yaml
 from pydantic import ValidationError
 
 from local_web_test_support import box_bytes
-from urbansolarcarver.chain_config import CRITERION_KEYS, is_chain_file, load_chain
+from urbansolarcarver.settings.chain_config import CRITERION_KEYS, is_chain_file, load_chain
 from urbansolarcarver.errors import ConfigError
 from urbansolarcarver.local_web_service import criterion_changes, input_file_changes, new_projects, project_config, surface_sets
 from urbansolarcarver.local_web_service.api_models import CriterionEntry
@@ -15,7 +15,7 @@ from urbansolarcarver.local_web_service.criteria import CRITERION_COLOURS, MODE_
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME
 from urbansolarcarver.local_web_service.project_config import CriterionConfigError
 from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
-from urbansolarcarver.mode_registry import MODES
+from urbansolarcarver.settings.mode_registry import MODES
 
 COMMENT_LINE = "# Written by the UrbanSolarCarver app from project.json; change settings in the app."
 # The names of the modes as the app shows them (step_summaries.ts reads them for the Mode step and the step summaries).

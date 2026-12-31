@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Union, Optional
 
 import numpy as np
-from ..stage_settings import PreprocessingSettings, RunOptions
+from ..settings.stage_settings import PreprocessingSettings, RunOptions
 from ..run_context import report_issue
 from ._util import write_json
 
@@ -225,7 +225,7 @@ def _plot_tregenza_hemisphere(
 
 def _get_tregenza_solid_angles() -> np.ndarray:
     """Return (145,) array of Tregenza patch solid angles in steradians."""
-    from ..sky_patches import tregenza_solid_angles
+    from ..sun_and_sky.sky_patches import tregenza_solid_angles
     return tregenza_solid_angles()
 
 
@@ -425,9 +425,9 @@ def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: P
     balance-point rule under the same settings.  Parses the EPW a second time to
     get the simple weights."""
     import torch
-    from ..sun import sample_period
-    from ..scoring import get_weights
-    from ..site_location import site_of
+    from ..sun_and_sky.sun import sample_period
+    from ..envelope.scoring import get_weights
+    from ..settings.site_location import site_of
     _, hours_of_year = sample_period(settings)
     simple = get_weights(
         "benefit", device=torch.device("cpu"),

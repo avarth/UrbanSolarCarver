@@ -21,9 +21,9 @@ from local_web_test_support import (
 )
 
 from urbansolarcarver.errors import ConfigError
-from urbansolarcarver.io import load_mesh
+from urbansolarcarver.geometry.io import load_mesh
 from urbansolarcarver.run_context import RunContext, run_context
-from urbansolarcarver.surface_sampling import discretize_surface_with_normals
+from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals
 
 from urbansolarcarver.local_web_service import (
     criteria, criterion_changes, input_file_changes, joined_files, new_projects, project_config, project_location, project_removal,

@@ -9,10 +9,10 @@ import pytest
 import torch
 import warp as wp
 
-from urbansolarcarver.ray_tracing import (
+from urbansolarcarver.rays.ray_tracing import (
     follow_mass_behind_skin_dda, trace_and_count_dda, trace_and_score_dda, trace_min_bin_dda, trace_point_access_dda,
 )
-from urbansolarcarver.warp_kernels import _dda_init, _dda_step
+from urbansolarcarver.rays.warp_kernels import _dda_init, _dda_step
 
 RESOLUTION = 12
 CELL = 1.5

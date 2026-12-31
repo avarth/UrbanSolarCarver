@@ -5,8 +5,8 @@ import pytest
 from ezdxf import units
 
 from urbansolarcarver.errors import InputError, OutlinesNotFacesError
-from urbansolarcarver.io import load_mesh
-from urbansolarcarver.outlines import ARC_TOLERANCE, read_outlines
+from urbansolarcarver.geometry.io import load_mesh
+from urbansolarcarver.geometry.outlines import ARC_TOLERANCE, read_outlines
 
 SQUARE = [(0, 0), (20, 0), (20, 15), (0, 15)]
 

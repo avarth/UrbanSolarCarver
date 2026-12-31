@@ -1,9 +1,9 @@
 import pytest
 from urbansolarcarver.errors import ConfigError, UrbanSolarCarverWarning
-from urbansolarcarver.load_config import build_config
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
-from urbansolarcarver.stage_settings import PreprocessingSettings, ThresholdingSettings, stages_to_rerun
+from urbansolarcarver.settings.load_config import build_config
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec, resolve_threshold
+from urbansolarcarver.settings.stage_settings import PreprocessingSettings, ThresholdingSettings, stages_to_rerun
 
 from _plot_scene import plot_scene
 
@@ -206,7 +206,7 @@ def test_a_relative_target_path_is_resolved_against_the_config_folder(base, tmp_
 
 def test_the_config_snapshot_of_targets_is_plain_text():
     """The snapshot of a config is written with json.dump: a target's path is a string there."""
-    from urbansolarcarver.pydantic_schemas import ViewTarget
+    from urbansolarcarver.settings.pydantic_schemas import ViewTarget
     assert ViewTarget(name="Church", path="church.ply").model_dump() == {"name": "Church", "path": "church.ply"}
 
 

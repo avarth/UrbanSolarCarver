@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 from urbansolarcarver.errors import ViewRegionTooSmallError
-from urbansolarcarver.pydantic_schemas import ViewRegion
-from urbansolarcarver.view_regions import (
+from urbansolarcarver.settings.pydantic_schemas import ViewRegion
+from urbansolarcarver.settings.view_regions import (
     MAX_VIEW_CELLS, MAX_VIEW_SUB_RAYS, cell_size_deg, cells_of_run, outline_crosses_itself, outlines_of, ray_side,
     outline_mask, view_cells,
 )
@@ -86,7 +86,7 @@ def test_cell_size_follows_the_voxel_and_the_distance():
 
 
 def test_a_cell_size_given_directly_that_makes_too_many_cells_is_refused_with_the_count(monkeypatch):
-    monkeypatch.setattr("urbansolarcarver.view_regions.MAX_VIEW_CELLS", 100)
+    monkeypatch.setattr("urbansolarcarver.settings.view_regions.MAX_VIEW_CELLS", 100)
     with pytest.raises(ValueError, match="600 direction cells .* above the limit of 100"):
         view_cells([RIDGE], 0.0, 1.0)                        # 50 by 12 cells
 

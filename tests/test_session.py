@@ -148,7 +148,7 @@ class TestCacheRespectsDevice:
     def test_cpu_request_inside_cuda_session_gets_cpu_tensor(self):
         """The session is on CUDA; a run configured for CPU must
         not receive cached CUDA tensors."""
-        from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions
+        from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_directions
         with CarverSession(device="cuda"):
             gpu = fetch_tregenza_patch_directions(torch.device("cuda"))
             cpu = fetch_tregenza_patch_directions(torch.device("cpu"))

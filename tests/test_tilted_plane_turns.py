@@ -31,11 +31,11 @@ def _carved_column_heights(panels, box_min_xy, box_max_xy, angle_deg=45.0):
     Returns the carved height of every column above the box base in voxels
     (0 for columns outside the box), and the column centres in x and y.
     """
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.voxelization import voxelize
-    from urbansolarcarver.surface_sampling import sample_surface
-    from urbansolarcarver.carving import carve_with_planes
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.rays.voxelization import voxelize
+    from urbansolarcarver.geometry.surface_sampling import sample_surface
+    from urbansolarcarver.envelope.carving import carve_with_planes
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
 
     size = np.subtract(box_max_xy, box_min_xy)
     max_volume = trimesh.creation.box(extents=(size[0], size[1], 20.0))

@@ -26,9 +26,9 @@ from ladybug.analysisperiod import AnalysisPeriod
 from ladybug.dt import DateTime
 from ladybug.sunpath import Sunpath
 
-from .run_context import report_issue
-from .site_location import SiteLocation, ladybug_location
-from .stage_settings import PreprocessingSettings
+from ..run_context import report_issue
+from ..settings.site_location import SiteLocation, ladybug_location
+from ..settings.stage_settings import PreprocessingSettings
 
 TIME_BASES = ("standard", "daylight_saving", "solar")
 MINUTES_PER_YEAR = 525600

@@ -15,7 +15,7 @@ import math
 import os
 from dataclasses import dataclass
 
-from .errors import SettingsCheckError
+from ..errors import SettingsCheckError
 
 EARTH_RADIUS_KM = 6371.0
 
@@ -80,7 +80,7 @@ def ladybug_location(site: SiteLocation | None, epw_path: str | None):
     """
     from ladybug.location import Location
 
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.settings.weather_file import read_weather_file
 
     if site is None:
         if not epw_path:
@@ -100,7 +100,7 @@ def ladybug_location(site: SiteLocation | None, epw_path: str | None):
 
 def solar_irradiance_wea_at(epw_path: str, site: SiteLocation | None):
     """The weather file's hourly radiation as a Ladybug Wea, placed at *site* when given, else at the file's own location."""
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.settings.weather_file import read_weather_file
 
     location = ladybug_location(site, epw_path) if site is not None else None
     return read_weather_file(epw_path).solar_irradiance_wea(location)

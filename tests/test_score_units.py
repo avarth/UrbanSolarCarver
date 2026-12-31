@@ -13,10 +13,10 @@ import torch
 import trimesh
 
 from urbansolarcarver import preprocessing
-from urbansolarcarver.load_config import user_config
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import PreprocessingManifest
-from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions
+from urbansolarcarver.settings.load_config import user_config
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest
+from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_directions
 
 VOXEL_HEIGHT_ABOVE_THE_SQUARE = 10.0
 

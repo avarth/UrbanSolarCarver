@@ -18,7 +18,7 @@ from local_web_test_support import (
     WaitsForCancel, box_bytes, build_client, change_settings, create_project_with_inputs, read_events, start_run, upload,
     wait_until_finished, write_envelope_as_exported, write_fake_chain_run, write_fake_stage_output,
 )
-from urbansolarcarver import solar_check
+from urbansolarcarver.envelope import solar_check
 from urbansolarcarver.engine_requests import handle_engine_request
 from urbansolarcarver.local_web_service import (
     criterion_changes, input_file_changes, new_projects, project_config, simulation, study_changes, surface_sets,
@@ -261,7 +261,7 @@ def test_a_study_on_the_maximum_volume_stays_current_when_the_envelope_is_rebuil
 @pytest.mark.parametrize("extension", [".ply", ".glb"])
 def test_a_test_surface_file_counts_in_the_bounds_as_the_view_draws_it(tmp_path, extension):
     from local_web_test_support import box_bytes
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     store = ProjectStore(tmp_path); new_projects.create_project(store, "p", "time-based")
     input_file_changes.add_input(store, "p", "max_volume", "a.ply", box_bytes([0, 0, 5]))
     tower = trimesh.creation.box(extents=(2.0, 3.0, 30.0))
@@ -737,8 +737,8 @@ def test_values_route_packs_the_header_quads_and_columns(service):
 
 def test_the_values_reply_of_a_view_study_carries_the_points_left_out_and_the_features(tmp_path):
     from _geometry import box_between
-    from urbansolarcarver.check_settings import build_check_settings
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.settings.check_settings import build_check_settings
+    from urbansolarcarver.geometry.io import save_mesh
     save_mesh(box_between([0, 0, 0], [10, 10, 10]), str(tmp_path / "max_volume.ply"))
     settings = build_check_settings({"metric": "view_features", "view_from": "building", "sample_geometry": True, "sample_spacing": 2.0,
                                      "rays_per_patch": 4, "view_regions": [{"name": "Sea", "outline": [[80, -2], [100, -2], [100, 2], [80, 2]]}]})
@@ -860,7 +860,7 @@ def test_cancel_stops_a_simulation(tmp_path):
 
 
 def test_a_study_takes_the_projects_obstacles(service):
-    from urbansolarcarver.check_settings import settings_digest
+    from urbansolarcarver.settings.check_settings import settings_digest
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
     from urbansolarcarver.local_web_service.view_feature_changes import save_view_features
     from urbansolarcarver.local_web_service.view_features import outline_of_rectangle

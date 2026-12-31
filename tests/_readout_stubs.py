@@ -59,7 +59,7 @@ def record_curves_built(monkeypatch):
     """The list that gets the names of the two costly parts of every curve built from now on, in the order they run: the
     candidate masks and the curve trace."""
     from urbansolarcarver.api_core import _performance_readout
-    from urbansolarcarver.performance_measure import PerformanceMeasure
+    from urbansolarcarver.envelope.performance_measure import PerformanceMeasure
     built = []
     count_masks, open_curve = _performance_readout._count_masks, PerformanceMeasure.open_curve
 

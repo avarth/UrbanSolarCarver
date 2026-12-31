@@ -5,9 +5,9 @@ import trimesh
 import yaml
 
 from urbansolarcarver.errors import InputError, UrbanSolarCarverWarning
-from urbansolarcarver.io import load_optional_mesh, validate_inputs
-from urbansolarcarver.load_config import build_config, load_config
-from urbansolarcarver.stage_settings import PreprocessingSettings
+from urbansolarcarver.geometry.io import load_optional_mesh, validate_inputs
+from urbansolarcarver.settings.load_config import build_config, load_config
+from urbansolarcarver.settings.stage_settings import PreprocessingSettings
 
 
 def _minimal_values(tmp_mesh_files, tmp_path):
@@ -56,7 +56,7 @@ def test_empty_context_file_counts_as_absent(tmp_path):
 def test_context_mesh_is_loaded_without_fixing_its_normals(tmp_path):
     """Neither the column rule nor the ray test reads the faces' orientation, so loading skips the slow fix_normals
     (4 s for 270k triangles): an inside-out box stays as stored, where load_mesh would turn it outward."""
-    from urbansolarcarver.io import load_mesh
+    from urbansolarcarver.geometry.io import load_mesh
     box = trimesh.creation.box(extents=(2, 2, 2))
     box.invert()
     path = tmp_path / "inside_out.ply"

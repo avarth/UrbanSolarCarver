@@ -20,7 +20,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from ..errors import ConfigError, ConfigFieldError
-from ..view_regions import outline_mask
+from ..settings.view_regions import outline_mask
 from . import picked_surfaces
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson, ViewFeatureJson, ViewFeaturesReply
 

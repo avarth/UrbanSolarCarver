@@ -17,13 +17,13 @@ from urbansolarcarver import preprocessing, run_chain, thresholding
 from urbansolarcarver.api_core._performance_readout import (
     Curve, EarlierCurve, Taken, cutoff_keeping, figures_at, performance_block, performance_curve,
 )
-from urbansolarcarver.chain_config import load_chain
+from urbansolarcarver.settings.chain_config import load_chain
 from urbansolarcarver.errors import RunCancelled, StageChainError
 from urbansolarcarver.local_web_service.example_catalog import EXAMPLE_PROJECTS_FOLDER, EXAMPLE_WEATHER_FILE_NAME
 from urbansolarcarver.local_web_service.projects import ProjectStore
-from urbansolarcarver.pydantic_schemas import ThresholdSpec
+from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec
 from urbansolarcarver.run_context import RunContext, run_context
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 

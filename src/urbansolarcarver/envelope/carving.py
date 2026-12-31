@@ -84,20 +84,20 @@ import torch
 import numpy as np
 
 from .scoring import get_weights
-from .mode_registry import MODES
-from .stage_settings import PreprocessingSettings
-from .sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions, patch_facing_margin
-from .site_location import site_of
-from .sun import get_sun_vectors
-from .run_context import active_context, report_issue, report_progress
-from .ray_tracing import (
+from ..settings.mode_registry import MODES
+from ..settings.stage_settings import PreprocessingSettings
+from ..sun_and_sky.sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions, patch_facing_margin
+from ..settings.site_location import site_of
+from ..sun_and_sky.sun import get_sun_vectors
+from ..run_context import active_context, report_issue, report_progress
+from ..rays.ray_tracing import (
     SkySubRays, generate_sun_rays, generate_sky_patch_rays, trace_and_count_dda, trace_and_score_dda,
     follow_mass_behind_skin_dda, auto_batch_size, sky_sub_ray_directions, mesh_blocks_rays, mesh_blocks_sky_sub_rays,
 )
-from .warp_kernels import require_dda_backend
-from .context_geometry import BlockingMesh, RayDrop, drop_blocked_rays, sub_ray_drop
-from .sky_obstacles import ObstacleTable
-from .view_regions import ViewCells, ray_side
+from ..rays.warp_kernels import require_dda_backend
+from ..rays.context_geometry import BlockingMesh, RayDrop, drop_blocked_rays, sub_ray_drop
+from ..rays.sky_obstacles import ObstacleTable
+from ..settings.view_regions import ViewCells, ray_side
 from typing import TYPE_CHECKING, NamedTuple, Sequence
 
 if TYPE_CHECKING:
@@ -551,7 +551,7 @@ def _tregenza_facing_margin() -> float:
     """:func:`sky_patches.patch_facing_margin` of the Tregenza patches, computed once."""
     global _facing_margin_cache
     if _facing_margin_cache is None:
-        from .sky_patches import tregenza_patch_cells
+        from ..sun_and_sky.sky_patches import tregenza_patch_cells
         cpu = torch.device("cpu")
         _facing_margin_cache = patch_facing_margin(
             tregenza_patch_cells(), fetch_tregenza_patch_directions(cpu).numpy().astype(np.float64))
@@ -1128,7 +1128,7 @@ def _drop_blocked_by_length(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh |
     if blocking_mesh is None and target_blocking_mesh is None:
         return rays, None, None
     from .view_targets import TARGET_END_OFFSET_M
-    from .ray_tracing import _SUB_RAYS_PER_MESH_LAUNCH   # read at each call, so a test can lower it
+    from ..rays.ray_tracing import _SUB_RAYS_PER_MESH_LAUNCH   # read at each call, so a test can lower it
     device = rays.origins.device
     num_rays = int(rays.origins.shape[0])
     test_lengths = (rays.lengths - (_TARGET_TEST_ORIGIN_OFFSET_M + TARGET_END_OFFSET_M)).clamp_min(0.0)

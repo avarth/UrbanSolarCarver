@@ -9,13 +9,13 @@ import numpy as np
 import pytest
 import yaml
 
-from urbansolarcarver.chain_config import load_chain
+from urbansolarcarver.settings.chain_config import load_chain
 from urbansolarcarver.local_web_service import view_features
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
 from urbansolarcarver.local_web_service.view_features import (
     outline_of_rectangle, rectangles_of_squares, refused_features, region_of_feature, regions_of_picks, squares_inside, squares_of_cells)
-from urbansolarcarver.pydantic_schemas import ViewRegion
-from urbansolarcarver.view_regions import view_cells
+from urbansolarcarver.settings.pydantic_schemas import ViewRegion
+from urbansolarcarver.settings.view_regions import view_cells
 
 
 def covered(rectangles):            # the squares a list of rectangles covers, each counted

@@ -1,6 +1,6 @@
 """Metrics and settings of the sun and sky check.
 
-The check (:mod:`urbansolarcarver.solar_check`) measures per test point
+The check (:mod:`urbansolarcarver.envelope.solar_check`) measures per test point
 how much sun, solar energy or sky reaches it past a mesh: the maximum
 volume before carving, the carved envelope and the building massing
 after.  This module defines the metrics it can show and their settings,
@@ -16,7 +16,7 @@ from typing import Dict, List, Literal, Mapping, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from .errors import ConfigError
+from ..errors import ConfigError
 from .mode_registry import MODES
 from .pydantic_schemas import (DEFAULT_PERSON_HEIGHT_M, DEFAULT_STANDING_SLOPE_DEG, MAX_PERSON_HEIGHT_M, SkyObstacle, ViewRegion,
                                DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, SUN_STEPS_PER_HOUR, config_field_errors, resolve_grid_step)

@@ -138,8 +138,8 @@ def test_the_generator_writes_a_free_running_zone(tmp_path):
     assert 0 < meta["hours_below"] < HOURS and meta["underheating_kh"] > 0 and meta["overheating_kh"] >= 0
     # The degree-hours are those of simulate_free_running on the same zone (the generator takes them from its attribution's base
     # row), exactly.
-    from urbansolarcarver.archetype_defaults import ARCHETYPE_DEFAULTS
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.settings.archetype_defaults import ARCHETYPE_DEFAULTS
+    from urbansolarcarver.settings.weather_file import read_weather_file
     zone = room_properties.expand_shoebox({key: value for key, value in archetype.items() if key not in ("operation", "vent_above", "vent_ach")})
     windows = zone.pop("windows")
     p = ZoneParams.from_archetype(**zone)

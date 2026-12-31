@@ -19,6 +19,6 @@ Ray generation and voxel traversal for the carving pipeline, in two modules. The
 
 Rays are processed in batches. With `ray_batch_size: 0` (the default) the batch size comes from `auto_batch_size`; set a positive value to fix it.
 
-::: urbansolarcarver.ray_tracing
+::: urbansolarcarver.rays.ray_tracing
 
-::: urbansolarcarver.warp_kernels
+::: urbansolarcarver.rays.warp_kernels

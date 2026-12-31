@@ -7,7 +7,7 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -35,9 +35,9 @@ def hill(half=40.0, step=1.0, height=hill_height):
 
 
 def study(tmp_path, terrain, *, context=None, test_surface=None, metric="sky_view", disc=DISC, max_volume=None, **settings):
-    from urbansolarcarver.check_settings import CheckSettings
-    from urbansolarcarver.io import save_mesh
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.settings.check_settings import CheckSettings
+    from urbansolarcarver.geometry.io import save_mesh
+    from urbansolarcarver.envelope.solar_check import simulate_study
     tmp_path.mkdir(exist_ok=True)
     paths = {}
     for name, mesh in (("max_volume", max_volume or box_between([0, 0, -5], [10, 10, 12])), ("terrain", terrain), ("context", context),
@@ -158,7 +158,7 @@ def test_without_a_terrain_the_ground_stays_the_flat_disc(tmp_path):
 
 def test_the_terrain_is_no_source_of_its_own():
     from pydantic import ValidationError
-    from urbansolarcarver.check_settings import CheckSettings
+    from urbansolarcarver.settings.check_settings import CheckSettings
     with pytest.raises(ValidationError):
         CheckSettings(metric="sky_view", surfaces_from=["terrain"])
 

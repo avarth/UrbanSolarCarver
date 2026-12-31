@@ -39,7 +39,7 @@ def _quietly(stage, *args):
 class TestExporting:
     def test_writes_a_manifest_with_the_thresholding_run_id(self, tmp_path, thresholded_run):
         from urbansolarcarver import exporting
-        from urbansolarcarver.pydantic_schemas import ExportingManifest
+        from urbansolarcarver.settings.pydantic_schemas import ExportingManifest
         conf, thr = thresholded_run
         result = _quietly(exporting, thr, conf, tmp_path / "run" / "exporting")
         manifest = ExportingManifest.model_validate_json(
@@ -94,8 +94,8 @@ def _preprocessing_manifest(tmp_path, mode="daylight", **settings):
 
 @pytest.mark.parametrize("mode", ["daylight", "irradiance", "benefit", "radiative_cooling"])
 def test_a_weighted_mode_writes_the_performance_measure(mode, tmp_path):
-    from urbansolarcarver.check_settings import DEFAULT_CHECK_METRIC
-    from urbansolarcarver.performance_measure import PerformanceMeasure
+    from urbansolarcarver.settings.check_settings import DEFAULT_CHECK_METRIC
+    from urbansolarcarver.envelope.performance_measure import PerformanceMeasure
     manifest = _preprocessing_manifest(tmp_path, mode, performance_readout=True)
     assert manifest["performance_measure_path"] == "performance_measure.npz"
     measure = PerformanceMeasure.load(tmp_path / "pre" / "performance_measure.npz")
@@ -209,7 +209,7 @@ class TestRunReport:
         conf, thr = thresholded_run
         run = tmp_path / "run"
         _quietly(massing, thr, conf, run / "massing")
-        from urbansolarcarver.pydantic_schemas import ThresholdSpec
+        from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec
         stricter = conf.model_copy(update={"threshold": ThresholdSpec(method="cutoff", value=CUBE_CUTOFF / 2)})
         rethresholded = _quietly(thresholding, thr.upstream_manifest, stricter, run / "thresholding")
         assert rethresholded.run_id != thr.run_id
@@ -232,7 +232,7 @@ def test_run_report_shows_the_settings_preprocessing_ran_with(tmp_path, threshol
 def test_thresholding_manifest_records_the_resolved_settings(tmp_path):
     """The config keeps the "None = auto" settings unset; the thresholding
     manifest records what they resolved to for this run."""
-    from urbansolarcarver.pydantic_schemas import ThresholdingManifest
+    from urbansolarcarver.settings.pydantic_schemas import ThresholdingManifest
     conf, thr = _run_to_thresholding(tmp_path, threshold=None, performance_readout=True)
     assert conf.threshold is None and conf.score_smoothing is None and conf.max_slope_deg is None
     manifest = ThresholdingManifest.model_validate_json(thr.manifest_path.read_text(encoding="utf-8"))
@@ -243,7 +243,7 @@ def test_thresholding_manifest_records_the_resolved_settings(tmp_path):
 
 
 def test_thresholding_saves_the_scores_it_compares_with_the_cutoff(tmp_path, thresholded_run):
-    from urbansolarcarver.pydantic_schemas import ThresholdingManifest
+    from urbansolarcarver.settings.pydantic_schemas import ThresholdingManifest
     conf, thr = thresholded_run
     folder = thr.out_dir
     manifest = ThresholdingManifest.model_validate_json((folder / "manifest.json").read_text(encoding="utf-8"))
@@ -259,7 +259,7 @@ def test_thresholding_saves_the_scores_it_compares_with_the_cutoff(tmp_path, thr
 
 def test_without_carve_above_time_based_compares_the_raw_scores(tmp_path, example_epw_path):
     from urbansolarcarver import preprocessing, thresholding
-    from urbansolarcarver.pydantic_schemas import ThresholdingManifest
+    from urbansolarcarver.settings.pydantic_schemas import ThresholdingManifest
     conf = daylight_cube_config(
         tmp_path, mode="time-based", threshold=0, carve_above=False, epw_path=str(example_epw_path),
         start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)
@@ -274,7 +274,7 @@ def test_without_carve_above_time_based_compares_the_raw_scores(tmp_path, exampl
 
 def test_thresholding_result_carries_its_issues(tmp_path, thresholded_run):
     from urbansolarcarver import thresholding
-    from urbansolarcarver.pydantic_schemas import ThresholdSpec
+    from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec
     conf, thr = thresholded_run
     keep_everything = conf.model_copy(update={"threshold": ThresholdSpec(method="cutoff", value=1e9)})
     result = _quietly(thresholding, thr.upstream_manifest, keep_everything, thr.out_dir)
@@ -282,7 +282,8 @@ def test_thresholding_result_carries_its_issues(tmp_path, thresholded_run):
 
 
 def test_preprocessing_reports_an_empty_footprint_projection(tmp_path, monkeypatch):
-    from urbansolarcarver import floor_plates, preprocessing
+    from urbansolarcarver import preprocessing
+    from urbansolarcarver.geometry import floor_plates
     monkeypatch.setattr(floor_plates, "footprint_polygons", lambda mesh, offset_xy: [])
     result = _quietly(preprocessing, daylight_cube_config(tmp_path), tmp_path / "run" / "preprocessing")
     assert "footprint_unreadable" in [issue.code for issue in result.issues]
@@ -294,7 +295,7 @@ def test_ray_batch_size_sets_how_many_batches_preprocessing_traces(tmp_path, ray
     surface faces up, so every point traces all 145 Tregenza patches, and the batch progress counts up to
     ceil(points x 145 / rays per batch)."""
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.pydantic_schemas import PreprocessingManifest
+    from urbansolarcarver.settings.pydantic_schemas import PreprocessingManifest
     from urbansolarcarver.run_context import RunContext, run_context
     totals = set()
     config = daylight_cube_config(tmp_path, ray_batch_size=1000, rays_per_patch=rays_per_patch)

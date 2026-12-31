@@ -10,7 +10,7 @@ import pytest
 
 from _epw import BUNDLED_EPW
 from local_web_test_support import box_bytes, build_client, create_project, upload, upload_test_surfaces, write_fake_chain_run
-from urbansolarcarver.io import USC_TO_GLTF, load_mesh
+from urbansolarcarver.geometry.io import USC_TO_GLTF, load_mesh
 from urbansolarcarver.local_web_service import input_file_changes, inspection, new_projects, stored_files, surface_sets, test_surfaces
 from urbansolarcarver.local_web_service.projects import ProjectError, ProjectStore
 from urbansolarcarver.local_web_service.inspection import ORIGINALS_FOLDER, inspection_geometry, project_inspection

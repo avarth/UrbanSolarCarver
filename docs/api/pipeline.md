@@ -58,7 +58,7 @@ The `PipelineResult` has one attribute per stage (`preprocessing`, `thresholding
 
 `stages_to_rerun(previous_config, new_config, produce)` lists, in pipeline order, the stages that have to run to bring `produce` up to date after a config change. It compares the settings each stage reads (preprocessing, then thresholding, then each produced leaf stage) and does not look at input files or at which stages exist on disk; that is for the caller to decide. With no previous config it lists every stage `produce` needs.
 
-::: urbansolarcarver.stage_settings
+::: urbansolarcarver.settings.stage_settings
     options:
       members: [stages_to_rerun, stage_folder]
 
@@ -143,7 +143,7 @@ Reconstructs a triangle mesh from the binary mask, either as cubic voxel faces o
 
 ## Massing
 
-Builds stacked floor plates that follow the footprint from the carving mask (see [Floor-plate massing](../massing.md)). Writes `plates.json`, `plates.obj`, the same plates as `plates.<format>` when `final_mesh_format` is not `obj`, `manifest.json` and diagnostics, and adds a Massing section to the run report. Returns a `MassingResult` with the paths, the floor areas per floor and in total, and the number of plates. The geometry is in `urbansolarcarver.floor_plates`.
+Builds stacked floor plates that follow the footprint from the carving mask (see [Floor-plate massing](../massing.md)). Writes `plates.json`, `plates.obj`, the same plates as `plates.<format>` when `final_mesh_format` is not `obj`, `manifest.json` and diagnostics, and adds a Massing section to the run report. Returns a `MassingResult` with the paths, the floor areas per floor and in total, and the number of plates. The geometry is in `urbansolarcarver.geometry.floor_plates`.
 
 ::: urbansolarcarver.api_core.massing
     options:

@@ -15,8 +15,8 @@ from _plot_scene import (
 )
 from test_view_mode import EAST, NORTH, SOUTH
 from urbansolarcarver.errors import ConfigError
-from urbansolarcarver.load_config import build_config
-from urbansolarcarver.pydantic_schemas import ThresholdSpec, resolve_threshold
+from urbansolarcarver.settings.load_config import build_config
+from urbansolarcarver.settings.pydantic_schemas import ThresholdSpec, resolve_threshold
 
 DAYLIGHT = dict(max_volume_path="volume.ply", test_surface_path="facade.ply", context_path="context.ply",
                 out_dir="run", mode="daylight", **SCENE_SETTINGS)
@@ -94,7 +94,7 @@ def _occupied(folder):
 def _chain_issues(folder):
     """A chain on the plot scene: tilted_plane at 1 degree, which removes everything, then view; return its issues."""
     from urbansolarcarver import run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     folder = Path(folder)
     scene = plot_scene(folder)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(folder / "run"),
@@ -113,7 +113,7 @@ def test_after_a_criterion_that_carved_part_of_the_volume_the_view_starts_higher
     """A chain on the plot scene: daylight at a light cutoff, then view at view_kept 0.6. The daylight carving opens
     part of the view, so the view criterion starts from more of it than alone, and its search still reaches 0.6."""
     from urbansolarcarver import run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     alone = thresholding_summary(threshold={"method": "view_kept", "value": 0.6})["view"]
     folder = tmp_path / "chain"
     scene = plot_scene(folder)
@@ -223,7 +223,7 @@ def test_the_run_report_gives_the_view_of_a_view_criterion_that_is_not_the_last(
     and Preprocessing sections describe daylight, so the view of the first criterion, its regions and cells included,
     is in its own block after the Criteria table."""
     from urbansolarcarver import run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
@@ -257,7 +257,7 @@ def test_the_run_report_gives_the_regions_of_a_last_view_criterion_once(tmp_path
     """A chain of two on the plot scene, daylight first and view last: the Preprocessing section describes the view
     criterion's run, whose regions are already in its own block, so the report says them once."""
     from urbansolarcarver import run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
@@ -335,7 +335,7 @@ def _threshold_south(south_preprocessed, out_dir, volume=None, threshold=None):
 def view_run(south_preprocessed, tmp_path_factory):
     """The preprocessed plot scene thresholded at view_kept 0.75: its folder, manifest, diagnostics and measure."""
     from types import SimpleNamespace
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     folder = tmp_path_factory.mktemp("cells_run") / "thresholding"
     manifest, summary = _threshold_south(south_preprocessed, folder)
     pre = south_preprocessed[2]
@@ -347,7 +347,7 @@ def view_run(south_preprocessed, tmp_path_factory):
 @pytest.fixture
 def recorded_figures(south_preprocessed, monkeypatch, tmp_path):
     """The view block of the same run with the final measure taken by open_weight, as it was before the cell sums."""
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
 
     def by_open_weight(self, occupancy, skin_occupancy=None, device=None, progress=None):
         return (self.open_weight(occupancy, skin_occupancy, device, progress),
@@ -360,7 +360,7 @@ def recorded_figures(south_preprocessed, monkeypatch, tmp_path):
 def view_run_with_old_measure(south_preprocessed, copy_of_south_preprocessed, tmp_path):
     """The preprocessing folder copied, its measure saved without the cell sums and north (as written before them),
     and thresholded: (manifest, diagnostics, thresholding folder)."""
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     copy = copy_of_south_preprocessed[2]
     measure_path = copy / json.loads((copy / "manifest.json").read_text(encoding="utf-8"))["view_measure_path"]
     measure = ViewMeasure.load(measure_path)
@@ -488,7 +488,7 @@ def test_with_a_slope_limit_the_view_reached_can_be_above_the_share_asked(thresh
 
 def _call_counter(monkeypatch, name):
     """Count the calls of ``ViewMeasure.<name>``; return the list of their results."""
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     results = []
     method = getattr(ViewMeasure, name)
 
@@ -594,8 +594,8 @@ def test_a_chain_step_skips_the_voxels_carved_before(tmp_path, monkeypatch):
     """Daylight at a light cutoff, then view at view_kept 0.6: the weight of the sub-rays that cross no voxel in the
     curve trace is the open weight through the voxels daylight left."""
     from urbansolarcarver import run_chain
-    from urbansolarcarver.chain_config import load_chain
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.settings.chain_config import load_chain
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     curves = _call_counter(monkeypatch, "open_curve")
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
@@ -802,7 +802,7 @@ def test_in_a_chain_voxels_the_previous_criterion_carved_are_not_obstacles(tmp_p
     """Daylight at a light cutoff, then view from 6 m by the default method: the voxels daylight carved block no
     sight line, and the counted points keep their whole view."""
     from urbansolarcarver import run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     scene = plot_scene(tmp_path)
     data = dict(max_volume_path=str(scene.volume), context_path=str(scene.context), out_dir=str(tmp_path / "run"),
                 **SCENE_SETTINGS, criteria=[
@@ -822,7 +822,7 @@ def test_in_a_chain_voxels_the_previous_criterion_carved_are_not_obstacles(tmp_p
 
 
 def test_the_view_summary_counts_the_points_from_a_height():
-    from urbansolarcarver.view_measure import view_summary
+    from urbansolarcarver.envelope.view_measure import view_summary
     empty = np.array([[1.0, 1.0, 0.0, 2.0]])
     now = np.array([[0.0, 1.0, 0.0, 1.0]])
     z = np.array([10.0, 13.0, 16.0, 16.0])           # heights 0, 3, 6 and 6 m; the third point has no view

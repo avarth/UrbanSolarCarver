@@ -13,7 +13,7 @@ from pathlib import Path
 import trimesh
 
 from ..errors import InputError
-from ..io import load_mesh, save_mesh
+from ..geometry.io import load_mesh, save_mesh
 from . import context_blocks, test_surfaces
 from .api_models import ProjectJson, StoredFileRecord
 from .projects import INPUTS_FOLDER, JOINED_FOLDER, OPTIONAL_MESH_ROLES, WEATHER_FILE_NAME, WEATHER_ROLE, ProjectError, ProjectStore

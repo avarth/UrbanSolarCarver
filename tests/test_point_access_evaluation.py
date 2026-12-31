@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")),
                                        reason="Warp CPU unavailable")
@@ -14,8 +14,8 @@ RES, EXTENT = 20, 40.0          # 2 m voxels
 
 
 def _settings(**overrides):
-    from urbansolarcarver.load_config import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.load_config import user_config
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     values = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused",
                   mode="daylight", voxel_size=2.0, grid_step=2.0, ray_length=200.0, device="cpu")
     values.update(overrides)
@@ -23,7 +23,7 @@ def _settings(**overrides):
 
 
 def _evaluate(occ, points, normals, settings=None, point_weights=None):
-    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    from urbansolarcarver.envelope.access_evaluation import test_point_access_evaluation as evaluate
     return evaluate(torch.from_numpy(occ), (0.0, 0.0, 0.0), EXTENT, RES,
                     np.asarray(points, np.float32), np.asarray(normals, np.float32),
                     settings or _settings(), point_weights, device="cpu")
@@ -31,8 +31,8 @@ def _evaluate(occ, points, normals, settings=None, point_weights=None):
 
 def _total_weights(points, normals, settings=None, point_weights=None):
     """Each point's total ray weight, from the rays preprocessing would trace (its sky sub-rays the surface faces)."""
-    from urbansolarcarver.carving import sky_patch_ray_set
-    from urbansolarcarver.ray_tracing import sky_sub_ray_directions
+    from urbansolarcarver.envelope.carving import sky_patch_ray_set
+    from urbansolarcarver.rays.ray_tracing import sky_sub_ray_directions
     rays = sky_patch_ray_set(torch.device("cpu"), np.asarray(points, np.float32),
                              np.asarray(normals, np.float32), settings or _settings(), [], point_weights)
     point_ids, w = rays.point_ids.long(), rays.patch_weights[rays.patch_ids]
@@ -100,7 +100,7 @@ def test_on_a_carved_grid_the_skin_rule_reads_the_max_volume():
     """A facade voxel left standing in front of carved mass is the point's
     own wall: given the max volume it blocks nothing, while judged on the
     carved grid alone it has nothing behind it and blocks the point."""
-    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    from urbansolarcarver.envelope.access_evaluation import test_point_access_evaluation as evaluate
     max_volume = np.zeros((RES,) * 3, bool)
     max_volume[5:10, 5:15, 0:10] = True
     carved = max_volume.copy()
@@ -115,8 +115,8 @@ def test_on_a_carved_grid_the_skin_rule_reads_the_max_volume():
 @REQUIRES_WARP_CPU
 def test_time_based_weights_are_hours_of_sun():
     from _epw import BUNDLED_EPW
-    from urbansolarcarver.carving import sun_ray_set
-    from urbansolarcarver.sun import sample_period
+    from urbansolarcarver.envelope.carving import sun_ray_set
+    from urbansolarcarver.sun_and_sky.sun import sample_period
     settings = _settings(mode="time-based", epw_path=str(BUNDLED_EPW), start_month=12, start_day=21,
                          start_hour=9, end_month=12, end_day=21, end_hour=15, sun_steps_per_hour=4)
     result = _evaluate(np.zeros((RES,) * 3, bool), POINTS[:1], NORMALS[:1], settings)
@@ -128,14 +128,14 @@ def test_time_based_weights_are_hours_of_sun():
 
 
 def test_tilted_plane_is_refused():
-    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    from urbansolarcarver.envelope.access_evaluation import test_point_access_evaluation as evaluate
     with pytest.raises(ValueError, match="tilted_plane"):
         evaluate(np.zeros((RES,) * 3, bool), (0, 0, 0), EXTENT, RES, np.zeros((1, 3)), np.zeros((1, 3)),
                  _settings(mode="tilted_plane", tilted_plane_angle_deg=45.0))
 
 
 def test_the_view_mode_is_refused_with_the_view_measure_named():
-    from urbansolarcarver.access_evaluation import test_point_access_evaluation as evaluate
+    from urbansolarcarver.envelope.access_evaluation import test_point_access_evaluation as evaluate
     view = _settings(mode="view", view_regions=[{"name": "Sea", "outline": [[150, 0], [210, 0], [210, 10], [150, 10]]}])
     with pytest.raises(ValueError, match="ViewMeasure"):
         evaluate(np.zeros((RES,) * 3, bool), (0, 0, 0), EXTENT, RES, np.zeros((1, 3)), np.zeros((1, 3)), view)
@@ -177,7 +177,7 @@ def _section_rays(rays):
 
 
 def _summed_section_scores(occ, rays, receivers):
-    from urbansolarcarver.ray_tracing import trace_and_score_dda
+    from urbansolarcarver.rays.ray_tracing import trace_and_score_dda
     origins, dirs, weights, point_ids = _section_rays(rays)
     scores = torch.zeros(SECTION_RES ** 3, dtype=torch.float32)
     trace_and_score_dda((0.0, 0.0, 0.0), SECTION_RES * CELL, SECTION_RES, origins, dirs, torch.arange(len(rays)), weights,
@@ -189,7 +189,7 @@ def _summed_section_scores(occ, rays, receivers):
 def _carve_share_of_volume(scores, occ, share):
     """Kept section after carving *share* of the occupied voxels, highest
     carve_above cutoff first (ties: higher voxel first)."""
-    from urbansolarcarver.column_postprocessing import carve_above_scores
+    from urbansolarcarver.envelope.column_postprocessing import carve_above_scores
     removal = carve_above_scores(scores[:, None, :], occ[:, None, :])[:, 0, :]
     xs, zs = np.nonzero(occ)
     order = np.lexsort((-zs, -removal[xs, zs]))
@@ -204,7 +204,7 @@ def test_street_section_sky_view_before_and_after_a_quarter_carved():
     """The mean accessible weight of the receivers is their sky view factor:
     0.546 before carving and 0.619 after carving 25 % of the block's volume
     by summed scores (both from sampling the rays every 5 cm)."""
-    from urbansolarcarver.ray_tracing import trace_point_access_dda
+    from urbansolarcarver.rays.ray_tracing import trace_point_access_dda
 
     occ3, receivers_x, rays = _street_section()
     occ = occ3[:, SECTION_Y, :]
@@ -229,8 +229,8 @@ THREADS = 145 * SUB_SIDE ** 2
 
 def _access(skip, occ=None):
     """(accessible, blocked) weight of one point under the 145 patches with 2 x 2 sub-rays, with the given skip mask."""
-    from urbansolarcarver.ray_tracing import SkySubRays, trace_point_access_dda
-    from urbansolarcarver.sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions
+    from urbansolarcarver.rays.ray_tracing import SkySubRays, trace_point_access_dda
+    from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_cells, fetch_tregenza_patch_directions
     cpu = torch.device("cpu")
     occ = np.zeros((RES,) * 3, bool) if occ is None else occ
     access = torch.zeros(2, dtype=torch.float64)

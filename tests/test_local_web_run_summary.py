@@ -16,7 +16,7 @@ from local_web_test_support import (
 from urbansolarcarver.local_web_service import criterion_changes, new_projects
 from urbansolarcarver.local_web_service.api_models import ViewFeatureJson, ViewFeaturesBody
 from urbansolarcarver.local_web_service.view_feature_changes import pick_view_features, save_view_features
-from urbansolarcarver.load_config import build_config_from_mode_starting_values
+from urbansolarcarver.settings.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.local_web_service.project_names import ProjectError
 from urbansolarcarver.local_web_service.run_summary import (
     build_skipped_surfaces, build_run_summary, build_sky_dome, build_view_squares, sun_marker_hours, sun_path_for_config,

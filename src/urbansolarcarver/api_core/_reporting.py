@@ -5,9 +5,9 @@ from typing import Union
 
 import json
 
-from ..check_settings import CHECK_METRICS
-from ..mode_registry import MODE_LABELS, MODES_NEEDING_EPW, labelled, rule_label
-from ..stage_settings import stage_folder
+from ..settings.check_settings import CHECK_METRICS
+from ..settings.mode_registry import MODE_LABELS, MODES_NEEDING_EPW, labelled, rule_label
+from ..settings.stage_settings import stage_folder
 from ._util import asked_percent, percent_below
 
 log = logging.getLogger(__name__)

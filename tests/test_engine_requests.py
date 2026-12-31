@@ -9,7 +9,7 @@ import yaml
 from pydantic import ValidationError
 from urbansolarcarver.engine_requests import CheckRequest, RunRequest, handle_engine_request
 from urbansolarcarver.errors import ConfigError
-from urbansolarcarver.load_config import build_config_from_mode_starting_values
+from urbansolarcarver.settings.load_config import build_config_from_mode_starting_values
 from urbansolarcarver.session import CarverSession
 
 
@@ -203,7 +203,7 @@ def test_a_run_request_on_a_chain_file_runs_its_criteria_and_takes_shared_overri
 
 def _check_request(tmp_path, **changes) -> CheckRequest:
     import trimesh
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     cube = trimesh.creation.box(extents=[10, 10, 10])
     cube.apply_translation([5, 5, 5])
     save_mesh(cube, str(tmp_path / "max_volume.ply"))

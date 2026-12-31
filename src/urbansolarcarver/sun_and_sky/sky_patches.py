@@ -38,17 +38,17 @@ import tempfile
 import numpy as np
 import torch
 
-from .compute_device import resolve_compute_device
+from ..compute_device import resolve_compute_device
 from typing import TYPE_CHECKING, Sequence
 import math
 from urbansolarcarver.session import session_cache
 from urbansolarcarver.run_context import report_issue
-from urbansolarcarver.site_location import solar_irradiance_wea_at
-from urbansolarcarver.weather_file import read_weather_file
+from urbansolarcarver.settings.site_location import solar_irradiance_wea_at
+from urbansolarcarver.settings.weather_file import read_weather_file
 
 if TYPE_CHECKING:
     from ladybug.viewsphere import ViewSphere
-    from urbansolarcarver.site_location import SiteLocation
+    from urbansolarcarver.settings.site_location import SiteLocation
 
 # Ladybug is imported at the first use, to import this module without it.
 _view_sphere = None

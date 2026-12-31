@@ -12,9 +12,9 @@ from typing import Any, Mapping, Sequence
 
 import yaml
 
-from ..chain_config import CRITERION_KEYS
-from ..mode_registry import MODE_LABELS, mode_spec
-from ..pydantic_schemas import REMOVED_SETTINGS
+from ..settings.chain_config import CRITERION_KEYS
+from ..settings.mode_registry import MODE_LABELS, mode_spec
+from ..settings.pydantic_schemas import REMOVED_SETTINGS
 from .api_models import COLOUR_PATTERN, CriterionEntry, ProjectJson
 from .picked_surfaces import shown_name
 from .project_names import ProjectError

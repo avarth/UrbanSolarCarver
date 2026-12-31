@@ -5,8 +5,8 @@ import shutil
 import numpy as np
 import pytest
 
-from urbansolarcarver.site_location import SiteLocation, ladybug_location
-from urbansolarcarver.weather_file import read_weather_file
+from urbansolarcarver.settings.site_location import SiteLocation, ladybug_location
+from urbansolarcarver.settings.weather_file import read_weather_file
 
 
 @pytest.fixture

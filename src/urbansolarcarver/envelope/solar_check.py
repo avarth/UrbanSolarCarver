@@ -48,15 +48,15 @@ from typing import TYPE_CHECKING, Dict, NamedTuple, Optional, Union
 
 import numpy as np
 
-from .check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACE_POINTS_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE,
-                          STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
-                          file_fingerprint, ground_cover_rule, run_geometry_files, slopes_of)
-from .check_settings import CHECK_METRICS, CheckSettings, settings_digest
-from .compute_device import resolve_compute_device, warp_device_name
-from .package_version import __version__
-from .run_context import active_context, report_issue, report_progress
-from .site_location import site_of
-from .sky_obstacles import obstacle_table
+from ..check_files import (COVERED_POINTS, DOWNWARD_NORMAL_Z, EXACT_SURFACE_TOLERANCE, FACE_CLIP_RULE, FACE_POINTS_RULE, FACES_AWAY, INSIDE_NEIGHBOR, LEFT_OUT_POINTS, POINTS_FILE, SKY_FILE,
+                           STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE,
+                           file_fingerprint, ground_cover_rule, run_geometry_files, slopes_of)
+from ..settings.check_settings import CHECK_METRICS, CheckSettings, settings_digest
+from ..compute_device import resolve_compute_device, warp_device_name
+from ..package_version import __version__
+from ..run_context import active_context, report_issue, report_progress
+from ..settings.site_location import site_of
+from ..rays.sky_obstacles import obstacle_table
 
 if TYPE_CHECKING:
     import trimesh
@@ -146,7 +146,7 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
     if spec.group == "view":
         return _view_directions(settings)
     if settings.metric == "sun_hours":
-        from .sun import get_sun_vectors, sample_period
+        from ..sun_and_sky.sun import get_sun_vectors, sample_period
         datetimes, _hoys = sample_period(settings, steps_per_hour=settings.sun_steps_per_hour)
         # Quick: every day_step-th day of the period, each kept day counting for the days it stands for (the last group may be
         # shorter). The weights go by group, since get_sun_vectors drops the positions below the lowest altitude.
@@ -176,7 +176,7 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
         return CheckDirections(suns.astype(np.float32), values, False, 1.0, spec.unit, day_step=day_step)
 
     from ladybug.viewsphere import view_sphere
-    from .sky_patches import sky_metric_patch_values, tregenza_patch_cells
+    from ..sun_and_sky.sky_patches import sky_metric_patch_values, tregenza_patch_cells
     side = math.isqrt(settings.rays_per_patch)
     sub = side * side
     centres = np.array([[v.x, v.y, v.z] for v in view_sphere.tregenza_dome_vectors], dtype=np.float64)
@@ -222,7 +222,7 @@ def _view_directions(settings: CheckSettings) -> CheckDirections:
     gives the same directions from a person's eyes.  Distant features have directions for each
     (:func:`feature_directions`) and raise ValueError here.
     """
-    from .sky_patches import tregenza_patch_cells
+    from ..sun_and_sky.sky_patches import tregenza_patch_cells
     spec = CHECK_METRICS[settings.metric]
     side = math.isqrt(settings.rays_per_patch)
     if settings.metric == "view_horizontal":
@@ -251,7 +251,7 @@ def standing_directions(directions: CheckDirections, settings: CheckSettings) ->
 def feature_directions(settings: CheckSettings) -> list[tuple[str, float, CheckDirections]]:
     """For each distant feature of *settings* (``view_regions``): its name, its share of the solid angle of them all, and its
     directions, scaled so that the whole feature is 100.  The value of view_features is the sum of share times value."""
-    from .view_regions import view_cells
+    from ..settings.view_regions import view_cells
     side = max(2, math.isqrt(settings.rays_per_patch))
     for cell_deg in FEATURE_CELL_DEGREES:
         cells = [view_cells([region], settings.north_deg, cell_deg).cells for region in settings.view_regions]
@@ -273,12 +273,12 @@ def sky_patch_values(directions: CheckDirections) -> Optional[np.ndarray]:
 def _patch_radiation(settings: CheckSettings) -> np.ndarray:
     """Cumulative radiation per sky patch (kWh/m²) for the solar energy metrics."""
     import torch
-    from .sky_patches import compute_EPW_based_weights
-    from .sun import sample_period
+    from ..sun_and_sky.sky_patches import compute_EPW_based_weights
+    from ..sun_and_sky.sun import sample_period
     _datetimes, hoys = sample_period(settings, steps_per_hour=1)
     simulated = None
     if settings.metric == "useful_solar_energy" and settings.simulated_weights_path:
-        from .typical_room.simulated_weights import read_simulated_weights
+        from ..typical_room.simulated_weights import read_simulated_weights
         benefit, harm, _meta = read_simulated_weights(settings.simulated_weights_path)
         simulated = (benefit, harm)
     weights = compute_EPW_based_weights(
@@ -366,7 +366,7 @@ def evaluate_test_points(
     np.ndarray, shape (P,), float64
     """
     import warp as wp
-    from .warp_kernels import mesh_visible_weight_kernel, require_dda_backend
+    from ..rays.warp_kernels import mesh_visible_weight_kernel, require_dda_backend
     device = resolve_compute_device(device or "auto")
     require_dda_backend(device)
     wp_device = warp_device_name(device)
@@ -386,7 +386,7 @@ def evaluate_test_points(
     # the slot's place in its patch, as the carving does.  With sub_side 1 the arrays are placeholders.
     sub_side = int(directions.sub_side)
     if sub_side > 1:
-        from .sky_patches import tregenza_patch_cells
+        from ..sun_and_sky.sky_patches import tregenza_patch_cells
         cells = tregenza_patch_cells() if directions.cells is None else directions.cells
         patch_ids = directions.patch_ids
     else:
@@ -448,7 +448,7 @@ def join_blocking(blocking):
     meshes are joined into one (``None`` when there are no triangles).
     """
     import trimesh
-    from .io import load_mesh
+    from ..geometry.io import load_mesh
     items = [] if blocking is None else (list(blocking) if isinstance(blocking, (list, tuple)) else [blocking])
     meshes, paths = [], []
     for item in items:
@@ -493,9 +493,9 @@ def sample_test_surfaces(test_surfaces, spacing: float, frame=None) -> CheckPoin
     InputError
         When no point is sampled.
     """
-    from .errors import InputError
-    from .io import load_mesh
-    from .surface_sampling import discretize_surface_with_normals
+    from ..errors import InputError
+    from ..geometry.io import load_mesh
+    from ..geometry.surface_sampling import discretize_surface_with_normals
     mesh = load_mesh(str(test_surfaces)) if isinstance(test_surfaces, (str, Path)) else test_surfaces
     frame = np.asarray(mesh.bounds[0] if frame is None else frame, dtype=np.float64)
     local = mesh.copy()
@@ -559,7 +559,7 @@ def points_inside(points, mesh, *, on_surface: float = 0.0, frame=None, device=N
     the generalised winding number (``warp_kernels.points_inside_mesh_kernel``), or with *on_surface* above 0, within that
     distance of its surface (a point on a face plane, where the solid's edge cannot be told)."""
     import warp as wp
-    from .warp_kernels import _near_mesh_kernel, points_inside_mesh_kernel, require_dda_backend
+    from ..rays.warp_kernels import _near_mesh_kernel, points_inside_mesh_kernel, require_dda_backend
     points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
     if not len(points) or mesh is None or not len(mesh.faces):
         return np.zeros(len(points), dtype=bool)
@@ -654,7 +654,7 @@ def sample_geometry_faces(mesh, spacing: float, frame, clip=None, origin_offset:
     piece_areas = np.array([part.area for part in pieces.split(only_watertight=False)]) if len(pieces.faces) else np.zeros(0)
     large = float(piece_areas[piece_areas >= spacing * spacing].sum())
     if large >= 0.5 * float(faces.area):
-        from .errors import InputError
+        from ..errors import InputError
         try:
             points = _each_once(sample_test_surfaces(pieces, spacing, frame))
         except InputError:      # the sampler's refusal when no flat piece gives a point; another error is a bug and goes up
@@ -876,7 +876,7 @@ def solar_check(
     test_surface_path = str(test_surfaces) if isinstance(test_surfaces, (str, Path)) else None
     blocking_mesh, blocking_paths = join_blocking(blocking)
     device = resolve_compute_device(device or "auto")
-    from .errors import InputError
+    from ..errors import InputError
     if reuse_points is not None:
         check_points, geometry_count = reuse_points
         surfaces_gave_none = test_surfaces is not None and geometry_count == len(check_points.points)
@@ -1108,7 +1108,7 @@ def run_geometries(max_volume_path, run_folder=None, fallback_voxel_size: float 
     built from as their surface tolerance (*fallback_voxel_size* when the chain of manifests does not tell it;
     :func:`check_files.run_geometry_files`, which the service reads too).
     """
-    from .io import load_mesh
+    from ..geometry.io import load_mesh
     max_volume = load_mesh(str(max_volume_path))
     geometries = [CheckGeometry("max_volume", "Maximum volume", max_volume, path=str(max_volume_path))]
     if only is not None and only not in ("envelope", "massing"):
@@ -1125,7 +1125,7 @@ def _refuse_too_many_points(test_surfaces, spacing: float, most_points: int, ext
     """Raise InputError when sampling *test_surfaces* (None for none) and *extra_area* m² more (a geometry's faces) every
     *spacing* m would give more than *most_points* points (estimated from their area), naming the spacing that
     fits."""
-    from .errors import InputError
+    from ..errors import InputError
     area = (float(test_surfaces.area) if test_surfaces is not None else 0.0) + float(extra_area)
     estimate = area / (spacing * spacing)
     if estimate <= most_points:
@@ -1199,8 +1199,8 @@ def terrain_points(terrain, disc, spacing: float, frame, device=None) -> CheckPo
     follow the terrain (the triangle's plane past its edge).  Squares whose middle lies off the terrain have no point.
 
     Raises InputError when none has."""
-    from .context_geometry import surface_below
-    from .errors import InputError
+    from ..rays.context_geometry import surface_below
+    from ..errors import InputError
     centre, radius, origin = np.asarray(disc[:2], dtype=np.float64), float(disc[2]), np.asarray(frame, dtype=np.float64)[:2]
     device = resolve_compute_device(device or "auto")
     low, high = (np.floor((centre + side * radius - origin) / spacing).astype(np.int64) for side in (-1.0, 1.0))
@@ -1238,8 +1238,8 @@ def study_surfaces(test_surface_path, surfaces_from, max_volume, *, context_path
         When a source has no file (or the ground no disc), or there is nothing to sample.
     """
     import trimesh
-    from .errors import InputError
-    from .io import load_mesh
+    from ..errors import InputError
+    from ..geometry.io import load_mesh
     meshes = [] if test_surface_path is None else [load_mesh(str(test_surface_path))]
     for source in surfaces_from:
         if source == "context":
@@ -1305,13 +1305,13 @@ def simulate_study(
         ``surfaces_from`` has no file, when there is no surface to sample, or when ``settings.geometry`` is the envelope or the
         massing and *run_folder* has not built it.
     """
-    from .errors import InputError
-    from .io import load_optional_mesh
+    from ..errors import InputError
+    from ..geometry.io import load_optional_mesh
     built = run_geometries(max_volume_path, run_folder, voxel_size, only=settings.geometry)
     if settings.geometry == "base_volume":
         if base_volume_path is None or not Path(base_volume_path).is_file():
             raise InputError("The study traces the base volume, but the project has no base height.")
-        from .io import load_mesh
+        from ..geometry.io import load_mesh
         built.append(CheckGeometry("base_volume", "Base volume", load_mesh(str(base_volume_path)), path=str(base_volume_path)))
     max_volume = built[0]
     geometries = [geometry for geometry in built if geometry.name == settings.geometry]
@@ -1354,7 +1354,7 @@ def simulate_study(
         # Only points that face up can be on ground inside a neighbor. Inside is told by bodies that face out, which takes
         # seconds on a large file; the blocking mesh is traced as it was drawn.
         if on_terrain or (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
-            from .io import load_mesh
+            from ..geometry.io import load_mesh
             cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
         if settings.view_from == "surfaces" and "context" not in settings.surfaces_from:
             cases["without_context"] = [] if terrain is None else [terrain]

@@ -56,8 +56,8 @@ sys.path.insert(0, str(REPO / "tests"))
 import cases  # noqa: E402
 import oracle  # noqa: E402
 from typologies import SceneSpec, build, footprint, neighbour_masses  # noqa: E402
-from urbansolarcarver.io import _export_ply_double  # noqa: E402
-from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions  # noqa: E402
+from urbansolarcarver.geometry.io import _export_ply_double  # noqa: E402
+from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_directions  # noqa: E402
 
 EPW = str(REPO / "examples" / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw")
 RAY_LENGTH = 200.0          # cases.config
@@ -219,8 +219,8 @@ def check_scene(s, root, results):
         add(f"{name}: rays dropped vs trimesh", abs(rep["rays_dropped"] - int(hit.sum())) <= 0.001 * len(o),
             f"engine {rep['rays_dropped']}, trimesh {int(hit.sum())} of {len(o)} (differences: exact edge grazes)")
         # The reference fed the rays the engine keeps (its own any-hit, as the engine runs it).
-        from urbansolarcarver.context_geometry import build_blocking_mesh
-        from urbansolarcarver.ray_tracing import mesh_blocks_rays
+        from urbansolarcarver.rays.context_geometry import build_blocking_mesh
+        from urbansolarcarver.rays.ray_tracing import mesh_blocks_rays
         frame = np.asarray(s.scene.volume.bounds[0])
         local = blockers[name].copy()
         local.vertices = np.round(local.vertices - frame, 6)

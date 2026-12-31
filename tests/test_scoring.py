@@ -8,14 +8,14 @@ import pytest
 class TestRadiativeCoolingCone:
     def _weights(self, cutoff):
         import torch
-        from urbansolarcarver.sky_patches import compute_radiative_cooling_weights
+        from urbansolarcarver.sun_and_sky.sky_patches import compute_radiative_cooling_weights
         return compute_radiative_cooling_weights(
             14.0, 1.8, torch.device("cpu"), min_elevation_deg=cutoff
         )
 
     def _elevations(self):
         import torch
-        from urbansolarcarver.sky_patches import fetch_tregenza_patch_directions
+        from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_directions
         dirs = fetch_tregenza_patch_directions(torch.device("cpu"))
         return np.degrees(np.arcsin(np.clip(dirs[:, 2].numpy(), -1, 1)))
 
@@ -56,7 +56,7 @@ class TestSkyWeightsCachedInTheSession:
 
     @staticmethod
     def _count_sky_matrix_runs(monkeypatch):
-        from urbansolarcarver import scoring
+        from urbansolarcarver.envelope import scoring
         runs = []
         compute = scoring.compute_EPW_based_weights
 
@@ -68,7 +68,7 @@ class TestSkyWeightsCachedInTheSession:
         return runs
 
     def _weights(self, epw, **settings):
-        from urbansolarcarver.scoring import get_weights
+        from urbansolarcarver.envelope.scoring import get_weights
         return get_weights("irradiance", device="cpu", epw_file=str(epw),
                            hoys=self.HOURS_OF_ONE_SUMMER_DAY, **settings)
 

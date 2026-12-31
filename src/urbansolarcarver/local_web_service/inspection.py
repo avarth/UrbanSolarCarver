@@ -34,9 +34,9 @@ import numpy as np
 import trimesh
 
 from ..errors import InputError
-from ..io import float32_resolution, load_mesh, save_mesh
-from ..outlines import save_dxf_faces
-from ..surface_sampling import skip_reasons
+from ..geometry.io import float32_resolution, load_mesh, save_mesh
+from ..geometry.outlines import save_dxf_faces
+from ..geometry.surface_sampling import skip_reasons
 from . import input_file_changes, stored_files, test_surfaces
 from .api_models import InspectedFile, InspectReply, ProjectJson
 from .joined_files import stored_file_path

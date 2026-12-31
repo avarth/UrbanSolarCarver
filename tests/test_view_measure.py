@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from _plot_scene import plot_scene
-from urbansolarcarver.view_measure import ViewMeasure, view_summary
+from urbansolarcarver.envelope.view_measure import ViewMeasure, view_summary
 
 SOUTH = {"name": "South", "outline": [[150, 0], [210, 0], [210, 20], [150, 20]]}
 EAST = {"name": "East", "outline": [[95, 0], [105, 0], [105, 20], [95, 20]]}
@@ -42,7 +42,7 @@ def test_the_measure_survives_saving(tmp_path):
 @pytest.mark.slow
 def test_the_open_weight_is_the_same_whatever_the_part_size(tmp_path, monkeypatch):
     whole, occupancy = _measure_of_plot_scene(tmp_path / "a", view_regions=[SOUTH, EAST])
-    from urbansolarcarver import carving
+    from urbansolarcarver.envelope import carving
     monkeypatch.setattr(carving, "VIEW_RAYS_PER_PART", 169 * 7)   # 7 cells of the 169 test points per part
     in_parts, _ = _measure_of_plot_scene(tmp_path / "b", view_regions=[SOUTH, EAST])
     assert len(in_parts.parts) > len(whole.parts) and all(bits is not None for bits in in_parts.skip_bits)
@@ -107,7 +107,7 @@ def test_a_higher_point_holds_more_view_below_the_horizon(tmp_path):
 
 def _small_measure(sub_rays_of_part=None):
     """A measure of one test point facing the South region, on a grid of 4 voxels per side, without a run."""
-    from urbansolarcarver.view_regions import view_cells
+    from urbansolarcarver.settings.view_regions import view_cells
     cells = view_cells([SOUTH], 0.0, 1.0)
     return ViewMeasure(
         cells=cells, region_names=["South"], points=np.array([[2.0, 2.0, 2.0]]), normals=np.array([[0.0, -1.0, 0.0]]),
@@ -186,7 +186,7 @@ def test_a_band_without_a_view_has_none():
 @pytest.mark.slow
 def test_open_weight_reports_a_progress_that_never_falls(tmp_path, monkeypatch):
     """Several parts (VIEW_RAYS_PER_PART lowered): the shares reported rise from above 0 to 1.0 without a fall."""
-    from urbansolarcarver import carving
+    from urbansolarcarver.envelope import carving
     monkeypatch.setattr(carving, "VIEW_RAYS_PER_PART", 169 * 7)
     measure, occupancy = _measure_of_plot_scene(tmp_path, view_regions=[SOUTH, EAST])
     assert len(measure.parts) > 1
@@ -202,7 +202,7 @@ def test_open_weight_reports_a_progress_that_never_falls(tmp_path, monkeypatch):
 def measured_scene(tmp_path_factory):
     """The plot scene preprocessed in mode view with the SOUTH and EAST regions, in several parts (7 cells of the 169
     test points per part): (measure, occupancy)."""
-    from urbansolarcarver import carving
+    from urbansolarcarver.envelope import carving
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(carving, "VIEW_RAYS_PER_PART", 169 * 7)
         return _measure_of_plot_scene(tmp_path_factory.mktemp("cells"), view_regions=[SOUTH, EAST])
@@ -270,7 +270,7 @@ def _small_target_measure(points=((2.0, 0.5, 2.0), (2.5, 0.5, 2.5)), sub_rays_of
     """A measure of test points at y = 0.5 facing +y and a target square at y = 3.5 facing back, on a grid of 4 voxels per
     side, without a run."""
     import trimesh
-    from urbansolarcarver.view_targets import target_samples
+    from urbansolarcarver.envelope.view_targets import target_samples
     square = trimesh.Trimesh([[1.0, 3.5, 1.0], [3.0, 3.5, 1.0], [3.0, 3.5, 3.0], [1.0, 3.5, 3.0]],
                              [[0, 1, 2], [0, 2, 3]], process=False)
     assert np.allclose(square.face_normals, [0.0, -1.0, 0.0])
@@ -294,7 +294,7 @@ def test_a_measure_holds_cells_or_targets_not_both_nor_neither():
 
 
 def test_a_target_part_rebuilt_with_another_point_count_is_refused():
-    from urbansolarcarver.view_targets import target_ray_set
+    from urbansolarcarver.envelope.view_targets import target_ray_set
     measure = _small_target_measure()
     traced = int(target_ray_set("cpu", measure.points, measure.normals, measure.targets, measure.parts[0])
                  .origins.shape[0])

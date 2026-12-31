@@ -15,11 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Union, overload
 import numpy as np
-from ..load_config import user_config
+from ..settings.load_config import user_config
 from ..errors import StageChainError
-from ..pydantic_schemas import ThresholdingManifest, ThresholdSpec
+from ..settings.pydantic_schemas import ThresholdingManifest, ThresholdSpec
 from ..run_context import Issue, RunContext, stage_context
-from ..stage_settings import RunOptions, ThresholdingSettings
+from ..settings.stage_settings import RunOptions, ThresholdingSettings
 from ._performance_readout import EarlierCurve, earlier_curve
 from ._util import _resolve_cfg, ensure_diag
 from ._stage_io import (
@@ -136,10 +136,10 @@ def thresholding(
       just below it that the comparison uses.
     * ``view_kept``: the least carving whose
       test points keep the given share of the view an empty site leaves.
-      One trace (:meth:`~urbansolarcarver.view_measure.ViewMeasure.open_curve`)
+      One trace (:meth:`~urbansolarcarver.envelope.view_measure.ViewMeasure.open_curve`)
       gives the view kept at up to 4096 candidate cutoffs of the values
       ``scores_compared_with_cutoff.npy`` holds
-      (:mod:`~urbansolarcarver.view_curve`); the cutoff is the largest
+      (:mod:`~urbansolarcarver.envelope.view_curve`); the cutoff is the largest
       candidate that reaches the share.  Nothing is carved when the
       maximum volume already keeps it (``nothing_carved``).  When no
       candidate reaches it, the cutoff carves every voxel that holds a
@@ -152,7 +152,7 @@ def thresholding(
 
     In the view mode the diagnostics hold ``view`` for every method: the
     view kept now and at the start, per region and per height band
-    (:func:`~urbansolarcarver.view_measure.view_summary`), the view kept
+    (:func:`~urbansolarcarver.envelope.view_measure.view_summary`), the view kept
     by the counted points (``counted``, None unless the method is
     ``view_from_height``), and
     ``curve`` (None for the other methods, or when there is nothing to
@@ -187,7 +187,7 @@ def thresholding(
     removed as well.  Then, for the score-cutoff methods of the weighted
     modes (or whenever ``max_slope_deg`` is set), columns that rise more
     steeply than ``max_slope_deg`` above their surroundings are cut down
-    (:func:`~urbansolarcarver.column_postprocessing.limit_column_slope`); this removes
+    (:func:`~urbansolarcarver.envelope.column_postprocessing.limit_column_slope`); this removes
     some score beyond the cutoff's, reported as
     ``obstruction_fraction_carved_by_slope_limit``.  ``mask.npy`` is the
     final mask that gets exported.
@@ -250,7 +250,7 @@ def thresholding(
         3-D float32 array (same shape as the voxel grid): the values the
         cutoff is applied to before the slope limit.  With ``carve_above``
         these are the cutoffs at which each voxel is removed
-        (:func:`~urbansolarcarver.column_postprocessing.carve_above_scores`);
+        (:func:`~urbansolarcarver.envelope.column_postprocessing.carve_above_scores`);
         otherwise the scores after score smoothing (the raw scores for the
         violation-count modes, the view height field under
         ``view_from_height``).  A voxel is kept when it is occupied and its

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from urbansolarcarver.site_location import distance_km
+from urbansolarcarver.settings.site_location import distance_km
 
 DATA_FOLDER = Path(__file__).resolve().parent.parent / "location_data"
 CITIES_FILE = DATA_FOLDER / "cities.json"

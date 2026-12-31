@@ -13,7 +13,7 @@ from local_web_test_support import (
     ALL_CURRENT, ALL_MISSING, FakeEngine, box_bytes, change_settings, make_worker, run_and_wait, run_id_in,
     write_fake_chain_run, write_fake_stage_output,
 )
-from urbansolarcarver.stage_settings import PIPELINE_STAGES
+from urbansolarcarver.settings.stage_settings import PIPELINE_STAGES
 from urbansolarcarver.local_web_service import (
     criterion_changes, input_file_changes, new_projects, project_config, surface_sets, test_surfaces,
 )

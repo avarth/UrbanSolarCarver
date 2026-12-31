@@ -4,8 +4,8 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.context_geometry import build_blocking_mesh
-from urbansolarcarver.ray_tracing import mesh_blocks_rays
+from urbansolarcarver.rays.context_geometry import build_blocking_mesh
+from urbansolarcarver.rays.ray_tracing import mesh_blocks_rays
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 RAY_LENGTH = 3000.0

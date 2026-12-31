@@ -40,10 +40,10 @@ from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import RunWorker
 from urbansolarcarver.local_web_service.stage_records import view_targets_fingerprint
 from urbansolarcarver.local_web_service.view_features import written_view_feature_ids
-from urbansolarcarver.mode_registry import MODES
-from urbansolarcarver.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdSpec, ThresholdingManifest, schema_to_json
+from urbansolarcarver.settings.mode_registry import MODES
+from urbansolarcarver.settings.pydantic_schemas import ExportingManifest, MassingManifest, PreprocessingManifest, ThresholdSpec, ThresholdingManifest, schema_to_json
 from urbansolarcarver.run_context import CRITERIA_PROGRESS, criterion_context, report_issue, report_progress, run_context, stage_context
-from urbansolarcarver.stage_settings import PIPELINE_STAGES, has_performance_measure, stages_needed_for
+from urbansolarcarver.settings.stage_settings import PIPELINE_STAGES, has_performance_measure, stages_needed_for
 
 ALL_CURRENT = {stage: "current" for stage in PIPELINE_STAGES}
 ALL_MISSING = {stage: "missing" for stage in PIPELINE_STAGES}

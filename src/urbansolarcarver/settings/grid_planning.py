@@ -1,7 +1,7 @@
 """Voxel grid planning: grid size from the mesh bounds, before any allocation.
 
 ``plan_voxel_grid`` computes the cubic grid that
-:func:`urbansolarcarver.voxelization.voxelize_mesh` builds, from the bounding box
+:func:`urbansolarcarver.rays.voxelization.voxelize_mesh` builds, from the bounding box
 alone, and ``check_voxel_grid_budget`` rejects a grid that is too large to
 score.  Both are pure and need only numpy, so a client can validate a
 request without importing torch or Warp.
@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .errors import ConfigError, ConfigFieldError
+from ..errors import ConfigError, ConfigFieldError
 
 # Largest grid preprocessing accepts.  The Warp voxelizer alone holds 8 bytes
 # per voxel on the device (two int32 counters), and scoring adds a float32
@@ -79,9 +79,9 @@ def estimate_grid_memory(voxel_size: float, bounds, margin_frac: float = 0.01) -
     """Estimate voxel grid dimensions and memory without running the full pipeline.
 
     Plans the grid with :func:`plan_voxel_grid`, the same function
-    :func:`~urbansolarcarver.voxelization.voxelize_mesh` uses, for a maximum
+    :func:`~urbansolarcarver.rays.voxelization.voxelize_mesh` uses, for a maximum
     volume with axis-aligned *bounds* ``[min, max]``.  The caller reads the mesh
-    with :func:`urbansolarcarver.io.load_mesh`, as preprocessing does (a DXF's
+    with :func:`urbansolarcarver.geometry.io.load_mesh`, as preprocessing does (a DXF's
     faces in metres, a GLB turned to Z-up); this module needs only numpy.
 
     Returns dict with keys: grid_dims, total_voxels, memory_mb, warning.

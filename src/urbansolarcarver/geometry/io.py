@@ -14,10 +14,10 @@ import os
 import numpy as np
 import trimesh
 
-from .errors import InputError
-from .mode_registry import ALL_MODE_NAMES, MODES, MODES_NEEDING_EPW
-from .run_context import report_issue
-from .stage_settings import PreprocessingSettings
+from ..errors import InputError
+from ..settings.mode_registry import ALL_MODE_NAMES, MODES, MODES_NEEDING_EPW
+from ..run_context import report_issue
+from ..settings.stage_settings import PreprocessingSettings
 
 # glTF is Y-up by its specification (Blender and Rhino turn Z-up into Y-up on export); USC is Z-up. Reading a GLB turns
 # glTF (x, y, z) into USC (x, -z, y), writing one turns it back. Entries 0 and +-1 keep coordinates exact, and the

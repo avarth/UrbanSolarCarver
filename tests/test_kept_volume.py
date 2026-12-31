@@ -10,8 +10,8 @@ from _chain_scene import (
     SOUTH_CUTOFF, SOUTH_CUTOFF_CARVING_MORE, chain_scene, copy_preprocessing_with_occupancy, daylight_on_east, daylight_on_south,
 )
 from urbansolarcarver import preprocessing, thresholding
-from urbansolarcarver.chain_config import CRITERION_KEYS
-from urbansolarcarver.stage_settings import stages_to_rerun
+from urbansolarcarver.settings.chain_config import CRITERION_KEYS
+from urbansolarcarver.settings.stage_settings import stages_to_rerun
 
 BASE = 8.0      # the kept box ends 8 m above the ground; the max volume is a 30 x 12 x 20 m box from z = 0
 
@@ -168,7 +168,7 @@ def test_a_chain_config_gives_its_kept_volume_to_every_criterion_and_its_run_kee
     import yaml
 
     from urbansolarcarver.api import run_chain
-    from urbansolarcarver.chain_config import load_chain
+    from urbansolarcarver.settings.chain_config import load_chain
     kept_path = _kept_box(tmp_path)
     chain = scene.chain_config(tmp_path / "chain", [daylight_on_south(), daylight_on_east()])
     path = tmp_path / "chain" / "chain.yaml"

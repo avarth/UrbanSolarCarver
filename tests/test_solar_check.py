@@ -13,7 +13,7 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 REQUIRES_WARP_CPU = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")),
                                        reason="Warp CPU unavailable")
@@ -22,12 +22,12 @@ UP, EAST = [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]
 
 
 def _settings(metric, **values):
-    from urbansolarcarver.check_settings import CheckSettings
+    from urbansolarcarver.settings.check_settings import CheckSettings
     return CheckSettings(metric=metric, **values)
 
 
 def _evaluate(metric_or_settings, points, normals, mesh=None, clip_mesh=None, tolerance=0.5, **settings):
-    from urbansolarcarver.solar_check import check_directions, evaluate_test_points
+    from urbansolarcarver.envelope.solar_check import check_directions, evaluate_test_points
     s = metric_or_settings if not isinstance(metric_or_settings, str) else _settings(metric_or_settings, **settings)
     return evaluate_test_points(np.asarray(points, float), np.asarray(normals, float), check_directions(s),
                                 mesh, clip_mesh=clip_mesh, surface_tolerance=tolerance, device="cpu")
@@ -38,7 +38,7 @@ def _evaluate(metric_or_settings, points, normals, mesh=None, clip_mesh=None, to
 @pytest.mark.parametrize("rays", [1, 4, 16])
 def test_sky_directions_are_ladybugs_patches_and_each_sub_ray_carries_a_share_of_its_patch(rays):
     from ladybug.viewsphere import ViewSphere, view_sphere
-    from urbansolarcarver.solar_check import check_directions
+    from urbansolarcarver.envelope.solar_check import check_directions
     side = math.isqrt(rays)
     centres = np.array([[v.x, v.y, v.z] for v in view_sphere.tregenza_dome_vectors])
     solid_angles = np.repeat(ViewSphere.TREGENZA_COEFFICIENTS, list(ViewSphere.TREGENZA_PATCHES_PER_ROW) + [1])
@@ -55,8 +55,8 @@ def test_sub_rays_of_the_check_are_the_carvings_jittered_directions():
     """A box 2 mm wide 100 m out along one of the carving's sub-rays (sky_patches.sub_ray_directions) takes
     exactly that sub-ray's value from the test point whose index the hash was given: the kernel traced it to
     within 1e-5 rad."""
-    from urbansolarcarver.sky_patches import sub_ray_directions, tregenza_patch_cells
-    from urbansolarcarver.solar_check import check_directions, evaluate_test_points
+    from urbansolarcarver.sun_and_sky.sky_patches import sub_ray_directions, tregenza_patch_cells
+    from urbansolarcarver.envelope.solar_check import check_directions, evaluate_test_points
     directions = check_directions(_settings("sky_view", rays_per_patch=4))
     # Four test points at one place, so only the point id tells their sub-rays apart; the last is checked.
     points, normals = np.zeros((4, 3)), np.tile(UP, (4, 1))
@@ -145,7 +145,7 @@ def _ray_hits_box(origin, directions, lower, upper):
 
 @REQUIRES_WARP_CPU
 def test_sun_hours_past_a_box_match_an_independent_ray_box_test(example_epw_path):
-    from urbansolarcarver.solar_check import check_directions
+    from urbansolarcarver.envelope.solar_check import check_directions
     settings = _settings("sun_hours", epw_path=str(example_epw_path), start_month=12, start_day=21, start_hour=8,
                          end_month=12, end_day=21, end_hour=16, sun_steps_per_hour=12)
     lower, upper = [-6.0, -20.0, 0.0], [6.0, -8.0, 9.0]          # a block south of the points
@@ -166,7 +166,7 @@ def test_sun_hours_past_a_box_match_an_independent_ray_box_test(example_epw_path
 @REQUIRES_WARP_CPU
 @pytest.mark.slow     # a year of sky matrix
 def test_quick_sun_hours_sample_every_nth_day_and_weigh_each_by_the_days_it_stands_for(example_epw_path):
-    from urbansolarcarver.solar_check import QUICK_SUN_POSITIONS, check_directions
+    from urbansolarcarver.envelope.solar_check import QUICK_SUN_POSITIONS, check_directions
     assert QUICK_SUN_POSITIONS == 240
     period = dict(start_month=10, start_day=1, start_hour=0, end_month=4, end_day=30, end_hour=23)
     full = check_directions(_settings("sun_hours", epw_path=str(example_epw_path), **period))
@@ -189,8 +189,8 @@ def test_quick_is_a_setting_of_sun_hours_only():
 
 @pytest.mark.slow
 def test_solar_energy_on_an_unobstructed_horizontal_surface_is_the_sky_matrix_cosine_sum(example_epw_path):
-    from urbansolarcarver.sky_patches import compute_EPW_based_weights
-    from urbansolarcarver.sun import sample_period
+    from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights
+    from urbansolarcarver.sun_and_sky.sun import sample_period
     settings = _settings("solar_energy", epw_path=str(example_epw_path), start_month=1, start_day=1, start_hour=0,
                          end_month=12, end_day=31, end_hour=23, rays_per_patch=1)
     _datetimes, hoys = sample_period(settings, steps_per_hour=1)
@@ -260,8 +260,8 @@ def test_a_ground_point_under_a_voxel_overhang_is_shaded_only_by_the_maximum_vol
 
 @pytest.mark.filterwarnings("ignore:mode .* does not use")
 def test_check_settings_take_the_modes_metric_and_period_from_a_config():
-    from urbansolarcarver.check_settings import CheckSettings, metrics_available
-    from urbansolarcarver.load_config import user_config
+    from urbansolarcarver.settings.check_settings import CheckSettings, metrics_available
+    from urbansolarcarver.settings.load_config import user_config
     common = dict(max_volume_path="unused", test_surface_path="unused", out_dir="unused")
     time_based = user_config(**common, mode="time-based", epw_path="w.epw", start_month=12, start_day=21,
                              start_hour=10, end_month=12, end_day=21, end_hour=14, sun_steps_per_hour=12,
@@ -305,8 +305,8 @@ def test_check_settings_refuse_a_metric_without_its_inputs():
 def test_check_of_a_run_compares_the_maximum_volume_with_the_envelope_and_the_massing(tmp_path):
     from _plot_scene import plot_scene
     from urbansolarcarver.api import run_pipeline
-    from urbansolarcarver.check_settings import CheckSettings
-    from urbansolarcarver.solar_check import load_solar_check, run_geometries, simulate_study, solar_check
+    from urbansolarcarver.settings.check_settings import CheckSettings
+    from urbansolarcarver.envelope.solar_check import load_solar_check, run_geometries, simulate_study, solar_check
     config = plot_scene(tmp_path).config(tmp_path / "run", "daylight")
     run_pipeline(config, config.out_dir, produce=("exporting", "massing"))
     settings = CheckSettings.for_config(config)
@@ -352,8 +352,8 @@ def test_check_of_a_run_compares_the_maximum_volume_with_the_envelope_and_the_ma
 
 @REQUIRES_WARP_CPU
 def test_context_and_terrain_shade_every_column():
-    from urbansolarcarver.check_settings import CheckSettings
-    from urbansolarcarver.solar_check import CheckGeometry, solar_check
+    from urbansolarcarver.settings.check_settings import CheckSettings
+    from urbansolarcarver.envelope.solar_check import CheckGeometry, solar_check
     ground = trimesh.Trimesh(vertices=[[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]], faces=[[0, 1, 2], [0, 2, 3]])
     box = box_between([10, -50, 0], [20, 50, 30])
     building = box_between([-20, -50, 0], [-10, 50, 10])
@@ -369,9 +369,9 @@ def test_context_and_terrain_shade_every_column():
 
 @REQUIRES_WARP_CPU
 def test_a_list_of_context_and_terrain_files_is_joined_and_both_block(tmp_path):
-    from urbansolarcarver.check_settings import CheckSettings
-    from urbansolarcarver.io import save_mesh
-    from urbansolarcarver.solar_check import CheckGeometry, solar_check
+    from urbansolarcarver.settings.check_settings import CheckSettings
+    from urbansolarcarver.geometry.io import save_mesh
+    from urbansolarcarver.envelope.solar_check import CheckGeometry, solar_check
     point = trimesh.Trimesh(vertices=[[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]], faces=[[0, 1, 2], [0, 2, 3]])
     roof_over_it = box_between([-1000, -1000, 30], [1000, 1000, 31])      # terrain-like cover, far above
     wall_east = box_between([10, -50, 0], [20, 50, 30])                   # a neighbour
@@ -395,7 +395,7 @@ def test_a_list_of_context_and_terrain_files_is_joined_and_both_block(tmp_path):
 def _study_files(tmp_path):
     """A 10 m cube as the maximum volume, a wall panel 1 m east of it as the test surface (facing east), a block
     beside that as the context."""
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     save_mesh(box_between([0, 0, 0], [10, 10, 10]), str(tmp_path / "max_volume.ply"))
     wall = trimesh.Trimesh(vertices=[[11, 0, 0], [11, 6, 0], [11, 6, 6], [11, 0, 6]], faces=[[0, 1, 2], [0, 2, 3]])
     save_mesh(wall, str(tmp_path / "test_surface.ply"))
@@ -405,8 +405,8 @@ def _study_files(tmp_path):
 
 @pytest.mark.parametrize("rays", [1, 4])
 def test_each_sky_patch_carries_the_sum_of_its_slots(rays):
-    from urbansolarcarver.sky_patches import tregenza_solid_angles
-    from urbansolarcarver.solar_check import check_directions, sky_patch_values
+    from urbansolarcarver.sun_and_sky.sky_patches import tregenza_solid_angles
+    from urbansolarcarver.envelope.solar_check import check_directions, sky_patch_values
     patch_values = sky_patch_values(check_directions(_settings("sky_view", rays_per_patch=rays)))
     assert np.allclose(patch_values, tregenza_solid_angles() / np.pi)      # sky view: each patch's solid angle over pi
 
@@ -415,14 +415,14 @@ SUN_PERIOD = dict(start_month=12, start_day=21, start_hour=8, end_month=12, end_
 
 
 def test_sun_hours_have_no_sky_patches(example_epw_path):
-    from urbansolarcarver.solar_check import check_directions, sky_patch_values
+    from urbansolarcarver.envelope.solar_check import check_directions, sky_patch_values
     assert sky_patch_values(check_directions(_settings("sun_hours", epw_path=str(example_epw_path), **SUN_PERIOD))) is None
 
 
 @REQUIRES_WARP_CPU
 @REQUIRES_WARP_CPU
 def test_a_study_on_nothing_has_only_the_no_build_column(tmp_path):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     result = simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, geometry="none"),
                             out_dir=tmp_path / "study", device="cpu")
@@ -433,7 +433,7 @@ def test_a_study_on_nothing_has_only_the_no_build_column(tmp_path):
 @pytest.mark.parametrize("geometry", ["envelope", "massing"])
 def test_a_study_on_a_geometry_carve_has_not_built_is_refused(tmp_path, geometry):
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     with pytest.raises(InputError, match=geometry):
         simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, geometry=geometry),
@@ -443,8 +443,8 @@ def test_a_study_on_a_geometry_carve_has_not_built_is_refused(tmp_path, geometry
 
 def test_a_study_on_the_base_volume_traces_it_and_needs_its_file(tmp_path):
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.io import save_mesh
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.geometry.io import save_mesh
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     settings = _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, geometry="base_volume")
     with pytest.raises(InputError, match="base height"):
@@ -464,7 +464,7 @@ def test_the_geometry_of_a_study_is_one_of_four_and_defaults_to_the_maximum_volu
 
 
 def test_simulate_study_without_a_run_has_only_the_maximum_volume(tmp_path):
-    from urbansolarcarver.solar_check import SUMMARY_FILE, simulate_study
+    from urbansolarcarver.envelope.solar_check import SUMMARY_FILE, simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     result = simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1),
                             out_dir=tmp_path / "study", device="cpu")
@@ -480,7 +480,7 @@ def test_simulate_study_without_a_run_has_only_the_maximum_volume(tmp_path):
 
 @REQUIRES_WARP_CPU
 def test_a_sun_hours_study_removes_an_earlier_sky_file(tmp_path, example_epw_path):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     (tmp_path / "study").mkdir()
     (tmp_path / "study" / "check_sky.json").write_text('{"weights": []}', encoding="utf-8")
@@ -491,7 +491,7 @@ def test_a_sun_hours_study_removes_an_earlier_sky_file(tmp_path, example_epw_pat
 
 @REQUIRES_WARP_CPU
 def test_simulate_study_samples_in_the_maximum_volumes_frame_rounded_to_a_micrometre(tmp_path):
-    from urbansolarcarver.solar_check import sample_test_surfaces, simulate_study
+    from urbansolarcarver.envelope.solar_check import sample_test_surfaces, simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     shifted = trimesh.load(str(max_volume))
     shifted.apply_translation([0.1234567, 0.2345674, 0.3])
@@ -506,7 +506,7 @@ def test_simulate_study_samples_in_the_maximum_volumes_frame_rounded_to_a_microm
 @REQUIRES_WARP_CPU
 def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_path):
     import hashlib
-    from urbansolarcarver.solar_check import file_fingerprint, simulate_study
+    from urbansolarcarver.envelope.solar_check import file_fingerprint, simulate_study
     surface, max_volume, context = _study_files(tmp_path)
     settings = _settings("sky_view", sample_spacing=2.0, rays_per_patch=1)
     result = simulate_study(surface, max_volume, settings, context_path=str(context), out_dir=tmp_path / "study",
@@ -531,7 +531,7 @@ def test_simulate_study_records_the_fingerprints_and_the_settings_digest(tmp_pat
 
 
 def test_the_settings_digest_leaves_out_where_the_weather_file_is():
-    from urbansolarcarver.check_settings import settings_digest
+    from urbansolarcarver.settings.check_settings import settings_digest
     period = dict(start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)
     here = settings_digest(_settings("sun_hours", epw_path="C:/a/weather.epw", **period))
     assert here == settings_digest(_settings("sun_hours", epw_path="D:/moved/weather.epw", **period))
@@ -547,7 +547,7 @@ def test_the_sources_of_a_study_are_kept_sorted_and_once_and_unknown_ones_are_re
 
 
 def test_simulate_study_refuses_too_many_points_with_the_spacing_that_fits(tmp_path):
-    from urbansolarcarver import solar_check
+    from urbansolarcarver.envelope import solar_check
     from urbansolarcarver.errors import InputError
     surface, max_volume, _context = _study_files(tmp_path)
     # 36 m² at 0.5 m would be 144 points: 0.6 m fits (100 points).
@@ -559,7 +559,7 @@ def test_simulate_study_refuses_too_many_points_with_the_spacing_that_fits(tmp_p
 
 def test_the_limit_on_the_test_points_is_the_configs_and_changes_no_result(tmp_path):
     from _stage_scene import daylight_cube_config
-    from urbansolarcarver.check_settings import CheckSettings, settings_digest
+    from urbansolarcarver.settings.check_settings import CheckSettings, settings_digest
     assert _settings("sky_view").max_study_points == 5_000_000
     assert CheckSettings.for_config(daylight_cube_config(tmp_path, max_study_points=7_000_000)).max_study_points == 7_000_000
     assert settings_digest(_settings("sky_view", max_study_points=100)) == settings_digest(_settings("sky_view"))
@@ -567,7 +567,7 @@ def test_the_limit_on_the_test_points_is_the_configs_and_changes_no_result(tmp_p
 
 @REQUIRES_WARP_CPU
 def test_a_study_that_samples_the_context_has_points_on_it_and_none_without(tmp_path):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, context = _study_files(tmp_path)
     alone = simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1),
                            context_path=str(context), out_dir=tmp_path / "alone", device="cpu")
@@ -591,7 +591,7 @@ def test_a_study_that_samples_the_context_has_points_on_it_and_none_without(tmp_
 
 @REQUIRES_WARP_CPU
 def test_a_study_that_samples_the_ground_has_points_on_the_disc_at_the_maximum_volumes_foot(tmp_path):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     _surface, max_volume, _context = _study_files(tmp_path)
     result = simulate_study(None, max_volume,
                             _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, surfaces_from=["ground"]),
@@ -607,7 +607,7 @@ def test_a_study_that_samples_the_ground_has_points_on_the_disc_at_the_maximum_v
 
 @REQUIRES_WARP_CPU
 def test_the_ground_under_a_studys_building_is_marked_and_read_back(tmp_path):
-    from urbansolarcarver.solar_check import load_solar_check, simulate_study
+    from urbansolarcarver.envelope.solar_check import load_solar_check, simulate_study
     _surface, max_volume, _context = _study_files(tmp_path)
     import trimesh
     low, high = trimesh.load(max_volume, force="mesh").bounds
@@ -627,7 +627,7 @@ def test_the_ground_under_a_studys_building_is_marked_and_read_back(tmp_path):
 
 @REQUIRES_WARP_CPU
 def test_the_ground_under_a_neighbor_is_marked_with_and_without_a_building_on_the_site_and_the_neighbors_roof_is_not(tmp_path):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     _surface, max_volume, context = _study_files(tmp_path)
     low, high = trimesh.load(context, force="mesh").bounds
     for geometry, sources in (("none", ["ground"]), ("max_volume", ["ground", "context"])):
@@ -644,7 +644,7 @@ def test_the_ground_under_a_neighbor_is_marked_with_and_without_a_building_on_th
 
 @REQUIRES_WARP_CPU
 def test_covered_points_are_ground_inside_the_building_not_under_an_overhang_or_past_its_clip():
-    from urbansolarcarver.solar_check import CheckGeometry, CheckPoints, covered_points
+    from urbansolarcarver.envelope.solar_check import CheckGeometry, CheckPoints, covered_points
     # A voxel mesh that starts 0.4 m above the ground and reaches 0.6 m past the maximum volume
     voxels = CheckGeometry("envelope", "Envelope", box_between([-0.6, -0.6, 0.4], [10.6, 10.6, 20.0]), clip=box_between([0, 0, 0], [10, 10, 20]),
                            surface_tolerance=1.0)
@@ -657,7 +657,7 @@ def test_covered_points_are_ground_inside_the_building_not_under_an_overhang_or_
 
 
 def test_ground_disc_is_a_flat_circle_facing_up():
-    from urbansolarcarver.solar_check import ground_disc
+    from urbansolarcarver.envelope.solar_check import ground_disc
     disc = ground_disc((10.0, -5.0), 30.0, 2.0, spacing=0.5)
     assert np.allclose(disc.vertices[:, 2], 2.0)
     assert (disc.face_normals[:, 2] > 0.999).all()
@@ -669,14 +669,14 @@ def test_ground_disc_is_a_flat_circle_facing_up():
 
 def test_a_study_that_samples_the_ground_needs_the_disc():
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.solar_check import study_surfaces
+    from urbansolarcarver.envelope.solar_check import study_surfaces
     with pytest.raises(InputError, match="ground"):
         study_surfaces(None, ["ground"], box_between([0, 0, 0], [5, 5, 5]), disc=None)
 
 
 def test_a_study_refuses_a_source_without_its_file_and_a_study_with_nothing_to_sample(tmp_path):
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     with pytest.raises(InputError, match="samples the context, but there is no context file"):
         simulate_study(surface, max_volume, _settings("sky_view", surfaces_from=["context"]), out_dir=tmp_path / "study", device="cpu")
@@ -697,7 +697,7 @@ def _stacked_boxes():
 @pytest.mark.parametrize("tolerance", [0.05, 0.5])
 @pytest.mark.parametrize("clipped", [False, True])
 def test_a_geometry_sampled_on_its_own_faces_does_not_shade_them(tolerance, clipped):
-    from urbansolarcarver.solar_check import CheckGeometry, sample_geometry_faces, solar_check
+    from urbansolarcarver.envelope.solar_check import CheckGeometry, sample_geometry_faces, solar_check
     box = box_between([0, 0, 0], [1, 1, 1])
     clip = box_between([-1, -1, 0], [2, 2, 2]) if clipped else None
     points = sample_geometry_faces(box, 0.25, frame=np.zeros(3), clip=clip)
@@ -714,8 +714,8 @@ def test_a_geometry_sampled_on_its_own_faces_does_not_shade_them(tolerance, clip
 
 
 def test_the_covered_part_of_a_lower_floors_top_is_not_sampled():
-    from urbansolarcarver.solar_check import sample_geometry_faces
-    from urbansolarcarver.solar_check import sample_test_surfaces
+    from urbansolarcarver.envelope.solar_check import sample_geometry_faces
+    from urbansolarcarver.envelope.solar_check import sample_test_surfaces
     points = sample_geometry_faces(_stacked_boxes(), 0.25, frame=np.zeros(3))
     lower_top = np.isclose(points.points[:, 2], 1.0) & (points.normals[:, 2] > 0.9)
     # The 2 x 2 m top sampled whole, less what lies under the upper box (its foot included): the 3 m² L of terrace.
@@ -728,8 +728,8 @@ def test_the_covered_part_of_a_lower_floors_top_is_not_sampled():
 
 
 def test_the_point_count_estimate_of_a_geometry_leaves_out_its_bottoms(tmp_path, monkeypatch):
-    from urbansolarcarver import solar_check
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.envelope import solar_check
+    from urbansolarcarver.geometry.io import save_mesh
     # A 10 m cube sampled on its faces at 1 m: 500 m² of faces that are sampled, 600 m² with its bottom.
     save_mesh(box_between([0, 0, 0], [10, 10, 10]), str(tmp_path / "max_volume.ply"))
     monkeypatch.setattr(solar_check, "evaluate_test_points", lambda points, *_args, **_kwargs: np.ones(len(points)))
@@ -743,7 +743,7 @@ def test_the_point_count_estimate_of_a_geometry_leaves_out_its_bottoms(tmp_path,
 def test_touching_bays_of_stacked_floors_leave_only_their_outer_faces():
     """As the massing builds a floor: square bays side by side, each its own closed box, the floors stacked on each other. The
     faces where two boxes touch lie in one plane, which a probe ray meets at once on both; none of them is sampled."""
-    from urbansolarcarver.solar_check import sample_geometry_faces
+    from urbansolarcarver.envelope.solar_check import sample_geometry_faces
     boxes = [box_between([x, y, 3.0 * floor], [x + 2, y + 2, 3.0 * (floor + 1)])
              for x in (0, 2, 4) for y in (0, 2, 4) for floor in range(3)]
     points = sample_geometry_faces(trimesh.util.concatenate(boxes), 0.5, frame=np.zeros(3), device="cpu")
@@ -759,7 +759,7 @@ def test_touching_bays_of_stacked_floors_leave_only_their_outer_faces():
 def test_the_wall_between_two_touching_buildings_is_left_out_without_a_warning():
     """Two buildings side by side have a face each on the wall they share. With their bottoms gone the two faces are joined along the
     foot of the wall, back to back, and the sampler used to report them as a degenerate surface that is not protected."""
-    from urbansolarcarver.solar_check import flat_pieces, sample_geometry_faces, without_downward_faces
+    from urbansolarcarver.envelope.solar_check import flat_pieces, sample_geometry_faces, without_downward_faces
     touching = trimesh.util.concatenate([box_between([0, 0, 0], [2, 2, 2]), box_between([2, 0, 0], [4, 2, 2])])
     touching.merge_vertices()
     pieces = flat_pieces(without_downward_faces(touching))
@@ -777,7 +777,7 @@ def test_the_wall_between_two_touching_buildings_is_left_out_without_a_warning()
 def test_stacked_floors_give_the_points_of_one_block_each_once():
     """The line between two floors lies on the sampling grid when the floor height is a whole number of spacings, and the walls of
     both floors give a point on it: it counted twice in a study's mean."""
-    from urbansolarcarver.solar_check import sample_geometry_faces
+    from urbansolarcarver.envelope.solar_check import sample_geometry_faces
     floors = trimesh.util.concatenate([box_between([0, 0, z], [4, 4, z + 3]) for z in (0, 3, 6)])
     stacked, block = (sample_geometry_faces(mesh, 0.5, frame=np.zeros(3), device="cpu")
                       for mesh in (floors, box_between([0, 0, 0], [4, 4, 9])))
@@ -787,7 +787,7 @@ def test_stacked_floors_give_the_points_of_one_block_each_once():
 
 
 def test_faces_of_a_geometry_further_past_its_clip_than_the_clip_depth_are_not_sampled():
-    from urbansolarcarver.solar_check import sample_geometry_faces
+    from urbansolarcarver.envelope.solar_check import sample_geometry_faces
     clip = box_between([0, 0, 0], [2, 2, 2])
     # A voxel envelope stands up to a voxel outside the maximum volume: its facades and roof 0.5 m out are kept at a depth of 1 m.
     near = sample_geometry_faces(box_between([-0.5, -0.5, 0], [2.5, 2.5, 2.5]), 0.25, frame=np.zeros(3), clip=clip, clip_depth=1.0)
@@ -802,7 +802,7 @@ def test_a_voxel_facade_beside_a_slanted_face_of_the_maximum_volume_keeps_its_po
     # The envelope's facades follow the voxel grid; a maximum volume turned 20 degrees stands at an angle to them. The grid-aligned
     # box around it stands up to 1.3 m outside it at its corners (within a voxel's diagonal), so with 1 m voxels every facade keeps its points over its whole width: moved
     # a voxel along their normal, points near the corners still lay outside the turned faces and were dropped before 2026-12-17.
-    from urbansolarcarver.solar_check import sample_geometry_faces
+    from urbansolarcarver.envelope.solar_check import sample_geometry_faces
     clip = box_between([-2, -2, 0], [2, 2, 3])
     clip.apply_transform(trimesh.transformations.rotation_matrix(math.radians(20), [0, 0, 1]))
     low, high = clip.bounds
@@ -815,7 +815,7 @@ def test_a_voxel_facade_beside_a_slanted_face_of_the_maximum_volume_keeps_its_po
 
 
 def test_sample_triangles_spreads_points_by_area_and_repeats():
-    from urbansolarcarver.solar_check import sample_triangles
+    from urbansolarcarver.envelope.solar_check import sample_triangles
     sphere = trimesh.creation.icosphere(subdivisions=4, radius=5.0)
     first, second = sample_triangles(sphere, 0.5), sample_triangles(sphere, 0.5)
     assert len(first.points) == pytest.approx(sphere.area / 0.25, rel=0.05)
@@ -829,7 +829,7 @@ def test_sample_triangles_spreads_points_by_area_and_repeats():
 
 @pytest.mark.slow
 def test_a_mesh_of_small_triangles_is_sampled_triangle_by_triangle():
-    from urbansolarcarver.solar_check import sample_geometry_faces
+    from urbansolarcarver.envelope.solar_check import sample_geometry_faces
     sphere = trimesh.creation.icosphere(subdivisions=4, radius=5.0)
     sphere.apply_translation([0, 0, 5.0])
     points = sample_geometry_faces(sphere, 0.5, frame=np.zeros(3))
@@ -839,7 +839,7 @@ def test_a_mesh_of_small_triangles_is_sampled_triangle_by_triangle():
 
 @REQUIRES_WARP_CPU
 def test_a_study_keeps_its_points_between_runs_while_its_surfaces_and_spacing_are_the_same(tmp_path, monkeypatch):
-    from urbansolarcarver import solar_check
+    from urbansolarcarver.envelope import solar_check
     surface, max_volume, context = _study_files(tmp_path)
     calls = []
     real_sample = solar_check.sample_test_surfaces
@@ -864,7 +864,7 @@ def test_a_study_keeps_its_points_between_runs_while_its_surfaces_and_spacing_ar
 
 @REQUIRES_WARP_CPU
 def test_a_study_samples_its_geometrys_faces_after_its_other_surfaces(tmp_path):
-    from urbansolarcarver.solar_check import POINTS_FILE, simulate_study
+    from urbansolarcarver.envelope.solar_check import POINTS_FILE, simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     plain = simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1),
                            out_dir=tmp_path / "plain", device="cpu")
@@ -889,7 +889,7 @@ def test_a_study_samples_its_geometrys_faces_after_its_other_surfaces(tmp_path):
 def test_sampling_a_geometrys_flat_faces_turns_only_the_samplers_refusal_into_no_points(monkeypatch):
     """The sampler refuses flat panels that give no point with an InputError: the geometry then has no points. Any other error
     is a bug and goes through."""
-    from urbansolarcarver import solar_check
+    from urbansolarcarver.envelope import solar_check
     from urbansolarcarver.errors import InputError
     box = box_between([0, 0, 0], [2, 2, 2])
 
@@ -910,7 +910,7 @@ def test_sampling_a_geometrys_flat_faces_turns_only_the_samplers_refusal_into_no
 def _folded_panel(tmp_path):
     """A wall and a roof joined along an edge, 1 m east of the 10 m cube of _study_files: one surface that is not flat, which the
     sampler skips, so it gives no point (a flat panel, however small, gives at least one)."""
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     panel = trimesh.Trimesh(vertices=[[11, 0, 0], [11, 2, 0], [11, 2, 2], [11, 0, 2], [13, 0, 2], [13, 2, 2]],
                             faces=[[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4]], process=False)
     save_mesh(panel, str(tmp_path / "folded_panel.ply"))
@@ -920,7 +920,7 @@ def _folded_panel(tmp_path):
 @REQUIRES_WARP_CPU
 def test_a_study_whose_surface_files_give_no_point_runs_on_its_geometrys_points_and_says_so(tmp_path):
     from urbansolarcarver.run_context import RunContext, run_context, stage_context
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     _surface, max_volume, _context = _study_files(tmp_path)
     panel = _folded_panel(tmp_path)
     alone = simulate_study(None, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, sample_geometry=True),
@@ -948,7 +948,7 @@ def test_a_study_whose_surface_files_give_no_point_runs_on_its_geometrys_points_
 
 def test_a_study_with_no_point_at_all_is_still_refused(tmp_path):
     from urbansolarcarver.errors import InputError
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     _surface, max_volume, _context = _study_files(tmp_path)
     panel = _folded_panel(tmp_path)
     with pytest.raises(InputError, match="No test points were sampled from the test surfaces at a spacing of 2 m"):
@@ -974,8 +974,8 @@ def test_solar_energy_matches_ladybugs_incident_radiation_with_one_ray_per_patch
     each patch centre seen past a box, summed; the check with one ray per patch computes the same."""
     from ladybug_geometry.geometry3d import Face3D, Mesh3D, Point3D
     from ladybug_radiance.study.radiation import RadiationStudy
-    from urbansolarcarver.sky_patches import _load_sky_matrix
-    from urbansolarcarver.weather_file import read_weather_file
+    from urbansolarcarver.sun_and_sky.sky_patches import _load_sky_matrix
+    from urbansolarcarver.settings.weather_file import read_weather_file
 
     SkyMatrix = _load_sky_matrix()   # Ladybug's SkyMatrix on pyradiance's gendaymtx (no Radiance of this computer)
 
@@ -1026,13 +1026,13 @@ _LOCATION = {"latitude": 40.6, "longitude": 22.95, "time_zone": 2.0}
 
 
 def test_check_sun_hours_runs_from_a_typed_location():
-    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.settings.check_settings import build_check_settings
     period = dict(start_month=12, start_day=21, start_hour=10, end_month=12, end_day=21, end_hour=14)
     build_check_settings({"metric": "sun_hours", **period, **_LOCATION})
 
 
 def test_check_solar_energy_still_needs_the_weather_file_with_a_typed_location():
-    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.settings.check_settings import build_check_settings
     from urbansolarcarver.errors import ConfigError
     period = dict(start_month=1, start_day=1, start_hour=0, end_month=12, end_day=31, end_hour=23)
     with pytest.raises(ConfigError, match="needs a weather file"):
@@ -1041,7 +1041,7 @@ def test_check_solar_energy_still_needs_the_weather_file_with_a_typed_location()
 
 @pytest.mark.parametrize("metric", ["solar_energy", "useful_solar_energy"])
 def test_check_refuses_a_time_zone_above_12_where_a_sky_matrix_is_built(metric, example_epw_path):
-    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.settings.check_settings import build_check_settings
     from urbansolarcarver.errors import ConfigError
     period = dict(start_month=1, start_day=1, start_hour=0, end_month=12, end_day=31, end_hour=23)
     samoa = {"latitude": -13.8, "longitude": -172.0}
@@ -1052,19 +1052,19 @@ def test_check_refuses_a_time_zone_above_12_where_a_sky_matrix_is_built(metric, 
 
 
 def test_settings_digest_leaves_out_an_unset_location():
-    from urbansolarcarver.check_settings import build_check_settings, settings_digest
+    from urbansolarcarver.settings.check_settings import build_check_settings, settings_digest
     assert settings_digest(build_check_settings({"metric": "sky_component"})) == DIGEST_BEFORE_THE_LOCATION
 
 
 def test_settings_digest_counts_a_typed_location():
-    from urbansolarcarver.check_settings import build_check_settings, settings_digest
+    from urbansolarcarver.settings.check_settings import build_check_settings, settings_digest
     typed = build_check_settings({"metric": "sky_component", **_LOCATION})
     assert settings_digest(typed) != settings_digest(build_check_settings({"metric": "sky_component"}))
 
 
 @REQUIRES_WARP_CPU
 def test_a_sun_hours_study_from_a_typed_location_runs_without_a_weather_file_and_records_none(tmp_path):
-    from urbansolarcarver.solar_check import simulate_study
+    from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, _context = _study_files(tmp_path)
     settings = _settings("sun_hours", sample_spacing=2.0, **SUN_PERIOD, **_LOCATION)
     result = simulate_study(surface, max_volume, settings, out_dir=tmp_path / "study", device="cpu")
@@ -1077,7 +1077,7 @@ def test_a_sun_hours_study_from_a_typed_location_runs_without_a_weather_file_and
 
 def _band(name, bearing_from, bearing_to, low, high, step=90.0):
     """A SkyObstacle of one outline from *bearing_from* to *bearing_to*, with a corner at most *step* degrees apart."""
-    from urbansolarcarver.pydantic_schemas import SkyObstacle
+    from urbansolarcarver.settings.pydantic_schemas import SkyObstacle
     count = max(1, math.ceil((bearing_to - bearing_from) / step))
     marks = [bearing_from + (bearing_to - bearing_from) * k / count for k in range(count + 1)]
     outline = [(b, low) for b in marks] + [(b, high) for b in reversed(marks)]
@@ -1086,8 +1086,8 @@ def _band(name, bearing_from, bearing_to, low, high, step=90.0):
 
 def _evaluate_behind(settings, points, normals, obstacles, mesh=None):
     """Like _evaluate, with the obstacles of *settings* put on the CPU."""
-    from urbansolarcarver.sky_obstacles import obstacle_table
-    from urbansolarcarver.solar_check import check_directions, evaluate_test_points
+    from urbansolarcarver.rays.sky_obstacles import obstacle_table
+    from urbansolarcarver.envelope.solar_check import check_directions, evaluate_test_points
     table = obstacle_table(settings.sky_obstacles, settings.north_deg, torch.device("cpu"))
     return evaluate_test_points(np.asarray(points, float), np.asarray(normals, float), check_directions(settings),
                                 mesh, surface_tolerance=0.5, device="cpu", obstacles=table)
@@ -1116,7 +1116,7 @@ def test_an_obstacle_shades_the_open_column_too(example_epw_path):
 
 @REQUIRES_WARP_CPU
 def test_simulate_without_obstacles_is_unchanged():
-    from urbansolarcarver.solar_check import check_directions, evaluate_test_points
+    from urbansolarcarver.envelope.solar_check import check_directions, evaluate_test_points
     settings = _settings("sky_view", rays_per_patch=4)
     wall = box_between([10.0, -50.0, 0.0], [12.0, 50.0, 8.0])
     args = (np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), np.array([UP, EAST]), check_directions(settings), wall)
@@ -1132,12 +1132,12 @@ SEA = {"name": "Sea", "outlines": [[[80, -2], [100, -2], [100, 2], [80, 2]]]}
 
 
 def _built(**values):
-    from urbansolarcarver.check_settings import build_check_settings
+    from urbansolarcarver.settings.check_settings import build_check_settings
     return build_check_settings(values)
 
 
 def test_the_view_metrics_are_a_group_of_their_own_and_a_carving_mode_offers_none_of_them():
-    from urbansolarcarver.check_settings import CHECK_METRICS, metrics_available
+    from urbansolarcarver.settings.check_settings import CHECK_METRICS, metrics_available
     assert [name for name, spec in CHECK_METRICS.items() if spec.group == "view"] == VIEW_METRICS
     assert not any(CHECK_METRICS[name].reads_sky_obstacles for name in VIEW_METRICS) and CHECK_METRICS["sky_exposure"].reads_sky_obstacles
     assert [name for name, spec in CHECK_METRICS.items() if spec.group == "sun"] == ["sun_hours", "solar_energy", "useful_solar_energy"]
@@ -1176,12 +1176,12 @@ def test_distant_features_need_regions_and_no_other_metric_takes_them():
 
 def test_the_digest_of_an_existing_study_is_unchanged_by_the_view_settings():
     """The digest these settings had before view studies: a change of it would make every stored result out of date."""
-    from urbansolarcarver.check_settings import settings_digest
+    from urbansolarcarver.settings.check_settings import settings_digest
     assert settings_digest(_built(metric="sky_view")) == "edc3a36dfb556959bdd7f5cf04f47a181e7e2ff09166d8cb0322cf6db94b0f3d"
 
 
 def test_renaming_or_recolouring_a_feature_keeps_the_digest_and_repainting_changes_it():
-    from urbansolarcarver.check_settings import settings_digest
+    from urbansolarcarver.settings.check_settings import settings_digest
 
     def digest(region):
         return settings_digest(_built(metric="view_features", view_from="surfaces", view_regions=[region]))

@@ -13,7 +13,7 @@ See also: [Configuration guide](../getting-started/configuration.md) for the use
 
 ## Config loader
 
-::: urbansolarcarver.load_config
+::: urbansolarcarver.settings.load_config
 
 ::: urbansolarcarver.build_config
 
@@ -21,7 +21,7 @@ See also: [Configuration guide](../getting-started/configuration.md) for the use
 
 Shared settings are at the top level of a chain file and each criterion's own settings are listed under `criteria:`. `load_chain(path, overrides)` returns a `ChainConfig`: `criteria` is a tuple of `Criterion(id, name, config)` with one validated config per criterion, and `shared` is the last criterion's config. A criterion's `id` (default: its position from 1) names its output folder, so it is 1 to 40 letters, digits, `_` or `-`, unique ignoring case and not a Windows device name (`CON`, `NUL`, `COM1`, ...). A shared setting inside a criterion, or a criterion setting at the top level or in `-o` overrides, is an error that names the setting; `chain_config.CRITERION_KEYS` lists the criterion settings.
 
-::: urbansolarcarver.chain_config
+::: urbansolarcarver.settings.chain_config
     options:
       members: [load_chain, ChainConfig, Criterion, is_chain_file]
 
@@ -31,4 +31,4 @@ Shared settings are at the top level of a chain file and each criterion's own se
 
 ## Schemas
 
-::: urbansolarcarver.pydantic_schemas
+::: urbansolarcarver.settings.pydantic_schemas

@@ -12,7 +12,7 @@ from _plot_scene import plot_scene
 def _status(height, altitude_deg, reach, level=0.0, mesh=None):
     """Status of the sub-rays of one cell 1 degree wide and 0.2 degree high around *altitude_deg*, facing south,
     from a point *height* m up, with the ground rule and the blocking *mesh* (default none)."""
-    from urbansolarcarver.ray_tracing import SkySubRays, mesh_blocks_sky_sub_rays
+    from urbansolarcarver.rays.ray_tracing import SkySubRays, mesh_blocks_sky_sub_rays
     low, high = math.radians(altitude_deg - 0.1), math.radians(altitude_deg + 0.1)
     cells = torch.tensor([[math.sin(low), math.sin(high), math.radians(179.5), math.radians(180.5)]])
     blocking = mesh_blocks_sky_sub_rays(
@@ -52,7 +52,7 @@ def test_a_mesh_in_front_still_blocks_and_a_landed_ray_counts_once():
     """A wall 5 m south of the point, 20 m high: it blocks the rays the ground rule leaves free (above the horizon),
     and a ray both stop counts once in the blocked sums (``_status`` checks the sums against the status)."""
     import trimesh
-    from urbansolarcarver.context_geometry import build_blocking_mesh
+    from urbansolarcarver.rays.context_geometry import build_blocking_mesh
     wall = build_blocking_mesh([trimesh.creation.box(bounds=[[-10.0, -5.5, 0.0], [10.0, -5.0, 20.0]])], torch.device("cpu"))
     assert (_status(height=10.0, altitude_deg=3.0, reach=400.0, mesh=wall) == 1).all()
     assert (_status(height=10.0, altitude_deg=-45.0, reach=20.0, mesh=wall) == 1).all()
@@ -157,7 +157,7 @@ def test_with_terrain_a_region_below_the_horizon_needs_no_start_and_takes_the_te
     a start and a level of its own: no warning, the terrain drops the sub-rays going down, and the levels are the
     terrain's lowest elevation where a region gives none."""
     import numpy as np
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     sea = {"name": "Sea", "outline": [[150, -20], [180, -20], [180, 0], [150, 0]]}
     bay = {"name": "Bay", "outline": [[180, -20], [210, -20], [210, 0], [180, 0]], "starts_at_m": 50.0}
     hill = {"name": "Hill", "outline": [[210, -20], [240, -20], [240, 0], [210, 0]], "starts_at_m": 50.0, "level_m": 5.0}

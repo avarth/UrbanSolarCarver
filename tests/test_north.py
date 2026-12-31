@@ -13,7 +13,7 @@ import torch
 def test_sun_vectors_rotate_clockwise_with_north_deg(example_epw_path):
     """north_deg=90 (model north = +X) rotates sun vectors 90° CW in plan."""
     from ladybug.analysisperiod import AnalysisPeriod
-    from urbansolarcarver.sun import get_sun_vectors
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
 
     ap = AnalysisPeriod(st_month=6, st_day=21, st_hour=12,
                         end_month=6, end_day=21, end_hour=12, timestep=1)
@@ -31,8 +31,8 @@ def test_the_brightest_sky_patch_of_a_clear_hour_is_where_the_sun_is(example_epw
     north 0 and 90, 12° at 200 (a patch spans up to 20° of azimuth). Weights left unturned put the sun 74° away at
     north 90."""
     from ladybug.dt import DateTime
-    from urbansolarcarver.sky_patches import compute_EPW_based_weights, fetch_tregenza_patch_directions
-    from urbansolarcarver.sun import get_sun_vectors
+    from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights, fetch_tregenza_patch_directions
+    from urbansolarcarver.sun_and_sky.sun import get_sun_vectors
 
     hoy = 660
     cpu = torch.device("cpu")
@@ -49,9 +49,9 @@ class TestTiltedPlaneOctantNorth:
     def _octant_angle(self, normal_xy, north_deg):
         """Run carve_with_planes with a distinct angle per octant and
         recover the applied angle from the emitted ray direction."""
-        from urbansolarcarver.load_config import user_config
-        from urbansolarcarver.carving import carve_with_planes
-        from urbansolarcarver.stage_settings import PreprocessingSettings
+        from urbansolarcarver.settings.load_config import user_config
+        from urbansolarcarver.envelope.carving import carve_with_planes
+        from urbansolarcarver.settings.stage_settings import PreprocessingSettings
 
         cfg = user_config(
             max_volume_path="d", test_surface_path="d", out_dir="o",

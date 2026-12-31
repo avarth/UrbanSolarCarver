@@ -9,7 +9,7 @@ import torch
 import trimesh
 
 from _geometry import box_between
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 pytestmark = pytest.mark.skipif(not dda_backend_available(torch.device("cpu")), reason="Warp CPU unavailable")
 
@@ -35,7 +35,7 @@ def _wall(x=-2.0):
 
 def _run(tmp_path, surfaces, name="run", **settings):
     from urbansolarcarver import preprocessing
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     from urbansolarcarver import user_config
     folder = tmp_path / name
     folder.mkdir()
@@ -48,7 +48,7 @@ def _run(tmp_path, surfaces, name="run", **settings):
         del config["view_regions"]
     result = preprocessing(user_config(**config), folder / "out" / "preprocessing")
     manifest = json.loads((result.out_dir / "manifest.json").read_text(encoding="utf-8"))
-    from urbansolarcarver.view_measure import ViewMeasure
+    from urbansolarcarver.envelope.view_measure import ViewMeasure
     return result, manifest, ViewMeasure.load(result.out_dir / manifest["view_measure_path"]), np.load(result.out_dir / "scores.npy")
 
 
@@ -133,7 +133,7 @@ def test_the_slope_limit_decides_what_suits_a_person(tmp_path, slope, limit, sta
 
 def test_a_person_sees_a_target_below_the_eyes(tmp_path):
     """A target past the volume whose face looks west, lower than the eyes and higher than the street."""
-    from urbansolarcarver.io import save_mesh
+    from urbansolarcarver.geometry.io import save_mesh
     target = _panel([[14, 2, 1.2], [14, 2, 2.2], [14, 8, 2.2], [14, 8, 1.2]])
     if target.face_normals[0, 0] > 0:
         target.invert()
@@ -148,7 +148,7 @@ def test_a_person_sees_a_target_below_the_eyes(tmp_path):
 
 def test_the_surface_viewpoint_is_the_default_and_its_unread_settings_rerun_nothing():
     from urbansolarcarver import user_config
-    from urbansolarcarver.stage_settings import PreprocessingSettings
+    from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     base = {"max_volume_path": "a.ply", "test_surface_path": "b.ply", "mode": "view", "view_regions": [EAST],
             "out_dir": "out"}
 

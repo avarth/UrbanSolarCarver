@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from urbansolarcarver.warp_kernels import dda_backend_available
+from urbansolarcarver.rays.warp_kernels import dda_backend_available
 
 DEVICES = [torch.device("cpu")] + ([torch.device("cuda")] if torch.cuda.is_available() else [])
 DEVICES = [d for d in DEVICES if dda_backend_available(d)]
@@ -25,7 +25,7 @@ def _rectangle(from_deg, to_deg, bottom_deg, top_deg):
 
 
 def _behind(obstacles, north_deg, directions, device):
-    from urbansolarcarver.sky_obstacles import behind_obstacles, obstacle_table
+    from urbansolarcarver.rays.sky_obstacles import behind_obstacles, obstacle_table
     table = obstacle_table(obstacles, north_deg, device)
     return behind_obstacles(table, torch.tensor(directions, dtype=torch.float32, device=device)).cpu().numpy()
 
@@ -54,7 +54,7 @@ def test_an_outline_across_north_blocks_both_sides(device):
 
 @pytest.mark.parametrize("device", DEVICES)
 def test_the_kernel_agrees_with_the_table_on_random_directions(device):
-    from urbansolarcarver.sky_obstacles import CELL_DEG, ROWS, obstacle_cells
+    from urbansolarcarver.rays.sky_obstacles import CELL_DEG, ROWS, obstacle_cells
     obstacles = [_rectangle(100, 220, 5, 40), _rectangle(340, 380, -10, 12)]
     north = 37.0
     rng = np.random.default_rng(7)
@@ -83,7 +83,7 @@ def test_the_kernel_agrees_with_the_table_on_random_directions(device):
 def test_the_app_squares_are_held_exactly():
     from urbansolarcarver.local_web_service.api_models import ViewFeatureJson
     from urbansolarcarver.local_web_service.view_features import region_of_feature
-    from urbansolarcarver.sky_obstacles import ROWS, obstacle_cells
+    from urbansolarcarver.rays.sky_obstacles import ROWS, obstacle_cells
     squares = [(column, row) for column in range(85, 90) for row in range(15, 18)]
     region = region_of_feature(ViewFeatureJson(id=1, name="ridge", colour="#336699", squares=squares))
     cells = obstacle_cells([region]).reshape(720, ROWS)
@@ -95,14 +95,14 @@ def test_the_app_squares_are_held_exactly():
 
 @pytest.mark.parametrize("device", DEVICES)
 def test_no_obstacle_gives_no_table(device):
-    from urbansolarcarver.sky_obstacles import obstacle_table
+    from urbansolarcarver.rays.sky_obstacles import obstacle_table
     assert obstacle_table(None, 0.0, device) is None
     assert obstacle_table([], 0.0, device) is None
 
 
 @pytest.mark.parametrize("device", DEVICES)
 def test_no_directions_give_an_empty_answer(device):
-    from urbansolarcarver.sky_obstacles import behind_obstacles, obstacle_table
+    from urbansolarcarver.rays.sky_obstacles import behind_obstacles, obstacle_table
     table = obstacle_table([_rectangle(170, 190, 0, 10)], 0.0, device)
     answer = behind_obstacles(table, torch.zeros((0, 3), dtype=torch.float32, device=device))
     assert answer.dtype == torch.bool and answer.shape == (0,)

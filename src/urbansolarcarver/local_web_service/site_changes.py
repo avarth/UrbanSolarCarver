@@ -8,8 +8,8 @@ import os
 import tempfile
 from pathlib import Path
 
-from ..io import save_mesh
-from ..sites import Site, sites_volume
+from ..geometry.io import save_mesh
+from ..geometry.sites import Site, sites_volume
 from . import project_config, surface_sets
 from .api_models import HeightsJson, MaxVolumeSource, ProjectJson, SiteJson, SitesReply
 from .joined_files import joined_bounds, load_stored_meshes, replace_joined_file, write_joined_temporary_file

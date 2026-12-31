@@ -55,7 +55,7 @@ import trimesh
 from scipy import ndimage as ndi
 from shapely.geometry import Polygon, box
 
-from .compute_device import warp_device_name
+from ..compute_device import warp_device_name
 from .sky_obstacles import ObstacleTable, behind_obstacles
 from .voxelization import voxelize_solid_warp
 from .warp_kernels import _warp_available, require_dda_backend

@@ -16,7 +16,7 @@ from urbansolarcarver.local_web_service import (
 from urbansolarcarver.local_web_service.projects import ProjectStore
 from urbansolarcarver.local_web_service.run_worker import MissingInputs, RunConflict, RunWorker
 from urbansolarcarver.local_web_service.stage_records import choose_stages, criterion_status, stage_status
-from urbansolarcarver.stage_settings import PIPELINE_STAGES
+from urbansolarcarver.settings.stage_settings import PIPELINE_STAGES
 from urbansolarcarver.run_context import criterion_context, report_issue, report_progress, run_context, stage_context
 
 

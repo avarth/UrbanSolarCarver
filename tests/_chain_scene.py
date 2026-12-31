@@ -29,7 +29,7 @@ class ChainScene:
     def config(self, folder, **values):
         """A daylight config on this scene whose run folder is *folder*, without the performance readout unless *values* switch
         it on. It carves at the cutoff of the facade it protects (the south one unless *values* name the east one)."""
-        from urbansolarcarver.load_config import user_config
+        from urbansolarcarver.settings.load_config import user_config
         settings = dict(
             max_volume_path=str(self.volume), test_surface_path=str(self.south),
             out_dir=str(folder), mode="daylight", voxel_size=1.0, grid_step=1.0,
@@ -43,7 +43,7 @@ class ChainScene:
     def chain_config(self, folder, criteria, performance_readout=False):
         """A chain on this scene: *criteria* (dicts, see :func:`daylight_on_south`) under shared settings, written as
         ``<folder>/chain.yaml`` and loaded from it. The run folder of the chain is ``<folder>/run``."""
-        from urbansolarcarver.chain_config import load_chain
+        from urbansolarcarver.settings.chain_config import load_chain
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         surfaces = {"south": str(self.south), "east": str(self.east)}

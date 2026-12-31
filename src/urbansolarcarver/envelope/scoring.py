@@ -19,13 +19,13 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .compute_device import resolve_compute_device
-from .session import session_cache
-from .sky_patches import compute_EPW_based_weights, compute_radiative_cooling_weights
+from ..compute_device import resolve_compute_device
+from ..session import session_cache
+from ..sun_and_sky.sky_patches import compute_EPW_based_weights, compute_radiative_cooling_weights
 from typing import TYPE_CHECKING, Sequence
 
 if TYPE_CHECKING:
-    from .site_location import SiteLocation
+    from ..settings.site_location import SiteLocation
 
 
 def _file_contents_digest(path) -> str:
@@ -165,7 +165,7 @@ def get_weights(
             )
         sim_weights = None
         if simulated_weights_path and mode_key == 'benefit':
-            from .typical_room.simulated_weights import read_simulated_weights
+            from ..typical_room.simulated_weights import read_simulated_weights
             benefit_series, harm_series, _meta = read_simulated_weights(simulated_weights_path)
             sim_weights = (benefit_series, harm_series)
         return compute_EPW_based_weights(

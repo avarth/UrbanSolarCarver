@@ -20,8 +20,8 @@ import numpy as np
 
 from ..errors import StageChainError
 from ..run_context import report_issue
-from ..view_curve import bins_of, candidate_cutoffs, view_kept_per_candidate, volume_kept_per_candidate
-from ..view_measure import ViewMeasure, view_summary
+from ..envelope.view_curve import bins_of, candidate_cutoffs, view_kept_per_candidate, volume_kept_per_candidate
+from ..envelope.view_measure import ViewMeasure, view_summary
 from ._performance_readout import cutoff_carving_nothing, parts_of
 from ._stage_io import LoadedManifest
 from ._threshold_shared import (

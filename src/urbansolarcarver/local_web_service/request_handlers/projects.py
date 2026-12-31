@@ -15,7 +15,7 @@ from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
-from ...mode_registry import MODES
+from ...settings.mode_registry import MODES
 from .. import folder_picker, input_file_changes, new_projects, project_config, project_location, project_pictures, stored_files
 from ..api_models import (
     CarvingUpdatesRequest, ConfigErrorReply, CreateProjectRequest, ErrorDetailReply, ExampleInfo, ExampleProject, MoveProjectsReply,

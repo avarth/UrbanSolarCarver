@@ -9,8 +9,8 @@ import trimesh
 from _geometry import box_between
 from urbansolarcarver import preprocessing, thresholding
 from urbansolarcarver.errors import InputError
-from urbansolarcarver.io import save_mesh
-from urbansolarcarver.load_config import build_config
+from urbansolarcarver.geometry.io import save_mesh
+from urbansolarcarver.settings.load_config import build_config
 
 GEOREFERENCED = np.array([500_000.0, 4_500_000.0, 0.0])
 
@@ -141,7 +141,7 @@ def test_reduced_occupancy_is_saved(tmp_path):
     assert (after <= before).all()
     footprint = json.loads((pre.out_dir / "footprint.json").read_text(encoding="utf-8"))
     import shapely
-    from urbansolarcarver.floor_plates import footprint_from_dict
+    from urbansolarcarver.geometry.floor_plates import footprint_from_dict
     area = shapely.union_all(footprint_from_dict(footprint)).area
     assert area == pytest.approx(100 - 4)
 

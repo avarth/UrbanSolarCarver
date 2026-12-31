@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from urbansolarcarver.sites import (
+from urbansolarcarver.geometry.sites import (
     Site, check_site, ground_spacing, site_base_volume, site_from_dict, site_ground, site_rise, site_to_dict, site_volume, sites_volume,
 )
 

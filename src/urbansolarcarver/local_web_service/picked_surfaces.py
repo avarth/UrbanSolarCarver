@@ -25,7 +25,7 @@ import numpy as np
 import trimesh
 from shapely.geometry import LinearRing, Point
 
-from ..sites import Site, all_points, hole_points, outline_points, site_polygon
+from ..geometry.sites import Site, all_points, hole_points, outline_points, site_polygon
 from .api_models import ProjectJson, SurfacePick, SurfaceSetJson
 from .project_names import ProjectError
 

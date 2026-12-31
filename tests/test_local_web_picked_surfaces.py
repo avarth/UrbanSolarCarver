@@ -142,7 +142,7 @@ def test_sets_are_added_and_deleted_as_inputs_of_the_project_and_a_set_in_use_is
 
 # --- Touching pieces stay apart for the engine: its loader merges corners only where their normals agree (write_joined_ply)
 
-from urbansolarcarver.io import load_mesh, save_mesh  # noqa: E402
+from urbansolarcarver.geometry.io import load_mesh, save_mesh  # noqa: E402
 from urbansolarcarver.local_web_service.projects import ProjectStore  # noqa: E402
 from urbansolarcarver.local_web_service.joined_files import record_stored_file  # noqa: E402
 from urbansolarcarver.local_web_service.stored_files import refresh_changed_inputs  # noqa: E402
