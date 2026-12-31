@@ -548,7 +548,7 @@ def simulate_weights(
     hourly weights. See docs/simulated-weights.md.
     """
     import yaml
-    from urbansolarcarver.simulated_weights import generate_simulated_weights
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
 
     arch = yaml.safe_load(archetype.read_text(encoding="utf-8"))
     if not isinstance(arch, dict):
@@ -647,9 +647,7 @@ def archetype(
     are edited directly in YAML (see configs/archetype_example.yaml).
     """
     import yaml
-    from urbansolarcarver.simulated_weights import (
-        ZoneParams, check_window_opening, expand_shoebox,
-    )
+    from urbansolarcarver.typical_room.room_properties import ZoneParams, check_window_opening, expand_shoebox
 
     values = dict(ARCHETYPE_DEFAULTS)
     values["wwr"] = dict(WINDOW_TO_WALL_DEFAULTS)
@@ -733,7 +731,7 @@ def archetype(
         windows = expanded.pop("windows")
         ZoneParams.from_archetype(**expanded)
         if any(k in values for k in ARCHETYPE_OPTIONAL_KEYS):
-            from urbansolarcarver.simulated_weights import _shading_factors
+            from urbansolarcarver.typical_room.window_sun import _shading_factors
             _shading_factors(windows,
                              values.get("shading_permanent"),
                              values.get("shading_hot"),
@@ -839,7 +837,7 @@ def validate(
             # Validate the artifact itself, not just the path: a wrong-schema
             # or truncated file should fail here, not mid-preprocessing.
             try:
-                from urbansolarcarver.simulated_weights import read_simulated_weights
+                from urbansolarcarver.typical_room.simulated_weights import read_simulated_weights
                 _b, _h, meta = read_simulated_weights(settings.simulated_weights_path)
                 typer.echo(f"    {prefix}weights:    {settings.simulated_weights_path} "
                            f"({meta.get('method', 'unknown method')})")

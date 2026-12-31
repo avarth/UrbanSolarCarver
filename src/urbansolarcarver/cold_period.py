@@ -13,7 +13,7 @@ For benefit mode the base temperature is balance_temperature -
 balance_offset, the same threshold its heating-benefit filter applies to
 each hour. This is a degree-day reading of the weather file: a cold day is
 one with heating degree days at that base after smoothing. A later source of
-the daily heating need (the 5R1C simulation of simulated_weights.py) can
+the daily heating need (the 5R1C simulation in typical_room/) can
 feed cold_day_span in place of the daily temperatures.
 """
 from __future__ import annotations

@@ -165,7 +165,7 @@ def get_weights(
             )
         sim_weights = None
         if simulated_weights_path and mode_key == 'benefit':
-            from .simulated_weights import read_simulated_weights
+            from .typical_room.simulated_weights import read_simulated_weights
             benefit_series, harm_series, _meta = read_simulated_weights(simulated_weights_path)
             sim_weights = (benefit_series, harm_series)
         return compute_EPW_based_weights(

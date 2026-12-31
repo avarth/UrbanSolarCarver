@@ -358,7 +358,7 @@ def test_mode_spec_is_none_for_what_is_not_the_name_of_a_mode(name):
 
 def test_simulated_weights_read_the_archetype_defaults():
     from urbansolarcarver.archetype_defaults import ARCHETYPE_DEFAULTS
-    from urbansolarcarver.simulated_weights import ZoneParams, expand_shoebox
+    from urbansolarcarver.typical_room.room_properties import expand_shoebox, ZoneParams
     zone = ZoneParams.from_archetype(
         floor_area=100.0, volume=300.0, u_opaque=0.6, area_opaque=200.0,
         u_window=1.6, area_window=20.0, ach_vent=0.8, ach_infiltration=0.3)

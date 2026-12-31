@@ -95,7 +95,7 @@ class TestArchetypeCommand:
 
     def test_writes_valid_shoebox(self, tmp_path):
         import yaml
-        from urbansolarcarver.simulated_weights import expand_shoebox
+        from urbansolarcarver.typical_room.room_properties import expand_shoebox
         out = tmp_path / "arch.yaml"
         res = self._invoke(["archetype", "-o", str(out),
                             "-s", "width=12", "-s", "wwr_south=0.4"])
