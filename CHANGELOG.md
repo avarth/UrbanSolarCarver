@@ -259,6 +259,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 - **3D view: meshes from DXF files show.** A DXF given as maximum volume, test surfaces, context or terrain was used by the
   analysis, but its box said that the 3D view could not show it. It is now drawn, in metres, so surfaces can also be
   picked on a DXF context.
+- **Check of the geometry: flipped surfaces of a DXF are saved.** Save failed with an error for a test surface file in DXF.
+  It is now saved as a DXF, in metres, with the faces only. **Restore original** brings back the drawing as it was.
 - **3D view: the skipped test surfaces show.** With **Skipped test surfaces** on in the Layers menu, the surfaces that a
   run left out stayed hidden behind the test surfaces. They are now drawn over them in red.
 - **Angle rule: too much volume removed at inside corners.** With one angle per direction, an inside corner of the test

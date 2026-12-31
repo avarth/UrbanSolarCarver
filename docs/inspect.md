@@ -66,11 +66,12 @@ Turns are **staged**. The view shows them at once and the row says, for example,
 |---|---|
 | OBJ | The coordinates with 10 decimals |
 | PLY | float64 coordinates |
+| DXF | The triangles as 3DFACEs, in metres, whatever the units of the drawing |
 | GLB, STL | float32, as these formats hold nothing finer; coordinates are kept as precisely as the format allows |
 
-A GLB or STL that another program wrote with coordinates float32 cannot hold exactly may have a corner move by about one float32 step when it is saved: for a GLB that is about 4 µm at 50 m from the file's whole-metre offset, for an STL about 0.25 mm at 4 km from zero. OBJ and PLY corners do not move.
+A GLB or STL that another program wrote with coordinates float32 cannot hold exactly may have a corner move by about one float32 step when it is saved: for a GLB that is about 4 µm at 50 m from the file's whole-metre offset, for an STL about 0.25 mm at 4 km from zero. OBJ, PLY and DXF corners do not move.
 
-The service then reads the written file back with the engine's loader and compares it with what you turned. If the triangles or their normals are not what was written, or a corner moved by more than 1 µm (for GLB and STL, more than two float32 steps at the file's largest coordinate), nothing is saved and the file stays as it was. A saved file keeps the geometry only. USC reads geometry only, so OBJ groups, materials and texture coordinates and PLY colours are not in the saved file. The original, which is kept (below), still has them.
+The service then reads the written file back with the engine's loader and compares it with what you turned. If the triangles or their normals are not what was written, or a corner moved by more than 1 µm (for GLB and STL, more than two float32 steps at the file's largest coordinate), nothing is saved and the file stays as it was. A saved file keeps the geometry only. USC reads geometry only, so OBJ groups, materials and texture coordinates, PLY colours, and the layers, colours and other entities of a DXF are not in the saved file. The original, which is kept (below), still has them.
 
 Save has the effects of uploading the file again through the app:
 

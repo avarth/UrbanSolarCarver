@@ -251,3 +251,14 @@ def dxf_faces(path: str | Path):
             raise OutlinesNotFacesError(f"{path.name} has polylines but no faces (3DFACE, polyface or MESH): a mesh input needs faces.")
         return None
     return trimesh.Trimesh(vertices=np.asarray(vertices, dtype=float), faces=np.asarray(triangles, dtype=np.int64), process=True)
+
+
+def save_dxf_faces(mesh, path: str | Path) -> None:
+    """Write the triangles of *mesh* to a new DXF file at *path*, as 3DFACEs in metres."""
+    import ezdxf
+    document = ezdxf.new("R2010")
+    document.header["$INSUNITS"] = ezdxf.units.M
+    space = document.modelspace()
+    for corners in mesh.vertices[mesh.faces].tolist():
+        space.add_3dface(corners)
+    document.saveas(path)
