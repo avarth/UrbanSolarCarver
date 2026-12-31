@@ -119,7 +119,12 @@ def follow_default_name(entry: CriterionEntry) -> bool:
 
 
 def write_joined_ply(meshes: list[trimesh.Trimesh], path: Path) -> None:
-    """Write the meshes, concatenated, as one binary PLY with float64 positions and the vertex normals of each mesh.
+    """Write the meshes to *path* as joined_ply_bytes gives them."""
+    path.write_bytes(joined_ply_bytes(meshes))
+
+
+def joined_ply_bytes(meshes: list[trimesh.Trimesh]) -> bytes:
+    """The meshes, concatenated, as one binary PLY with float64 positions and the vertex normals of each mesh.
 
     The engine reads test surfaces with load_mesh, which merges coincident vertices only when their normals are
     equal too (trimesh merges on position and, when the file has them, vertex normals). Test surface files keep
@@ -142,10 +147,7 @@ def write_joined_ply(meshes: list[trimesh.Trimesh], path: Path) -> None:
               "property float nx\nproperty float ny\nproperty float nz\n"
               f"element face {len(face_rows)}\n"
               "property list uchar int vertex_indices\nend_header\n")
-    with open(path, "wb") as ply_file:
-        ply_file.write(header.encode("ascii"))
-        ply_file.write(vertex_rows.tobytes())
-        ply_file.write(face_rows.tobytes())
+    return header.encode("ascii") + vertex_rows.tobytes() + face_rows.tobytes()
 
 
 def load_stored_meshes(project_folder: Path, file_names: list[str]) -> dict[str, trimesh.Trimesh]:

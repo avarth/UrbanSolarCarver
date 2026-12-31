@@ -8,8 +8,11 @@ from __future__ import annotations
 import contextlib
 import os
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
+from ..errors import InputError
+from ..io import load_mesh
 from . import picked_surfaces, project_config, project_location, site_input, surface_sets, test_surfaces, uploads
 from .api_models import InputFileInfo, InputFilesReply, ProjectJson, SurfaceSetJson
 from .criteria import has_typed_location
@@ -179,6 +182,33 @@ def input_file_path(store: ProjectStore, name: str, role: str, file_name: str) -
     if file_name not in store.read_project_json(name).input_files.get(role, {}):
         raise ProjectError(f"There is no {role} file named '{file_name}'.", status_code=404)
     return stored_file_path(store.open(name), role, file_name)
+
+
+def input_mesh_as_ply(store: ProjectStore, name: str, role: str, file_name: str) -> bytes:
+    """The mesh of a stored file as the engine reads it, as a binary PLY in metres.
+
+    ProjectError 404 when no such upload is recorded or the file is gone, 422 for the weather file and for a file that
+    the engine cannot read.
+    """
+    if role == WEATHER_ROLE:
+        raise ProjectError("The weather file has no mesh.", status_code=422)
+    path = input_file_path(store, name, role, file_name)
+    if not path.is_file():
+        raise ProjectError(f"The {role} file '{file_name}' is not in the project folder.", status_code=404)
+    status = path.stat()
+    try:
+        return _mesh_as_ply(path, role not in OPTIONAL_MESH_ROLES, status.st_mtime_ns, status.st_size)
+    except InputError as error:
+        raise ProjectError(f"The {role} file '{file_name}' cannot be read: {error}", status_code=422) from error
+
+
+@lru_cache(maxsize=32)
+def _mesh_as_ply(path: Path, fix_normals: bool, modified_ns: int, size: int) -> bytes:
+    """Read *path* and return its mesh as a PLY. A DXF of 48,000 triangles takes about 6 s to read, so the result is kept.
+
+    *modified_ns* and *size* are part of the key only: a changed file is read again.
+    """
+    return test_surfaces.joined_ply_bytes([load_mesh(str(path), fix_normals=fix_normals)])
 
 
 def _check_role(role: str) -> None:

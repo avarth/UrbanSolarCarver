@@ -15,7 +15,13 @@ import type { Point3 } from "./local_origin";
 // glTF (x, y, z) becomes USC (x, -z, y), exactly (makeRotationX(Math.PI / 2) would carry cos(pi/2) = 6e-17 into the result).
 const GLTF_TO_USC = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 
-export type MeshExtension = "ply" | "obj" | "stl" | "glb";
+const MESH_EXTENSIONS = ["ply", "obj", "stl", "glb"] as const;
+export type MeshExtension = (typeof MESH_EXTENSIONS)[number];
+
+/** Whether loadMesh can parse files with this extension (without its dot, in any letter case). */
+export function isMeshExtension(extension: string): boolean {
+  return MESH_EXTENSIONS.some((known) => known === extension.toLowerCase());
+}
 
 const NO_SHIFT: Point3 = [0, 0, 0];
 const BINARY_STL_HEADER_BYTES = 84;
