@@ -1,42 +1,34 @@
-"""
-UrbanSolarCarver Sky Patch Weighting Module
+"""Compute the directions, solid angles and weights of the 145 sky patches.
 
-Generates sky-patch direction vectors, solid angles, and per-patch weight
-distributions for the voxel carving pipeline. P = 145 Tregenza patches.
+The sky is divided into the 145 patches usually named after Tregenza (1987),
+as Ladybug defines them. A weight says how much a patch matters for one goal,
+such as daylight or solar energy.
 
-Core Functions
---------------
-1. fetch_tregenza_patch_directions(device) → torch.Tensor
-   Lazily loads a Ladybug ViewSphere and returns a (P×3) tensor of unit
-   vectors for the P Tregenza sky patches.
+Contents
+--------
+- Patches: `fetch_tregenza_patch_directions`, `tregenza_solid_angles` and
+  `tregenza_patch_cells` give their centres, solid angles and extents.
+- Sub-rays: `sub_ray_directions` spreads several rays over one patch.
+  `patch_facing_margin` is the limit for patches a surface can see in part.
+- Weights: `compute_EPW_based_weights` for daylight and the sun, and
+  `compute_radiative_cooling_weights` for the heat lost to a clear sky.
+- `sky_metric_patch_values`: patch values for results given in percent of an
+  open horizontal surface.
 
-2. fetch_tregenza_patch_solid_angles(device) → torch.Tensor
-   Returns a length-P tensor of solid angles (steradians) per patch.
+Conventions
+-----------
+Directions are x, y, z with z up. The patches come in rows from the horizon up,
+with 30, 30, 24, 24, 18, 12 and 6 patches, and the zenith patch is the last.
+In a row they run clockwise from +Y. Solid angles are in steradians, solar
+energy is in kWh/m².
 
-   tregenza_patch_cells() and sub_ray_directions(point_ids, patch_ids,
-   side, cells) define the jittered sub-rays that trace a patch as
-   side × side rays (``rays_per_patch``), which the Warp kernels compute.
-
-3. compute_EPW_based_weights(mode, epw_path, hoys, device, ...) → torch.Tensor
-   Per-patch weights for the modes time-based (uniform), daylight (CIE
-   overcast sky), irradiance and benefit (climate-based, from a Ladybug
-   SkyMatrix built with the Perez all-weather model; units kWh/m²).
-
-4. compute_radiative_cooling_weights(dewpoint_celsius, bliss_k, device,
-   min_elevation_deg) → torch.Tensor
-   Theoretical long-wave radiative cooling potential per patch
-   (Martin-Berdahl sky emissivity with Bliss angular variation).
-   Assumes a horizontal analysis surface.
-
-5. sky_metric_patch_values(metric, rays_per_patch, dew_point_celsius,
-   bliss_k) → (np.ndarray, float)
-   Value per patch and scale of the check metrics given in percent of an
-   unobstructed horizontal surface; read by the sun and sky check and the
-   performance measure.
-
-The weights are combined with per-voxel sky-patch visibility to accumulate
-exposure scores. The Tregenza vectors and solid angles are also usable on
-their own for diagnostics or custom weighting schemes.
+References
+----------
+Darula, S. and Kittler, R. (2002). CIE general sky standard defining luminance
+distributions. Proceedings of eSim 2002, Montreal.
+Tregenza, P. R. (1987). Subdivision of the sky hemisphere for luminance
+measurements. Lighting Research and Technology 19(1), 13-14.
+doi:10.1177/096032718701900103
 """
 
 import tempfile
@@ -56,15 +48,12 @@ if TYPE_CHECKING:
     from ladybug.viewsphere import ViewSphere
     from urbansolarcarver.site_location import SiteLocation
 
-# Ladybug objects are imported on first use, so importing this module does
-# not require Ladybug, and are then kept for reuse.
-_view_sphere = None  # cached ladybug ViewSphere (sky dome geometry)
-_sky_matrix_cls = None  # cached ladybug_radiance SkyMatrix class
+# Ladybug is imported at the first use, to import this module without it.
+_view_sphere = None
+_sky_matrix_cls = None
 
 def _load_view_sphere() -> "ViewSphere":
-    """
-    Return the shared Ladybug ViewSphere, creating it on first call.
-    """
+    """Return the Ladybug ViewSphere, which is created once."""
     global _view_sphere
     if _view_sphere is None:
         from ladybug.viewsphere import ViewSphere
@@ -72,14 +61,15 @@ def _load_view_sphere() -> "ViewSphere":
     return _view_sphere
 
 def gendaymtx_path() -> str:
-    """The gendaymtx program the sky matrix runs: the one in the pyradiance package, a dependency.
+    """Return the path of the program gendaymtx in the pyradiance package.
 
-    Before 0.12.2 Ladybug's SkyMatrix looked only for an installed Radiance
-    (Ladybug Tools); on a computer without one, Solar energy and Solar
-    heating stopped with "No Radiance installation was found". pyradiance's
-    wheels carry Radiance's programs, so every installation runs the same
-    gendaymtx. The package is located, not imported. Raises RuntimeError
-    when pyradiance or its gendaymtx is missing.
+    gendaymtx is the part of Radiance that computes the sky matrix. A Radiance
+    installed on the computer is not used.
+
+    Raises
+    ------
+    RuntimeError
+        If pyradiance or its gendaymtx is missing.
     """
     import importlib.util
     import os
@@ -96,21 +86,34 @@ def gendaymtx_path() -> str:
     return str(program)
 
 
-_LADYBUG_HEADER_LINES = 8   # SkyMatrix._parse_mtx_data skips 8 header lines and the ground patch (data_lines[9:-1])
+# The number of header lines that SkyMatrix._parse_mtx_data skips.
+_LADYBUG_HEADER_LINES = 8
 
 
 def _with_ladybug_header(output: bytes) -> bytes:
-    """gendaymtx's *output* with its header replaced by the 8 lines Ladybug's parser skips.
+    """Return the output of gendaymtx with a header that Ladybug can skip.
 
-    Ladybug's SkyMatrix._parse_mtx_data drops a fixed 8 header lines and then
-    the ground patch. Newer Radiance (pyradiance's) writes one more header
-    line, ``NAVERAGED=8760``, so a fixed count read the ground patch as the
-    first sky patch and moved every value one patch along (the sun 12 to 30°
-    off in azimuth). The header ends at its first empty line; what follows
-    (the ground patch, then the sky patches) is kept as it is. Raises
-    RuntimeError when *output* has no header end.
+    Ladybug always skips 8 header lines, but newer versions of Radiance write 9.
+    Ladybug would then read the ground patch as the first sky patch, and every
+    value would move one patch along.
+
+    Parameters
+    ----------
+    output : bytes
+        What gendaymtx printed.
+
+    Returns
+    -------
+    bytes
+        8 empty lines, then the ground patch and the sky patches as they were.
+
+    Raises
+    ------
+    RuntimeError
+        If `output` has no Radiance header.
     """
     lines = output.split(b"\n")
+    # The header ends at the first empty line.
     end = next((index for index, line in enumerate(lines) if line.strip() == b""), None)
     if end is None or not lines[0].startswith(b"#?RADIANCE"):
         raise RuntimeError("gendaymtx's output has no Radiance header; its first bytes: " + repr(output[:80]))
@@ -118,17 +121,11 @@ def _with_ladybug_header(output: bytes) -> bytes:
 
 
 def _load_sky_matrix() -> type:
-    """
-    Return a ladybug_radiance SkyMatrix class whose patch values turn with
-    its ``north``, creating it on first call.
+    """Return a Ladybug SkyMatrix class whose values turn with its `north`.
 
-    Ladybug's SkyMatrix only records ``north`` for drawing (its RadiationDome
-    turns the patch directions instead); it runs gendaymtx without it, so
-    the values are those of a sky whose north is +Y.  USC traces the patches
-    in the model's frame, so the values must be those of the turned sky.
-    gendaymtx's ``-r`` turns the sky about the zenith, counterclockwise seen
-    from above, which is Ladybug's sense of ``north``: the sun is binned into
-    the patch it lies in after the turn.
+    Ladybug's own class computes the values for a north along +Y and leaves it
+    to others to turn the patch directions. Here the directions stay fixed in
+    the axes of the model, so the values have to turn.
     """
     global _sky_matrix_cls
     if _sky_matrix_cls is None:
@@ -139,10 +136,14 @@ def _load_sky_matrix() -> type:
             __slots__ = ()
 
             def _run_gendaymtx(self, wea_file, wea_duration):
-                # SkyMatrix._run_gendaymtx with -r added, run on gendaymtx_path() rather than an installed Radiance.
+                # Ladybug calls this method by its name. It replaces the one of
+                # SkyMatrix.
                 gendaymtx = gendaymtx_path()
                 density = 2 if self.high_density else 1
                 values = []
+                # -d gives the sun only and -s the sky only. -O1 gives solar
+                # energy instead of light, -A the mean over all hours. -r turns
+                # the sky, and counts counterclockwise like Ladybug's north.
                 for component in ('-d', '-s'):
                     cmds = [gendaymtx, '-m', str(density), component, '-O1', '-A',
                             '-r', str(float(self.north)), wea_file]
@@ -157,21 +158,28 @@ def _load_sky_matrix() -> type:
     return _sky_matrix_cls
 
 def _summed_patch_irradiance(sky_matrix, expected_patches: int, dtype) -> np.ndarray:
-    """Direct plus diffuse cumulative irradiance per sky patch [kWh/m²] of a
-    Ladybug SkyMatrix, computed in a temporary folder of its own.
+    """Return the direct plus diffuse solar energy of each patch.
 
-    Ladybug writes the sky's Wea file to ``<Ladybug weather
-    folder>/sky_matrices/<city>.wea`` and runs Radiance's gendaymtx on it.
-    Every process on the machine shares that path, so two computations for
-    the same city at the same time (the browser service and a CLI
-    run, or parallel tests) could read each other's Wea.  A new
-    folder per computation, removed afterwards, gives each its own file;
-    the values do not depend on where the file is written.
+    Parameters
+    ----------
+    sky_matrix : SkyMatrix
+        Its folder is changed.
+    expected_patches : int
+    dtype : NumPy dtype
 
-    Negative values (gendaymtx numerical noise) are clipped to 0 in
-    ``dtype`` before the sum.  Raises RuntimeError if Ladybug returns a
-    different patch count than ``expected_patches``.
+    Returns
+    -------
+    (expected_patches,) array
+        In kWh/m². Negative values count as 0.
+
+    Raises
+    ------
+    RuntimeError
+        If Ladybug returns another number of patches.
     """
+    # Ladybug writes the weather of a city always to the same file. Two
+    # computations at the same time could read each other's file, so each gets a
+    # folder of its own.
     with tempfile.TemporaryDirectory(prefix="usc_sky_matrix_") as folder:
         sky_matrix.folder = folder
         direct = np.clip(np.asarray(sky_matrix.direct_values, dtype=dtype), 0.0, None)
@@ -186,66 +194,75 @@ def _summed_patch_irradiance(sky_matrix, expected_patches: int, dtype) -> np.nda
 
 @session_cache("{args[0]}")
 def fetch_tregenza_patch_directions(
-    device: torch.device  # compute device for the output tensor
+    device: torch.device
 ) -> torch.Tensor:
-    """
-    Return the 145 unit direction vectors of the Tregenza hemisphere
-    subdivision (Tregenza, 1987). The dome divides the sky hemisphere
-    into 145 patches of approximately equal solid angle, organized in
-    7 altitude rings (30, 30, 24, 24, 18, 12 and 6 patches) plus a
-    zenith cap.
+    """Return the unit vectors to the centres of the 145 sky patches.
 
-    Returns a float32 tensor of shape [P, 3] (P = 145) on ``device``, one
-    unit vector (x, y, z) per patch centre, with z pointing up (z = cos of
-    the zenith angle). Uses Ladybug's ViewSphere; the result is cached
-    per device for the session.
+    Parameters
+    ----------
+    device : torch.device
+
+    Returns
+    -------
+    (145, 3) float32 torch.Tensor
+        Later calls can return the same tensor, so do not change its values.
     """
     sphere = _load_view_sphere()
-    vecs = sphere.tregenza_dome_vectors             # 145 ladybug Vector3D
+    vecs = sphere.tregenza_dome_vectors
     coords = np.array([[v.x, v.y, v.z] for v in vecs], dtype=np.float32)
     return torch.from_numpy(coords).to(device)
 
 def tregenza_solid_angles() -> np.ndarray:
-    """Solid angle of each of the 145 Tregenza patches in steradians (float64).
+    """Return the solid angle of each of the 145 sky patches.
 
-    Built from Ladybug's per-band constants rather than its
-    ``ViewSphere.tregenza_solid_angles`` property, which (ladybug-core
-    0.44) caches its result in the Reinhart attribute and so returns the
-    Reinhart list once ``reinhart_solid_angles`` has been read.
+    Returns
+    -------
+    (145,) float64 array
+        In steradians.
     """
     from ladybug.viewsphere import ViewSphere
-    counts = ViewSphere.TREGENZA_PATCHES_PER_ROW + (1,)  # + zenith patch
+    # ViewSphere.tregenza_solid_angles is not used: after a call to
+    # reinhart_solid_angles it returns those 577 values instead (seen in
+    # ladybug-core 0.45).
+    counts = ViewSphere.TREGENZA_PATCHES_PER_ROW + (1,)
     return np.repeat(np.asarray(ViewSphere.TREGENZA_COEFFICIENTS, dtype=np.float64),
                      counts)
 
 
 @session_cache("{args[0]}")
 def fetch_tregenza_patch_solid_angles(
-    device: torch.device  # compute device for the output tensor
+    device: torch.device
 ) -> torch.Tensor:
-    """
-    Return a float32 tensor of shape [P] (P = 145) with the solid angle of
-    each Tregenza sky patch in steradians, in the same order as
-    :func:`fetch_tregenza_patch_directions` (see :func:`tregenza_solid_angles`).
-    The result is cached per device for the session.
+    """Return `tregenza_solid_angles` as a float32 tensor.
+
+    Parameters
+    ----------
+    device : torch.device
+
+    Returns
+    -------
+    (145,) float32 torch.Tensor
+        Later calls can return the same tensor, so do not change its values.
     """
     arr = tregenza_solid_angles().astype(np.float32)
     return torch.from_numpy(arr).to(device)
 
 
 def tregenza_patch_cells() -> np.ndarray:
-    """The extent of each of the 145 Tregenza patches, (145, 4) float64.
+    """Return the extent of each of the 145 sky patches.
 
-    Each row is ``(sin_alt_low, sin_alt_high, az_low, az_high)``: the patch
-    spans its band of altitude (12° per row, the zenith cap from 84° up) and
-    an equal share of azimuth around Ladybug's patch centre, azimuth in
-    radians clockwise from +Y like the centres themselves (a direction is
-    ``(cos alt sin az, cos alt cos az, sin alt)``).  The zenith cap spans
-    azimuth 0 to 2 pi.  Equal steps of sin(altitude) and of azimuth inside a
-    patch cut it into cells of equal solid angle (:func:`sub_ray_directions`).
+    The extent is given in the sine of the altitude and in the azimuth. Equal
+    steps of these two divide a patch into parts of equal solid angle.
+
+    Returns
+    -------
+    (145, 4) float64 array
+        Sine of the lowest and of the highest altitude, then the smallest and
+        the largest azimuth in radians, clockwise from +Y.
     """
     from ladybug.viewsphere import ViewSphere
     rows = ViewSphere.TREGENZA_PATCHES_PER_ROW
+    # Each of the 7 rows is 12 degrees high. The zenith patch begins at 84.
     band = math.radians(90.0 / 7.5)
     centres = np.asarray(fetch_tregenza_patch_directions(torch.device("cpu")), dtype=np.float64)
     cells = np.empty((len(centres), 4), dtype=np.float64)
@@ -263,18 +280,41 @@ def tregenza_patch_cells() -> np.ndarray:
 
 @session_cache("{args[0]}")
 def fetch_tregenza_patch_cells(device: torch.device) -> torch.Tensor:
-    """:func:`tregenza_patch_cells` as a float32 (145, 4) tensor on *device*, cached for the session."""
+    """Return `tregenza_patch_cells` as a float32 tensor.
+
+    Parameters
+    ----------
+    device : torch.device
+
+    Returns
+    -------
+    (145, 4) float32 torch.Tensor
+        Later calls can return the same tensor, so do not change its values.
+    """
     return torch.from_numpy(tregenza_patch_cells().astype(np.float32)).to(device)
 
 
 def patch_facing_margin(cells: np.ndarray, centres: np.ndarray) -> float:
-    """sin of the largest angle between a patch's centre and any point of the patch.
+    """Return the sine of the largest angle between a patch centre and its edge.
 
-    A surface faces part of a patch only if dot(normal, centre) exceeds minus
-    this value, so the sky-patch rays split into sub-rays keep every such
-    patch (the sub-rays that face away are skipped in the kernels).  Measured
-    on 33 points along each edge of every patch.
+    A surface can see a part of a patch whose centre lies behind the surface.
+    This is possible only if the dot product of the surface normal and the
+    centre is larger than minus this value.
+
+    Parameters
+    ----------
+    cells : (P, 4) array
+        From `tregenza_patch_cells`.
+    centres : (P, 3) array
+        Directions of the patch centres.
+
+    Returns
+    -------
+    float
+        One value for all patches. It is 0.158 (9.1 degrees) for the 145
+        patches.
     """
+    # 33 points along each of the four edges.
     t = np.linspace(0.0, 1.0, 33)
     worst = 0.0
     for (s0, s1, a0, a1), c in zip(cells, centres):
@@ -287,16 +327,20 @@ def patch_facing_margin(cells: np.ndarray, centres: np.ndarray) -> float:
     return math.sin(worst)
 
 
-# Mixing constants of the sub-ray hash; the Warp kernels use the same ones
-# (warp_kernels._sky_sub_ray_direction).
+# The kernels in warp_kernels.py have the same three constants.
 SUB_RAY_SEED = 0x5EED1234
 _HASH_M1 = 0x7FEB352D
 _HASH_M2 = 0x846CA68B
 
 
 def _lowbias32(x: np.ndarray) -> np.ndarray:
-    """The lowbias32 integer hash (C. Wellons) on uint32 arrays, wrapping like C."""
+    """Return the integer hash lowbias32 (Chris Wellons) of uint32 numbers.
+
+    It turns numbers that follow each other into numbers that look random.
+    Source: https://github.com/skeeto/hash-prospector
+    """
     x = np.asarray(x, dtype=np.uint32).copy()
+    # The products overflow on purpose and keep 32 bits, as in the kernels.
     x ^= x >> np.uint32(16)
     x *= np.uint32(_HASH_M1)
     x ^= x >> np.uint32(15)
@@ -306,18 +350,34 @@ def _lowbias32(x: np.ndarray) -> np.ndarray:
 
 
 def sub_ray_directions(point_ids, patch_ids, side: int, cells: np.ndarray) -> np.ndarray:
-    """The ``side**2`` sub-ray directions of each (sample point, sky patch) ray, (R * side**2, 3) float64.
+    """Return the directions of the sub-rays that replace each ray to a patch.
 
-    The reference for the Warp kernels, which compute the same directions in
-    float32 (``warp_kernels._sky_sub_ray_direction``): ray ``r`` becomes
-    sub-rays ``r * side**2 + k``.  The patch is cut into side × side cells
-    of equal solid angle (equal steps of sin(altitude) and of azimuth, see
-    :func:`tregenza_patch_cells`), cell ``k`` being row ``k // side`` and
-    column ``k % side``, and each sub-ray points at a place in its cell
-    drawn from a hash of the sample point, the patch and ``k``: the same
-    point and patch give the same directions on every run, device and batch
-    size, and neighbouring points draw different ones, so their rays do not
-    line up into bands.
+    Uses stratified sampling: a patch is divided into side x side cells of equal
+    solid angle, and each cell gets one direction at a pseudo-random place.
+
+    `_sky_sub_ray_direction` in warp_kernels.py computes the same directions for
+    the ray tracing, and has to change together with this function.
+
+    Parameters
+    ----------
+    point_ids, patch_ids : (R,) int arrays
+        Test point and sky patch of each ray.
+    side : int
+        Cells per side of a patch, at most 16.
+    cells : (P, 4) array
+        From `tregenza_patch_cells`.
+
+    Returns
+    -------
+    (R * side², 3) float64 array
+        The sub-ray in cell k of ray r is in row r * side² + k. The cells are
+        counted along the azimuth first, then upwards.
+
+    Notes
+    -----
+    The places come from a hash of the test point, the patch and the cell. A run
+    can therefore be repeated exactly. Different points get different places,
+    because equal ones would leave the same gaps between the rays of all points.
     """
     point_ids = np.asarray(point_ids, dtype=np.int64)
     patch_ids = np.asarray(patch_ids, dtype=np.int64)
@@ -326,7 +386,9 @@ def sub_ray_directions(point_ids, patch_ids, side: int, cells: np.ndarray) -> np
     pts = np.repeat(point_ids, sub)
     pids = np.repeat(patch_ids, sub)
     h = _lowbias32(pts.astype(np.uint32) ^ np.uint32(SUB_RAY_SEED))
+    # There is room for 256 cells per patch.
     h = _lowbias32(h ^ (pids * 256 + k).astype(np.uint32))
+    # u and v are the place in the cell, from 0 up to but not including 1.
     u = (h >> np.uint32(8)).astype(np.float64) / 16777216.0
     h = _lowbias32(h)
     v = (h >> np.uint32(8)).astype(np.float64) / 16777216.0
@@ -337,14 +399,24 @@ def sub_ray_directions(point_ids, patch_ids, side: int, cells: np.ndarray) -> np
     return np.stack([cos_alt * np.sin(az), cos_alt * np.cos(az), sin_alt], axis=1)
 
 def sky_emissivity_deficit(dewpoint_celsius: float, bliss_k: float, cos_zenith) -> np.ndarray:
-    """``1 - ε_dir``, the share of a surface's long-wave emission the clear sky
-    does not return, toward directions at the zenith cosines *cos_zenith*
-    (float64).
+    """Return 1 minus the emissivity of the clear sky in the given directions.
 
-    Eq. 1 (Martin & Berdahl) and Eq. 2 (Bliss) of
-    :func:`compute_radiative_cooling_weights`, in NumPy and per direction,
-    for the sun and sky check: ``(1 - ε_sky) ** (1 / (k cos θ))`` with
-    ε_sky clamped to [0, 0.999] and cos θ to at least 1e-3.
+    This is the share of the long-wave emission of a black surface at air
+    temperature that the sky does not send back. It is equations 1 and 2 of
+    `compute_radiative_cooling_weights`.
+
+    Parameters
+    ----------
+    dewpoint_celsius : float
+        Outdoor dew point in °C.
+    bliss_k : float
+        The constant k in equation 2.
+    cos_zenith : float or array
+        Cosines of the zenith angles. Values under 0.001 count as 0.001.
+
+    Returns
+    -------
+    float64 array
     """
     x = dewpoint_celsius / 100.0
     eps_global = min(max(0.758 + 0.521 * x + 0.625 * x * x, 0.0), 0.999)
@@ -354,25 +426,42 @@ def sky_emissivity_deficit(dewpoint_celsius: float, bliss_k: float, cos_zenith) 
 
 def sky_metric_patch_values(metric: str, rays_per_patch: int, dew_point_celsius: float,
                             bliss_k: float) -> "tuple[np.ndarray, float]":
-    """The value of each Tregenza patch for a sky metric of the check, (145,) float64 before the cosine, and the scale.
+    """Return the value of each sky patch for a metric, and a scale to percent.
 
-    * sky_component: CIE overcast luminance (1 + 2 sin α) / 3 at the patch
-      centre times the patch's solid angle.
-    * cooling_sky: the solid angle times the clear sky's emissivity deficit
-      at the centre (:func:`sky_emissivity_deficit`, which alone reads
-      *dew_point_celsius* and *bliss_k*).
-    * sky_view: the solid angle over π.
+    Multiply each value by the cosine of incidence, add those of the patches
+    that a surface sees, and multiply by the scale. The result is a percentage
+    of the sum for an open horizontal surface.
 
-    The scale turns a sum of values times cosines into a percentage of an
-    unobstructed horizontal surface: 100 over the cosine-weighted sum of
-    every patch for a normal pointing up, the cosine taken at the patch
-    centre for one ray per patch and as its mean over the patch for
-    sub-rays, so that jittered sub-rays reach 100 on average.
+    Parameters
+    ----------
+    metric : {'sky_component', 'cooling_sky', 'sky_view'}
+    rays_per_patch : int
+        1 or the number of sub-rays.
+    dew_point_celsius, bliss_k : float
+        For `cooling_sky` only, see `sky_emissivity_deficit`.
+
+    Returns
+    -------
+    values : (145,) float64 array
+        Without the cosine of incidence.
+    scale : float
 
     Raises
     ------
     ValueError
-        If *metric* is another one.
+        If `metric` is another one.
+
+    Notes
+    -----
+    With omega the solid angle of the patch and alpha the altitude of its
+    centre:
+
+        sky_component   omega * (1 + 2 sin(alpha)) / 3
+        cooling_sky     omega * (1 - emissivity of the sky)
+        sky_view        omega / pi
+
+    The factor (1 + 2 sin(alpha)) / 3 is the luminance of the CIE overcast sky
+    relative to the zenith (Darula and Kittler 2002, equation 1).
     """
     cells = tregenza_patch_cells()
     solid_angles = (cells[:, 1] - cells[:, 0]) * (cells[:, 3] - cells[:, 2])
@@ -385,123 +474,86 @@ def sky_metric_patch_values(metric: str, rays_per_patch: int, dew_point_celsius:
         values = solid_angles / math.pi
     else:
         raise ValueError(f"sky_metric_patch_values: '{metric}' is not a percentage of a horizontal surface's sky")
-    # Sub-rays are uniform in solid angle over their patch, so sin(altitude) averages (low + high) / 2 there.
+    # One ray goes to the centre of the patch. Sub-rays are spread evenly over
+    # its solid angle, so their mean sine is halfway between the two edges.
     horizontal_cosine = sin_alt if math.isqrt(rays_per_patch) == 1 else (cells[:, 0] + cells[:, 1]) / 2.0
     return values, 100.0 / float(np.sum(values * horizontal_cosine))
 
 
 def compute_radiative_cooling_weights(
-    dewpoint_celsius: float,   # outdoor dew point in °C (input to Eq. 1)
-    bliss_k: float,            # Bliss (1961) angular constant k (Eq. 2)
-    device: torch.device,      # compute device for output tensor
-    min_elevation_deg: float = 0.0,  # protection-cone cutoff (design constraint)
+    dewpoint_celsius: float,
+    bliss_k: float,
+    device: torch.device,
+    min_elevation_deg: float = 0.0,
 ) -> torch.Tensor:
-    """
-    Return a long-wave "cooling potential" weight for each
-    Tregenza sky patch, given an outdoor dew-point temperature.
+    """Return the radiative cooling weight of each of the 145 sky patches.
 
-    Scientific background
-    ---------------------
-    • Sky (hemispherical) emissivity, εₛky
-      The clear-sky emissivity, integrated over the whole long-wave
-      (thermal infrared) spectrum and the whole hemisphere, can be
-      estimated from near-surface water-vapour content.  Martin & Berdahl
-      (1984) fit a quadratic in x = T_dp / 100, with the dew point T_dp
-      in °C, to radiometer measurements of clear skies:
-
-          εₛky(x) = 0.758 + 0.521 x + 0.625 x²                (Eq. 1)
-
-      A larger εₛky means the sky behaves more like a blackbody,
-      sending more long-wave radiation back to the surface and therefore
-      offering less cooling potential.
-
-    • Directional emissivity (ε_dir)
-      Sky emissivity also depends on the zenith angle θ.  Looking up,
-      the line of sight crosses the thinnest layer of atmosphere, so the
-      zenith has the lowest emissivity.  Towards the horizon the path
-      through the humid lower air grows like 1/cos θ and the emissivity
-      approaches 1 (a blackbody).  Bliss (1961) relates the hemispherical
-      value of Eq. 1 to a direction-dependent value:
-
-          ε_dir(θ) = 1 - (1 - εₛky)^(1 /(k · cos θ))          (Eq. 2)
-
-      with k ≈ 1.8 for clear night skies.  The code clamps cos θ to at
-      least 1e-3 to avoid division by zero at the horizon (the lowest
-      Tregenza patch centre is at 6° elevation, so the clamp does not
-      change the result in practice).
-
-    • Radiative cooling potential
-      Take a horizontal surface that is nearly black in the long wave and
-      at about the air temperature.  Its net long-wave loss towards
-      patch p is proportional to the view factor of the patch times the
-      emissivity deficit of that patch:
-
-          w_p ∝ (cos θ_p / π) · Ω_p · (1 - ε_dir(θ_p))      (Eq. 3)
-
-      (cos θ_p / π) · Ω_p is the view factor from the horizontal surface
-      to a small patch of solid angle Ω_p.  (1 - ε_dir) is the part of
-      the surface's own emission that the sky does not return.
-
+    Weights the sky by the net long-wave loss of a horizontal black surface at
+    air temperature to a clear sky. A fit on the dew point gives the emissivity
+    of the whole sky, and a plane-parallel atmosphere gives its value in each
+    direction.
 
     Parameters
     ----------
     dewpoint_celsius : float
-        Outdoor dew-point temperature [°C].  Acts as a proxy for
-        absolute humidity in Eq. 1.  A warning is issued outside
-        [-15, 25] °C, the range treated as valid for the fit.
+        Outdoor dew point in °C. A value outside -15 to 25 °C is reported. The
+        source of this range is not documented.
     bliss_k : float
-        Empirical constant k from Bliss (1961) in Eq. 2.  Must be
-        positive; 1.8 is typical for clear skies, and values usually lie
-        between 1.5 and 2.0.  A larger k lowers the emissivity near the
-        zenith, which increases the zenith-to-horizon contrast.
+        The constant k in equation 2. Must be positive.
     device : torch.device
-        Target compute device for the returned tensor.
-    min_elevation_deg : float, default=0.0
-        Design-constraint protection cone: sky patches whose centre
-        elevation is below this angle are excluded (weight 0) and the
-        remaining weights renormalized.  This is not part of the physical
-        model.  It declares which portion of the sky dome the design
-        protects, similar to obstruction-angle rules in daylight codes.
-        0 (default) keeps the full hemisphere (pure physical model).
+        Device of the returned tensor.
+    min_elevation_deg : float
+        In degrees above the horizon. Patches whose centre is lower than this
+        get weight 0. This is a design choice, not part of the physics.
 
     Returns
     -------
-    torch.Tensor  (shape [P], P = 145 sky patches, dtype float32)
-        Cooling weights wᵢ ≥ 0 with Σ wᵢ = 1.
+    (145,) float32 torch.Tensor
+        Shares of the total, which sum to 1.
 
     Raises
     ------
     ValueError
-        If ``bliss_k`` is not positive, or if ``min_elevation_deg``
-        excludes every sky patch.
+        If `bliss_k` is not positive, or `min_elevation_deg` leaves no patch.
 
     Notes
     -----
-    * **Assumes a horizontal analysis surface** (flat roof).  The view
-      factor cos(θ)/π in Eq. 3 is only correct for an upward-facing
-      horizontal surface.  For tilted or vertical surfaces the cosine is
-      taken to the surface normal instead, so applying these weights to
-      them over-weights the zenith and under-weights low-altitude patches.
-    * Valid for clear nights; clouds would raise εₛky toward unity and
-      flatten the weight distribution.
-    * The weights are normalized, dimensionless fractions; they can
-      multiply any radiative heat-transfer quantity in further
-      calculations.
+    The emissivity of the whole clear sky, with x = dew point / 100, limited
+    to 0.999:
+
+        eps = 0.758 + 0.521 x + 0.625 x²                        (1)
+
+    The path through the atmosphere grows as 1 / cos(theta), with theta the
+    zenith angle, so the sky is most transparent at the zenith:
+
+        1 - eps(theta) = (1 - eps) ^ (1 / (k cos(theta)))       (2)
+
+    The weight of a patch with solid angle omega, before the division by the
+    sum:
+
+        w = cos(theta) / pi * omega * (1 - eps(theta))          (3)
+
+    Equation 3 holds only for a horizontal surface that faces up. Clouds are
+    not included.
+
+    The form of equation 1 is from Berdahl and Martin (1984), with the
+    recalibrated coefficients of Li et al. (2017, Table 6). Equation 2 is
+    credited to Bliss (1961).
 
     References
     ----------
-    * Bliss, R.W. 1961. "Atmospheric Radiation near the Surface of the
-      Ground." *Solar Energy* 5 (3): 103-120.
-    * Martin, M. & Berdahl, P. 1984. "Characteristics of Infrared Sky
-      Radiation in the United States." Solar Energy 33 (3-4): 321-336.
+    Berdahl, P. and Martin, M. (1984). Emissivity of clear skies. Solar
+    Energy 32(5), 663-664.
+    Bliss, R. W. (1961). Atmospheric radiation near the surface of the
+    ground. Solar Energy 5(3), 103-120.
+    Li, M., Jiang, Y. and Coimbra, C. F. M. (2017). On the determination of
+    atmospheric longwave irradiance under all-sky conditions. Solar Energy
+    144, 40-48.
     """
-    
     if bliss_k <= 0.0:
         raise ValueError(
             f"bliss_k must be positive (typical range 1.5–2.0), got {bliss_k}"
         )
-    # The Martin-Berdahl fit (Eq. 1) is treated as valid for dew points from
-    # -15 to +25 °C; outside that range warn, but still compute the weights.
     if dewpoint_celsius < -15.0 or dewpoint_celsius > 25.0:
         report_issue(
             "dew_point_outside_fit",
@@ -509,32 +561,23 @@ def compute_radiative_cooling_weights(
             f"range [−15, 25] °C; radiative cooling weights may be inaccurate.",
             dew_point_celsius=f"{dewpoint_celsius:.1f}",
         )
-    # Eq. 1: clear-sky hemispherical emissivity, x = T_dp / 100 with T_dp in °C.
-    # The upper clamp keeps (1 - eps_global) positive for the power in Eq. 2.
+    # Equation 1. The limit of 0.999 keeps 1 - eps positive for equation 2.
     x = torch.as_tensor(dewpoint_celsius / 100.0, dtype=torch.float32, device=device)
     eps_global = 0.758 + 0.521 * x + 0.625 * x * x
     eps_global = torch.clamp(eps_global, min=0.0, max=0.999)
-    dirs = fetch_tregenza_patch_directions(device)  # [145,3]
-    solid_angles = fetch_tregenza_patch_solid_angles(device)  # [145]
-    cos_zen = dirs[:, 2].clamp(min=1e-3)               # avoid zero division
+    dirs = fetch_tregenza_patch_directions(device)
+    solid_angles = fetch_tregenza_patch_solid_angles(device)
+    # The minimum avoids a division by zero in equation 2. It changes no patch,
+    # because the lowest centre is about 6 degrees above the horizon.
+    cos_zen = dirs[:, 2].clamp(min=1e-3)
 
-    # Eq. 2, directional emissivity per Bliss (1961):
-    #   eps_dir(theta) = 1 - (1 - eps_global)^(1 / (k * cos_zen))
-    # Near the zenith (cos_zen ~ 1) eps_dir is below the hemispherical value;
-    # towards the horizon the exponent grows and eps_dir approaches 1, so
-    # low patches emit almost like a blackbody and offer little cooling.
+    # Equation 2.
     eps_dir = 1.0 - torch.pow((1.0 - eps_global), 1.0 / (bliss_k * cos_zen))
 
-    # Eq. 3: (cos(theta) / pi) * solid_angle is the view factor from a
-    # horizontal surface to the patch (horizontal surface assumed);
-    # (1 - eps_dir) is the emissivity deficit: the less the atmosphere
-    # emits in a direction, the more heat the surface loses towards it.
-    view_factor = cos_zen / math.pi                     # [145]
+    # Equation 3.
+    view_factor = cos_zen / math.pi
     raw = view_factor * (1.0 - eps_dir) * solid_angles
 
-    # Design-constraint protection cone: exclude patches below the declared
-    # elevation.  Applied after the physical weights so that
-    # min_elevation_deg=0 gives exactly the unmodified physical model.
     if min_elevation_deg > 0.0:
         elevation_deg = torch.rad2deg(torch.asin(dirs[:, 2].clamp(-1.0, 1.0)))
         raw = torch.where(elevation_deg >= min_elevation_deg, raw,
@@ -548,24 +591,31 @@ def compute_radiative_cooling_weights(
 
     total = raw.sum()
     if total <= 0.0:
-        # Guard only: eps_global <= 0.999 keeps the zenith patch's deficit
-        # positive, so this is not expected to run.  Fall back to uniform.
+        # Reached only if 1 - eps_dir is rounded to 0 for every patch, for
+        # example with a dew point of 14 °C and k = 0.1.
         return torch.full_like(raw, fill_value=1.0 / raw.numel())
     return (raw / total).to(torch.float32)
 
 def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
                               expected_patches: int, site: "SiteLocation | None" = None) -> np.ndarray:
-    """Cumulative Tregenza sky matrix with each hour's direct normal (DNI)
-    and diffuse horizontal (DHI) irradiance scaled by ``hourly_weights``
-    (length 8760, non-negative).
+    """Return the solar energy of each patch, with a weight for every hour.
 
-    Hours outside the analysis period are excluded by giving them weight
-    0, so the Wea (Ladybug weather object) keeps its full-year length
-    instead of being filtered by hour.
+    Parameters
+    ----------
+    epw_path : str
+        Weather file.
+    hourly_weights : (8760,) array
+        Factor for the direct and diffuse irradiance of each hour, 0 or more.
+    lb_north : float
+        North in degrees counterclockwise from +Y, as in Ladybug.
+    expected_patches : int
+    site : SiteLocation, optional
+        Place of the sun and sky. Without it, the place in the weather file.
 
-    Returns a float64 array of shape (expected_patches,) with the
-    weighted cumulative direct + diffuse irradiance per patch [kWh/m²].
-    Raises RuntimeError if Ladybug returns a different patch count.
+    Returns
+    -------
+    (expected_patches,) float64 array
+        Sum over the hours, in kWh/m².
     """
     from ladybug.wea import Wea
 
@@ -582,7 +632,7 @@ def _scaled_cumulative_matrix(epw_path: str, hourly_weights, lb_north: float,
 
 
 def _period_mask(hoys_list) -> np.ndarray:
-    """(8760,) array of 1 for the hours of the analysis period and 0 for the others."""
+    """Return 8760 values, 1 for the hours of the period and 0 for others."""
     mask = np.zeros(8760)
     for h in hoys_list:
         if int(h) < 8760:
@@ -592,11 +642,32 @@ def _period_mask(hoys_list) -> np.ndarray:
 
 def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: float, expected_patches: int,
                              include_harm: bool, site: "SiteLocation | None" = None) -> np.ndarray:
-    """Benefit-mode patch weights [kWh/m²] of hourly simulated weights: the
-    cumulative sky matrix with each hour of the period scaled by benefit[t];
-    with ``include_harm`` minus the same with harm[t], clipped at 0.  Zeros
-    when no hour of the period has a benefit; float64, shape
-    (expected_patches,).  See compute_EPW_based_weights."""
+    """Return the benefit weights of the patches from simulated hourly weights.
+
+    This is the formula of `compute_EPW_based_weights` for the mode benefit with
+    `simulated_weights`.
+
+    Parameters
+    ----------
+    epw_path : str
+        Weather file.
+    benefit, harm : (8760,) arrays
+        From 0 to 1 for each hour.
+    hoys_list : list
+        Hours of the period.
+    lb_north : float
+        North in degrees counterclockwise from +Y, as in Ladybug.
+    expected_patches : int
+    include_harm : bool
+        Subtract the harm. Negative results become 0.
+    site : SiteLocation, optional
+        Place of the sun and sky. Without it, the place in the weather file.
+
+    Returns
+    -------
+    (expected_patches,) float64 array
+        In kWh/m². All 0 if no hour of the period has a benefit.
+    """
     period = _period_mask(hoys_list)
     w_ben = np.asarray(benefit, dtype=np.float64) * period
     if not w_ben.any():
@@ -610,212 +681,127 @@ def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: 
     return weights
 
 
-# Main function: compute weights per sky patch
-
 def compute_EPW_based_weights(
-    mode: str,                                              # weighting mode: 'time-based','daylight','irradiance','benefit'
-    epw_path: str,                                          # file path to EPW weather data
-    hoys: Sequence[float],                                   # hour-of-year indices
-    device: torch.device = None,                               # output tensor device (default: auto-detect)
-    balance_temperature: float = 15.0,                      # benefit model balance temperature (°C)
-    balance_offset: float = 2.0,                            # benefit model +/- offset (°C)
-    north: float = 0.0,                                     # north direction (degrees CW from +Y, USC convention)
-    include_harm: bool = False,                             # benefit only: subtract hot-hour radiation (clipped at 0)
-    simulated_weights: "tuple | None" = None,               # benefit only: (benefit[8760], harm[8760]) hourly weights
-    site: "SiteLocation | None" = None,                     # irradiance, benefit: typed location of the sun and sky (default: the file's)
+    mode: str,
+    epw_path: str,
+    hoys: Sequence[float],
+    device: torch.device = None,
+    balance_temperature: float = 15.0,
+    balance_offset: float = 2.0,
+    north: float = 0.0,
+    include_harm: bool = False,
+    simulated_weights: "tuple | None" = None,
+    site: "SiteLocation | None" = None,
 ) -> torch.Tensor:
-    """
-    Return a vector of sky-patch weights (length P = 145) derived from
-    EnergyPlus Weather (EPW) data, or from the CIE overcast sky (daylight)
-    or a uniform sky (time-based).
-    Each weight expresses the relative importance of the
-    corresponding Tregenza sky patch for a chosen metric:
+    """Return the weight of each of the 145 sky patches for one of four modes.
 
-        ┌──────────────┬──────────────────────────────────────────────┐
-        │ mode         │ physical meaning of the weight wᵢ            │
-        ├──────────────┼──────────────────────────────────────────────┤
-        │ time-based   │ uniform weight 1 for every patch             │
-        │ daylight     │ CIE overcast luminance Ω·(1+2 cos θ)/3       │
-        │ irradiance   │ cumulative solar energy (direct+diffuse)     │
-        │ benefit      │ net *heating benefit* of solar gains         │
-        └──────────────┴──────────────────────────────────────────────┘
-
-    Scientific background
-    ---------------------
-    * Sky patch geometry: Tregenza subdivides the hemisphere into
-      145 patches of nearly equal solid angle.
-      `fetch_tregenza_patch_directions` returns the unit vectors
-      d̂ᵢ = (xᵢ, yᵢ, zᵢ) with zᵢ = cos θᵢ (θ = zenith angle);
-      `fetch_tregenza_patch_solid_angles` returns the solid angles Ωᵢ.
-
-    * time-based: uninformative baseline, wᵢ = 1 for every patch.
-      Used for carving with traditional time-based solar envelope
-      methods, where every unobstructed sun or sky direction counts
-      equally.
-
-    * daylight: the CIE Standard Overcast Sky (see Darula & Kittler
-      2002) prescribes a relative luminance L(θ) ∝ (1 + 2 cos θ)/3,
-      three times brighter at the zenith than at the horizon.  The
-      weight is that luminance times the patch solid angle Ωᵢ, divided
-      by its sum over the 145 patches: each weight is the patch's share
-      of the overcast sky, and the weights sum to 1 (as the
-      radiative_cooling ones do).  A sample point whose whole sky is
-      hidden then counts its whole area, so a daylight score is in m² of
-      fully hidden sky.
-
-    * irradiance: 'SkyMatrix.from_epw' (Ladybug Tools) builds a
-      Perez all-weather sky for every hour, then sums the selected
-      hours ('hoys') to obtain the cumulative short-wave energy per
-      patch:
-
-          wᵢ = Σₜ (E_dirᵢₜ + E_difᵢₜ) [kWh m⁻²]
-
-      where E_dirᵢₜ is the direct-beam contribution and E_difᵢₜ the
-      diffuse sky contribution of patch i in hour t.
-
-    * benefit: heating-benefit filter.  Only solar gains in hours cold
-      enough to offset heating demand are credited,
-
-          wᵢ = Σₜ (E_dirᵢₜ + E_difᵢₜ) · H( T_bal - ΔT - Tₐₜ )
-
-      with the Heaviside step H (1 for a positive argument, else 0) and
-      Tₐₜ the outdoor dry-bulb temperature.  The code selects the cold
-      hours from the EPW dry-bulb series and builds a plain cumulative
-      irradiance SkyMatrix over exactly those hours, so the formula above
-      is what is computed.  Warm hours in the analysis period contribute
-      nothing, so a longer period does not dilute the result.
-      With ``include_harm=True`` (opt-in, experimental) the weights
-      instead follow Ladybug's composite radiation-benefit concept:
-      hot-hour (Tₐ > T_bal + ΔT) radiation is subtracted per patch and
-      the result clipped at zero,
-
-          wᵢ = max( Σ_cold E − Σ_hot E , 0 )
-
-      Results then depend on how much of the warm season the analysis
-      period includes.  A patch's weight can drop to zero but not below,
-      because a negative weight (the value of shade) cannot be expressed
-      as a carving force.
-      'balance_temperature' (T_bal) is the building's free-running
-      balance point; derive project-specific values with the
-      Honeybee/EnergyPlus balance-point workflow.  'balance_offset' (ΔT)
-      is the half-width of the dead band around it (hours inside the band
-      count for neither side).
-      With ``simulated_weights`` the Heaviside step is replaced by hourly
-      weights in [0, 1] from an ISO 13790 zone model (see
-      :mod:`urbansolarcarver.simulated_weights`): each hour's irradiance
-      is scaled by benefit[t] (and, with ``include_harm``, harm[t] is
-      subtracted the same way) before the sky matrix is summed.
+    Describes from which directions daylight or solar energy arrives, so that
+    carving can favour them. The weights come from the CIE overcast sky, or from
+    the direct and diffuse irradiance of the chosen hours, with a Perez sky.
 
     Parameters
     ----------
     mode : {'time-based', 'daylight', 'irradiance', 'benefit'}
-        Weighting strategy (see table above).  Case and surrounding
-        whitespace are ignored.
+        Capitals and spaces around the word are ignored.
     epw_path : str
-        Path to an EPW file.  Required for *irradiance* and *benefit*.
-    hoys : Sequence[float]
-        Hour-of-year indices (0 to 8759) to sample.  Required and
-        non-empty for *irradiance* and *benefit*; ignored otherwise.  For
-        *benefit*, a full-year period is a sensible default: the balance
-        filter selects the beneficial hours by itself.
-    device : torch.device, default 'cuda' if available else 'cpu'
-        Compute device for the returned tensor.
-    balance_temperature : float, default 15 °C
-        Free-running balance-point temperature T_bal for the benefit
-        filter.
-    balance_offset : float, default 2 °C
-        Dead-band half-width ΔT: cold hours are below T_bal - ΔT; with
-        ``include_harm``, hot hours are above T_bal + ΔT.
-    north : float, default 0
-        North direction in degrees clockwise from +Y (USC convention).
-        The weights are those of the sky turned by it, indexed by the
-        patches in the model's frame (irradiance and benefit; the other
-        skies are the same in every direction).
-    include_harm : bool, default False
-        Benefit mode only.  Subtract hot-hour radiation per patch and
-        clip at zero (experimental, see above).
-    simulated_weights : tuple of two arrays, optional
-        Benefit mode only.  ``(benefit, harm)`` hourly series of length
-        8760 with values in [0, 1] (the first two items returned by
-        :func:`urbansolarcarver.simulated_weights.read_simulated_weights`).
-        When given, they replace the balance-point filter and
-        ``balance_temperature`` / ``balance_offset`` are not used.
+        Weather file. Needed for irradiance and benefit.
+    hoys : sequence of float
+        Hours of the year, 0 to 8759. Needed for irradiance and benefit.
+    device : torch.device, optional
+        Without it, `resolve_compute_device` chooses.
+    balance_temperature : float
+        In °C, for benefit. Below this outdoor temperature the sun is useful,
+        and above it harmful.
+    balance_offset : float
+        In °C, for benefit. Hours this close to `balance_temperature` count as
+        neither.
+    north : float
+        Direction of north in degrees clockwise from +Y. The patches stay in the
+        axes of the model, and the sky turns.
+    include_harm : bool
+        For benefit. Subtract the energy of the harmful hours. Experimental.
+    simulated_weights : tuple of two (8760,) arrays, optional
+        For benefit. Benefit and harm of each hour, from 0 to 1, as computed in
+        `simulated_weights`. They replace the balance temperature.
+    site : SiteLocation, optional
+        Place of the sun and sky. Without it, the place in the weather file.
 
     Returns
     -------
-    torch.Tensor
-        Shape (P,), dtype float32, on ``device``.
-        Weights are non-negative.  irradiance and benefit keep the
-        physical scale returned by Ladybug (kWh/m²); daylight weights are
-        shares of the overcast sky and sum to 1, as the weights of
-        :func:`compute_radiative_cooling_weights` do.  The rule
-        performance_kept does not depend on the scale; a numeric cutoff
-        does.
-        In benefit mode an all-zero vector is returned, with a warning,
-        when no hour in the period qualifies.
+    (145,) float32 torch.Tensor
+        Never negative. Daylight weights sum to 1. Those of irradiance and
+        benefit are in kWh/m² on a plane that faces the patch. The weights of
+        irradiance and benefit can all be 0, for example for hours without sun.
+        Not every such case is reported.
 
     Raises
     ------
     TypeError
-        If ``mode`` is not a non-empty string.
+        If `mode` is not a text or is empty.
     FileNotFoundError
-        If *irradiance* or *benefit* is requested without an existing
-        EPW file.
+        If a needed weather file does not exist.
     ValueError
-        If ``hoys`` is empty or outside 0 to 8759 for those modes, or if
-        ``mode`` is not supported.
+        If `mode` is unknown, or if needed hours are missing or outside 0 to
+        8759.
     RuntimeError
-        If Ladybug's SkyMatrix does not return P patches.
+        If gendaymtx is missing or fails, or returns no valid sky.
 
     Notes
     -----
-    * The EPW-driven modes assume typical meteorology; rare events
-      (e.g. > 99th percentile irradiance) may be under-represented.
-    * Without ``simulated_weights``, the benefit filter is purely
-      temperature-based; construction, occupancy and HVAC control logic
-      are not considered.
+    With omega the solid angle of a patch and theta the zenith angle of its
+    centre:
+
+        time-based   w = 1
+        daylight     w = omega * (1 + 2 cos(theta)) / 3, divided by the sum
+        irradiance   w = sum over the hours of (direct + diffuse)
+        benefit      the same sum over the hours in which the sun is useful
+
+    The factor (1 + 2 cos(theta)) / 3 is the luminance of the CIE overcast sky
+    relative to the zenith (Darula and Kittler 2002, equation 1).
+
+    Direct is the direct normal irradiance of the weather file, which gendaymtx
+    divides between the four patches nearest to the sun. Diffuse is its diffuse
+    irradiance, spread over the sky by the model of Perez et al. (1993). Both
+    already include the solid angle. The diffuse values give the horizontal
+    irradiance of the file only when multiplied by cos(theta).
+
+    With `include_harm`, the sum over the harmful hours is subtracted. The
+    result then depends on how much of the summer the period contains. Negative
+    weights become 0, because they would protect voxels from carving for
+    blocking the harmful sun.
+
+    With `simulated_weights`, the irradiance of each hour is multiplied by its
+    benefit or harm before the sky is computed. Weighting finished skies would
+    give other values, because the Perez distribution depends on the irradiance.
 
     References
     ----------
-    * Perez, R. et al. 1990. "Modeling daylight availability and
-      irradiance components from direct and global irradiance."
-      *Solar Energy* 44(5): 271-289.
-    * Darula, S. & Kittler, R. 2002. "CIE general sky standard defining
-      luminance distributions." *Proceedings eSim* 11: 13.
-    * Ladybug Tools. "SkyMatrix": cumulative Radiance sky matrix
-      (gendaymtx / Perez all-weather).
-      https://www.ladybug.tools/ladybug-radiance/docs/
+    Perez, R., Seals, R. and Michalsky, J. (1993). All-weather model for sky
+    luminance distribution: preliminary configuration and validation. Solar
+    Energy 50(3), 235-245. doi:10.1016/0038-092X(93)90017-I
     """
-    
-    # --- 0. resolve device --------------------------------------------------------
     device = resolve_compute_device(device)
 
-    # --- 1. input validation ------------------------------------------------------
     if not isinstance(mode, str) or not mode.strip():
         raise TypeError(f"mode must be a non-empty string, got {mode!r}")
 
-    # USC's north is degrees clockwise from +Y; Ladybug's SkyMatrix north is
-    # counterclockwise ("90 is West"), so negate to convert.  The sky matrix
-    # class turns its patch values by it (_load_sky_matrix).
+    # Ladybug counts north counterclockwise.
     lb_north = -float(north)
 
     key = mode.strip().lower()
-    P = fetch_tregenza_patch_directions(device).shape[0]  # 145 patches
+    P = fetch_tregenza_patch_directions(device).shape[0]
 
-
-    # --- 2. mode selection ------------------------------------------------------
 
     if key == 'time-based':
         return torch.ones(P, device=device)
 
     if key == 'daylight':
-        dirs = fetch_tregenza_patch_directions(device)  # [145, 3]
-        angles = fetch_tregenza_patch_solid_angles(device) # [145]
+        dirs = fetch_tregenza_patch_directions(device)
+        angles = fetch_tregenza_patch_solid_angles(device)
         cosz = dirs[:, 2].clamp(min=0.0)
-        overcast_brightness = angles * (1.0 + 2.0 * cosz) / 3.0  # Ωᵢ · (1 + 2 cos θᵢ) / 3 (CIE overcast luminance)
-        return overcast_brightness / overcast_brightness.sum()   # each patch's share of the overcast sky
+        overcast_brightness = angles * (1.0 + 2.0 * cosz) / 3.0
+        return overcast_brightness / overcast_brightness.sum()
     
-    # Modes that need an EPW file and hoys: validate before the slow file I/O.
     if key in ('irradiance', 'benefit'):
         import os as _os
         if not epw_path or not _os.path.isfile(epw_path):
@@ -826,17 +812,13 @@ def compute_EPW_based_weights(
         hoys_list = list(hoys) if hoys is not None else []
         if not hoys_list:
             raise ValueError(f"mode '{key}' requires a non-empty hoys sequence")
-        # EPW files hold 8760 hours; leap-year periods are not supported.
+        # Leap years are not supported.
         if not all(0 <= idx <= 8759 for idx in hoys_list):
             raise ValueError("Hour-of-year indices must lie between 0 and 8759.")
 
     if key == 'irradiance':
         SkyMatrix = _load_sky_matrix()
 
-        # Ladybug's SkyMatrix already integrates solid angles into the
-        # kWh/m² values it returns, so we do not multiply by Ωᵢ here
-        # (unlike daylight mode, which builds weights from raw CIE
-        # luminance and must apply solid angles explicitly).
         wea = solar_irradiance_wea_at(epw_path, site)
         sky = SkyMatrix.from_components(
             wea.location,
@@ -853,13 +835,6 @@ def compute_EPW_based_weights(
         weather = read_weather_file(epw_path)
 
         if simulated_weights is not None:
-            # Hourly weights from the zone model (simulated_weights_path
-            # artifact): scale each hour's DNI/DHI by benefit[t] before
-            # building the cumulative sky matrix.  The sky model then assigns
-            # each hour's weight to the patches its sun and sky occupied.
-            # The balance-point filter below is the special case where every
-            # hourly weight is 0 or 1.  Hours outside the analysis period get
-            # weight 0 through period_mask.
             benefit_series, harm_series = simulated_weights
             if not (np.asarray(benefit_series, dtype=np.float64) * _period_mask(hoys_list)).any():
                 report_issue(
@@ -885,23 +860,15 @@ def compute_EPW_based_weights(
             return torch.from_numpy(
                 weights_np.astype(np.float32)).to(device)
 
-        # Heating-benefit filter, computed exactly as documented:
-        #     wᵢ = Σₜ (E_dirᵢₜ + E_difᵢₜ) · H(T_bal − ΔT − Tₐₜ)
-        # The cold hours are selected here from the EPW dry-bulb series; the
-        # sky matrix is then a plain cumulative irradiance matrix over those
-        # hours.  By default, hot-hour radiation does not enter the weights:
-        # a carving force cannot express the value of shade without
-        # producing physically meaningless "shade volumes".  Evaluate it as
-        # a separate irradiance analysis over hot hours instead.
-        dry_bulb = weather.dry_bulb_temperature()  # hourly °C, len 8760
+        dry_bulb = weather.dry_bulb_temperature()
         t_cutoff = float(balance_temperature) - float(balance_offset)
         cold_hoys = [
             h for h in hoys_list
             if int(h) < len(dry_bulb) and dry_bulb[int(h)] < t_cutoff
         ]
+        # Ladybug would take an empty list of hours as the whole year, here and
+        # for the hot hours below.
         if not cold_hoys:
-            # Return here: passing an empty hoys list to Ladybug would not
-            # give zeros, because SkyMatrix treats [] as the whole year.
             report_issue(
                 "zero_patch_weights",
                 f"benefit mode: no hours in the analysis period are below "
@@ -917,10 +884,6 @@ def compute_EPW_based_weights(
         wea = solar_irradiance_wea_at(epw_path, site)
 
         def _cumulative_patch_matrix(sel_hoys):
-            # Ladybug's SkyMatrix already includes solid angles in the
-            # kWh/m² values, no Ωᵢ multiply needed (same as irradiance).
-            # from_components filters copies of the collections by hour,
-            # so one Wea serves the cold and the hot hours.
             sky = SkyMatrix.from_components(
                 wea.location,
                 wea.direct_normal_irradiance,
@@ -932,19 +895,12 @@ def compute_EPW_based_weights(
         weights_np = _cumulative_patch_matrix(cold_hoys)
 
         if include_harm:
-            # Opt-in composite (Ladybug's radiation-benefit concept):
-            # subtract hot-hour radiation per patch and clip at zero.
-            # Experimental, as stated in the config docs:
-            #   * results depend on how much of the warm season the
-            #     analysis period includes;
-            #   * harm lowers a patch's weight to zero at most, never below
-            #     (the value of shade cannot be a carving force, see above).
             t_hot = float(balance_temperature) + float(balance_offset)
             hot_hoys = [
                 h for h in hoys_list
                 if int(h) < len(dry_bulb) and dry_bulb[int(h)] > t_hot
             ]
-            if hot_hoys:  # Ladybug would read an empty list as the full year
+            if hot_hoys:
                 weights_np = np.clip(
                     weights_np - _cumulative_patch_matrix(hot_hoys), 0.0, None
                 )
