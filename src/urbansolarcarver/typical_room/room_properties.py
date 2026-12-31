@@ -22,21 +22,26 @@ from ..settings.archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAU
 class NoWindowsError(ValueError):
     """Error for a box in which no wall has a window.
 
-    A room given by its areas gets a plain ValueError instead.
+    If a room given by its areas has no windows, a plain ValueError is raised
+    instead.
     """
 
 
 class OpaqueHeatLossError(ValueError):
-    """Error for walls that lose more heat than the thermal mass can pass on.
+    """Error for opaque parts whose conductance is too high for the method.
 
-    The opaque parts are the walls, and the roof and floor if they are exposed.
+    The conductance must be below `h_tr_ms`, the one between the thermal mass
+    and the internal surfaces. Otherwise no positive `h_tr_em` exists (see
+    `ZoneParams.from_archetype`). The opaque parts are the walls, and the roof
+    and floor if they are exposed.
     """
 
 
 class NoAirChangeError(ValueError):
     """Error for a room whose air change takes no heat out in some hour.
 
-    Either there is no air change, or all of its heat is recovered.
+    Either there is no air change, or all of its heat is recovered. The method
+    divides by the conductance of the air change, so it must be above 0.
     """
 
 
@@ -151,8 +156,8 @@ class ZoneParams:
         ach_infiltration : float
             Infiltration in air changes per hour, the same in every hour.
         heat_recovery : float, optional
-            Share of the heat recovered from the fresh air, 0 to 1. If the
-            infiltration is 0, it must be below 1.
+            Share of the heat recovered from the fresh air, 0 to 1. A value of 1
+            needs an infiltration above 0 (see `NoAirChangeError`).
         mass_class : str, optional
             A key of `MASS_CLASSES`. If neither this nor `mass_capacity_kj_m2k`
             is given, "medium".
@@ -176,7 +181,7 @@ class ZoneParams:
         ValueError
             If `volume`, `u_opaque`, `area_opaque` or `heat_recovery` is out of
             range. If the mass class is unknown, the capacity is not above 0, or
-            both are given. If `ach_vent` has another number of values.
+            both are given. If `ach_vent` has neither 1 nor 8760 values.
 
         Notes
         -----
@@ -193,7 +198,8 @@ class ZoneParams:
 
         1200 J/(m³K) is the heat capacity of air per volume. The factor b_ek
         applies the heat recovery to the fresh air and not to the infiltration.
-        RC_BuildingSimulator gives equation E.27 of ISO 13790 as its source.
+        For the formula of b_ek, the program RC_BuildingSimulator (see
+        room_simulation.py) cites equation E.27 of ISO 13790.
 
         The formula of h_tr_em is that of ISO 13790, 12.2.2.
         """
@@ -280,7 +286,7 @@ def window_conductance(volume: float, vent_ach: float) -> float:
 
 
 def hourly_loss_coefficient(p: ZoneParams) -> np.ndarray:
-    """Return the heat loss per degree of each hour, with closed windows, in W/K.
+    """Return the heat loss coefficient of each hour in W/K, windows closed.
 
     It is the sum of the conductances of the windows, the opaque parts and the
     air change. The shape is (8760,), also if `h_ve` is one value.
@@ -321,8 +327,8 @@ def expand_shoebox(archetype: dict) -> dict:
     Parameters
     ----------
     archetype : dict
-        The room. If it has none of these keys except `u_opaque`, it is copied
-        unchanged:
+        The room. If it is given by its areas instead of a box, it is copied
+        unchanged. `u_opaque` can occur in both forms. The keys of a box are:
 
         width, length, height : float
             Size of the box in m, from west to east, from south to north, and
@@ -340,8 +346,8 @@ def expand_shoebox(archetype: dict) -> dict:
         u_opaque : float
             U-value of all opaque parts in W/(m²K).
         u_wall, u_roof, u_floor : float
-            U-values of the parts, instead of `u_opaque`. A part that is exposed
-            needs one.
+            U-values of the parts, instead of `u_opaque`. With `u_wall`, an
+            exposed roof or floor needs its own.
 
     Returns
     -------
@@ -453,8 +459,9 @@ def check_window_opening(operation: str, vent: dict) -> dict:
     """Return the settings for opening the windows, checked.
 
     `operation` is one of `OPERATIONS`, and `vent` holds the keys of
-    `FREE_RUNNING_DEFAULTS` that the user gave. A free-running room gets all
-    keys, with defaults for the missing ones. Another room gets none.
+    `FREE_RUNNING_DEFAULTS` that the user gave. For a free-running room, the
+    result has all keys, with defaults for the missing ones. For a heated and
+    cooled room it is empty, because its simulation does not open the windows.
 
     Raises
     ------

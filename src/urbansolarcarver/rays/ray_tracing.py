@@ -11,17 +11,21 @@ Contents
 - Sums per voxel: `trace_and_score_dda` and `trace_and_count_dda`. Then
   `follow_mass_behind_skin_dda` corrects the outer voxels of a building that has
   a test surface.
-- Open sun or sky: `trace_point_access_dda` gives it per test point for one
-  building, and `trace_min_bin_dda` in total for many cutoffs of the scores
-  at once.
+- Sun or sky that nothing blocks: `trace_point_access_dda` gives it per test
+  point for one building, and `trace_min_bin_dda` in total for many cutoffs at
+  once. A cutoff is a score, and the voxels that score higher are carved.
 - Context and terrain: `mesh_blocks_rays` and `mesh_blocks_sky_sub_rays`.
 - Memory: `auto_batch_size`.
 
 Conventions
 -----------
-Lengths are in metres and +Z points up. Directions and normals are unit
-vectors. A normal of zero stands for a person who looks in every direction. The
-grid is a cube, and all coordinates of a call are in one frame.
+The Background of carving.py explains the terms, such as test point, context,
+skin and view cell. The ending `_dda` stands for digital differential analyser,
+the method that moves a ray from voxel to voxel.
+
+Lengths are in metres and +Z points up. Directions and normals are unit vectors.
+A normal of zero stands for a person who looks in every direction. The grid is a
+cube, and all coordinates of a call are in one frame.
 
 Shapes are given with P for test points, R for rays, V for sky patches, N for
 sub-rays per ray (1 if the rays are not split) and res for voxels per axis. The
@@ -61,8 +65,9 @@ log = logging.getLogger(__name__)
 def _surface_args(num_rays, point_ids, surface_normals, occupancy, device_str, who):
     """Return the Warp inputs for the test surfaces and their skin.
 
-    Without `surface_normals` or `occupancy`, the flag is 0 and the array is a
-    placeholder that the kernels do not read.
+    Without `surface_normals`, `front_test` is 0. Without `occupancy`,
+    `skin_rule` is 0. The array that belongs to the flag is then a placeholder
+    that the kernels do not read.
 
     Parameters
     ----------
@@ -112,7 +117,8 @@ class SkySubRays(NamedTuple):
     ----------
     side : int
         The patch is divided into `side` by `side` parts, with one sub-ray each,
-        at a pseudo-random place in its part. From 2 to 16.
+        at a pseudo-random place in its part. From 2 to 16. With more than 256
+        parts, neighbouring patches would share pseudo-random numbers.
     patch_cells : (V, 4) float32 tensor
         Extent of each patch, from `fetch_tregenza_patch_cells`, or of each view
         cell.
@@ -193,8 +199,8 @@ def _ray_inputs(who, origins, ray_dirs, ray_length, point_ids, surface_normals, 
     who : str
         Name of the calling function, for the error messages.
     skin_occupancy : tensor or None
-        The maximum volume, called `occupancy` in `trace_and_score_dda`. The
-        other parameters are as there.
+        The solid mass before the carving, called `occupancy` in
+        `trace_and_score_dda`. The other parameters are as there.
 
     Returns
     -------
@@ -290,17 +296,18 @@ def trace_and_score_dda(
         `point_weights` or `max_values`. It is an error to give it with neither
         `surface_normals` nor `point_weights`.
     point_weights : (P,) tensor, optional
-        Factor for each test point, from the setting `edge_taper`.
+        Factor from 0 to 1 for each test point, as in
+        `carve_with_sky_patch_rays`.
     surface_normals : (P, 3) tensor, optional
         Normal of each test point. With it, only voxels that can block the test
         surface count, see `_voxel_counts` in warp_kernels.py. Without it, every
         voxel counts.
     occupancy : (res**3,) or (res, res, res) tensor, optional
-        Solid mass before the carving, nonzero where solid. This is the maximum
-        volume without the columns that the context takes, plus the voxels
-        inside the context and below the ground. With it, an occupied voxel that
-        the plane of the test surface cuts counts too if there is no mass behind
-        it. Needs `surface_normals`.
+        All solid mass before the carving, nonzero where solid: the maximum
+        volume, the context and the ground. Columns of the maximum volume that
+        contain context are left out, because nothing is built there. With this
+        array, an occupied voxel in the plane of the test surface counts too if
+        there is no mass behind it. Needs `surface_normals`.
     sub_rays : SkySubRays, optional
         Division of the rays into sub-rays. Needs `surface_normals`.
     skip : (R * N,) uint8 tensor, optional
@@ -309,11 +316,13 @@ def trace_and_score_dda(
     incidence : bool, default False
         Whether to multiply by the cosine of incidence. Needs `surface_normals`.
     max_values : (res**3,) float32 tensor, optional
-        Changed in place to the largest of its own value and the `point_values`
-        of the rays that add to the score of the voxel. Must be contiguous.
+        Largest point value per voxel, over the test points whose rays add to
+        its score. Changed in place, but a larger value that is already there
+        stays. Must be contiguous.
     point_values : (P,) tensor, optional
-        Value of each test point for `max_values`. The view mode gives the
-        heights of the test points.
+        Value of each test point. The view mode gives the heights, so
+        `max_values` holds the height of the highest test point whose view the
+        voxel blocks.
     ray_lengths : (R,) float32 tensor, optional
         Length of each ray, in place of `ray_length`, for rays that end at a
         view target. Only with `max_values` and without `sub_rays`.
@@ -413,9 +422,10 @@ def trace_point_access_dda(
     occupancy : (res**3,) or (res, res, res) tensor
         The building to evaluate, nonzero where occupied.
     skin_occupancy : tensor of the same shape, optional
-        The maximum volume. Needed if `occupancy` is already carved. Otherwise a
-        facade voxel left in front of carved mass would block its own test
-        surface. None means `occupancy`. It has no effect without
+        The solid mass before the carving. Needed if `occupancy` is already
+        carved. A skin voxel whose mass behind it is carved would otherwise look
+        like something else than the building of the test surface, and block its
+        rays. None means `occupancy`. It has no effect without
         `surface_normals`.
     ray_lengths : (R,) float32 tensor, optional
         Length of each ray, in place of `ray_length`. Only without `sub_rays`.
@@ -479,14 +489,14 @@ def trace_min_bin_dda(
     cell_count: int = 0,
     ray_lengths: "torch.Tensor | None" = None,
 ) -> None:
-    """Add the weight of each ray to the smallest bin that it crosses.
+    """Add the weight of each ray to the smallest bin that can block it.
 
-    Gives the open weight for every cutoff that the bins stand for, with one
-    pass over the rays. Voxels that are carved at the same cutoffs share a bin,
-    and those with the highest bin are carved first. A ray is therefore open
-    once the voxel with its smallest bin is carved. If the bins up to j remain,
-    the open weight is the sum of the bins after j and of the entry for the open
-    rays.
+    Gives the open weight for many cutoffs with one pass over the rays. The open
+    weight is the weight of the rays that nothing blocks. Voxels that the same
+    cutoffs carve share a bin. As the cutoff is lowered, those with the highest
+    bin are carved first. A ray is therefore open once the voxel with its
+    smallest bin is carved. If the voxels of the bins up to j remain, the open
+    weight is the sum of the entries of `out` from j + 1 to `bin_count`.
 
     Parameters that are not listed are as in `trace_and_score_dda`.
 
@@ -496,7 +506,7 @@ def trace_min_bin_dda(
         Changed in place. Must be contiguous. It holds, in this order:
 
         - the weight of the rays per smallest bin;
-        - one entry for the rays that are open past all occupied voxels;
+        - one entry for the rays that no occupied voxel blocks;
         - the weight of these open rays per test point;
         - the weight of these open rays per sky patch.
     bin_of_voxel : (res**3,) or (res, res, res) int32 tensor
@@ -504,8 +514,8 @@ def trace_min_bin_dda(
     bin_count : int
         Number of bins.
     skin_occupancy : (res**3,) or (res, res, res) tensor, optional
-        The maximum volume. None means the voxels with a bin below
-        `bin_count`. It has no effect without `surface_normals`.
+        The solid mass before the carving. None means the voxels with a bin
+        below `bin_count`. It has no effect without `surface_normals`.
     cell_count : int, default 0
         Number of sky patches in `out`. 0 leaves out these entries.
     ray_lengths : (R,) float32 tensor, optional
@@ -516,7 +526,8 @@ def trace_min_bin_dda(
     ValueError
         If an input is missing that another one needs, if `skip` or
         `ray_lengths` has the wrong length, if `out` is not a contiguous float64
-        tensor or is too short, or if `bin_of_voxel` is not int32.
+        tensor, or if `bin_of_voxel` is not int32. Also if `out` has no entries
+        for test points. Their number is not compared with the test points.
     """
     num_rays = origins.shape[0]
     if num_rays == 0:
@@ -610,10 +621,11 @@ def follow_mass_behind_skin_dda(
 ) -> torch.Tensor:
     """Return values in which the skin of a building follows the mass behind it.
 
-    A test surface on the maximum volume does not count its own outer voxels,
-    the skin. They would stay when the mass behind them is carved. Each of them
-    that a ray crosses therefore gets the value of the voxel behind it, if that
-    is larger. At a corner of two facades, the largest value counts.
+    Rays from a test surface on the maximum volume do not count the outer voxels
+    of its building, the skin. The skin would therefore stay when the mass
+    behind it is carved. Each skin voxel that a ray crosses gets the value of
+    the voxel behind it, if that is larger. A voxel at the corner of two facades
+    has a voxel behind it for each facade, and gets the larger value.
 
     Parameters that are not listed are as in `trace_and_score_dda`. Give the
     same rays that made the values.
@@ -683,7 +695,8 @@ def mesh_blocks_rays(
     Parameters
     ----------
     blocking : BlockingMesh
-        The context and terrain, or the view targets.
+        The context and terrain, or the view targets. A target can hide its own
+        back or another target.
     origins, directions : (R, 3) tensors
         Test point and direction of each ray.
     point_ids : (R,) tensor
@@ -744,8 +757,9 @@ _SUB_RAYS_PER_MESH_LAUNCH = 1 << 24
 class SkySubRayBlocking(NamedTuple):
     """Result of `mesh_blocks_sky_sub_rays`.
 
-    A sub-ray can be blocked by a far obstacle, by land or by the context and
-    terrain.
+    A sub-ray can be blocked by a far obstacle, by the context and terrain, or
+    by the land in front of a view region (see `ground` in
+    `mesh_blocks_sky_sub_rays`).
 
     Attributes
     ----------
@@ -757,8 +771,8 @@ class SkySubRayBlocking(NamedTuple):
     blocked_of_point, blocked_weight_of_point : (P,) tensors, same types
         The blocked ones among them.
     obstacle_of_point, obstacle_weight_of_point : (P,) tensors, same types
-        Those behind a far obstacle, also if the context would block them too.
-        The blocked ones include them.
+        Those that point at a far obstacle, also if the context would block them
+        too. The blocked ones include them.
     """
     status: torch.Tensor
     rays_of_point: torch.Tensor
@@ -805,11 +819,11 @@ def mesh_blocks_sky_sub_rays(
     incidence : bool, default False
         Whether to multiply the weights by the cosine of incidence.
     ground : tuple of two (V,) float32 tensors, optional
-        For view regions that begin at some distance, such as the sea behind a
-        coast. The first tensor is that horizontal distance per view cell, or 0
-        if there is none. The second is the height of the land before it, in the
-        frame of `origins`. A sub-ray that comes down to this height within the
-        distance is blocked by land.
+        For view regions that begin at a distance from the test point, such as
+        the sea behind a coast. The first tensor is this horizontal distance per
+        view cell, or 0 if the region has none. The second is the height of the
+        land in front of the region, in the frame of `origins`. A sub-ray that
+        comes down to this height within the distance is blocked by land.
     obstacles : ObstacleTable, optional
         Far obstacles, such as mountains, as a table of directions.
 

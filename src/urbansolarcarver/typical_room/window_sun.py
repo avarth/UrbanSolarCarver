@@ -46,7 +46,8 @@ def transmitted_solar_from_epw(
         For each window, 8760 shares of the sun that pass its shading. 1 is no
         shading and 0 is no sun. None means no shading.
     site : SiteLocation, optional
-        Location that places the sun. None takes that of the weather file.
+        Location for which the position of the sun is computed. None means that
+        of the weather file.
 
     Returns
     -------
@@ -162,7 +163,8 @@ def sun_up_hours(epw_path: str, site: SiteLocation | None = None) -> np.ndarray:
     epw_path : str
         Path of the EPW weather file.
     site : SiteLocation, optional
-        Location that places the sun. None takes that of the weather file.
+        Location for which the position of the sun is computed. None means that
+        of the weather file.
 
     Returns
     -------

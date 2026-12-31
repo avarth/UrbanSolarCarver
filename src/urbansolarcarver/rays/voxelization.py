@@ -1,7 +1,9 @@
 """Turn the maximum volume into a grid of voxels.
 
-`voxelize` takes the settings of a run and calls `voxelize_mesh`, which makes
-the grid. `voxelize_solid_warp` finds the voxels inside a mesh with NVIDIA Warp.
+The maximum volume is everything that could be built on the site, before
+carving. `voxelize` takes the settings of a run and calls `voxelize_mesh`, which
+makes the grid. `voxelize_solid_warp` finds the voxels inside a mesh with NVIDIA
+Warp.
 
 Conventions
 -----------
@@ -95,11 +97,13 @@ def voxelize_mesh(
     Solid voxelization: a voxel is occupied if its centre is inside the mesh. It
     is also occupied if a line through its centre along x, y or z meets the
     surface within the voxel. Cavities that are closed on all sides are filled.
-    If trimesh is used instead of Warp, the voxels at the surface can differ.
+    So is the space that two bodies of the mesh share, which the rays of Warp
+    count as outside. If trimesh is used instead of Warp, the voxels at the
+    surface can differ.
 
-    If a session is active, its cache keeps the result. This needs the mesh as
-    the first argument without its name, and `voxel_size` and `margin_frac` with
-    their names.
+    If a session is active (see `CarverSession`), it keeps the result for later
+    calls. For this, give the mesh without its name, and `voxel_size` and
+    `margin_frac` with their names. Otherwise the result is not kept.
 
     Parameters
     ----------
@@ -111,7 +115,7 @@ def voxelize_mesh(
     margin_frac : float, default 0.2
         Least empty space on each side, as a share of the longest side of the
         bounding box, rounded up to whole voxels. With 0, a closed cavity can
-        stay empty.
+        stay empty, because it can be taken for the space around the mesh.
     device : torch.device, optional
         Device of the grid. None means CUDA if it is available, and the CPU
         otherwise.
@@ -196,9 +200,10 @@ def voxelize_mesh(
         empty_space = ~grid_np
         # With a margin, there is always empty space around the mesh. If all
         # empty voxels are connected, they are that space, and there is no
-        # closed cavity. Finding that out is faster than the fill. Voxels are
-        # connected if they share a face, so a gap along an edge does not open a
-        # cavity.
+        # closed cavity. Finding that out is faster than the fill. Empty voxels
+        # are connected only if they share a face. A cavity that touches the
+        # outside only at an edge or a corner of a voxel therefore counts as
+        # closed.
         _, num_empty_components = ndi.label(empty_space)
         if num_empty_components <= 1:
             _log.debug(
@@ -277,7 +282,8 @@ def voxelize_solid_warp(
 
     Notes
     -----
-    At most 256 crossings per ray are followed.
+    At most 256 crossings per ray are followed. Voxels after them count as
+    outside along that ray.
     """
     if not dda_backend_available(device):
         return None

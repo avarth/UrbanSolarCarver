@@ -27,8 +27,8 @@ internal surfaces and the thermal mass. Only the mass stores heat.
 
 The tests compare `simulate` with RC_BuildingSimulator of ETH Zurich. For three
 rooms, annual heating and cooling agree within 1 Wh or one part in a million.
-The conductances come from that program, so `ZoneParams.from_archetype` is not
-part of this comparison.
+The tests give `simulate` the conductances of that program, so they do not check
+`ZoneParams.from_archetype`.
 
 ISO 13790 was withdrawn in 2017 and replaced by ISO 52016-1. More about the
 method and its limits is in `docs/simulated-weights.md`.
@@ -86,15 +86,16 @@ def _hourly_constants(p: ZoneParams):
 
     Notes
     -----
-    h1, h2 and h3 combine the conductances from the outdoor air to the mass that
-    lead through the air, the windows and the surfaces (ISO 13790, C.6 to C.8):
+    h1, h2 and h3 build up the conductance between the outdoor air and the mass,
+    by way of the room (ISO 13790, C.6 to C.8):
 
         h1 = air change and air to surfaces, in series
         h2 = h1 and the windows, in parallel
         h3 = h2 and surfaces to mass, in series
 
-    m_frac and st_frac are the shares of the gains that reach the mass and the
-    surfaces. Their sum is below 1: the rest is lost through the windows.
+    m_frac and st_frac are the shares that the mass and the surfaces receive of
+    the solar gains and of half the internal gains. Their sum is below 1: the
+    rest is lost through the windows.
     """
     h_ve = p.h_ve
     h1 = 1.0 / (1.0 / h_ve + 1.0 / p.h_tr_is)
@@ -156,8 +157,8 @@ def _air_temperature(p, consts, t_m_prev, t_e, phi_int, phi_sol, phi_hc):
         c_m / 3600 * (t_m_next - t_m_prev)
             = phi_m_tot - (h3 + h_tr_em) * (t_m_next + t_m_prev) / 2
 
-    phi_m_tot is all the heat that would flow to the mass at 0 °C. Solved for
-    t_m_next, this is equation C.4 of ISO 13790.
+    phi_m_tot is the heat flow to the mass, in W, if the mass were at 0 °C.
+    Solved for t_m_next, this is equation C.4 of ISO 13790.
     """
     h_ve, h1, h2, h3, m_frac, st_frac, denom_m, coef_prev = consts
     gains = 0.5 * phi_int + phi_sol
@@ -191,12 +192,12 @@ _PROGRESS_HOURS = HOURS // 20
 
 
 def _rows_started(h: int, n: int, states) -> int:
-    """Return how many of the `n` rows the simulation computes in hour `h`.
+    """Return how many of the `n` rows of `_march` are computed in hour `h`.
 
-    Until its own hour comes, a changed row has the same inputs as row 0. It is
-    therefore not computed, but copied from row 0 when it starts. The copy is
-    made here, in place, in each array of `states`. This halves the work and
-    gives the same numbers.
+    Each row after row 0 is a year in which the solar gain of one hour is
+    changed. Before that hour it equals row 0, so it is not computed, which
+    halves the work. When its hour comes, the values of row 0 are copied to it
+    here, in place, in each array of `states`.
     """
     if n == 1:
         return 1
@@ -206,11 +207,13 @@ def _rows_started(h: int, n: int, states) -> int:
 
 
 def _effect_after_new_year(t_m, phi_sol_base, hour):
-    """Return what the changed solar gains of a year still do after its end.
+    """Return the effect of the changed solar gains after the end of the year.
 
-    On 31 December the mass still holds some of the changed heat. The rows
-    therefore continue into January, with the inputs of the same year, until 1 %
-    of their differences in mass temperature is left.
+    The rows are the simulated years of `_march`. At the end of 31 December
+    their mass temperatures still differ, because the mass stores heat. All rows
+    therefore continue into January, with the unchanged inputs of the same year.
+    They stop when the range of their mass temperatures is at most 1 % of that
+    on 31 December.
 
     Parameters
     ----------
@@ -220,8 +223,9 @@ def _effect_after_new_year(t_m, phi_sol_base, hour):
         Solar gains of the year in W, without changes.
     hour : callable
         The function `hour` of `_march` or `_march_free`. For the rows in one
-        hour it returns the next mass temperature, the two results that are
-        added over the year, and other values.
+        hour it returns the next mass temperature and two results: heating and
+        cooling demand, or the weighted degree-hours below and above the comfort
+        band. Further values are ignored.
 
     Returns
     -------
@@ -416,7 +420,7 @@ def attribute_solar_gains(p: ZoneParams, t_out, phi_int, phi_sol,
 
     Notes
     -----
-    With Q the annual demand in Wh as a function of the gain phi_sol[t]:
+    With Q(d) the annual demand in Wh if the solar gain of hour t changes by d:
 
         benefit[t] = (Q_heating(-eps) - Q_heating(+eps)) / (2 * eps)
         harm[t]    = (Q_cooling(+eps) - Q_cooling(-eps)) / (2 * eps)
@@ -505,8 +509,9 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
     -------
     under, over : numpy.ndarray
         Degree-hours of each row below and above the comfort band, each times
-        the `hourly_loss_coefficient` of its hour, in Wh. In the changed rows
-        they include the effect of the change after 31 December.
+        the `hourly_loss_coefficient` of its hour, in Wh. The Notes of
+        `attribute_free_running` give the reason. In the changed rows they
+        include the effect of the change after 31 December.
     series_air, series_tm, series_share : numpy.ndarray or None
         Hourly series of row 0, as in `FreeRunningResult`.
 
@@ -570,7 +575,7 @@ def _march_free(p, t_out, phi_int, phi_sol_base, h_open: float, vent_above: floa
 
 
 def _free_running_result(p, t_air, t_m, window_share) -> FreeRunningResult:
-    """Return a simulated year with its hours and degree-hours outside the band."""
+    """Return the year, with hours and degree-hours outside the comfort band."""
     colder, warmer = p.t_set_heating - t_air, t_air - p.t_set_cooling
     return FreeRunningResult(underheating_kh=float(colder[colder > 0].sum()), overheating_kh=float(warmer[warmer > 0].sum()),
                              hours_below=int((colder > 0).sum()), hours_above=int((warmer > 0).sum()),
@@ -587,13 +592,12 @@ def _hourly_arrays(t_out, phi_int, phi_sol):
 
 
 def _periodic_start(p, t_out, phi_int, phi_sol, h_open: float, vent_above: float) -> float:
-    """Return the temperature of the mass at the start of a typical year.
+    """Return a mass temperature with which the year begins as it ends.
 
-    It is the temperature at the end of a year that starts at 20 °C, so that the
-    year begins as it ends. A fixed start at 20 °C would change the mass
-    temperature by more than 0.1 K for 3 days with
-    `configs/archetype_example.yaml`, and for 9 to 11 days if the room is heavy
-    and well insulated.
+    It is the temperature at the end of a year that starts at 20 °C. If the year
+    itself started at 20 °C, the mass temperature would be wrong by more than
+    0.1 K in the first 3 days for `configs/archetype_example.yaml`. For a very
+    heavy, well insulated room it can be more than a week.
     """
     *_, series_tm, _ = _march_free(p, t_out, phi_int, phi_sol, h_open, vent_above, record_series=True)
     return float(series_tm[-1])
@@ -620,8 +624,9 @@ def simulate_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float 
     vent_above : float
         Air temperature in °C above which the windows open.
     t_m_init : float, optional
-        Temperature of the mass at the start of the year in °C. None takes the
-        temperature at the end of the same year.
+        Temperature of the mass at the start of the year in °C. If None, the
+        year is first simulated from 20 °C, and its last mass temperature is
+        taken (see `_periodic_start`).
 
     Returns
     -------
