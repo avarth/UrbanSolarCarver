@@ -1,46 +1,81 @@
-"""
-UrbanSolarCarver: Warp setup and kernels
-========================================
+"""Start NVIDIA Warp and define the functions that it compiles.
 
-Initializes NVIDIA Warp, tells whether its exact DDA backend can run on a
-device (:func:`dda_backend_available`), precompiles the kernels
-(:func:`warmup_kernels`), and defines every Warp kernel of the package:
+Warp compiles marked Python functions for the graphics card (CUDA) or the
+processor (CPU). A compiled function that many threads run at once is called a
+kernel. Most kernels here follow rays through a voxel grid or a triangle mesh.
 
-* the DDA traversal (digital differential analyzer, Amanatides & Woo
-  1987): one thread per ray, stepping from voxel to voxel and visiting
-  every voxel the ray crosses exactly once, with fused kernels that add
-  each ray's weight or a count of 1 directly into a per-voxel volume, the
-  first-hit kernel of the test point access evaluation and the kernel of
-  the skin rule; in the sky-patch modes a thread can trace one of several
-  jittered sub-rays of a sky patch, whose direction it computes itself
-  (see the note above ``_lowbias32``);
-* the parity voxelizer used by :func:`voxelization.voxelize_solid_warp`;
-* the ground heights of a terrain mesh and the voxel centres on the context's
-  surface, used by :mod:`context_geometry`, and the any-hit test of rays
-  against the context and terrain meshes (:func:`ray_tracing.mesh_blocks_rays`);
-* the mesh visibility kernel of the sun and sky check (:mod:`solar_check`),
-  which traces rays against a triangle mesh's BVH (``wp.Mesh``) instead of
-  the voxel grid, and its test of which points lie inside a mesh.
+All of them are in this module, because Warp compiles the kernels of a module
+together. `warmup_kernels` can therefore prepare them in one step. They exist
+only if Warp could start (`_warp_available`).
 
-All kernels live in this one module on purpose: Warp compiles a Python
-module as one unit and caches it on disk by module, so
-:func:`warmup_kernels` compiles them all at once.  The kernels exist only
-when Warp imports and initializes (``_warp_available``).  Their launch
-wrappers are in :mod:`ray_tracing`, :mod:`voxelization` and
-:mod:`solar_check`.
+Contents
+--------
+- Availability: `dda_backend_available`, `require_dda_backend` and
+  `warmup_kernels`.
+- Rays through the voxel grid: `_ray_start` gives the ray of a thread.
+  `_dda_init` and `_dda_step` move it from voxel to voxel, and `_voxel_counts`
+  says whether a voxel can block it. Seven kernels follow rays in this way. Only
+  `_skin_follows_mass_behind_kernel` does not ask `_voxel_counts`.
+- Sky: `_sky_sub_ray_direction` samples a sky patch, and `_behind_obstacle`
+  looks up far obstacles that are given as directions.
+- From a mesh to the grid: `_parity_voxelize_kernel` and
+  `_ground_height_kernel`.
+- Points and a mesh: `_surface_below_kernel`, `_near_mesh_kernel` and
+  `points_inside_mesh_kernel`.
+- Rays against a mesh: `_mesh_any_hit_kernel`, `_mesh_any_hit_sky_kernel` and
+  `mesh_visible_weight_kernel`.
+
+Conventions
+-----------
+Lengths are in metres and +Z points up. Directions and normals are unit vectors,
+so the parameter t of a point o + t * d is its distance from o. A normal can
+also be zero, for a person who looks in every direction. The grid is a cube with
+`resolution` voxels per axis:
+
+    cell_size = edge of the cube / resolution
+    voxel index = floor((point - grid origin) / cell_size)
+    flat index = x * resolution**2 + y * resolution + z
+
+These names mean the same in every function:
+
+- `o`, `d`, `n`: origin and direction of a ray, and normal of the test surface.
+- `grid_origin`, `cell_size`, `resolution`: lower corner of the grid, voxel size
+  and voxels per axis.
+- `mesh_id`: number under which Warp knows a triangle mesh.
+- `max_t`: length of a ray.
+- `origin_offset`: distance from the test point to the start of its rays, along
+  the normal.
+- `min_hit`: crossings closer than this to the start of a ray are ignored.
+
+Shapes are given with P for test points, R for rays, V for sky patches and
+N for other lists. Flags are 0 or 1. An array that is switched off
+by its flag can be a placeholder with one element. All
+coordinates of a launch are in the same frame, usually a local one, because
+float32 is too coarse for survey coordinates.
+
+Threads that change the same array element use `wp.atomic_add` or
+`wp.atomic_max`. This is safe on
+CUDA, and within one launch on the CPU, where the threads run one after another.
+It is not safe if several launches run on the CPU at the same time. Each of
+them needs its own output array.
+
+Background
+----------
+A test point lies on a surface whose sun or sky is protected, called the test
+surface. The maximum volume is the grid of voxels from which mass is carved.
+
+A test surface can be a facade of the maximum volume. The plane of the surface
+then passes through the outer voxels of its own building, which are called its
+skin. They would block every ray that starts there. A voxel therefore counts as
+an obstruction only if it lies completely in front of the plane. The one
+exception is an occupied skin voxel with no mass behind it. The building of the
+test surface is then not part of the maximum volume, so the voxel belongs to
+something else.
 
 References
 ----------
-Amanatides, J. & Woo, A. (1987). "A Fast Voxel Traversal Algorithm for
-Ray Tracing." Eurographics '87, pp. 3-10.
-
-Coordinate conventions
-----------------------
-* World to grid:  grid_idx = floor((world_pt - origin) / cell_size)
-* Cell size:      cell_size = scale / resolution   (meters per voxel)
-* Flat index:     x * resolution**2 + y * resolution + z (row-major, C order)
-* floor maps a point to the voxel that contains it; rounding would shift
-  every index by half a voxel.
+Amanatides, J. and Woo, A. (1987). A Fast Voxel Traversal Algorithm for Ray
+Tracing. Eurographics '87, pp. 3-10. doi:10.2312/egtp.19871000
 """
 
 import logging
@@ -52,12 +87,8 @@ from ..compute_device import resolve_compute_device, warp_device_name
 log = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Warp DDA kernel (compiled lazily on first use)
-# ---------------------------------------------------------------------------
 _warp_available = False
-# Why Warp cannot run, for the error require_dda_backend raises; None when
-# Warp imported and initialised.
+# The text for the error of `require_dda_backend`. None if Warp started.
 _warp_unavailable_reason: "str | None" = None
 _warp_cpu_ok_cache: "bool | None" = None
 try:
@@ -68,13 +99,13 @@ except ImportError as _warp_err:
     _warp_unavailable_reason = f"Warp is not installed ({_warp_err})"
     log.warning("%s; ray tracing will not run", _warp_unavailable_reason)
 except Exception as _warp_err:
-    # Installed but unusable (driver, CUDA or compiler problem).
+    # Warp is installed, but the driver, CUDA or its compiler has a problem.
     _warp_unavailable_reason = f"Warp failed to initialise ({_warp_err})"
     log.warning("%s; ray tracing will not run", _warp_unavailable_reason)
 
 
 def _warp_cpu_ok() -> bool:
-    """True if Warp can compile and launch kernels on the CPU device."""
+    """Return whether Warp can run kernels on the CPU."""
     global _warp_cpu_ok_cache
     if _warp_cpu_ok_cache is None:
         try:
@@ -85,28 +116,22 @@ def _warp_cpu_ok() -> bool:
 
 
 def warmup_kernels(device=None) -> bool:
-    """Compile (or load from the on-disk cache) this module's Warp kernels
-    for *device* now instead of on first use.
+    """Compile the kernels of this module now instead of at their first use.
 
-    Warp compiles all kernels in a module on the first launch.  This costs
-    roughly 3-10 s once per machine, device and code version; afterwards
-    the compiled binaries load from Warp's disk cache in milliseconds.
-    Calling this during installation (``setup_env.py``), when ``usc ui`` starts,
-    or via ``usc warmup`` moves that cost to a moment where the user
-    already expects to wait, so the first carving run is not slowed by it.
+    Warp stores the compiled kernels on disk, so they are compiled once per
+    machine, device and version of the code. This can take half a minute.
 
     Parameters
     ----------
-    device : torch.device | str | None
-        Target device.  None resolves like ``cfg.device='auto'``:
-        CUDA when available, else the Warp CPU backend.
+    device : torch.device, str or None
+        None means CUDA if it is available, and the CPU otherwise.
 
     Returns
     -------
     bool
-        True if the kernels are ready on the device (compiled or cached);
-        False if Warp is unavailable or compilation failed.  When only the
-        precompilation failed, the kernels compile on first use instead.
+        True if the kernels are ready. False if Warp cannot run on the device,
+        the device does not exist or the compilation failed. The last two are
+        logged.
     """
     if not _warp_available:
         return False
@@ -124,17 +149,32 @@ def warmup_kernels(device=None) -> bool:
 
 
 def dda_backend_available(device) -> bool:
-    """True if the Warp DDA backend can run on *device*: Warp initialised
-    and, for the CPU, Warp's CPU backend can compile kernels."""
+    """Return whether Warp can run kernels on a device.
+
+    Parameters
+    ----------
+    device : torch.device
+        For a CUDA device, only the start of Warp is checked.
+    """
     if not _warp_available:
         return False
     return device.type == "cuda" or _warp_cpu_ok()
 
 
 def require_dda_backend(device) -> None:
-    """Raise WarpBackendUnavailableError unless the Warp DDA backend can run
-    on *device*.  Ray tracing has no other backend; the error says why
-    Warp cannot run and how to repair the installation."""
+    """Raise an error if Warp cannot run kernels on a device.
+
+    Parameters
+    ----------
+    device : torch.device
+        The device to check.
+
+    Raises
+    ------
+    WarpBackendUnavailableError
+        If Warp cannot run there. There is no other ray tracer to use instead.
+        The message gives the cause and the repair.
+    """
     if dda_backend_available(device):
         return
     reason = _warp_unavailable_reason or "Warp's CPU backend cannot compile kernels on this machine"
@@ -144,25 +184,25 @@ def require_dda_backend(device) -> None:
     )
 
 if _warp_available:
-    # ===================================================================
-    # Shared DDA traversal
-    # Seven kernels below walk rays through the grid and differ in what
-    # they do at each visited voxel.  What they share lives in device
-    # functions, so a change applies to all of them: the traversal in
-    # _dda_init and _dda_step (ray/box entry test, DDA state setup, step to
-    # the next voxel), the ray that a thread traces in _ray_start, and the
-    # voxels that count in _voxel_counts.
-    #
-    # Accumulation uses wp.atomic_add.  On CUDA this is atomic.  On the
-    # Warp CPU backend a launch runs its threads one after another, so
-    # one launch is safe, but atomic_add is not atomic across launches
-    # running in parallel OS threads; carving._run_batches therefore
-    # gives each worker thread its own output array.
-    # ===================================================================
-
     @wp.struct
     class _DDAState:
-        active: int          # 1 while the ray is still traversing the grid
+        """Position of a ray in the voxel grid.
+
+        Attributes
+        ----------
+        active : int
+            1 while the ray is in the grid and has not reached its end.
+        vx, vy, vz : int
+            Index of the current voxel.
+        step_x, step_y, step_z : int
+            Change of the index at a step, 1 or -1.
+        t_max_x, t_max_y, t_max_z : float
+            Distance from the origin of the ray to the next voxel face across
+            the axis, in metres.
+        t_delta_x, t_delta_y, t_delta_z : float
+            Distance along the ray between two such faces, in metres.
+        """
+        active: int
         vx: int
         vy: int
         vz: int
@@ -185,18 +225,31 @@ if _warp_available:
         resolution: int,
         max_t: float,
     ) -> _DDAState:
-        """Intersect the ray with the grid's bounding box and set up the
-        Amanatides & Woo DDA state.
+        """Find the voxel in which a ray enters the grid.
 
-        Returns a state with ``active == 0`` when the ray misses the grid
-        within *max_t*; otherwise the state points at the entry voxel
-        (clamped into the grid) with per-axis step, t_max and t_delta set.
+        The ray is cut to the part inside the cube with the slab method. Then
+        the traversal of Amanatides and Woo (1987) is prepared.
+
+        Returns
+        -------
+        _DDAState
+            `active` is 0 if the ray does not meet the grid within its length.
+
+        Notes
+        -----
+        The cube is the common part of three slabs, each between two parallel
+        planes. On each axis, the ray passes the planes `lo` and `hi` at:
+
+            t1 = (lo - o) / d
+            t2 = (hi - o) / d
+
+        The ray is in the cube from the largest of the three entries (`t_near`)
+        to the smallest of the three exits (`t_far`).
         """
         s = _DDAState()
         s.active = 0
 
-        # --- Ray/box (slab) intersection: entry and exit distance t ------
-        # Grid spans [grid_origin, grid_origin + resolution * cell_size]
+        # If the origin is inside the grid, the ray starts there.
         t_near = 0.0
         t_far = max_t
         for axis in range(3):
@@ -204,9 +257,9 @@ if _warp_available:
             d_a = d[axis]
             lo = grid_origin[axis]
             hi = lo + float(resolution) * cell_size
+            # The ray is parallel to these two planes. It misses the grid unless
+            # it starts between them.
             if wp.abs(d_a) < 1.0e-12:
-                # Ray parallel to this pair of faces: it misses unless its
-                # origin is already between them.
                 if o_a < lo or o_a >= hi:
                     return s
             else:
@@ -224,9 +277,8 @@ if _warp_available:
                 if t_near > t_far:
                     return s
         if t_near < 0.0:
-            t_near = 0.0  # origin inside the grid: start at the origin
+            t_near = 0.0
 
-        # --- Initialise DDA at entry point ------------------------------
         inv_cell = 1.0 / cell_size
         entry = wp.vec3(
             o[0] + d[0] * t_near,
@@ -237,8 +289,8 @@ if _warp_available:
         vy = int(wp.floor((entry[1] - grid_origin[1]) * inv_cell))
         vz = int(wp.floor((entry[2] - grid_origin[2]) * inv_cell))
 
-        # Clamp to the grid: an entry point exactly on the far face, or a
-        # float32 rounding error, can give an index one outside the range.
+        # A ray that enters exactly on an upper face, or a rounding error, can
+        # give an index outside the grid.
         if vx >= resolution:
             vx = resolution - 1
         if vy >= resolution:
@@ -255,7 +307,6 @@ if _warp_available:
         s.vy = vy
         s.vz = vz
 
-        # Step direction (+1 or -1) per axis
         s.step_x = 1
         s.step_y = 1
         s.step_z = 1
@@ -266,13 +317,8 @@ if _warp_available:
         if d[2] < 0.0:
             s.step_z = -1
 
-        # t_max: distance t at which the ray crosses the next cell boundary
-        # t_delta: increase in t to cross one full cell along this axis
-        #
-        # EPS: a direction component at or below this is treated as zero
-        # (ray parallel to that axis; t_max and t_delta set to 1e30 so the
-        # axis never steps).  It is far below float32 machine epsilon
-        # (~1e-7), so every ray with a nonzero component steps normally.
+        # With a smaller component, the ray never reaches a face across this
+        # axis. The distance 1e30 stands for that.
         EPS = 1.0e-20
 
         abs_dx = wp.abs(d[0])
@@ -314,12 +360,23 @@ if _warp_available:
 
     @wp.func
     def _dda_step(s: _DDAState, resolution: int, max_t: float) -> _DDAState:
-        """Advance to the next voxel along the axis with the smallest t_max.
+        """Move a ray to the next voxel.
 
-        Clears ``active`` when that boundary lies beyond *max_t* or the new
-        voxel is outside the grid; callers loop while ``s.active == 1``.
-        The voxel of an active state is always inside the grid, because
-        `_dda_init` clamps the first one: callers index their arrays with it.
+        Returns
+        -------
+        _DDAState
+            `active` is 0 if the ray ends in the current voxel or leaves the
+            grid. The voxel of an active state is always inside the grid, so the
+            kernels use it as an index without a check.
+
+        Notes
+        -----
+        The ray leaves a voxel through the face with the smallest `t_max`. The
+        index of that axis changes by one, and its `t_max` grows by `t_delta`.
+
+        An index only grows or only shrinks along a straight ray. A ray
+        therefore crosses at most 3 * (resolution - 1) + 1 voxels. The kernels
+        allow 3 * resolution steps, which is always enough.
         """
         if s.t_max_x < s.t_max_y:
             if s.t_max_x < s.t_max_z:
@@ -355,7 +412,7 @@ if _warp_available:
 
     @wp.func
     def _voxel_centre(vx: int, vy: int, vz: int, grid_origin: wp.vec3, cell_size: float) -> wp.vec3:
-        """World-space centre of voxel (vx, vy, vz)."""
+        """Return the centre of a voxel, in the frame of `grid_origin`."""
         return wp.vec3(
             grid_origin[0] + (float(vx) + 0.5) * cell_size,
             grid_origin[1] + (float(vy) + 0.5) * cell_size,
@@ -364,20 +421,31 @@ if _warp_available:
 
     @wp.func
     def _half_extent(n: wp.vec3, cell_size: float) -> float:
-        """Half the extent of a voxel along the unit normal *n*.
+        """Return half the thickness of a voxel along a unit vector.
 
-        A plane with normal *n* passes through a voxel when the voxel's
-        centre is at most this far from the plane.
+        Returns
+        -------
+        float
+            From 0.5 to 0.87 times the voxel size.
+
+        Notes
+        -----
+        This is half the length of the projection of a cube on the direction:
+
+            0.5 * cell_size * (|nx| + |ny| + |nz|)
+
+        A plane with the normal `n` passes through a voxel if the centre of the
+        voxel is at most this far from the plane.
         """
         return 0.5 * cell_size * (wp.abs(n[0]) + wp.abs(n[1]) + wp.abs(n[2]))
 
     @wp.func
     def _faces_away(n: wp.vec3, d: wp.vec3) -> int:
-        """1 when a surface with normal *n* does not face direction *d*, else 0.
+        """Return 1 if a surface does not face a direction, else 0.
 
-        A zero normal is a person standing at the point: no surface bounds
-        what they see, so every direction counts, and every voxel is in
-        front (`_in_front`)."""
+        A normal of zero means that no surface limits the view, as for a person
+        at the test point. The result is then 0.
+        """
         if wp.dot(n, d) <= 0.0 and wp.length_sq(n) > 0.0:
             return 1
         return 0
@@ -385,15 +453,9 @@ if _warp_available:
     @wp.func
     def _in_front(s: _DDAState, grid_origin: wp.vec3, cell_size: float,
                   o: wp.vec3, n: wp.vec3) -> int:
-        """1 if the whole current voxel lies in front of the ray's source
-        surface (the plane through *o* with normal *n*), else 0.
+        """Return 1 if a voxel is completely in front of a test surface, else 0.
 
-        A voxel the surface's plane passes through is skin (a test surface on
-        a facade sits inside the boundary voxels of its own mass); see
-        `_skin_without_mass_behind` for when skin still counts.  The voxel is
-        entirely in front when its centre is further in front than its
-        half-extent along *n*.  With a zero normal (a standing person) there
-        is no plane and every voxel is in front.
+        A normal of zero has no plane, and the result is then 1.
         """
         if wp.length_sq(n) == 0.0:
             return 1
@@ -407,21 +469,24 @@ if _warp_available:
     def _voxel_behind_skin(vx: int, vy: int, vz: int, grid_origin: wp.vec3,
                            cell_size: float, resolution: int,
                            o: wp.vec3, n: wp.vec3) -> int:
-        """Flat index of the voxel behind skin voxel (vx, vy, vz) of the
-        surface through *o* with unit normal *n*, or -1 if it is outside
-        the grid.
+        """Return the voxel behind a skin voxel (`vx`, `vy`, `vz`).
 
-        Steps from the skin voxel's centre one cell length at a time
-        against *n* and takes the first voxel containing the stepped point
-        that lies wholly behind the plane (centre at least its half-extent
-        behind).  A skin voxel's centre is within one half-extent of the
-        plane, so the third step always qualifies.
+        The search goes from the centre of the skin voxel against the normal, in
+        steps of one voxel size. It ends at the first voxel that is completely
+        behind the plane of the test surface.
+
+        Returns
+        -------
+        int
+            Flat index, or -1 if the voxel is outside the grid.
         """
         c = _voxel_centre(vx, vy, vz, grid_origin, cell_size)
         half_extent = _half_extent(n, cell_size)
         bx = int(0)
         by = int(0)
         bz = int(0)
+        # Three steps are always enough, because half the thickness of a voxel
+        # is at most 0.87 voxels.
         for k in range(1, 4):
             q = c - n * (float(k) * cell_size)
             bx = int(wp.floor((q[0] - grid_origin[0]) / cell_size))
@@ -439,16 +504,24 @@ if _warp_available:
     def _skin_without_mass_behind(s: _DDAState, grid_origin: wp.vec3, cell_size: float,
                                   resolution: int, o: wp.vec3, n: wp.vec3,
                                   skin_rule: int, occupancy: wp.array(dtype=wp.uint8)) -> int:
-        """1 if the current voxel is occupied skin of the ray's source
-        surface (its plane passes through the voxel) and the voxel behind it
-        is outside the grid or empty, else 0.
+        """Return 1 if a voxel is occupied skin with no mass behind it.
 
-        Such a voxel is not the surface's own mass: the building behind the
-        surface is not part of the max volume, so the voxel obstructs the
-        surface like any voxel in front of it.  Empty skin obstructs nothing
-        and is not counted (in tilted_plane a count would also carve the
-        column above it).  Always 0 when *skin_rule* is 0 (no occupancy
-        grid given).
+        The voxel behind it is then empty or outside the grid. Such a voxel is
+        not part of the building of the test surface, so it blocks the surface
+        like a voxel in front of it.
+
+        Parameters
+        ----------
+        skin_rule : int
+            0 if there is no `occupancy`. The result is then 0.
+        occupancy : (resolution**3,) array of uint8
+            The maximum volume, nonzero where occupied.
+
+        Returns
+        -------
+        int
+            1 or 0. An empty voxel gives 0. In the tilted_plane mode, counting
+            it would also remove the voxels above it.
         """
         if skin_rule == 0:
             return 0
@@ -466,30 +539,19 @@ if _warp_available:
             return 1
         return 0
 
-    # ===================================================================
-    # Sky sub-rays
-    # With sub_side > 0, each (sample point, sky patch) ray of the sky-patch
-    # modes stands for sub = sub_side**2 sub-rays, one thread each: of a
-    # launch over n rays, thread tid traces sub-ray k = tid // n of ray
-    # r = tid % n, toward a place in cell k of the patch drawn from a hash of
-    # the point, the patch and k.  The rays are ordered by patch, so the
-    # threads of a warp trace one cell of one patch from neighbouring points
-    # and visit nearby voxels, which keeps the voxel arrays in the cache.  A
-    # per-sub-ray skip mask is laid out ray by ray (entry r * sub + k).  The
-    # weight of the patch is shared equally between its sub-rays, and a
-    # sub-ray the surface does not face is skipped.  With sub_side 0 a
-    # thread traces the ray's own direction, as the sun and plane rays do.
-    # sky_patches.sub_ray_directions is the NumPy reference of the
-    # directions; the hash constants are its SUB_RAY_SEED, _HASH_M1, _HASH_M2.
-    # ===================================================================
-
+    # These numbers must be equal to SUB_RAY_SEED, _HASH_M1 and _HASH_M2 in
+    # sky_patches.py.
     _SUB_RAY_SEED = wp.constant(wp.uint32(0x5EED1234))
     _HASH_M1 = wp.constant(wp.uint32(0x7FEB352D))
     _HASH_M2 = wp.constant(wp.uint32(0x846CA68B))
 
     @wp.func
     def _lowbias32(x: wp.uint32) -> wp.uint32:
-        """The lowbias32 integer hash (C. Wellons)."""
+        """Return the integer hash lowbias32 (Chris Wellons) of a number.
+
+        It turns numbers that follow each other into numbers that look random.
+        Source: https://github.com/skeeto/hash-prospector
+        """
         x = x ^ (x >> wp.uint32(16))
         x = x * _HASH_M1
         x = x ^ (x >> wp.uint32(15))
@@ -499,7 +561,11 @@ if _warp_available:
 
     @wp.func
     def _sub_ray_count(sub_side: int) -> int:
-        """Threads per ray: sub_side**2, or 1 when rays are traced as given."""
+        """Return the number of threads per ray.
+
+        It is `sub_side` squared, or 1 if `sub_side` is 0 and the rays are not
+        split.
+        """
         if sub_side > 0:
             return sub_side * sub_side
         return 1
@@ -507,12 +573,46 @@ if _warp_available:
     @wp.func
     def _sky_sub_ray_direction(cell: wp.vec4, sub_side: int, point_id: int,
                                patch_id: int, k: int) -> wp.vec3:
-        """Direction of sub-ray *k* of the ray from sample point *point_id*
-        toward patch *patch_id*, whose extent *cell* is (sin_alt_low,
-        sin_alt_high, az_low, az_high) as in sky_patches.tregenza_patch_cells.
+        """Return the direction of one sub-ray to a sky patch.
+
+        Uses stratified sampling: the patch is divided into cells of equal solid
+        angle, and each cell gets one direction at a pseudo-random place.
+
+        `sub_ray_directions` in sky_patches.py computes the same directions with
+        NumPy, and has to change together with this function.
+
+        Parameters
+        ----------
+        cell : wp.vec4
+            Extent of the patch: the sines of its lowest and highest altitude,
+            then its first and last azimuth in radians, clockwise from +Y.
+        sub_side : int
+            Cells per side of the patch, at most 16.
+        point_id, patch_id : int
+            Test point and patch. The same numbers always give the same place.
+        k : int
+            Number of the cell, counted along the azimuth first and then
+            upwards.
+
+        Returns
+        -------
+        wp.vec3
+            Unit vector.
+
+        Notes
+        -----
+        For an altitude alt and an azimuth az, a small solid angle is:
+
+            d_omega = cos(alt) * d_alt * d_az = d(sin(alt)) * d_az
+
+        Equal steps in the sine of the altitude and in the azimuth therefore
+        give equal solid angles.
         """
         h = _lowbias32(wp.uint32(point_id) ^ _SUB_RAY_SEED)
+        # There is room for 256 cells per patch.
         h = _lowbias32(h ^ wp.uint32(patch_id * 256 + k))
+        # u and v are the place in the cell, from 0 up to but not including 1.
+        # They use 24 bits, which a float32 holds exactly.
         u = float(h >> wp.uint32(8)) * (1.0 / 16777216.0)
         h = _lowbias32(h)
         v = float(h >> wp.uint32(8)) * (1.0 / 16777216.0)
@@ -525,11 +625,25 @@ if _warp_available:
 
     @wp.func
     def _behind_obstacle(cells: wp.array(dtype=wp.uint8), north_rad: float, d: wp.vec3) -> int:
-        """1 when direction *d* (model frame, unit) lies in a blocked cell of the sky obstacle table, else 0.
+        """Return 1 if a direction points at a far obstacle, else 0.
 
-        The table is 720 bearing columns by 360 altitude rows of 0.5 degrees, index column * 360 + row, as in
-        sky_obstacles.py. The bearing is the compass bearing of *d*: its model azimuth less north."""
-        # 720, 360 and the degree constants mirror sky_obstacles.COLUMNS, ROWS and CELL_DEG; the random-direction test ties them.
+        A far obstacle, such as a mountain, blocks the same directions for every
+        test point. It is therefore stored as a table of directions and not as a
+        mesh.
+
+        Parameters
+        ----------
+        cells : (720 * 360,) array of uint8
+            1 where the obstacles block. A cell covers 0.5 by 0.5 degrees. Its
+            index is 360 times the column of the bearing plus the row of the
+            altitude.
+        north_rad : float
+            Direction of north in the model, clockwise from +Y, in radians.
+        d : wp.vec3
+            Direction in the model.
+        """
+        # The size of the table must match COLUMNS, ROWS and CELL_DEG in
+        # sky_obstacles.py. One radian is 57.29578 degrees.
         two_pi = 6.2831853
         bearing = wp.atan2(d[0], d[1]) - north_rad
         bearing = bearing - two_pi * wp.floor(bearing / two_pi)
@@ -547,9 +661,19 @@ if _warp_available:
         cells: wp.array(dtype=wp.uint8),
         north_rad: float,
         directions: wp.array(dtype=wp.vec3),
-        out: wp.array(dtype=wp.uint8),         # out: 1 where the direction is behind an obstacle
+        out: wp.array(dtype=wp.uint8),
     ):
-        """_behind_obstacle for a list of directions, one thread each (for callers that want the answers, and for tests)."""
+        """Find which directions point at a far obstacle, one thread each.
+
+        Parameters
+        ----------
+        cells, north_rad
+            As in `_behind_obstacle`.
+        directions : (N,) array of vec3
+            Directions in the model.
+        out : (N,) array of uint8
+            Result, 1 if the direction points at an obstacle.
+        """
         tid = wp.tid()
         out[tid] = wp.uint8(_behind_obstacle(cells, north_rad, directions[tid]))
 
@@ -557,7 +681,11 @@ if _warp_available:
     def _traced_direction(ray_dirs: wp.array(dtype=wp.vec3), r: int, sub_side: int,
                           patch_cells: wp.array(dtype=wp.vec4), point_id: int,
                           patch_id: int, k: int) -> wp.vec3:
-        """The direction a thread traces: ray *r*'s own, or its sub-ray *k*."""
+        """Return the direction that a thread traces.
+
+        It is the direction of ray `r`, or the direction of its sub-ray `k` if
+        `sub_side` is above 0.
+        """
         if sub_side > 0:
             return _sky_sub_ray_direction(patch_cells[patch_id], sub_side, point_id, patch_id, k)
         return ray_dirs[r]
@@ -568,10 +696,21 @@ if _warp_available:
         ray_patch_ids: wp.array(dtype=int),
         sub_side: int,
         patch_cells: wp.array(dtype=wp.vec4),
-        directions: wp.array(dtype=wp.vec3),   # out: [num_rays * sub_side**2]
+        directions: wp.array(dtype=wp.vec3),
     ):
-        """The sub-ray directions the kernels trace, one thread per sub-ray
-        (for callers that want the rays themselves, and for tests)."""
+        """Compute the directions of all sub-rays, one thread each.
+
+        Parameters
+        ----------
+        ray_point_ids, ray_patch_ids : (R,) arrays of int
+            Test point and sky patch of each ray.
+        sub_side : int
+            Cells per side of a patch.
+        patch_cells : (V,) array of vec4
+            Extent of each patch, as in `_sky_sub_ray_direction`.
+        directions : (R * sub_side**2,) array of vec3
+            Result. Sub-ray k of ray r is at r * sub_side**2 + k.
+        """
         tid = wp.tid()
         sub = sub_side * sub_side
         r = tid // sub
@@ -579,77 +718,156 @@ if _warp_available:
         directions[tid] = _sky_sub_ray_direction(patch_cells[pid], sub_side, ray_point_ids[r],
                                                  pid, tid - r * sub)
 
-    # ===================================================================
-    # The kernels that walk rays through the grid
-    # Each takes a _Rays record, which ray_tracing._ray_inputs fills, and
-    # a _Grid.  A thread asks _ray_start what to trace, walks the ray with
-    # _dda_init and _dda_step, and asks _voxel_counts at each voxel.
-    # ===================================================================
-
     @wp.struct
     class _Grid:
-        """The cubic voxel grid."""
-        origin: wp.vec3      # lower corner
-        cell_size: float     # metres
-        resolution: int      # voxels per axis
+        """Cubic voxel grid.
+
+        Attributes
+        ----------
+        origin : wp.vec3
+            Lower corner.
+        cell_size : float
+            Voxel size in metres.
+        resolution : int
+            Voxels per axis.
+        """
+        origin: wp.vec3
+        cell_size: float
+        resolution: int
 
     @wp.struct
     class _Rays:
-        """The rays of a launch, their test surfaces and their weights.
+        """Rays of one launch, with their test surfaces and weights.
 
-        A field that the launch does not use holds a 1-element placeholder,
-        and its flag is 0.
+        Attributes
+        ----------
+        origins : (R,) array of vec3
+            Start of each ray.
+        directions : (R,) array of vec3
+            Unit vectors. Not read if `sub_side` is above 0.
+        point_ids : (R,) array of int
+            Test point of each ray.
+        use_patch_ids : int
+            0 if the rays do not belong to sky patches.
+        patch_ids : (R,) array of int
+            Sky patch of each ray.
+        max_t : float
+            Length of every ray in metres.
+        use_ray_lengths : int
+            1 if each ray has its own length in `ray_lengths` instead of
+            `max_t`.
+        ray_lengths : (R,) array of float
+            Length of each ray in metres.
+        front_test : int
+            1 if the test points have normals. 0 means that every voxel counts.
+        normals : (P,) array of vec3
+            Unit normal of each test point, or zero for a person who looks in
+            every direction.
+        skin_rule : int
+            1 to count skin voxels with no mass behind them.
+        skin_occupancy : (resolution**3,) array of uint8
+            The maximum volume, nonzero where occupied.
+        patch_weights : (V,) array of float
+            Weight of each sky patch.
+        point_weights : (P,) array of float
+            Weight of each test point.
+        use_point_weights : int
+            1 to multiply by `point_weights`. The scoring kernels without a
+            maximum do not read this flag.
+        incidence : int
+            1 to multiply a weight by the cosine of the angle between the ray
+            and the normal. Needs `front_test`.
+        sub_side : int
+            0 to trace `directions`. Otherwise each ray is split into `sub_side`
+            squared sub-rays to its patch.
+        patch_cells : (V,) array of vec4
+            Extent of each patch, as in `_sky_sub_ray_direction`.
+        use_skip : int
+            1 to read `skip`.
+        skip : (R * sub-rays per ray,) array of uint8
+            Nonzero for a sub-ray that is not traced. Sub-ray k of ray r is at
+            r * (sub-rays per ray) + k.
         """
-        # Per ray
         origins: wp.array(dtype=wp.vec3)
-        directions: wp.array(dtype=wp.vec3)          # unit; not read with sub-rays
-        point_ids: wp.array(dtype=int)               # test point of the ray
-        use_patch_ids: int                           # 0 = the rays belong to no patch
-        patch_ids: wp.array(dtype=int)               # sky patch of the ray
-        max_t: float                                 # length of every ray, metres
-        use_ray_lengths: int                         # 1 = ray r ends at ray_lengths[r] instead of max_t
+        directions: wp.array(dtype=wp.vec3)
+        point_ids: wp.array(dtype=int)
+        use_patch_ids: int
+        patch_ids: wp.array(dtype=int)
+        max_t: float
+        use_ray_lengths: int
         ray_lengths: wp.array(dtype=float)
-        # Test surfaces
-        front_test: int                              # 1 = the points have normals: skip voxels behind the surface
-        normals: wp.array(dtype=wp.vec3)             # per test point
-        skin_rule: int                               # 1 = count skin voxels with no mass behind them
-        skin_occupancy: wp.array(dtype=wp.uint8)     # occupancy the skin rule reads [res^3]: the max volume
-        # Weights
-        patch_weights: wp.array(dtype=float)         # per patch
-        point_weights: wp.array(dtype=float)         # per test point (edge_taper)
+        front_test: int
+        normals: wp.array(dtype=wp.vec3)
+        skin_rule: int
+        skin_occupancy: wp.array(dtype=wp.uint8)
+        patch_weights: wp.array(dtype=float)
+        point_weights: wp.array(dtype=float)
         use_point_weights: int
-        incidence: int                               # 1 = weight times cos θ to the surface (needs front_test)
-        # Sky sub-rays (see the note above _lowbias32)
-        sub_side: int                                # sub-rays per ray = sub_side**2; 0 = trace directions
-        patch_cells: wp.array(dtype=wp.vec4)         # extent of each patch
-        use_skip: int                                # 1 = skip the threads whose skip entry is nonzero
-        skip: wp.array(dtype=wp.uint8)               # per thread: blocked by context or facing away
+        incidence: int
+        sub_side: int
+        patch_cells: wp.array(dtype=wp.vec4)
+        use_skip: int
+        skip: wp.array(dtype=wp.uint8)
 
     @wp.struct
     class _RayStart:
-        """What one thread traces: a ray or one of its sky sub-rays."""
-        traced: int              # 0 = nothing to trace; only sub_rays is set then
-        sub_rays: int            # threads that share the weight of the ray
+        """Ray or sub-ray that one thread traces.
+
+        Attributes
+        ----------
+        traced : int
+            0 if there is nothing to trace. Only `sub_rays` is certain to be set
+            then.
+        sub_rays : int
+            Number of sub-rays that share the weight of the ray.
+        point, patch : int
+            Test point and sky patch.
+        origin : wp.vec3
+            Start of the ray.
+        normal : wp.vec3
+            Normal of the test point, or zero without `front_test`.
+        direction : wp.vec3
+            Unit vector.
+        cosine : float
+            Factor for the angle of incidence, or 1 if `incidence` is 0.
+        length : float
+            Length in metres.
+        """
+        traced: int
+        sub_rays: int
         point: int
         patch: int
         origin: wp.vec3
-        normal: wp.vec3          # zero without front_test
+        normal: wp.vec3
         direction: wp.vec3
-        cosine: float            # cos θ to the surface with incidence, else 1
-        length: float            # metres
+        cosine: float
+        length: float
 
     @wp.func
     def _ray_start(rays: _Rays, thread: int) -> _RayStart:
-        """Set up the ray or sub-ray that a thread traces.
+        """Return the ray or sub-ray that a thread traces.
 
-        There is nothing to trace when the skip entry of the thread is
-        nonzero, or when the test surface does not face the sub-ray.
+        Returns
+        -------
+        _RayStart
+            `traced` is 0 if `skip` excludes the thread, or if the test surface
+            does not face the sub-ray. Whole rays are not checked, so the caller
+            must leave out those that the surface does not face.
+
+        Notes
+        -----
+        For R rays, thread i traces sub-ray k = i // R of ray r = i % R. Rays to
+        the sky are ordered by patch, so threads with neighbouring numbers trace
+        the same part of the sky from neighbouring points. They visit nearby
+        voxels, which the graphics card then finds in its cache.
+
+        By Lambert's cosine law, a surface receives from a direction the share
+        cos θ of the radiation, where θ is the angle between the direction and
+        the normal.
         """
         start = _RayStart()
         start.traced = 0
         start.sub_rays = _sub_ray_count(rays.sub_side)
-        # Sub-ray k of ray r: the threads of a warp trace the same cell of a patch from
-        # neighbouring points (rays are ordered by patch), so they visit nearby voxels.
         k = thread // rays.origins.shape[0]
         r = thread - k * rays.origins.shape[0]
         if rays.use_skip == 1:
@@ -667,7 +885,6 @@ if _warp_available:
             return start
         start.cosine = 1.0
         if rays.incidence == 1:
-            # The share of the patch's radiation that the surface receives
             start.cosine = wp.max(wp.dot(start.normal, start.direction), 0.0)
         start.length = rays.max_t
         if rays.use_ray_lengths == 1:
@@ -677,13 +894,15 @@ if _warp_available:
 
     @wp.func
     def _voxel_counts(s: _DDAState, grid: _Grid, rays: _Rays, start: _RayStart) -> int:
-        """1 if the current voxel can obstruct the ray's source surface, else 0.
+        """Return 1 if a voxel can block a ray from its test surface, else 0.
 
-        Every kernel that scores, counts or measures asks this function, so
-        that a cutoff is measured by the rule that made the scores.  A voxel
-        counts when it lies in front of the surface (`_in_front`) or is skin
-        with no mass behind it (`_skin_without_mass_behind`).  With
-        *front_test* 0 the ray has no surface and every voxel counts.
+        The voxel counts if it lies completely in front of the surface, or if it
+        is occupied skin with no mass behind it. Only the second case checks
+        whether the voxel is occupied. Without `front_test` every voxel counts.
+
+        Every kernel that scores, counts or measures must use this function.
+        Otherwise a result would be measured by another rule than the one that
+        made the scores.
         """
         if rays.front_test == 0:
             return 1
@@ -695,21 +914,33 @@ if _warp_available:
 
     @wp.func
     def _flat_index(s: _DDAState, resolution: int) -> int:
-        """Index of the current voxel in a flat grid array (row-major)."""
+        """Return the flat index of the current voxel of a ray."""
         return s.vx * resolution * resolution + s.vy * resolution + s.vz
 
     @wp.kernel
     def _dda_fused_score_kernel(
         rays: _Rays,
         grid: _Grid,
-        scores: wp.array(dtype=float),          # in place: flat score volume [res^3]
+        scores: wp.array(dtype=float),
     ):
-        """Trace one ray (or sky sub-ray) per thread and add its share of its
-        sky patch weight to every voxel it visits.
+        """Add the weight of each ray to every voxel that it crosses.
 
-        The DDA visits each voxel at most once per ray, so a voxel's score
-        is the sum of the weights of the rays that cross it.  See the note
-        above _DDAState on atomic_add with the CPU backend.
+        The score of a voxel is the total weight of the rays that it blocks if
+        it is solid.
+
+        Parameters
+        ----------
+        rays : _Rays
+            One thread per ray or sub-ray. `point_weights` is not used.
+        scores : (resolution**3,) array of float
+            Scores, changed in place.
+
+        Notes
+        -----
+        A ray to a sky patch adds this weight, where N is the number of its
+        sub-rays and cos θ is 1 if `incidence` is 0:
+
+            w = patch weight / N * cos θ
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -718,8 +949,6 @@ if _warp_available:
         w = w * start.cosine
         s = _dda_init(start.origin, start.direction, grid.origin,
                       grid.cell_size, grid.resolution, start.length)
-        # A ray crosses at most 3 * resolution - 2 voxels of a cubic grid,
-        # so this loop bound never cuts a ray short.
         for _step in range(3 * grid.resolution):
             if s.active == 0:
                 return
@@ -731,14 +960,12 @@ if _warp_available:
     def _dda_fused_score_pw_kernel(
         rays: _Rays,
         grid: _Grid,
-        scores: wp.array(dtype=float),          # in place: flat score volume [res^3]
+        scores: wp.array(dtype=float),
     ):
-        """Same as _dda_fused_score_kernel, but each ray's weight is
-        patch weight × sample-point weight (used by the edge_taper design
-        constraint).
+        """Add the weight of each ray times the weight of its test point.
 
-        Kept as a separate kernel so the unweighted case does not read a
-        point weight for every ray.
+        The rest is as in `_dda_fused_score_kernel`. `point_weights` must be
+        given.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -758,19 +985,26 @@ if _warp_available:
     def _dda_fused_score_max_kernel(
         rays: _Rays,
         grid: _Grid,
-        scores: wp.array(dtype=float),          # in place: flat score volume [res^3]
-        max_values: wp.array(dtype=float),      # in place: the largest point value of the rays that cross each voxel [res^3]
-        point_values: wp.array(dtype=float),    # value per sample point [num_points]
+        scores: wp.array(dtype=float),
+        max_values: wp.array(dtype=float),
+        point_values: wp.array(dtype=float),
     ):
-        """Same as _dda_fused_score_kernel (times the point weight with
-        use_point_weights, as _dda_fused_score_pw_kernel), and every voxel
-        scored also takes the maximum of its max_values entry and the ray's
-        point value.
+        """Add the weights, and keep the largest point value per voxel.
 
-        The view mode keeps in max_values the height of the highest test
-        point whose sight line crosses each voxel.  The maximum does not
-        depend on the order the rays arrive in, but the CPU caveat of
-        atomic_add (see the note above _DDAState) holds for atomic_max too.
+        The scores are those of `_dda_fused_score_kernel`, times the weight of
+        the test point if `use_point_weights` is 1.
+
+        Parameters
+        ----------
+        scores : (resolution**3,) array of float
+            Scores, changed in place.
+        max_values : (resolution**3,) array of float
+            Changed in place to the largest value of the test points whose rays
+            cross the voxel, if that is above the value already there. Arrays of
+            several launches must be combined by their maximum, not by their
+            sum.
+        point_values : (P,) array of float
+            Value of each test point.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -795,13 +1029,16 @@ if _warp_available:
     def _dda_fused_count_kernel(
         rays: _Rays,
         grid: _Grid,
-        counts: wp.array(dtype=wp.int32),       # in place: flat count volume [res^3]
+        counts: wp.array(dtype=wp.int32),
     ):
-        """Trace one ray per thread and add 1 to the counter of every voxel
-        it visits.
+        """Count the rays that cross each voxel.
 
-        Used by the binary carving modes (time-based, tilted_plane), where
-        a voxel's count is the number of rays that cross it.
+        Parameters
+        ----------
+        rays : _Rays
+            One thread per ray. Weights are not used.
+        counts : (resolution**3,) array of int32
+            Counts, changed in place.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -819,23 +1056,35 @@ if _warp_available:
     def _dda_first_hit_access_kernel(
         rays: _Rays,
         grid: _Grid,
-        occupancy: wp.array(dtype=wp.uint8),    # occupancy grid to evaluate [res^3]
-        access: wp.array(dtype=wp.float64),     # in place: [num_points] accessible, then [num_points] blocked
+        occupancy: wp.array(dtype=wp.uint8),
+        access: wp.array(dtype=wp.float64),
         num_points: int,
     ):
-        """Trace one ray (or sky sub-ray) per thread until the first occupied
-        voxel it visits and add its weight to its point's blocked weight, or,
-        when it visits none, to its point's accessible weight.
+        """Add the weight of each ray to the open or blocked sum of its point.
 
-        Voxels count under the same front-face and skin rules as in the
-        scoring kernels, so a point's own skin does not block it.  The skin
-        rule reads *skin_occupancy*, the max volume, as scoring does: on a
-        carved grid, a facade voxel kept in front of carved mass is still
-        the point's own wall, not an obstruction.  The sums
-        are float64: a point's total is hundreds of rays, and float32 atomic
-        sums in varying order would differ by more than small carves change it.
+        A ray is followed to the first occupied voxel that can block it. If it
+        meets none, it is open.
 
-        A thread that traces nothing adds to neither sum.
+        Parameters
+        ----------
+        rays : _Rays
+            `skin_occupancy` must be the maximum volume also if `occupancy` is
+            already carved. A facade voxel that is left in front of carved mass
+            is still part of the building of the test surface, and must not
+            block it.
+        occupancy : (resolution**3,) array of uint8
+            The grid to evaluate, nonzero where occupied.
+        access : (2 * num_points,) array of float64
+            Changed in place: the open weight of each test point, then the
+            blocked weight of each.
+        num_points : int
+            Number of test points.
+
+        Notes
+        -----
+        The sums are float64. In float32, the rounding of a sum would depend
+        visibly on the order in which the threads add. A ray that is not traced
+        is added to neither sum.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -860,25 +1109,40 @@ if _warp_available:
     def _dda_min_bin_kernel(
         rays: _Rays,
         grid: _Grid,
-        bin_of_voxel: wp.array(dtype=wp.int32),  # bin per voxel [res^3]; bin_count where free
+        bin_of_voxel: wp.array(dtype=wp.int32),
         bin_count: int,
-        out: wp.array(dtype=wp.float64),         # in place: [bin_count + 1] histogram, [num_points] accessible, [cell_count] per cell
-        cell_start: int,                         # index in out of the first per-cell entry
-        cell_count: int,                         # 0 = no per-cell entries
+        out: wp.array(dtype=wp.float64),
+        cell_start: int,
+        cell_count: int,
     ):
-        """Trace one ray (or sky sub-ray) per thread to its end and add its
-        weight to the histogram entry of the smallest bin it crosses.
+        """Add the weight of each ray to the smallest bin that it crosses.
 
-        As _dda_first_hit_access_kernel, but the walk does not stop at the
-        first occupied voxel: over the voxels that count under the
-        front-face and skin rules and hold a bin below *bin_count* it keeps
-        the smallest bin, and adds the weight to ``out[smallest]``. A ray
-        that meets none adds its weight to ``out[bin_count]`` and to its
-        point's accessible weight ``out[bin_count + 1 + point]``, and, when
-        *cell_count* is above 0, to its patch's ``out[cell_start + patch]``
-        (*cell_start* is ``bin_count + 1 + num_points``). Thresholding
-        at the cutoff whose index is ``j`` keeps the voxels of bins ``<= j``,
-        so a ray is open there exactly when its smallest bin is above ``j``.
+        One pass over the rays then gives the open weight for every possible
+        cutoff of the scores, without tracing the rays again for each cutoff.
+
+        Parameters
+        ----------
+        bin_of_voxel : (resolution**3,) array of int32
+            Bin of each occupied voxel, and `bin_count` for an empty voxel.
+        bin_count : int
+            Number of bins.
+        out : array of float64
+            Changed in place. It has `bin_count` + 1 entries for the histogram,
+            whose last entry is for rays that meet no occupied voxel. Then
+            follows the weight of these open rays per test point, and then per
+            sky patch.
+        cell_start : int
+            Index in `out` of the first entry per sky patch.
+        cell_count : int
+            Number of sky patches in `out`, or 0 to leave out these entries.
+
+        Notes
+        -----
+        The bin of a voxel is the number of possible cutoffs below its value.
+        There is therefore one bin more than cutoffs. The cutoff j, counted from
+        0 and from low to high, keeps the voxels of the bins up to j. A ray is
+        then open only if its smallest bin is above j, so the open weight for
+        this cutoff is the sum of the entries above j.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -908,25 +1172,37 @@ if _warp_available:
     def _skin_follows_mass_behind_kernel(
         rays: _Rays,
         grid: _Grid,
-        values_in: wp.array(dtype=Any),        # finished counts or scores [res^3], read only
-        values_out: wp.array(dtype=Any),       # starts as a copy of values_in; raised in place
+        values_in: wp.array(dtype=Any),
+        values_out: wp.array(dtype=Any),
     ):
-        """Raise each own-skin voxel a ray visits to the value of the voxel
-        behind it.
+        """Raise the value of skin voxels to that of the mass behind them.
 
-        An occupied skin voxel (the source surface's plane passes through
-        it) whose voxel behind is occupied is the surface's own mass and is not
-        counted by the surface's rays; it should go when that mass goes.
-        Taking the maximum of its value and the value behind it does that
-        for counts (removed when non-zero) and for scores (removed when
-        above the threshold).
+        A test surface does not count its own skin, so a skin voxel would stay
+        after the mass behind it is carved. With the larger of the two values,
+        it is carved together with that mass.
 
-        The point at parameter t lies t * (n . d) in front of the plane, and
-        a voxel can be skin only if one of its points lies within twice its
-        half-extent of it.  Voxel centre distances along a ray are not
-        monotone (an oblique ray can step back toward the plane), so the
-        walk stops only once the current voxel's exit parameter puts every
-        later voxel beyond that bound.
+        Parameters
+        ----------
+        rays : _Rays
+            The rays that made the values. They must have normals and
+            `skin_occupancy`.
+        values_in : (resolution**3,) array of int32 or float32
+            Finished counts or scores.
+        values_out : (resolution**3,) array, same type
+            Must start as a copy of `values_in`. Changed in place.
+
+        Notes
+        -----
+        Only occupied skin voxels with an occupied voxel behind them are
+        changed.
+
+        A ray is followed only near the plane of the test surface. At distance t
+        it is t * dot(n, d) in front of the plane, for the normal n and the
+        direction d. No point of a skin voxel is further from the plane than
+        twice the half thickness of a voxel. The search therefore ends when the
+        ray leaves a voxel beyond that distance. It cannot end at the first
+        voxel in front of the plane, because an oblique ray can cross skin again
+        after it.
         """
         start = _ray_start(rays, wp.tid())
         if start.traced == 0:
@@ -944,6 +1220,7 @@ if _warp_available:
             dist = wp.dot(n, c - o)
             if dist > half_extent:
                 t_exit = wp.min(s.t_max_x, wp.min(s.t_max_y, s.t_max_z))
+                # The small addition covers rounding errors.
                 if t_exit * rise_per_t > 2.0 * half_extent + 1.0e-4 * grid.cell_size:
                     return
             elif dist > -half_extent:
@@ -963,8 +1240,32 @@ if _warp_available:
     @wp.func
     def _faces_touch_at(mesh_id: wp.uint64, ro: wp.vec3, rd: wp.vec3, t_hit: float, hit_face: int, hit_normal: wp.vec3,
                         tolerance: float) -> int:
-        """1 when the ray crosses, within *tolerance* of its hit at *t_hit*, another face that faces the other way: the wall two
-        touching bodies share, which the ray leaves and enters at once (or the edge of a body that it only touches)."""
+        """Return 1 if a ray crosses two opposite faces at one place, else 0.
+
+        This happens at the wall between two bodies that touch. The ray leaves
+        one body and enters the other, so it stays inside. A ray query finds
+        only one of the two faces. The result is also 1 at an edge where the ray
+        only touches a body. The ray then stays outside.
+
+        Parameters
+        ----------
+        ro, rd : wp.vec3
+            Origin and direction of the ray.
+        t_hit : float
+            Distance to the face that the query found, in metres.
+        hit_face : int
+            Number of that face.
+        hit_normal : wp.vec3
+            Normal of that face.
+        tolerance : float
+            Largest distance along the ray between the two faces, in metres.
+
+        Notes
+        -----
+        For a triangle with the corners a, b and c, the values u, v and w are
+        the barycentric coordinates of the place where the ray crosses its
+        plane. The ray passes through the triangle if none of them is negative.
+        """
         hit = ro + rd * t_hit
         reach = wp.vec3(tolerance, tolerance, tolerance)
         across = wp.dot(rd, hit_normal)
@@ -978,21 +1279,25 @@ if _warp_available:
             c = wp.mesh_eval_position(mesh_id, face, 0.0, 0.0)
             normal = wp.cross(b - a, c - a)
             slope = wp.dot(rd, normal)
+            # The other face must point the other way along the ray.
             if slope * across >= 0.0:
                 continue
             if wp.abs(wp.dot(normal, a - ro) / slope - t_hit) > tolerance:
                 continue
-            # The ray passes the triangle when it is on one side of its three edges (an edge counts)
             u = wp.dot(rd, wp.cross(a - hit, b - hit)) / slope
             v = wp.dot(rd, wp.cross(b - hit, c - hit)) / slope
             w = wp.dot(rd, wp.cross(c - hit, a - hit)) / slope
+            # A ray through an edge counts, also with a small rounding error.
             if wp.min(u, wp.min(v, w)) >= -1.0e-6:
                 return 1
         return 0
 
     @wp.func
     def _voxel_of(p: wp.vec3, grid_origin: wp.vec3, cell_size: float, resolution: int) -> int:
-        """The flat index of the voxel that holds *p*, clamped to the grid."""
+        """Return the flat index of the voxel that contains a point.
+
+        A point outside the grid gives a voxel at the border.
+        """
         x = wp.clamp(int(wp.floor((p[0] - grid_origin[0]) / cell_size)), 0, resolution - 1)
         y = wp.clamp(int(wp.floor((p[1] - grid_origin[1]) / cell_size)), 0, resolution - 1)
         z = wp.clamp(int(wp.floor((p[2] - grid_origin[2]) / cell_size)), 0, resolution - 1)
@@ -1001,40 +1306,55 @@ if _warp_available:
     @wp.kernel
     def _parity_voxelize_kernel(
         mesh_id: wp.uint64,
-        axis: int,                       # marching axis: 0 (x), 1 (y), or 2 (z)
+        axis: int,
         grid_origin: wp.vec3,
         cell_size: float,
         resolution: int,
-        start_before: wp.vec3,           # extra distance before the grid where the rays start, per axis (>= 0)
-        end_after: wp.vec3,              # extra distance after the grid where the rays end, per axis (>= 0)
-        votes: wp.array(dtype=wp.int32),    # +1 per axis whose parity sees the voxel inside
-        surface: wp.array(dtype=wp.int32),  # 1 where a ray/mesh hit falls in the voxel
+        start_before: wp.vec3,
+        end_after: wp.vec3,
+        votes: wp.array(dtype=wp.int32),
+        surface: wp.array(dtype=wp.int32),
     ):
-        """Solid voxelization by parity ray casting, one thread per grid
-        column along *axis*.
+        """Find the voxels inside a mesh, with one ray per column of the grid.
 
-        The ray starts one cell (plus *start_before*) before the grid on the
-        marching axis and runs to one cell (plus *end_after*) beyond it, so a
-        mesh reaching beyond the grid keeps a correct parity inside it; it
-        finds successive mesh crossings (at most 256).  Voxels whose centres
-        lie between an odd crossing and the next even one get one inside
-        vote, and every crossing marks the voxel that contains it as
-        surface.  Where two bodies share a wall the ray leaves one and enters
-        the other at once: two crossings, so it stays inside (_faces_touch_at).
-        Each thread owns its column and the three per-axis
-        launches run one after another, so no atomics are needed.
+        Uses the parity rule: a ray from outside a closed body is inside it
+        after an odd number of crossings with its surface, and outside after an
+        even number.
+
+        Parameters
+        ----------
+        mesh_id : wp.uint64
+            Closed mesh.
+        axis : int
+            Axis of the rays: 0 for x, 1 for y, 2 for z.
+        start_before, end_after : wp.vec3
+            How far the mesh reaches out of the grid before and after it, per
+            axis, in metres. The rays must start and end outside the mesh.
+        votes : (resolution**3,) array of int32
+            Changed in place: 1 is added if the centre of the voxel is inside.
+        surface : (resolution**3,) array of int32
+            Changed in place: 1 in the voxel where a ray meets the surface. Each
+            voxel is tested along three lines through its centre. A surface that
+            only cuts off a corner or an edge of the voxel is not found there.
+            Only valid for a mesh inside the grid, because a crossing outside
+            marks a voxel at the border.
+
+        Notes
+        -----
+        At most 256 crossings per ray are followed. The launches for the three
+        axes must run one after another. Each thread then has its own column,
+        and needs no atomic operations.
         """
         tid = wp.tid()
-        i = tid // resolution   # index along axis (axis+1) % 3
-        j = tid % resolution    # index along axis (axis+2) % 3
+        i = tid // resolution
+        j = tid % resolution
 
         res_sq = resolution * resolution
         ci = (float(i) + 0.5) * cell_size
         cj = (float(j) + 0.5) * cell_size
 
-        # Ray origin (just below the grid on the marching axis) and the
-        # flat-index mapping coords[axis]=k, coords[(axis+1)%3]=i,
-        # coords[(axis+2)%3]=j with flat = x*res^2 + y*res + z.
+        # Voxel k along the ray has the flat index base + k * stride. i and j
+        # count along the next two axes, in the circular order x, y, z.
         if axis == 0:
             ro = wp.vec3(grid_origin[0] - cell_size - start_before[0], grid_origin[1] + ci, grid_origin[2] + cj)
             rd = wp.vec3(1.0, 0.0, 0.0)
@@ -1055,8 +1375,8 @@ if _warp_available:
         eps = 1.0e-4 * cell_size
 
         t_off = float(0.0)
-        inside = int(0)  # parity state: 1 while between an odd/even crossing pair
-        entry_pos = float(0.0)  # axis-coordinate of the entry crossing
+        inside = int(0)
+        entry_pos = float(0.0)
         origin_a = grid_origin[axis]
 
         for _hit in range(256):
@@ -1066,24 +1386,23 @@ if _warp_available:
             if not q.result:
                 break
             t_hit = t_off + q.t
-            # The fixed eps is absorbed by float32 rounding once t_hit
-            # exceeds ~2000 cells (eps < 0.5 ULP), which would restart the
-            # query at the exact hit point and freeze the traversal on one
-            # triangle.  Scale the advance with t_hit (1e-6 ~ 8 ULPs) so it
-            # always moves past the hit.
+            # The next query starts a little behind the crossing. A fixed
+            # distance would be lost in float32 beyond about 2000 voxels, and
+            # the query would find the same crossing again. The distance
+            # therefore grows with t_hit. At any t_hit, 1e-6 of it is at least 8
+            # times the spacing of float32 numbers there.
             eps_t = wp.max(eps, t_hit * 1.0e-6)
 
             if _faces_touch_at(mesh_id, ro, rd, t_hit, q.face, q.normal, eps_t) == 1:
-                if inside == 1:         # solid on both sides
+                if inside == 1:
                     surface[_voxel_of(ro + rd * (t_hit - eps_t), grid_origin, cell_size, resolution)] = 1
                     surface[_voxel_of(ro + rd * (t_hit + eps_t), grid_origin, cell_size, resolution)] = 1
                 t_off = t_hit + eps_t
                 continue
 
-            # Mark the surface voxel on the SOLID side of the crossing:
-            # nudge the hit point forward when entering, backward when
-            # exiting.  Without the nudge, a surface lying exactly on a
-            # voxel boundary would be assigned to the outside voxel.
+            # Mark the voxel on the inner side of the surface. If the surface
+            # lies exactly between two voxels, the outer one could be marked
+            # otherwise.
             if inside == 0:
                 p = ro + rd * (t_hit + eps_t)
             else:
@@ -1092,8 +1411,7 @@ if _warp_available:
 
             pos = ro[axis] + t_hit
             if inside == 1:
-                # Vote for voxels with centers in (entry_pos, pos):
-                # center_k = origin_a + (k + 0.5) * cell_size
+                # The centre of voxel k is at origin_a + (k + 0.5) * cell_size.
                 k0 = int(wp.ceil((entry_pos - origin_a) / cell_size - 0.5))
                 k1 = int(wp.floor((pos - origin_a) / cell_size - 0.5))
                 if k0 < 0: k0 = 0
@@ -1112,13 +1430,25 @@ if _warp_available:
         grid_origin: wp.vec3,
         cell_size: float,
         resolution: int,
-        start_z: float,                       # above the terrain's top
-        max_t: float,                         # how far down the rays run
-        heights: wp.array(dtype=wp.float32),  # out: ground z per column (x * res + y), NaN where none
+        start_z: float,
+        max_t: float,
+        heights: wp.array(dtype=wp.float32),
     ):
-        """Ground height per grid column: one downward ray along the column's
-        vertical centre line from above the terrain; its first hit is the
-        highest crossing of the terrain with that line."""
+        """Find the height of the terrain in each column of the grid.
+
+        One ray per column goes down along the vertical line through its centre.
+        The first crossing is the highest one.
+
+        Parameters
+        ----------
+        mesh_id : wp.uint64
+            Terrain. The mesh can be open.
+        start_z : float
+            Height at which the rays start. It must be above the terrain.
+        heights : (resolution**2,) array of float32
+            Result. Column (x, y) is at x * resolution + y. NaN if the ray does
+            not meet the terrain.
+        """
         tid = wp.tid()
         i = tid // resolution
         j = tid % resolution
@@ -1133,12 +1463,24 @@ if _warp_available:
     @wp.kernel
     def _surface_below_kernel(
         mesh_id: wp.uint64,
-        starts: wp.array(dtype=wp.vec3),      # above the surface's top
-        max_t: float,                         # how far down the rays run
-        heights: wp.array(dtype=wp.float32),  # out: z of the first hit under each start, NaN where none
-        faces: wp.array(dtype=wp.int32),      # out: the triangle hit, -1 where none
+        starts: wp.array(dtype=wp.vec3),
+        max_t: float,
+        heights: wp.array(dtype=wp.float32),
+        faces: wp.array(dtype=wp.int32),
     ):
-        """The highest point of the surface under each start: the first hit of a downward ray."""
+        """Find the highest point of a surface below each start.
+
+        Parameters
+        ----------
+        mesh_id : wp.uint64
+            Surface.
+        starts : (N,) array of vec3
+            Starts of the downward rays. They must be above the surface.
+        heights : (N,) array of float32
+            Result: height of the first crossing, or NaN if there is none.
+        faces : (N,) array of int32
+            Result: number of the triangle there, or -1.
+        """
         tid = wp.tid()
         start = starts[tid]
         q = wp.mesh_query_ray(mesh_id, start, wp.vec3(0.0, 0.0, -1.0), max_t)
@@ -1152,9 +1494,11 @@ if _warp_available:
     @wp.func
     def _mesh_blocks_ray(mesh_id: wp.uint64, o: wp.vec3, d: wp.vec3,
                          min_hit: float, max_t: float) -> wp.uint8:
-        """1 if the ray from *o* along *d* hits the mesh between *min_hit*
-        and *max_t*, else 0.  Hits closer than *min_hit* are skipped by
-        querying again from just beyond them."""
+        """Return 1 if a ray hits a mesh between `min_hit` and `max_t`, else 0.
+
+        At most 15 hits closer than `min_hit` are passed over. With more of
+        them, the result is 0.
+        """
         t_off = float(0.0)
         for _skip in range(16):
             if t_off >= max_t:
@@ -1165,30 +1509,45 @@ if _warp_available:
             t_hit = t_off + q.t
             if t_hit >= min_hit:
                 return wp.uint8(1)
+            # The distance grows with t_hit, so that float32 does not lose it.
             t_off = t_hit + wp.max(1.0e-5, t_hit * 1.0e-6)
         return wp.uint8(0)
 
     @wp.kernel
     def _mesh_any_hit_kernel(
-        mesh_id: wp.uint64,                       # BVH of the context and terrain
-        origins: wp.array(dtype=wp.vec3),         # (R,) ray origins (the test points)
-        directions: wp.array(dtype=wp.vec3),      # (R,) unit ray directions
-        point_ids: wp.array(dtype=int),           # (R,) test point of each ray
-        normals: wp.array(dtype=wp.vec3),         # (P,) outward unit normal of each test point
-        origin_offset: float,                     # origin moved this far along the normal (m)
-        min_hit: float,                           # hits closer than this to the origin are ignored (m)
-        max_t: float,                             # ray length (m)
-        use_ray_lengths: int,                     # 1 = ray i ends at ray_lengths[i] instead of max_t
-        ray_lengths: wp.array(dtype=float),       # (R,) length per ray, m (placeholder if use_ray_lengths == 0)
-        blocked: wp.array(dtype=wp.uint8),        # out: 1 where the ray hits the mesh
+        mesh_id: wp.uint64,
+        origins: wp.array(dtype=wp.vec3),
+        directions: wp.array(dtype=wp.vec3),
+        point_ids: wp.array(dtype=int),
+        normals: wp.array(dtype=wp.vec3),
+        origin_offset: float,
+        min_hit: float,
+        max_t: float,
+        use_ray_lengths: int,
+        ray_lengths: wp.array(dtype=float),
+        blocked: wp.array(dtype=wp.uint8),
     ):
-        """Whether each ray hits the mesh within *max_t*, one thread per ray.
+        """Find which rays hit a mesh, one thread each.
 
-        The ray starts *origin_offset* off its test surface along the
-        surface normal, and hits closer than *min_hit* are ignored, so a
-        test surface lying on a context face is not blocked by that face.
-        With use_ray_lengths, ray i is tested within ray_lengths[i] of its
-        moved start instead of *max_t*.
+        Parameters
+        ----------
+        mesh_id : wp.uint64
+            Context and terrain.
+        origins : (R,) array of vec3
+            Test point of each ray.
+        point_ids : (R,) array of int
+            Number of that test point.
+        normals : (P,) array of vec3
+            Unit normal of each test point, pointing outwards.
+        min_hit : float
+            With `origin_offset`, it keeps a test surface that lies on a face of
+            the context from being blocked by that face.
+        use_ray_lengths : int
+            1 if each ray has its own length instead of `max_t`.
+        ray_lengths : (R,) array of float
+            Length of each ray in metres, from its start after `origin_offset`.
+        blocked : (R,) array of uint8
+            Result, 1 if the ray hits the mesh.
         """
         i = wp.tid()
         o = origins[i] + normals[point_ids[i]] * origin_offset
@@ -1199,49 +1558,74 @@ if _warp_available:
 
     @wp.kernel
     def _mesh_any_hit_sky_kernel(
-        mesh_id: wp.uint64,                       # BVH of the context and terrain (unused when use_mesh is 0)
-        use_mesh: int,                            # 1 = the mesh blocks sub-rays
-        use_ground: int,                          # 1 = the ground rule of the view regions
-        ground_reach: wp.array(dtype=float),      # per patch: its region's "starts at" distance, 0 none (placeholder otherwise)
-        ground_level: wp.array(dtype=float),      # per patch: its region's level, local z (placeholder otherwise)
-        use_obstacles: int,                       # 1 = the band obstacles block sub-rays
-        obstacle_cells: wp.array(dtype=wp.uint8),  # the table of the obstacles (placeholder otherwise)
-        north_rad: float,                         # model north, clockwise from +Y (the north_deg setting), radians
-        origins: wp.array(dtype=wp.vec3),         # (R,) ray origins (the test points)
-        patch_ids: wp.array(dtype=int),           # (R,) sky patch of each ray
-        point_ids: wp.array(dtype=int),           # (R,) test point of each ray
-        normals: wp.array(dtype=wp.vec3),         # (P,) outward unit normal of each test point
-        sub_side: int,                            # sub-rays per ray = sub_side**2 (> 0)
-        patch_cells: wp.array(dtype=wp.vec4),     # extent of each patch
-        patch_weights: wp.array(dtype=float),     # weight per patch
-        use_point_weights: int,                   # 1 = multiply by point_weights (edge_taper)
-        point_weights: wp.array(dtype=float),     # weight per test point (placeholder otherwise)
-        incidence: int,                           # 1 = weight times cos θ to the test point's normal
+        mesh_id: wp.uint64,
+        use_mesh: int,
+        use_ground: int,
+        ground_reach: wp.array(dtype=float),
+        ground_level: wp.array(dtype=float),
+        use_obstacles: int,
+        obstacle_cells: wp.array(dtype=wp.uint8),
+        north_rad: float,
+        origins: wp.array(dtype=wp.vec3),
+        patch_ids: wp.array(dtype=int),
+        point_ids: wp.array(dtype=int),
+        normals: wp.array(dtype=wp.vec3),
+        sub_side: int,
+        patch_cells: wp.array(dtype=wp.vec4),
+        patch_weights: wp.array(dtype=float),
+        use_point_weights: int,
+        point_weights: wp.array(dtype=float),
+        incidence: int,
         origin_offset: float,
         min_hit: float,
         max_t: float,
-        status: wp.array(dtype=wp.uint8),         # out per sub-ray: 0 free, 1 blocked, 2 faces away
-        rays_of_point: wp.array(dtype=wp.int32),          # (P,) sub-rays the point faces
-        blocked_of_point: wp.array(dtype=wp.int32),       # (P,) of them blocked, obstacles included
-        weight_of_point: wp.array(dtype=wp.float64),      # (P,) their weight
-        blocked_weight_of_point: wp.array(dtype=wp.float64),  # (P,) weight of the blocked ones, obstacles included
-        obstacle_of_point: wp.array(dtype=wp.int32),      # (P,) of them behind an obstacle
-        obstacle_weight_of_point: wp.array(dtype=wp.float64),  # (P,) weight of those behind an obstacle
+        status: wp.array(dtype=wp.uint8),
+        rays_of_point: wp.array(dtype=wp.int32),
+        blocked_of_point: wp.array(dtype=wp.int32),
+        weight_of_point: wp.array(dtype=wp.float64),
+        blocked_weight_of_point: wp.array(dtype=wp.float64),
+        obstacle_of_point: wp.array(dtype=wp.int32),
+        obstacle_weight_of_point: wp.array(dtype=wp.float64),
     ):
-        """_mesh_any_hit_kernel for the sky sub-rays, one thread per sub-ray
-        (see the note above _lowbias32), adding up per test point what the
-        obstacles and the mesh block.
+        """Find which sub-rays to the sky are blocked, and add up their weights.
 
-        With the obstacles, a sub-ray whose direction lies behind one is
-        blocked before the ground rule and the mesh are tried.
+        A sub-ray can be blocked by a far obstacle, by land or by the mesh. They
+        are tried in this order. The rays, weights and flags are as in `_Rays`.
 
-        With the ground rule, a sub-ray that goes down and reaches its
-        region's level closer than the region's "starts at" distance (in
-        plan) lands on land and is blocked; from at or below the level every
-        sub-ray that goes down is blocked."""
+        Parameters
+        ----------
+        use_mesh, use_ground, use_obstacles : int
+            1 to test the mesh, the land and the far obstacles.
+        ground_reach : (V,) array of float
+            Horizontal distance in metres within which a patch sees land. 0 if
+            there is no such distance.
+        ground_level : (V,) array of float
+            Height of that land, in the frame of `origins`.
+        obstacle_cells, north_rad
+            As `cells` and `north_rad` in `_behind_obstacle`.
+        sub_side : int
+            Each ray is split into `sub_side` squared sub-rays. Must be above 0.
+        status : (R * sub_side**2,) array of uint8
+            Result: 0 if the sub-ray is free, 1 if it is blocked, 2 if the test
+            surface does not face it. The order is that of `skip` in `_Rays`.
+        rays_of_point, weight_of_point : (P,) arrays of int32 and float64
+            Changed in place: number and weight of the sub-rays that the surface
+            faces.
+        blocked_of_point, blocked_weight_of_point : (P,) arrays, same types
+            The blocked ones among them.
+        obstacle_of_point, obstacle_weight_of_point : (P,) arrays, same types
+            Those blocked by a far obstacle. The blocked ones include them.
+
+        Notes
+        -----
+        A sub-ray that points down reaches the height of the land after the
+        horizontal distance `drop` / tan(angle below the horizon). It is blocked
+        by land if this is less than `ground_reach`. If it starts at or below
+        that height, it is always blocked.
+        """
         tid = wp.tid()
         sub = sub_side * sub_side
-        k = tid // origins.shape[0]   # sub-ray k of ray r, as in _ray_start
+        k = tid // origins.shape[0]
         r = tid - k * origins.shape[0]
         pt = point_ids[r]
         pid = patch_ids[r]
@@ -1254,7 +1638,7 @@ if _warp_available:
         if use_point_weights == 1:
             w = w * point_weights[pt]
         if incidence == 1:
-            w = w * wp.max(wp.dot(n, d), 0.0)  # cos θ: the share of the patch's radiation the surface receives
+            w = w * wp.max(wp.dot(n, d), 0.0)
         o = origins[r] + n * origin_offset
         hit = wp.uint8(0)
         behind = 0
@@ -1283,11 +1667,21 @@ if _warp_available:
     @wp.kernel
     def _near_mesh_kernel(
         mesh_id: wp.uint64,
-        points: wp.array(dtype=wp.vec3),     # (N,) query points
+        points: wp.array(dtype=wp.vec3),
         max_distance: float,
-        near: wp.array(dtype=wp.uint8),      # out: 1 where the mesh lies within max_distance of the point
+        near: wp.array(dtype=wp.uint8),
     ):
-        """Whether the mesh surface passes within *max_distance* of each point."""
+        """Find which points are close to the surface of a mesh.
+
+        Parameters
+        ----------
+        points : (N,) array of vec3
+            Points to test.
+        max_distance : float
+            Largest distance in metres.
+        near : (N,) array of uint8
+            Result, 1 if the surface is within that distance.
+        """
         i = wp.tid()
         q = wp.mesh_query_point_no_sign(mesh_id, points[i], max_distance)
         if q.result:
@@ -1295,22 +1689,23 @@ if _warp_available:
         else:
             near[i] = wp.uint8(0)
 
-    # ===================================================================
-    # Sun and sky check: visible weight per test point past a mesh
-    # ===================================================================
-    # A tolerated start inside a solid must leave it within this many
-    # surface tolerances along the ray: a low ray from a point under a
-    # voxel overhang that runs through the whole building is blocked.  A
-    # facade inside a skin of depth delta then loses the rays with
-    # cos(incidence) < delta / (10 * tolerance), at most about 1 % of its
-    # cosine-weighted sky.
+    # A ray that starts a little inside a solid must leave it within this many
+    # tolerances (see `_check_start`). Without the limit, a low ray from below
+    # an overhang could run through the whole building and still count as open.
+    # In a skin of depth s, the limit blocks the rays with cos θ < s / (10 *
+    # tolerance). These are at most 1 % of a uniform sky, weighted by cos θ.
     CHECK_START_REACH = wp.constant(10.0)
 
     @wp.func
     def _check_next_event(mesh_id: wp.uint64, o: wp.vec3, d: wp.vec3, t_from: float, max_t: float):
-        """The next face a ray from *o* along *d* crosses beyond *t_from*:
-        its distance and 1.0 when the ray leaves the solid there (the back
-        of the face) or 0.0 when it enters; distance -1 when none."""
+        """Find the next crossing of a ray with a mesh.
+
+        Returns
+        -------
+        wp.vec2
+            Distance of the crossing, or -1 if there is none. Then 1 if the ray
+            leaves the solid there, or 0 if it enters.
+        """
         if t_from < max_t:
             q = wp.mesh_query_ray(mesh_id, o + d * t_from, d, max_t - t_from)
             if q.result:
@@ -1322,17 +1717,21 @@ if _warp_available:
 
     @wp.func
     def _check_step(t: float, min_hit: float):
-        """A distance just past *t*: the advance grows with *t*, as in the
-        voxelizer, so it stays above float32 rounding far from the origin."""
+        """Return a distance a little beyond `t`, for the next search.
+
+        The step grows with `t`, so that float32 does not lose it.
+        """
         return t + wp.max(min_hit, t * 1.0e-6)
 
     @wp.func
     def _check_near_surface(mesh_id: wp.uint64, o: wp.vec3, n: wp.vec3, tolerance: float):
-        """1 when *o* lies within *tolerance* of the mesh's surface, at a
-        face that faces the same side as the test normal *n*: the test
-        surface then runs along the mesh's surface (a facade in the skin of
-        its envelope), rather than looking into the solid (ground under a
-        building)."""
+        """Return 1 if a test surface runs along the surface of a mesh, else 0.
+
+        The start of the rays must be within `tolerance` of the mesh, at a face
+        that points to the same side as the normal. This is so for a facade that
+        lies in the skin of its own building. It is not so for ground below a
+        building, which looks into the solid.
+        """
         q = wp.mesh_query_point_no_sign(mesh_id, o, tolerance)
         near = int(0)
         if q.result:
@@ -1344,36 +1743,60 @@ if _warp_available:
     @wp.func
     def _check_start(mesh_id: wp.uint64, o: wp.vec3, d: wp.vec3, c: float, max_t: float,
                      min_hit: float, tolerance: float, near_surface: int):
-        """Whether a ray starts inside the solid of a mesh, and the next
-        event after the start: (inside, distance, leaving).
+        """Find out whether a ray starts inside a solid.
 
-        Crossings within *min_hit* of the origin are ignored.  A start
-        inside counts as outside when the origin is within *tolerance* of
-        the mesh's surface at a face turned the test surface's way
-        (*near_surface*, :func:`_check_near_surface`) and the ray leaves the solid at
-        a height above the test surface's plane (``t * c``) of at most
-        *tolerance*, within ``CHECK_START_REACH * tolerance`` along the
-        ray: the test point is then in the skin of a mesh that lies a
-        little outside its test surface, and that exit is consumed.  A
-        point deeper inside is blocked."""
+        A voxel mesh or a smoothed mesh can lie a little outside the test
+        surface that it belongs to. A ray from the surface then starts inside
+        its own building. Such a start counts as outside if the ray leaves the
+        solid soon.
+
+        Parameters
+        ----------
+        c : float
+            Cosine of the angle between the ray and the normal of the test
+            surface.
+        tolerance : float
+            How far the mesh can lie outside the test surface, in metres.
+        near_surface : int
+            Result of `_check_near_surface`. With 0, a start inside always
+            counts as inside.
+
+        Returns
+        -------
+        wp.vec3
+            1 if the ray starts inside, else 0. Then the next crossing, as from
+            `_check_next_event`.
+
+        Notes
+        -----
+        At distance t, the ray is t * c above the plane of the test surface. A
+        start inside counts as outside if the ray leaves the solid at a height
+        of at most `tolerance`, and within `CHECK_START_REACH` times `tolerance`
+        along the ray. That crossing is then passed over.
+        """
         e = _check_next_event(mesh_id, o, d, 0.0, max_t)
         for _skip in range(8):
             if e[0] < 0.0 or e[0] > min_hit:
                 break
             e = _check_next_event(mesh_id, o, d, _check_step(e[0], min_hit), max_t)
         inside = int(0)
+        # If the first crossing leads out, the ray started inside.
         if e[0] >= 0.0 and e[1] > 0.5:
             if near_surface == 1 and e[0] * c <= tolerance and e[0] <= CHECK_START_REACH * tolerance:
                 e = _check_next_event(mesh_id, o, d, _check_step(e[0], min_hit), max_t)
             else:
-                inside = 1      # the exit stays the next event
+                inside = 1
         return wp.vec3(float(inside), e[0], e[1])
 
     @wp.func
     def _check_solid_blocks(mesh_id: wp.uint64, o: wp.vec3, d: wp.vec3, c: float, max_t: float,
                             min_hit: float, tolerance: float, near_surface: int):
-        """1 when a solid blocks the ray on its own: the ray starts inside it
-        (:func:`_check_start`) or crosses a face of it later."""
+        """Return 1 if a solid blocks a ray.
+
+        This is so if the ray starts inside the solid, as judged by
+        `_check_start`, or meets it later. The parameters are those of
+        `_check_start`.
+        """
         s = _check_start(mesh_id, o, d, c, max_t, min_hit, tolerance, near_surface)
         blocks = int(0)
         if s[0] > 0.5 or s[1] >= 0.0:
@@ -1382,56 +1805,89 @@ if _warp_available:
 
     @wp.kernel
     def mesh_visible_weight_kernel(
-        mesh_id: wp.uint64,                  # BVH of the mesh that blocks
-        has_mesh: int,                       # 0: no mesh
-        mesh_tolerance: float,               # the mesh's surface tolerance (m), see _check_start
-        clip_id: wp.uint64,                  # BVH of a solid the blocking mesh counts inside of only
-        has_clip: int,                       # 0: no clip solid
+        mesh_id: wp.uint64,
+        has_mesh: int,
+        mesh_tolerance: float,
+        clip_id: wp.uint64,
+        has_clip: int,
         clip_tolerance: float,
-        blocking_id: wp.uint64,              # BVH of meshes that block on their own (context, terrain)
-        has_blocking: int,                   # 0: none
+        blocking_id: wp.uint64,
+        has_blocking: int,
         blocking_tolerance: float,
-        use_obstacles: int,                  # 1: a direction behind a band obstacle adds nothing
-        obstacle_cells: wp.array(dtype=wp.uint8),  # the band obstacles' direction table (see _behind_obstacle)
-        north_rad: float,                    # model north, clockwise from +Y (the north_deg setting), rad
-        points: wp.array(dtype=wp.vec3),     # (P,) test points
-        normals: wp.array(dtype=wp.vec3),    # (P,) outward unit normals
-        directions: wp.array(dtype=wp.vec3),  # (D,) unit vectors toward the sun or sky
-        values: wp.array(dtype=float),       # (D,) value each direction carries
-        use_cosine: int,                     # 1: a direction counts value * cos(incidence)
-        sub_side: int,                       # > 1: direction k is a sky sub-ray slot (see below); else directions[k]
-        patch_cells: wp.array(dtype=wp.vec4),  # extent of each sky patch (sub_side > 1)
-        patch_ids: wp.array(dtype=int),      # (D,) sky patch of each direction (sub_side > 1)
-        d_start: int,                        # this launch's directions: [d_start, d_end)
+        use_obstacles: int,
+        obstacle_cells: wp.array(dtype=wp.uint8),
+        north_rad: float,
+        points: wp.array(dtype=wp.vec3),
+        normals: wp.array(dtype=wp.vec3),
+        directions: wp.array(dtype=wp.vec3),
+        values: wp.array(dtype=float),
+        use_cosine: int,
+        sub_side: int,
+        patch_cells: wp.array(dtype=wp.vec4),
+        patch_ids: wp.array(dtype=int),
+        d_start: int,
         d_end: int,
-        origin_offset: float,                # origin moved this far along the normal (m)
-        eye_height: float,                   # > 0: a point is seen from this far straight above it, all around (m)
-        min_hit: float,                      # crossings closer than this to the origin are ignored (m)
-        max_t: float,                        # ray length (m)
-        out: wp.array(dtype=wp.float64),     # (P,) visible weight, accumulated across launches
+        origin_offset: float,
+        eye_height: float,
+        min_hit: float,
+        max_t: float,
+        out: wp.array(dtype=wp.float64),
     ):
-        """Add the value of every direction in [d_start, d_end) that a test
-        point faces and sees past the mesh and the blocking meshes.
+        """Add up the values of the directions that each test point can see.
 
-        One thread per test point.  With sub_side > 1, direction k is
-        sub-ray k % sub_side**2 of patch patch_ids[k], drawn for test point
-        i as the carving draws it (_sky_sub_ray_direction, see the note
-        above _lowbias32).  A ray is blocked where it is inside the
-        mesh's solid and, with a clip solid, inside the clip solid too: the
-        mesh then counts only where it overlaps the clip (a carved
-        envelope that bulges past the maximum volume blocks nothing outside
-        it).  The blocking meshes block wherever the ray meets them.  A
-        direction behind a band obstacle (a mountain or far tower drawn as
-        directions) adds nothing, whatever the meshes do; for a sky sub-ray
-        it is the jittered sub-ray that is looked up.  Inside
-        and outside follow the faces' orientation (closed meshes with
-        outward normals); a start inside is judged by :func:`_check_start`,
-        with each mesh's own tolerance.
+        A direction is a position of the sun or a part of the sky. It is seen if
+        the test surface faces it and nothing blocks the ray.
 
-        With eye_height above 0, a point is a person standing there: its
-        rays start at that height and go every
-        way, behind the surface too, and a start inside a solid is blocked
-        whatever its tolerance.
+        Parameters
+        ----------
+        mesh_id, has_mesh, mesh_tolerance
+            Closed mesh that blocks, 0 if there is none, and its tolerance as in
+            `_check_start`. Its faces must point outwards, because their
+            direction tells whether a ray enters or leaves.
+        clip_id, has_clip, clip_tolerance
+            The same for a closed mesh that limits the first one. The first one
+            then blocks only where it is inside this one.
+        blocking_id, has_blocking, blocking_tolerance
+            The same for context and terrain, which block everywhere
+            and can be open.
+        use_obstacles : int
+            1 to test the far obstacles.
+        obstacle_cells, north_rad
+            As `cells` and `north_rad` in `_behind_obstacle`.
+        points, normals : (P,) arrays of vec3
+            Test points and their unit normals, pointing outwards.
+        directions : array of vec3
+            Unit vectors to the sun or the sky. If `sub_side` is above 1 they
+            have no effect, but the array must still have all its entries.
+        values : array of float
+            Value of each direction.
+        use_cosine : int
+            1 to multiply each value by the cosine of the angle of incidence.
+        sub_side : int
+            Above 1, direction k is sub-ray k % `sub_side`**2 of the patch
+            `patch_ids`[k], as in `_sky_sub_ray_direction`. The number of a test
+            point is its place in `points`. The rays are those of the carving
+            only if the points are the same and in the same order.
+        patch_cells : (V,) array of vec4
+            Extent of each patch.
+        patch_ids : array of int
+            Sky patch of each direction.
+        d_start, d_end : int
+            First direction of this launch, and the one after its last.
+        eye_height : float
+            Above 0, a person stands on the test point. The rays start this far
+            above it, in metres, and go in every direction. A start inside a
+            solid is then always blocked, and the cosine is 1.
+        out : (P,) array of float64
+            Changed in place: the sum of each test point.
+
+        Notes
+        -----
+        The function follows a ray from crossing to crossing, and keeps in
+        memory whether it is inside the mesh and inside the limiting mesh. The
+        ray is blocked as soon as it is inside both. If this has not happened
+        after 127 crossings of the two meshes together, the mesh counts as not
+        blocking.
         """
         i = wp.tid()
         n = normals[i]
@@ -1469,8 +1925,8 @@ if _warp_available:
                 sm = _check_start(mesh_id, o, d, c, max_t, min_hit, mesh_tolerance, near_mesh)
                 in_mesh = int(sm[0])
                 em = wp.vec2(sm[1], sm[2])
-                # The clip solid is read only once the ray is inside the
-                # mesh: a ray that never enters it costs no clip queries.
+                # The limiting mesh is searched only when the ray is inside the
+                # mesh.
                 clip_ready = 1 - has_clip
                 in_clip = int(1)
                 ec = wp.vec2(-1.0, 0.0)
@@ -1483,7 +1939,8 @@ if _warp_available:
                         in_clip = int(sc[0])
                         ec = wp.vec2(sc[1], sc[2])
                         clip_ready = 1
-                        for _catch_up in range(64):     # the clip's crossings up to here
+                        # Pass over its crossings up to the current place.
+                        for _catch_up in range(64):
                             if ec[0] < 0.0 or ec[0] > t_now:
                                 break
                             in_clip = 1 - int(ec[1])
@@ -1497,7 +1954,7 @@ if _warp_available:
                     if refresh_clip == 1:
                         ec = _check_next_event(clip_id, o, d, _check_step(ec[0], min_hit), max_t)
                         refresh_clip = 0
-                    # Take the nearer of the next crossings; none left: visible.
+                    # Go to the nearer of the two next crossings.
                     clip_next = clip_ready == 1 and has_clip != 0 and ec[0] >= 0.0
                     if em[0] >= 0.0 and (not clip_next or em[0] <= ec[0]):
                         t_now = em[0]
@@ -1522,15 +1979,47 @@ if _warp_available:
 
     @wp.kernel
     def points_inside_mesh_kernel(
-        mesh_id: wp.uint64,                  # a wp.Mesh built with support_winding_number=True
-        points: wp.array(dtype=wp.vec3),     # (N,) query points
+        mesh_id: wp.uint64,
+        points: wp.array(dtype=wp.vec3),
         max_distance: float,
-        inside: wp.array(dtype=wp.uint8),    # out: 1 where the point lies inside the mesh's solid
+        inside: wp.array(dtype=wp.uint8),
     ):
-        """Whether each point lies inside a mesh's solid, by the generalised winding number (above one half inside).  A probe
-        ray would meet the faces where two bodies touch (the floors of a massing, stacked on each other, or its bays side by
-        side) at the same distance and take either; the winding number counts every face, so touching bodies each count
-        once, and small gaps in a mesh that is not quite closed are bridged."""
+        """Find which points are inside the solid of a mesh.
+
+        Uses the generalised winding number of Jacobson et al. (2013), which
+        also works for bodies that touch and for a mesh with small gaps.
+
+        Parameters
+        ----------
+        mesh_id : wp.uint64
+            Mesh built with `support_winding_number=True`. Without it, Warp uses
+            another method and gives no warning.
+        points : (N,) array of vec3
+            Points to test.
+        max_distance : float
+            Must be larger than the distance from any point to the mesh. A point
+            further away counts as outside.
+        inside : (N,) array of uint8
+            Result, 1 if the point is inside.
+
+        Notes
+        -----
+        The winding number of a point is the solid angle of the whole surface
+        seen from it, divided by 4 pi. Faces seen from their back count as
+        positive, and faces seen from their front as negative. For a closed body
+        it is 1 inside and 0 outside. A gap changes it only a little, so a value
+        above 0.5 counts as inside. Warp computes an approximation of it.
+
+        A test with a ray would be uncertain for the stacked floors of a
+        building. The ray meets the top of one floor and the bottom of the next
+        at the same distance, and finds only one of them.
+
+        References
+        ----------
+        Jacobson, A., Kavan, L. and Sorkine-Hornung, O. (2013). Robust
+        inside-outside segmentation using generalized winding numbers. ACM
+        Transactions on Graphics 32(4), 1-12. doi:10.1145/2461912.2461916
+        """
         i = wp.tid()
         q = wp.mesh_query_point_sign_winding_number(mesh_id, points[i], max_distance)
         if q.result and q.sign < 0.0:
