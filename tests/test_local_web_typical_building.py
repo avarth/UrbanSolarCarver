@@ -706,11 +706,18 @@ def test_a_building_stored_before_the_window_opening_calculates_with_its_default
     assert typical_building.reply(store, name).state == "current"
 
 
-KEY_BEFORE_THE_SITE = "4e26011b9ddf9cf0846127ceb894eedbfcc7b7dd34a8735678af31519d69d3cd"    # weights_key(DEFAULT, BUNDLED_EPW) before it took a site
+# weights_key(DEFAULT, BUNDLED_EPW) while the calculation stopped on 31 December, without the heat that January gets
+KEY_OF_THE_FIRST_REVISION = "4e26011b9ddf9cf0846127ceb894eedbfcc7b7dd34a8735678af31519d69d3cd"
+KEY_NOW = "74d370282e0991d0f4f72b9516688898cfb96f765a86fc2cda453c66431f9d61"
 
 
-def test_the_key_is_unchanged_without_a_site():
-    assert typical_building.weights_key(DEFAULT, BUNDLED_EPW) == KEY_BEFORE_THE_SITE
+def test_weights_calculated_before_the_december_fix_are_out_of_date():
+    assert typical_building.weights_key(DEFAULT, BUNDLED_EPW) != KEY_OF_THE_FIRST_REVISION
+
+
+def test_the_key_stays_the_same_until_the_calculation_changes():
+    """Another key makes every project calculate its weights again. It changes only with WEIGHTS_REVISION."""
+    assert typical_building.weights_key(DEFAULT, BUNDLED_EPW) == KEY_NOW
 
 
 def test_the_key_changes_with_the_site():
