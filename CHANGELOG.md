@@ -256,6 +256,9 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Start screen: project folders with a name that is not allowed are named.** A project folder renamed outside the app to a
+  name such as "Plot, version 2.1" was left out of the list without a word. A line under the projects folder now names it
+  and says which names are allowed.
 - **3D view: meshes from DXF files show.** A DXF given as maximum volume, test surfaces, context or terrain was used by the
   analysis, but its box said that the 3D view could not show it. It is now drawn, in metres, so surfaces can also be
   picked on a DXF context.

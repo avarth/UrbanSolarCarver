@@ -683,7 +683,7 @@ def test_the_projects_folder_is_reported_with_its_source(projects_folder, source
     client, _ = build_client(projects_folder, projects_folder_source=source)
     reply = client.get("/api/projects-folder")
     assert reply.status_code == 200
-    assert reply.json() == {"path": str(projects_folder), "source": source, "can_change": can_change}
+    assert reply.json() == {"path": str(projects_folder), "source": source, "can_change": can_change, "folders_not_listed": []}
 
 
 def test_the_projects_folder_cannot_be_changed_during_a_run(client_with_blocking_run):
@@ -704,7 +704,7 @@ def test_choosing_a_folder_switches_the_projects_and_remembers_the_folder(projec
     assert reply.json() == {"status": "changed", "path": str(new_folder), "problem": None}
     assert picker.initial_folders == [folder_picker.user_folder()]
     assert [project["name"] for project in client.get("/api/projects").json()] == ["in-new"]
-    assert client.get("/api/projects-folder").json() == {"path": str(new_folder), "source": "preference", "can_change": True}
+    assert client.get("/api/projects-folder").json() == {"path": str(new_folder), "source": "preference", "can_change": True, "folders_not_listed": []}
     assert user_preferences.read_projects_folder_preference() == new_folder
     assert (projects_folder / "old").is_dir()       # existing projects are not moved
 
@@ -838,7 +838,7 @@ def test_an_unknown_projects_folder_source_fails_at_startup(projects_folder):
 def test_a_folder_given_on_the_command_line_can_be_changed_too(projects_folder, tmp_path, home_folder):
     client, _ = build_client(projects_folder, projects_folder_source="command_line", choose_folder_function=FakeFolderPicker(tmp_path / "new"))
     assert client.post("/api/projects-folder/choose").json()["status"] == "changed"
-    assert client.get("/api/projects-folder").json() == {"path": str(tmp_path / "new"), "source": "preference", "can_change": True}
+    assert client.get("/api/projects-folder").json() == {"path": str(tmp_path / "new"), "source": "preference", "can_change": True, "folders_not_listed": []}
     assert user_preferences.read_projects_folder_preference() == tmp_path / "new"
 
 

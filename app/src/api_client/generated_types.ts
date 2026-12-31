@@ -3049,6 +3049,8 @@ export interface components {
             source: "command_line" | "preference" | "default";
             /** Can Change */
             can_change: boolean;
+            /** Folders Not Listed */
+            folders_not_listed: string[];
         };
         /**
          * RemovedInputsReply

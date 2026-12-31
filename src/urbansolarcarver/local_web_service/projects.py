@@ -24,7 +24,7 @@ from .api_models import CriterionEntry, ExampleProject, PROJECT_FORMAT, ProjectJ
 from .criteria import active_criteria
 from .example_catalog import read_examples
 from .project_file import ProjectFromNewerVersion, parse_project_json
-from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, new_project_name, project_key, validate_project_name
+from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, is_project_name, new_project_name, project_key, validate_project_name
 from .project_removal import check_project_folder_can_be_removed, move_to_recycle_bin
 
 CONFIG_FILE_NAME = "config.yaml"
@@ -204,6 +204,13 @@ class ProjectStore:
             except ProjectError:
                 continue
         return summaries
+
+    def folders_not_listed(self) -> list[str]:
+        """The sorted names of the folders that hold a project but have a name that a project may not have."""
+        if not self._projects_folder.is_dir():
+            return []
+        return sorted(folder.name for folder in self._projects_folder.iterdir()
+                      if not is_project_name(folder.name) and (folder / PROJECT_JSON_FILE_NAME).is_file())
 
     def summary(self, name: str) -> ProjectSummary:
         """The list row of one existing project."""

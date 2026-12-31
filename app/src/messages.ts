@@ -551,6 +551,10 @@ export const messages = {
   // The projects folder and the menu of a project. The service's own reasons for a refusal are shown as it gives them.
   projectsFolderIs: "Projects folder: ",
   changeFolder: "Change folder",
+  // Followed by projectNameInvalid
+  foldersNotListed: (count: number, quotedNames: string) => (count === 1
+    ? `The project folder ${quotedNames} is not shown because of its name. Rename the folder to see it here. `
+    : `These project folders are not shown because of their names: ${quotedNames}. Rename them to see them here. `),
   folderPickerOpen: "Choose a folder in the window that opened on this computer. It may be behind the browser.",
   folderPickerUnavailableWay: [" To use another folder, start USC with ", { code: "usc ui --projects-folder <folder>" }, "."] as MessagePart[],
   projectsStayInFolder: (count: number, folder: string) => (count === 1 ? `Your project is still in ${folder}.` : `Your ${count} projects are still in ${folder}.`),

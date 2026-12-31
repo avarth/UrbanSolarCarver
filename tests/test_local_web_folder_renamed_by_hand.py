@@ -45,6 +45,17 @@ def test_a_renamed_folder_is_listed_and_opened_by_its_new_name(client, projects_
     assert len(reply.json()["inputs"]["test_surfaces"]) == 1
 
 
+def test_a_project_folder_with_a_name_not_allowed_is_reported(client, projects_folder):
+    os.mkdir(projects_folder / "Photos, 2026")
+    assert client.get("/api/projects-folder").json()["folders_not_listed"] == []       # it holds no project
+    shutil.copytree(projects_folder / "A", projects_folder / "Plot, version 2.1")
+    assert client.get("/api/projects-folder").json()["folders_not_listed"] == ["Plot, version 2.1"]
+    assert listed_names(client) == ["A"]
+    os.rename(projects_folder / "Plot, version 2.1", projects_folder / "Plot version 2")
+    assert client.get("/api/projects-folder").json()["folders_not_listed"] == []
+    assert listed_names(client) == ["A", "Plot version 2"]
+
+
 def test_a_renamed_folder_runs_and_the_next_save_stores_its_name(client, projects_folder):
     os.rename(projects_folder / "A", projects_folder / "B")
     assert read_events(client, start_run(client, "B")["run_id"])[-1]["type"] == "run_finished"

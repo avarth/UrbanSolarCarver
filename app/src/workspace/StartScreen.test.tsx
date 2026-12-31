@@ -19,7 +19,7 @@ const PROJECTS = [
   { name: "Newer", created: "2026-10-01T09:00:00", modified: "2026-10-16T14:05:00", mode: "irradiance" },
 ];
 const EXAMPLES = [{ name: "new_building", title: "New building among neighbors", modes: ["irradiance", "daylight"], needs_weather_file: true, description: "A plot of about 18 by 17 m." }];
-const FOLDER: ProjectsFolderReply = { path: "D:\\USC projects", source: "default", can_change: true };
+const FOLDER: ProjectsFolderReply = { path: "D:\\USC projects", source: "default", can_change: true, folders_not_listed: [] };
 const NO_ACTIONS: ProjectActions = {
   openFolder: async () => null, rename: async () => null, delete: async () => null, resetToExample: async () => null,
 };
@@ -211,7 +211,7 @@ test("while the picker is open, the button waits and the page says where the pic
   expect(changeFolderButton()!.disabled).toBe(false);
 });
 
-const NEW_FOLDER: ProjectsFolderReply = { path: "E:\\Work", source: "preference", can_change: true };
+const NEW_FOLDER: ProjectsFolderReply = { path: "E:\\Work", source: "preference", can_change: true, folders_not_listed: [] };
 const buttonIn = (part: Element, label: string) => [...part.querySelectorAll("button")].find((button) => button.textContent === label);
 const moveDialog = () => rendered!.container.querySelector('[role="dialog"]');
 
@@ -266,12 +266,22 @@ test("nothing is asked when the same folder is chosen again, or when the earlier
 });
 
 test("a folder given with --projects-folder can be changed too; during a run the button is hidden and the line says why", () => {
-  rendered = renderForTest(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "command_line", can_change: true } }));
+  rendered = renderForTest(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "command_line", can_change: true, folders_not_listed: [] } }));
   expect(changeFolderButton()).toBeDefined();
   expect(folderLine().textContent).not.toContain("--projects-folder");
-  rendered.rerender(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "preference", can_change: false } }));
+  rendered.rerender(startScreen(WARMING_UP, { projectsFolder: { path: "D:\\USC projects", source: "preference", can_change: false, folders_not_listed: [] } }));
   expect(changeFolderButton()).toBeUndefined();
   expect(folderLine().textContent).toContain("The projects folder can be changed once the run has ended.");
+});
+
+test("a project folder that is not listed because of its name is named, with the names that are allowed", () => {
+  rendered = renderForTest(startScreen(WARMING_UP));
+  expect(folderLine().textContent).not.toContain("not shown");
+  rendered.rerender(startScreen(WARMING_UP, { projectsFolder: { ...FOLDER, folders_not_listed: ["Plot, version 2.1"] } }));
+  expect(folderLine().textContent).toContain("The project folder \"Plot, version 2.1\" is not shown because of its name. Rename the folder to see it here. "
+    + "Use up to 64 letters, numbers, spaces, hyphens, underscores or brackets, starting with a letter or number.");
+  rendered.rerender(startScreen(WARMING_UP, { projectsFolder: { ...FOLDER, folders_not_listed: ["a.b", "c.d"] } }));
+  expect(folderLine().textContent).toContain("These project folders are not shown because of their names: \"a.b\", \"c.d\". Rename them to see them here. ");
 });
 
 test("each project has its menu; the run of a project makes its own menu wait, not the others'", () => {

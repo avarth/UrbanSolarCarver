@@ -676,6 +676,7 @@ class ProjectsFolderReply(BaseModel):
     path: str
     source: ProjectsFolderSource
     can_change: bool            # false while a run is active
+    folders_not_listed: list[str]   # folders that hold a project but have a name that a project may not have
 
 
 class ProjectsFolderChoiceReply(BaseModel):
