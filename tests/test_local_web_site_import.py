@@ -2,6 +2,7 @@
 import io
 
 import ezdxf
+import numpy as np
 import pytest
 import trimesh
 
@@ -124,6 +125,40 @@ def test_a_dxf_mesh_is_an_input_and_a_dxf_of_outlines_is_refused_with_a_pointer_
     assert reply.status_code == 422
     assert reply.json()["detail"].startswith("plots.dxf has polylines but no faces")
     assert reply.json()["detail"].endswith("use Import in the Sites box.")
+
+
+def _millimetre_box_dxf(size: float) -> bytes:
+    """A closed box of *size* metres at x = 500,000 m, drawn in millimetres as 3DFACEs."""
+    document = ezdxf.new("R2010")
+    document.header["$INSUNITS"] = 4
+    box = trimesh.creation.box(extents=[size, size, size])
+    for corners in (box.triangles + [500_000, 0, size / 2]) * 1000:
+        document.modelspace().add_3dface([tuple(corner) for corner in corners])
+    stream = io.StringIO()
+    document.write(stream)
+    return stream.getvalue().encode("utf-8")
+
+
+@pytest.mark.parametrize("role", ["max_volume", "test_surfaces", "context", "terrain"])
+def test_the_mesh_of_a_dxf_input_is_given_as_a_ply_in_metres(client_with_inputs, role):
+    assert upload(client_with_inputs, "p", role, ("block.dxf", _millimetre_box_dxf(6))).status_code == 200
+    reply = client_with_inputs.get(f"/api/projects/p/inputs/{role}/block.dxf/mesh")
+    assert reply.status_code == 200, reply.text
+    mesh = trimesh.load(io.BytesIO(reply.content), file_type="ply")
+    assert len(mesh.faces) == 12
+    assert mesh.bounds == pytest.approx(np.array([[499_997, -3, 0], [500_003, 3, 6]]), abs=1e-6)
+
+
+def test_the_mesh_of_a_dxf_follows_the_file(client_with_inputs):
+    for size in (6, 9):
+        assert upload(client_with_inputs, "p", "context", ("block.dxf", _millimetre_box_dxf(size))).status_code == 200
+        content = client_with_inputs.get("/api/projects/p/inputs/context/block.dxf/mesh").content
+        assert trimesh.load(io.BytesIO(content), file_type="ply").extents == pytest.approx([size, size, size])
+
+
+def test_there_is_no_mesh_of_a_file_that_is_not_there_or_of_the_weather_file(client_with_inputs):
+    assert client_with_inputs.get("/api/projects/p/inputs/context/none.dxf/mesh").status_code == 404
+    assert client_with_inputs.get("/api/projects/p/inputs/weather/weather.epw/mesh").status_code == 422
 
 
 # ---- Nesting into holes ----

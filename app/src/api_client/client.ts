@@ -179,6 +179,11 @@ export function inputFileUrl(project: string, role: string, fileName: string): s
   return `${projectPath(project)}/inputs/${encodeURIComponent(role)}/${encodeURIComponent(fileName)}`;
 }
 
+/** The address of the mesh of an uploaded input file as the engine reads it: a PLY in metres, whatever the format of the file. */
+export function inputFileMeshUrl(project: string, role: string, fileName: string): string {
+  return `${inputFileUrl(project, role, fileName)}/mesh`;
+}
+
 /** The address of a result file of the project's last run. A request for it needs the token header like any other. */
 export function runFileUrl(project: string, path: string): string {
   return `${projectPath(project)}/run/files/${path.split("/").map(encodeURIComponent).join("/")}`;

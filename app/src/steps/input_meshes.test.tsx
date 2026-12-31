@@ -68,3 +68,21 @@ test("each file's mesh is kept by name, and any of them can be joined again", as
   expect(joinedGeometryOf(loaded!.byFile, ["not-there.obj"])).toBeNull();
   expect(joinedGeometryOf(loaded!.byFile, [])).toBeNull();
 });
+
+const TRIANGLE_PLY = ["ply", "format ascii 1.0", "element vertex 3", "property float x", "property float y", "property float z",
+                      "element face 1", "property list uchar uint vertex_indices", "end_header", "0 0 0", "1 0 0", "0 1 0", "3 0 1 2", ""].join("\n");
+
+test("a DXF, which the view cannot parse, is drawn from the mesh the service read; another file from the file itself", async () => {
+  const addresses: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (address: string) => {
+    addresses.push(address);
+    return new Response(address.endsWith("/mesh") ? TRIANGLE_PLY : address.endsWith(".obj") ? TRIANGLE_OBJ : "0\nSECTION");
+  }));
+  const files = [{ name: "block.DXF", triangle_count: 1 }, { name: "good.obj", triangle_count: 1 }];
+  rendered = renderForTest(inProjectSession(<InputGeometryProbe files={files} />));
+  await settle();
+  const probe = rendered.container.firstElementChild!;
+  expect(probe.querySelector("p")).toBeNull();
+  expect(probe.getAttribute("data-vertex-count")).toBe("6");
+  expect(addresses.map((address) => address.replace(/^.*test_surfaces\//, ""))).toEqual(["block.DXF/mesh", "good.obj"]);
+});

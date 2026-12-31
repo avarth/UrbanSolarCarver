@@ -40,6 +40,14 @@ def build_router(folder_in_use: ProjectsFolderInUse, open_folder_function: Calla
     def input_file(name: str, role: str, file_name: str) -> FileResponse:
         return FileResponse(input_file_changes.input_file_path(folder_in_use.store, name, role, file_name), headers=NO_CACHE)
 
+    @router.get("/projects/{name}/inputs/{role}/{file_name}/mesh", response_class=Response,
+                responses={**ERROR_RESPONSES, 200: {"content": {"application/octet-stream": {}}}})
+    def input_file_mesh(name: str, role: str, file_name: str) -> Response:
+        """The mesh of an input file as the engine reads it, as a PLY in metres: what the 3D view draws of a file that it
+        cannot read itself (DXF)."""
+        return Response(input_file_changes.input_mesh_as_ply(folder_in_use.store, name, role, file_name),
+                        media_type="application/octet-stream", headers=NO_CACHE)
+
     @router.delete("/projects/{name}/inputs/{role}/{file_name}", responses=ERROR_RESPONSES)
     def remove_input(name: str, role: str, file_name: str,
                      drop_target_picks: bool = Query(False, description=DROP_TARGET_PICKS_QUERY_DESCRIPTION)) -> InputFilesReply:

@@ -6,10 +6,10 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { inputFileUrl, type InputFileInfo } from "../api_client/client";
+import { inputFileMeshUrl, inputFileUrl, type InputFileInfo } from "../api_client/client";
 import { useProjectSession } from "../api_client/project_session";
 import { messages } from "../messages";
-import { loadMesh, MeshNotReadableError } from "../viewer/loaders";
+import { isMeshExtension, loadMesh, MeshNotReadableError } from "../viewer/loaders";
 import type { Bounds3, Point3 } from "../viewer/local_origin";
 import type { InputRole } from "../common/InputBox";
 
@@ -17,6 +17,14 @@ export type MeshRole = Exclude<InputRole, "weather">;
 
 function extensionOf(fileName: string): string {
   return fileName.slice(fileName.lastIndexOf(".") + 1);
+}
+
+/** The mesh of a stored input file. The service gives a PLY in place of a file that the view cannot parse (DXF). */
+function loadInputFile(project: string, role: MeshRole, fileName: string, token: string, origin: Point3): Promise<THREE.BufferGeometry> {
+  const extension = extensionOf(fileName);
+  return isMeshExtension(extension)
+    ? loadMesh(inputFileUrl(project, role, fileName), token, extension, origin)
+    : loadMesh(inputFileMeshUrl(project, role, fileName), token, "ply", origin);
 }
 
 /** The meshes of several files as one geometry (triangle soup, positions only, as the view draws them). */
@@ -73,7 +81,8 @@ export function useInputGeometry(role: MeshRole, files: InputFileInfo[], origin:
   const load = useEffectEvent(() => {
     if (files.length === 0) return;
     let stale = false;
-    Promise.allSettled(files.map((file) => loadMesh(urlOf ? urlOf(file.name) : inputFileUrl(project, role, file.name), token, extensionOf(file.name), origin)))
+    Promise.allSettled(files.map((file) => (urlOf ? loadMesh(urlOf(file.name), token, extensionOf(file.name), origin)
+      : loadInputFile(project, role, file.name, token, origin))))
       .then((outcomes) => {
         if (stale) return;
         const byFile: Record<string, THREE.BufferGeometry> = {};
