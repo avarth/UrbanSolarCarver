@@ -9,8 +9,8 @@ help: a surface with both points inside (buried) or both outside, and a triangle
 ground under a building or a courtyard floor, which turned over would face down).
 
 The only mass is the joined context. The maximum volume is not one: it is what a run carves, so a window facing it is the usual
-case (a run cuts the volume away for it). The context's orientation is not trusted (nothing in a run reads it, and a CAD export
-with a corner per face cannot have its normals fixed), so a point is inside it when the engine's winding number test
+case (a run cuts the volume away for it). The context's orientation is not trusted (the joined file keeps the faces as stored, and
+open bodies can face either way), so a point is inside it when the engine's winding number test
 (``solar_check.points_inside``) finds it inside the mesh or inside the mesh with its faces reversed. A reply is kept until the
 test surface file or the context file changes.
 """

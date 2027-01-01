@@ -22,13 +22,15 @@ A float32 number has about 7 digits. In national survey coordinates of several
 million metres, neighbouring float32 numbers lie up to 0.5 m apart. Binary STL
 files and GLB files store vertices as float32. PLY files can hold float32 or
 float64. The functions here avoid this rounding when they write PLY and GLB
-files. They report it when they write STL files and read PLY files. They do not
-report it when they read STL or GLB files.
+files. They report it when they write STL files, and when `load_meshes` reads
+PLY or binary STL files. They do not report it for GLB files.
 """
 
 import os
 import numpy as np
 import trimesh
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from ..errors import InputError
 from ..settings.mode_registry import ALL_MODE_NAMES, MODES, MODES_NEEDING_EPW
@@ -55,6 +57,9 @@ def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
     finite are removed with their triangles. In a GLB file, nothing is merged or
     removed. A closed solid whose vertices are not merged counts as open.
 
+    Panels of test surfaces that share no vertices count as separate surfaces.
+    This is why vertices with different normals stay separate.
+
     Parameters
     ----------
     path : str
@@ -71,7 +76,6 @@ def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
     InputError
         If the file is missing, cannot be read or has no triangles. A DXF file
         with polylines but no faces raises the subclass `OutlinesNotFacesError`.
-        Some damage in a DXF file raises `ezdxf.DXFValueError` or IndexError.
     """
     mesh = _read_triangles(path, fix_normals)
     if mesh is None:
@@ -88,20 +92,18 @@ def _read_triangles(path: str, fix_normals: bool = True):
         raise InputError(f"file not found: {path}")
     if os.path.getsize(path) == 0:
         return None
-    if path.lower().endswith(".dxf"):
-        # trimesh reads only the curves of a DXF file.
-        from .outlines import dxf_faces
-        mesh = dxf_faces(path)
-        if mesh is None or len(mesh.faces) == 0:
-            return None
-        if fix_normals:
-            mesh.fix_normals(multibody=mesh.is_watertight)
-        return mesh
     try:
-        mesh = trimesh.load(path, force="mesh")
+        if path.lower().endswith(".dxf"):
+            # trimesh reads only the curves of a DXF file.
+            from .outlines import dxf_faces
+            mesh = dxf_faces(path)
+        else:
+            mesh = trimesh.load(path, force="mesh")
+    except InputError:
+        raise
     except Exception as exc:
-        # The parsers of trimesh raise many kinds of exceptions, such as
-        # IndexError and struct.error.
+        # The parsers raise many kinds of exceptions, such as IndexError and
+        # struct.error.
         raise InputError(
             f"could not read {path!r} as a mesh "
             f"({type(exc).__name__}: {exc})"
@@ -116,13 +118,69 @@ def _read_triangles(path: str, fix_normals: bool = True):
     return mesh
 
 
+def is_closed(mesh: trimesh.Trimesh) -> bool:
+    """Return whether the bodies of a mesh are closed.
+
+    A body is a set of triangles that are connected by shared edges. Unlike
+    `is_watertight` of trimesh, this is also true if two closed solids touch
+    along an edge, where four triangles meet.
+    """
+    return bool(np.all(np.bincount(mesh.edges_unique_inverse) % 2 == 0))
+
+
+def turn_solids_outwards(mesh: trimesh.Trimesh) -> None:
+    """Make the triangles of each closed body face outwards, in place.
+
+    Vertices at the same place are merged if the mesh is not closed without it.
+    A file for flat shading gives each face its own vertices, so a solid in it
+    has no shared edges at first.
+
+    Some bodies stay as they are: open ones, solids that share an edge with
+    another one, and those in which neighbouring triangles face different sides.
+    """
+    _turn_bodies(mesh)
+    if not is_closed(mesh):
+        mesh.merge_vertices(merge_tex=True, merge_norm=True)
+        _turn_bodies(mesh)
+
+
+def _turn_bodies(mesh: trimesh.Trimesh) -> None:
+    """Do the work of `turn_solids_outwards`, without merging vertices.
+
+    Notes
+    -----
+    In a closed body, two triangles meet at each edge and use it in opposite
+    directions. The volume of the body is the sum of
+
+        a . (b x c) / 6
+
+    over its triangles, where a, b and c are the corners of a triangle. It is
+    negative if the triangles face inwards.
+    """
+    num_faces = len(mesh.faces)
+    edges, edge_ids = mesh.edges, mesh.edges_unique_inverse
+    face_ids = np.repeat(np.arange(num_faces), 3)
+    direction = np.sign(edges[:, 1] - edges[:, 0])
+    open_edge = (np.bincount(edge_ids, weights=direction) != 0) | (np.bincount(edge_ids) != 2)
+    # Faces and edges are the nodes of a graph, and each face is linked to its
+    # three edges. A body is a connected part of this graph.
+    num_nodes = num_faces + len(open_edge)
+    links = coo_matrix((np.ones(len(edge_ids)), (face_ids, num_faces + edge_ids)), shape=(num_nodes, num_nodes))
+    body = connected_components(links, directed=False)[1]
+    is_open = np.bincount(body[face_ids], weights=open_edge[edge_ids], minlength=num_nodes) > 0
+    # Near the origin, where the products lose no digits.
+    a, b, c = np.moveaxis(mesh.triangles - mesh.bounds[0], 1, 0)
+    volume = np.bincount(body[:num_faces], weights=np.einsum("ij,ij->i", a, np.cross(b, c)), minlength=num_nodes)
+    inwards = (~is_open & (volume < 0))[body[:num_faces]]
+    if inwards.any():
+        mesh.faces = np.where(inwards[:, None], mesh.faces[:, ::-1], mesh.faces)
+
+
 def load_optional_mesh(path, name: str):
     """Return the mesh of an input that a run can do without, or None.
 
-    The triangles can face any way, because `fix_normals` is slow: 4.3 s in
-    place of 0.17 s for a context of 270,000 triangles. Preprocessing does not
-    read which way the context and the terrain face. Use `load_mesh` where it
-    matters.
+    The triangles of closed bodies face outwards (see `turn_solids_outwards`,
+    which names the exceptions).
 
     Parameters
     ----------
@@ -147,6 +205,8 @@ def load_optional_mesh(path, name: str):
     mesh = _read_triangles(path, fix_normals=False)
     if mesh is None:
         report_issue(f"{name}_empty", f"{os.path.basename(path)}: the {name} file has no triangles; it is ignored.")
+        return None
+    turn_solids_outwards(mesh)
     return mesh
 
 # Largest distance from a float32 number to the next, as a share of the number.
@@ -322,9 +382,9 @@ def load_view_targets(settings: PreprocessingSettings) -> list:
 def load_meshes(settings: PreprocessingSettings):
     """Return the mesh of the maximum volume and that of the test surfaces.
 
-    If a PLY file stores float32 numbers that are too far apart for the voxels,
-    the issue `float32_coordinates` is reported. The rounding happened when the
-    file was written, so it cannot be undone here.
+    If a PLY or binary STL file stores float32 numbers that are too far apart
+    for the voxels, the issue `float32_coordinates` is reported. The rounding
+    happened when the file was written, so it cannot be undone here.
 
     Returns
     -------
@@ -348,7 +408,13 @@ def load_meshes(settings: PreprocessingSettings):
 
 
 def _stores_float32_vertices(path: str) -> bool:
-    """Return whether a file is a PLY file with float32 vertices."""
+    """Return whether a file is a binary STL, or a PLY with float32 vertices."""
+    if str(path).lower().endswith(".stl"):
+        # A binary STL file has a header of 80 bytes, the number of triangles,
+        # and 50 bytes per triangle.
+        with open(path, "rb") as fh:
+            count = int.from_bytes(fh.read(84)[80:], "little")
+        return os.path.getsize(path) == 84 + 50 * count
     if not str(path).lower().endswith(".ply"):
         return False
     with open(path, "rb") as fh:
@@ -358,10 +424,10 @@ def _stores_float32_vertices(path: str) -> bool:
 
 
 def _warn_float32_input(path: str, mesh, voxel_size: float) -> None:
-    """Report a PLY file whose float32 numbers are too far apart for the voxels.
+    """Report a file whose float32 numbers are too far apart for the voxels.
 
-    The limit for `float32_resolution` is 1 % of a voxel. Other formats are not
-    checked.
+    The limit for `float32_resolution` is 1 % of a voxel. Only PLY and binary
+    STL files are checked.
 
     Parameters
     ----------

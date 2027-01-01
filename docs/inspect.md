@@ -33,7 +33,7 @@ Pressing a row selects the file. The view frames it, in the part of the view the
 
 An earlier version also counted closed bodies. It was dropped: CAD exports (Rhino's OBJ, for one) keep a corner per face, with that face's normal, so faces share no edges and every face counted as an open body (a model of 24 maximum volumes: 0 of 24). The voxelizer does not depend on it either: it fills by ray crossings along three axes with a two-of-three vote, so a missing floor or a T-junction does not change the voxels.
 
-The summary is worked out when the check asks for it, not at upload, and it is kept until the file changes. The first time, a large file takes seconds to read, and the panel says **Reading the files…** until the list is there. The test surface and maximum volume files are read as the engine's loader reads them, with their normals made consistent, so the triangles you see are the ones the engine uses. The surroundings and terrain files are read as stored, without that step, as the engine reads them too: nothing reads their orientation, and fixing it takes seconds on a large mesh.
+The summary is worked out when the check asks for it, not at upload, and it is kept until the file changes. The first time, a large file takes seconds to read, and the panel says **Reading the files…** until the list is there. The test surface and maximum volume files are read as the engine's loader reads them, with their normals made consistent, so the triangles you see are the ones the engine uses. The surroundings and terrain files are shown as stored. The engine turns their closed bodies outwards when a run or a study reads them.
 
 ## What the colours and face normals mean
 
@@ -41,7 +41,7 @@ Test surfaces are drawn two-sided. The side the normal points to has the test su
 
 The **Face normals** box in the panel draws one normal per surface, an arrow from its centre along its normal, 0.3 times the square root of its area long, between 1 m and 10 m. One per surface rather than per triangle keeps a large file readable. The normals do not take clicks. A surface you have turned and not saved is drawn, and its normal points, the new way.
 
-The maximum volume is drawn see-through, and the surroundings and the terrain grey, as in Envelope. Their orientation is not drawn: nothing reads the orientation of the surroundings and terrain, and the loader turns the closed bodies of the maximum volume outward by itself.
+The maximum volume is drawn see-through, and the surroundings and the terrain grey, as in Envelope. Their orientation is not drawn, because closed bodies are turned outwards when a run or a study reads them.
 
 ## Surfaces, and why a click turns a whole surface
 

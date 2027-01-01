@@ -5,7 +5,7 @@ import trimesh
 import yaml
 
 from urbansolarcarver.errors import InputError, UrbanSolarCarverWarning
-from urbansolarcarver.geometry.io import load_optional_mesh, validate_inputs
+from urbansolarcarver.geometry.io import is_closed, load_optional_mesh, validate_inputs
 from urbansolarcarver.settings.load_config import build_config, load_config
 from urbansolarcarver.settings.stage_settings import PreprocessingSettings
 
@@ -53,15 +53,54 @@ def test_empty_context_file_counts_as_absent(tmp_path):
     assert load_optional_mesh(None, "context") is None
 
 
-def test_context_mesh_is_loaded_without_fixing_its_normals(tmp_path):
-    """Neither the column rule nor the ray test reads the faces' orientation, so loading skips the slow fix_normals
-    (4 s for 270k triangles): an inside-out box stays as stored, where load_mesh would turn it outward."""
-    from urbansolarcarver.geometry.io import load_mesh
-    box = trimesh.creation.box(extents=(2, 2, 2))
-    box.invert()
-    path = tmp_path / "inside_out.ply"
-    box.export(str(path))
-    assert load_mesh(str(path)).volume > 0
+def _box_volumes(mesh):
+    """The signed volume of each box of a mesh, whose triangles come box by box."""
+    a, b, c = np.moveaxis(mesh.triangles[:len(mesh.faces) // 12 * 12] - mesh.bounds[0], 1, 0)
+    return (np.einsum("ij,ij->i", a, np.cross(b, c)) / 6).reshape(-1, 12).sum(axis=1)
+
+
+OPEN_WALL = trimesh.Trimesh([[-9, 0, 0], [-9, 5, 0], [-9, 5, 3]], [[0, 1, 2]])
+
+
+@pytest.mark.parametrize("others", [[], [OPEN_WALL]])
+def test_each_closed_body_of_a_context_faces_outward(tmp_path, others):
+    boxes = [trimesh.creation.box(extents=(1, 1, 1)).apply_translation((3 * i, 0, 0)) for i in range(3)]
+    boxes[1].invert()
+    path = tmp_path / "context.ply"
+    trimesh.util.concatenate([*boxes, *others]).apply_translation((400_000, 4_500_000, 0)).export(str(path), encoding="ascii")
     context = load_optional_mesh(str(path), "context")
-    assert len(context.faces) == 12
-    assert context.volume < 0
+    np.testing.assert_allclose(_box_volumes(context), 1, rtol=1e-6)
+    if others:
+        np.testing.assert_allclose(context.face_normals[-1], OPEN_WALL.face_normals[0], atol=1e-9)
+
+
+def _row_with_a_tall_box_inside_out():
+    """A low box that faces outward, and a tall one at its side that faces inward."""
+    tall = trimesh.creation.box(bounds=((1, 0, 0), (2, 1, 3)))
+    tall.invert()
+    return [trimesh.creation.box(bounds=((0, 0, 0), (1, 1, 1))), tall]
+
+
+def test_boxes_at_each_others_side_are_turned_one_by_one_if_the_file_keeps_them_apart(tmp_path):
+    scene = trimesh.Scene(_row_with_a_tall_box_inside_out())
+    scene.export(str(tmp_path / "row.glb"))
+    context = load_optional_mesh(str(tmp_path / "row.glb"), "context")
+    assert sorted(_box_volumes(context).round(5)) == [1, 3]
+    assert is_closed(context)
+
+
+def test_boxes_that_share_corners_in_the_file_stay_as_they_are(tmp_path):
+    trimesh.util.concatenate(_row_with_a_tall_box_inside_out()).export(str(tmp_path / "row.ply"))
+    context = load_optional_mesh(str(tmp_path / "row.ply"), "context")
+    assert sorted(_box_volumes(context).round(5)) == [-3, 1]
+
+
+@pytest.mark.parametrize("meshes, closed", [
+    ([trimesh.creation.box()], True),
+    ([trimesh.creation.box(), trimesh.creation.box().apply_translation((1, 0, 0))], True),
+    ([trimesh.creation.box(), OPEN_WALL], False),
+])
+def test_a_mesh_is_closed_also_if_its_solids_touch(meshes, closed):
+    mesh = trimesh.util.concatenate(meshes)
+    mesh.merge_vertices()
+    assert is_closed(mesh) == closed

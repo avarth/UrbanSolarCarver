@@ -17,7 +17,7 @@ The [Site section](../ui.md#site) says more about each box.
 
 - **Formats**: PLY, OBJ, STL, GLB or DXF. A file in another format (Rhino, SketchUp, IFC, DWG, STEP, GIS data and others) is
   refused with a message that says what to export instead.
-- **Units**: metres. A DXF is read in its drawing units (millimetres, centimetres, inches and feet become metres). Other formats
+- **Units**: metres. A DXF is read in its drawing units (millimetres, centimetres, inches, feet and US survey feet become metres). Other formats
   hold no units, so a model in millimetres comes in 1,000 times too large; the Site section warns when the overall size does not look
   like metres.
 - **Axes**: Z up. A GLB is the exception: glTF is Y up, and USC turns it, so export a GLB with the exporter's default axes.
@@ -43,8 +43,9 @@ not change the voxels either.
 
 ## Context and terrain
 
-Check the heights of the context before you import it: USC uses them as they are. The direction the context's faces point is not
-read.
+Check the heights of the context before you import it: USC uses them as they are. USC turns the faces of
+closed bodies outwards when it reads the file, except where two bodies share an edge (terraced houses, for example). Let the faces
+of such bodies, and of open ones, point outwards in the file.
 
 ## Fixing problems in the modelling program
 

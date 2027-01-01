@@ -48,6 +48,30 @@ def test_a_polyline_that_ends_on_its_start_is_closed_and_the_repeat_dropped(tmp_
     assert len(found.outlines[0].points) == 4
 
 
+def _survey(points, unit_in_metres=1.0):
+    """The points, given in metres, moved to national survey coordinates and written in the unit of the drawing."""
+    return [((x + 400_000) / unit_in_metres, (y + 4_500_000) / unit_in_metres) for x, y in points]
+
+
+def test_an_open_polyline_with_ends_close_together_stays_open_in_survey_coordinates(tmp_path):
+    # The ends are 1 m apart in x and 10 m in y.
+    document = _document()
+    document.modelspace().add_lwpolyline(_survey([*SQUARE, (1, 10)]), close=False)
+    document.modelspace().add_lwpolyline(_survey(SQUARE), close=True)
+    found = read_outlines(_save(document, tmp_path))
+    assert len(found.outlines) == 1 and len(found.outlines[0].points) == 4
+    assert found.left_out == ["1 open polyline"]
+
+
+@pytest.mark.parametrize("gap, closed", [(0.0, True), (0.0005, True), (0.01, False)])
+def test_a_polyline_is_closed_if_its_ends_are_at_most_1_mm_apart(tmp_path, gap, closed):
+    document = _document(units.MM)
+    document.modelspace().add_lwpolyline(_survey([*SQUARE, (gap, 0)], 0.001), close=False)
+    document.modelspace().add_lwpolyline(_survey(SQUARE, 0.001), close=True)
+    found = read_outlines(_save(document, tmp_path))
+    assert [len(outline.points) for outline in found.outlines] == ([4, 4] if closed else [4])
+
+
 def test_open_polylines_and_other_entities_are_counted_as_left_out(tmp_path):
     document = _document()
     space = document.modelspace()
@@ -107,6 +131,31 @@ def test_a_bulge_becomes_segments_close_to_the_arc(tmp_path):
     assert np.all(10 - np.hypot(middles[:, 0] - 10, middles[:, 1]) <= ARC_TOLERANCE)              # segments near it too
 
 
+@pytest.mark.parametrize("unit, metres", [(units.M, 1.0), (units.MM, 0.001), (units.KM, 1000.0)])
+def test_an_arc_is_followed_as_closely_in_any_unit(tmp_path, unit, metres):
+    # A circle of radius 10 m, as two half circles.
+    document = _document(unit)
+    document.modelspace().add_lwpolyline([(-10 / metres, 0, 1.0), (10 / metres, 0, 1.0)], format="xyb", close=True)
+    ring = np.asarray(read_outlines(_save(document, tmp_path)).outlines[0].points)[:, :2]
+    middles = (ring + np.roll(ring, -1, axis=0)) / 2
+    assert np.abs(np.hypot(*middles.T) - 10).max() < 1.1 * ARC_TOLERANCE
+    assert len(ring) < 100
+
+
+def test_an_arc_in_an_absurd_unit_is_read(tmp_path):
+    document = _document(18)     # astronomical units
+    document.modelspace().add_lwpolyline([(-10, 0, 1.0), (10, 0, 1.0)], format="xyb", close=True)
+    assert len(read_outlines(_save(document, tmp_path)).outlines[0].points) < 10_000
+
+
+def test_us_survey_feet_become_metres(tmp_path):
+    document = _document(21)
+    document.modelspace().add_lwpolyline([(0, 0), (3937, 0), (3937, 3937)], close=True)
+    found = read_outlines(_save(document, tmp_path))
+    assert found.unit == "US survey feet"
+    assert found.outlines[0].points[1] == pytest.approx((1200.0, 0.0, 0.0))
+
+
 def test_outlines_in_a_block_are_read_with_its_transform(tmp_path):
     document = _document()
     block = document.blocks.new("PLOT")
@@ -136,6 +185,46 @@ def test_obj_line_elements_closed_by_repeating_their_first_index(tmp_path):
     assert found.outlines[0].points == ((0, 0, 100), (20, 0, 101), (20, 15, 102), (0, 15, 101))
     assert found.outlines[1].points[0] == (100.0, 0.0, 3.0)
     assert found.left_out == ["1 open polyline", "plots.obj has faces: it was read for its polylines only"]
+
+
+@pytest.mark.parametrize("line", ["l 1 2 3 1 # plot", "l 1 2 \\\n3 1", "l 1/1 2/2 3/3 1/1"])
+def test_obj_lines_with_a_comment_a_continuation_or_slashes_are_read(tmp_path, line):
+    path = tmp_path / "plots.obj"
+    path.write_bytes(b"\xef\xbb\xbf" + f"v 0 0 0\nv 20 0 0\nv 20 15 0\no Plot #3\n{line}\n".encode())
+    outline, = read_outlines(path).outlines
+    assert outline.name == "Plot #3" and outline.points == ((0, 0, 0), (20, 0, 0), (20, 15, 0))
+
+
+def test_an_obj_comment_or_name_that_ends_with_a_backslash_takes_nothing_from_the_next_line(tmp_path):
+    path = tmp_path / "plots.obj"
+    path.write_text("# from C:\\plots\\\nv 0 0 0\nv 20 0 0\nv 20 15 0\no Plot \\\nl 1 2 \\ \n3 1\n", encoding="utf-8")
+    outline, = read_outlines(path).outlines
+    assert len(outline.points) == 3
+
+
+@pytest.mark.parametrize("bad_line", ["v 1.0 zwei 0.0", "v 1.0 2.0", "l 1 2 9 1", "l 1 2 -9 1", "l 1 2 0 1", "l 1 2 x 1"])
+def test_a_damaged_obj_line_is_an_input_error_that_names_the_line(tmp_path, bad_line):
+    path = tmp_path / "plots.obj"
+    path.write_text(f"v 0 0 0\nv 20 0 0\nv 20 15 0\n{bad_line}\nl 1 2 3 1\n", encoding="utf-8")
+    with pytest.raises(InputError, match="plots.obj.*line 4"):
+        read_outlines(path)
+
+
+def _damaged_dxf(tmp_path, old, new):
+    document = _document()
+    document.modelspace().add_lwpolyline(SQUARE, close=True)
+    path = _save(document, tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("read", [read_outlines, lambda path: load_mesh(str(path))])
+def test_a_dxf_with_a_damaged_header_is_an_input_error(tmp_path, read):
+    path = _damaged_dxf(tmp_path, "$ACADVER", "ACADVER")
+    with pytest.raises(InputError, match="plots.dxf"):
+        read(path)
 
 
 def test_another_file_type_is_refused(tmp_path):

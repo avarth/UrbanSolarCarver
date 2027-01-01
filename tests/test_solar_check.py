@@ -566,6 +566,28 @@ def test_the_limit_on_the_test_points_is_the_configs_and_changes_no_result(tmp_p
 
 
 @REQUIRES_WARP_CPU
+def test_a_surface_just_inside_a_context_wall_reads_the_same_if_the_file_is_inside_out(tmp_path):
+    from urbansolarcarver.envelope.solar_check import simulate_study
+    _surface, max_volume, _context = _study_files(tmp_path)
+    # The wall of the context is at x = 25 m, and the surface lies 3 cm inside it.
+    surface = tmp_path / "facade.ply"
+    trimesh.Trimesh([[24.97, 2, 2], [24.97, 8, 2], [24.97, 8, 8], [24.97, 2, 8]], [[0, 1, 2], [0, 2, 3]]).export(str(surface))
+    open_wall = trimesh.Trimesh([[-80, 0, 0], [-80, 5, 0], [-80, 5, 3]], [[0, 1, 2]])
+    values = []
+    for inside_out in (False, True):
+        context = box_between((20, 0, 0), (25, 10, 30))
+        if inside_out:
+            context.invert()
+        path = tmp_path / f"context_{inside_out}.ply"
+        trimesh.util.concatenate([context, open_wall]).export(str(path))
+        result = simulate_study(surface, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1),
+                                context_path=str(path), out_dir=tmp_path / f"study_{inside_out}", device="cpu")
+        values.append(result.values["open"])
+    assert values[0].min() > 40.0
+    np.testing.assert_allclose(values[1], values[0])
+
+
+@REQUIRES_WARP_CPU
 def test_a_study_that_samples_the_context_has_points_on_it_and_none_without(tmp_path):
     from urbansolarcarver.envelope.solar_check import simulate_study
     surface, max_volume, context = _study_files(tmp_path)
@@ -623,6 +645,45 @@ def test_the_ground_under_a_studys_building_is_marked_and_read_back(tmp_path):
     nothing = simulate_study(None, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, surfaces_from=["ground"], geometry="none"),
                              ground_disc=(5.0, 5.0, 30.0), out_dir=tmp_path / "empty", device="cpu")
     assert nothing.covered is None and nothing.summary["fingerprints"]["ground_cover"] is None
+
+
+def _inside_out_neighbor(tmp_path, corners_per_face):
+    """A file with a block that faces inward and an open wall 100 m away."""
+    block = box_between((20, 0, 0), (25, 10, 30))
+    block.invert()
+    open_wall = trimesh.Trimesh([[-80, 0, 0], [-80, 5, 0], [-80, 5, 3]], [[0, 1, 2]])
+    mesh = trimesh.util.concatenate([block, open_wall])
+    path = tmp_path / "neighbors.ply"
+    if corners_per_face:
+        mesh = trimesh.Trimesh(mesh.triangles.reshape(-1, 3), np.arange(3 * len(mesh.faces)).reshape(-1, 3),
+                               vertex_normals=np.repeat(mesh.face_normals, 3, axis=0), process=False)
+        mesh.export(str(path), vertex_normal=True)
+    else:
+        mesh.export(str(path))
+    return str(path)
+
+
+@REQUIRES_WARP_CPU
+@pytest.mark.parametrize("corners_per_face", [False, True])
+def test_the_ground_under_an_inside_out_neighbor_is_marked(tmp_path, corners_per_face):
+    from urbansolarcarver.envelope.solar_check import simulate_study
+    _surface, max_volume, _context = _study_files(tmp_path)
+    result = simulate_study(None, max_volume, _settings("sky_view", sample_spacing=2.0, rays_per_patch=1, surfaces_from=["ground"], geometry="none"),
+                            context_path=_inside_out_neighbor(tmp_path, corners_per_face), ground_disc=(22.0, 5.0, 20.0),
+                            out_dir=tmp_path / "study", device="cpu")
+    points = result.points.points
+    under = (points[:, 0] > 20.1) & (points[:, 0] < 24.9) & (points[:, 1] > 0.1) & (points[:, 1] < 9.9)
+    assert under.any() and result.covered[under].all()
+
+
+@pytest.mark.parametrize("corners_per_face", [False, True])
+def test_the_faces_of_an_inside_out_neighbor_are_sampled_on_their_outside(tmp_path, corners_per_face):
+    from urbansolarcarver.envelope.solar_check import study_surfaces
+    faces = study_surfaces(None, ["context"], box_between((0, 0, 0), (10, 10, 10)),
+                           context_path=_inside_out_neighbor(tmp_path, corners_per_face))
+    on_block = faces.triangles_center[:, 0] > 0
+    outward = faces.triangles_center[on_block] - (22.5, 5, 15)
+    assert on_block.sum() == 10 and (np.einsum("ij,ij->i", outward, faces.face_normals[on_block]) > 0).all()
 
 
 @REQUIRES_WARP_CPU
