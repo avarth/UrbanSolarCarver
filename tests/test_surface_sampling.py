@@ -278,13 +278,13 @@ class TestEdgeTaper:
         assert w[leg_b].min() > 0.99
 
 
-def _sampling_settings():
+def _sampling_settings(**changes):
     from urbansolarcarver.settings.load_config import user_config
     from urbansolarcarver.settings.stage_settings import PreprocessingSettings
     return PreprocessingSettings.from_config(user_config(
         max_volume_path="x", test_surface_path="x", out_dir="x",
         mode="tilted_plane", tilted_plane_angle_deg=45,
-        grid_step=1.0, voxel_size=1.0))
+        grid_step=1.0, voxel_size=1.0, **changes))
 
 
 def test_zero_area_face_does_not_drop_panel_and_bent_panel_warns():
@@ -367,11 +367,11 @@ def test_the_skipped_surfaces_are_told_with_their_reason_and_triangles():
 def test_skip_reason_says_why_a_run_would_leave_a_surface_out():
     """The sampler's flatness rule on its own, as Inspect calls it: flat (with a sliver a few micrometres off its plane), bent, no area."""
     import trimesh
-    from urbansolarcarver.geometry.surface_sampling import _flatness, skip_reasons
+    from urbansolarcarver.geometry.surface_sampling import skip_reasons
     square = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]
     flat = trimesh.Trimesh(square, [[0, 1, 2], [0, 2, 3]], process=False)
     bent = trimesh.Trimesh([*square[:3], [0, 1, 0.5]], [[0, 1, 2], [0, 2, 3]], process=False)
-    sliver = trimesh.Trimesh([*square, [0.5, 0.5, 2e-6]], [[0, 1, 2], [0, 2, 3], [0, 4, 2]], process=False)
+    sliver = trimesh.Trimesh([*square, [0.5, 0.5, 2e-6]], [[0, 1, 4], [1, 2, 4], [0, 4, 2], [0, 2, 3]], process=False)     # it fills the joint 0-4-2
     line = trimesh.Trimesh([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 1, 2]], process=False)
     point = trimesh.Trimesh([[0, 0, 0], [0, 0, 0], [0, 0, 0]], [[0, 1, 2]], process=False)
     one = trimesh.Trimesh([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]], process=False)
@@ -379,6 +379,98 @@ def test_skip_reason_says_why_a_run_would_leave_a_surface_out():
     meshes = [flat, bent, sliver, line, point, one, hair]
     triangles = np.concatenate([mesh.triangles for mesh in meshes])
     numbers = np.concatenate([[surface] * len(mesh.faces) for surface, mesh in enumerate(meshes)])
-    reasons = skip_reasons(triangles, numbers, len(meshes))
+    faces = np.concatenate([mesh.faces + 100 * surface for surface, mesh in enumerate(meshes)])
+    reasons = skip_reasons(triangles, faces, numbers, len(meshes))
     assert reasons == [None, "non-planar", None, "degenerate", "degenerate", None, "degenerate"]
-    assert reasons == [_flatness(mesh.triangles)[0] for mesh in meshes]          # the batch agrees with the sampling's rule
+    assert reasons == [skip_reasons(mesh.triangles, mesh.faces, [0] * len(mesh.faces), 1)[0] for mesh in meshes]   # one by one, as a run asks
+
+
+def _block(sides_only=False):
+    import trimesh
+    box = trimesh.creation.box(extents=(10.0, 10.0, 10.0))
+    if sides_only:
+        box.update_faces(np.abs(box.face_normals[:, 2]) < 0.5)
+    return box
+
+
+# A flat surface of five triangles on a 2 x 3 grid of points 4 m apart. The edge from 0 to 4 belongs to three of them, and what is
+# left of the outline has open ends.
+_OVERLAPPING = ([[0, 0, 0], [0, 4, 0], [4, 0, 0], [4, 4, 0], [8, 0, 0], [8, 4, 0]], [[0, 5, 2], [4, 1, 0], [5, 0, 4], [5, 4, 1], [2, 0, 4]])
+_PANEL_TWICE = ([[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]] * 2, [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+
+
+@pytest.mark.parametrize("make, reason", [
+    (_block, "non-planar"),
+    (lambda: _block(sides_only=True), "non-planar"),
+    (lambda: _OVERLAPPING, "overlapping"),
+    (lambda: _PANEL_TWICE, "overlapping"),
+], ids=["closed box", "four walls", "overlapping triangles", "a panel stored twice"])
+def test_a_surface_with_area_that_cannot_be_sampled_is_left_out_with_its_reason(tmp_path, make, reason):
+    """Opposite walls of a block cancel in the sum of the normals, so it was said to have no area. Overlapping triangles stopped the
+    run with a KeyError. The good panel beside it keeps its points, and Inspect's rule gives the same reason."""
+    import trimesh
+    from urbansolarcarver.geometry.io import load_mesh
+    from urbansolarcarver.geometry.surface_sampling import SkippedSurfaces, discretize_surface_with_normals, skip_reasons
+    bad = make()
+    if isinstance(bad, tuple):
+        bad = trimesh.Trimesh(*bad, process=False)
+    good = trimesh.Trimesh([[50, 0, 0], [54, 0, 0], [54, 4, 0], [50, 4, 0]], [[0, 1, 2], [0, 2, 3]], process=False)
+    trimesh.util.concatenate([bad, good]).export(tmp_path / "surfaces.ply")
+    mesh = load_mesh(str(tmp_path / "surfaces.ply"))
+
+    skipped = SkippedSurfaces()
+    with pytest.warns(UserWarning, match=reason):
+        points, *_ = discretize_surface_with_normals(mesh, 1.0, skipped_surfaces=skipped)
+    assert len(points) == 25 and points[:, 0].min() == 50
+    assert {surface["reason"] for surface in skipped.surfaces} == {reason}
+
+    labels = trimesh.graph.connected_component_labels(mesh.face_adjacency, node_count=len(mesh.faces))
+    _, numbers = np.unique(labels, return_inverse=True)
+    reasons = skip_reasons(mesh.triangles, mesh.faces, numbers, numbers.max() + 1)
+    assert {r for r in reasons if r} == {reason} and reasons.count(None) == 1
+
+
+@pytest.mark.parametrize("make, said, not_said", [
+    (_block, "1 not flat", "overlapping"),
+    (lambda: _PANEL_TWICE, "2 with overlapping triangles", "not flat"),
+    (lambda: ([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 1, 2]]), "1 without area", "not flat"),
+], ids=["closed box", "a panel stored twice", "no area"])
+def test_the_error_without_a_usable_surface_gives_the_reasons_found(tmp_path, make, said, not_said):
+    """It always blamed joined walls, and told the user to check the grid step."""
+    import trimesh
+    from urbansolarcarver.errors import InputError
+    from urbansolarcarver.geometry.io import load_mesh
+    from urbansolarcarver.geometry.surface_sampling import sample_surface
+    surface = make()
+    if isinstance(surface, tuple):
+        surface = trimesh.Trimesh(*surface, process=False)
+    surface.export(tmp_path / "surfaces.ply")
+    with pytest.warns(UserWarning), pytest.raises(InputError, match="No points sampled from test surfaces") as refused:
+        sample_surface(load_mesh(str(tmp_path / "surfaces.ply")), _sampling_settings())
+    assert said in str(refused.value)
+    assert not_said not in str(refused.value) and "grid_step" not in str(refused.value)
+
+
+def test_a_mode_that_ignores_the_edge_taper_does_not_warn_of_a_narrow_surface():
+    """The angle rule ignores the weights, so the taper protects no surface less."""
+    import warnings
+    import trimesh
+    from urbansolarcarver.geometry.surface_sampling import sample_surface
+    strip = trimesh.Trimesh([[0, 0, 0], [6, 0, 0], [6, 0, 2], [0, 0, 2]], [[0, 1, 2], [0, 2, 3]], process=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, _, _, weights, taper_stats = sample_surface(strip, _sampling_settings(edge_taper=5.0))
+    assert (weights == 1.0).all() and taper_stats == []
+
+
+def test_surfaces_with_an_outline_are_never_called_overlapping():
+    """A hole, and two holes that touch the outline or each other at a corner, leave an even number of outline edges at every corner."""
+    import trimesh
+    from urbansolarcarver.geometry.surface_sampling import discretize_surface_with_normals, skip_reasons
+    cells = [(x, y) for x in range(5) for y in range(5) if (x, y) not in {(1, 1), (2, 2), (0, 4)}]
+    corners = [[x + dx, y + dy, 0] for x, y in cells for dx, dy in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    faces = [[4 * i + a for a in face] for i in range(len(cells)) for face in ((0, 1, 2), (0, 2, 3))]
+    panel = trimesh.Trimesh(corners, faces)
+    assert skip_reasons(panel.triangles, panel.faces, np.zeros(len(panel.faces), dtype=int), 1) == [None]
+    points, *_ = discretize_surface_with_normals(panel, 0.5)
+    assert not (((points > 1.01) & (points < 1.99))[:, :2].all(axis=1)).any()      # none in the hole

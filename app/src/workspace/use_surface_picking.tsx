@@ -24,7 +24,7 @@ const PICKING_COLOUR = "#4477aa";
 interface SurfacePickingOptions {
   /** The stored test surface files (surface sets). */
   testSurfaceFiles: readonly InputFileInfo[];
-  /** The Site section is shown in Inputs: picking ends otherwise. */
+  /** Whether the Site section is shown in Inputs and can be changed. Picking ends otherwise. */
   applies: boolean;
   /** The surroundings' geometry as the view draws it (context files and drawn blocks), whose faces are picked; null: no picker. */
   context: BufferGeometry | null;

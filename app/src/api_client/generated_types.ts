@@ -2692,6 +2692,8 @@ export interface components {
             not_flat_count?: number | null;
             /** No Area Count */
             no_area_count?: number | null;
+            /** Overlapping Count */
+            overlapping_count?: number | null;
             /** Problem */
             problem?: string | null;
             /**
@@ -3260,7 +3262,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "degenerate" | "non-planar" | "no samples";
+            reason: "degenerate" | "non-planar" | "overlapping" | "no samples";
             /** Vertices */
             vertices: number[][];
         };

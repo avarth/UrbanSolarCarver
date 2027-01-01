@@ -2,9 +2,10 @@
 
 A test surface is a connected part of the mesh, whose triangles share edges. It
 must be flat, because all its points get the same normal. Four walls that share
-their corner edges are one part, which is not flat and gets no points. Each flat
-surface gets a square grid of points, and more points along its edges where the
-grid leaves gaps.
+their corner edges are one part, which is not flat and gets no points. The
+triangles of a surface must not overlap, because its outline is found from them.
+Each other surface gets a square grid of points, and more points along its edges
+where the grid leaves gaps.
 
 Contents
 --------
@@ -35,6 +36,7 @@ from shapely.geometry.polygon import orient
 
 from ..errors import InputError
 from ..run_context import report_issue
+from ..settings.mode_registry import MODES
 from ..settings.stage_settings import PreprocessingSettings
 
 
@@ -48,12 +50,23 @@ class SkippedSurfaces:
         Number of all surfaces of the mesh, with those that were sampled.
     surfaces : list of dict
         One for each surface without test points. `reason` is "degenerate",
-        "non-planar" (see `_flatness_of_surfaces`) or "no samples". The last is
-        a safeguard, because any other surface gets at least one point.
+        "non-planar", "overlapping" (see `skip_reasons`) or "no samples". The
+        last is a safeguard, because any other surface gets at least one point.
         `triangles` is a (T, 3, 3) array of corners.
     """
     surface_count: int = 0
     surfaces: list = field(default_factory=list)
+
+
+# The words and the advice for each reason of `SkippedSurfaces`.
+_NO_POINTS_ADVICE = {
+    "non-planar": ("not flat", "Walls that share corner edges count as one surface, which is not flat: split "
+                               "them into separate flat panels in the program that made them."),
+    "overlapping": ("with overlapping triangles", "Delete the triangles that lie on each other, such as a panel "
+                                                  "that is in the file twice."),
+    "degenerate": ("without area", "Replace the surfaces without area."),
+    "no samples": ("without points", "Report this as an error of the program."),
+}
 
 
 def sample_surface(insolation_mesh, settings: PreprocessingSettings, skipped_surfaces: "SkippedSurfaces | None" = None):
@@ -71,31 +84,32 @@ def sample_surface(insolation_mesh, settings: PreprocessingSettings, skipped_sur
     Returns
     -------
     sample_points, sample_normals, analysis_mesh, sample_weights, taper_stats
-        As from `discretize_surface_with_normals`.
+        As from `discretize_surface_with_normals`. In sun hours and the angle
+        rule all weights are 1, because these modes ignore `edge_taper`.
 
     Raises
     ------
     InputError
         If no surface gets a test point.
     """
+    uses_weights = MODES[settings.mode].score_kind != "violation_count"
+    if skipped_surfaces is None:
+        skipped_surfaces = SkippedSurfaces()
     sample_points, sample_normals, analysis_mesh, sample_weights, taper_stats = (
         discretize_surface_with_normals(
-            insolation_mesh, settings.grid_step, edge_taper=settings.edge_taper, skipped_surfaces=skipped_surfaces
+            insolation_mesh, settings.grid_step, edge_taper=settings.edge_taper if uses_weights else 0.0,
+            skipped_surfaces=skipped_surfaces
         )
     )
 
     if sample_points.size == 0:
-        n_components = len(insolation_mesh.split(only_watertight=False))
-        raise InputError(
-            "No points sampled from test surfaces (insolation mesh). "
-            "The mesh has {:d} connected component(s), but none produced sample points. "
-            "Most likely cause: test_surfaces is a joined polysurface (e.g. an extruded block "
-            "boundary) whose wall panels share corner edges, so the whole block is treated as "
-            "one non-planar component and rejected. "
-            "Fix: explode your polysurfaces into individual flat panels in the program that made them "
-            "and export them again. Also check that grid_step ({:g} m) is smaller than "
-            "your smallest surface.".format(n_components, settings.grid_step)
-        )
+        reasons = [surface["reason"] for surface in skipped_surfaces.surfaces]
+        found = [(reasons.count(reason), words, advice) for reason, (words, advice) in _NO_POINTS_ADVICE.items()
+                 if reason in reasons]
+        raise InputError(" ".join([
+            f"No points sampled from test surfaces: none of the {skipped_surfaces.surface_count} can be used "
+            f"({', '.join(f'{count} {words}' for count, words, _ in found)}).",
+            *(advice for _, _, advice in found)]))
     return sample_points, sample_normals, analysis_mesh, sample_weights, taper_stats
 
 
@@ -254,9 +268,9 @@ def _mesh_boundary_loops(mesh: trimesh.Trimesh) -> "list[list[int]]":
     """Return the outline and the holes of a surface as lists of vertex numbers.
 
     The outline and the holes consist of the edges that belong to one triangle
-    only. Each list ends with the vertex with which it begins. If triangles
-    overlap, so that an edge belongs to three or more of them, the search can
-    fail with a KeyError.
+    only. Each list ends with the vertex with which it begins. The surface must
+    have an outline (see `_surfaces_without_outline`), else the search fails
+    with a KeyError or finds nothing.
     """
     faces = mesh.faces
     all_edges = np.vstack([
@@ -314,8 +328,8 @@ def sample_planar_surface(
     Parameters
     ----------
     mesh : trimesh.Trimesh
-        One flat, connected surface, which can have holes. Whether it is flat is
-        not checked.
+        One flat, connected surface, which can have holes. Whether
+        `skip_reasons` accepts it is not checked.
     sample_step : float, default 1.0
         Spacing of the grid.
     include_boundary : bool, default True
@@ -519,22 +533,28 @@ def _flatness_of_surfaces(triangles: np.ndarray, surface_of_face: np.ndarray, su
     Returns
     -------
     reasons : list of str or None
-        "degenerate", "non-planar", or None if the surface can be sampled.
+        "degenerate", "non-planar", "overlapping", or None for a flat surface.
     mean_normals : (S, 3) array
         Unit vectors, or zero for a degenerate surface.
 
     Notes
     -----
+    A surface with less than 1e-12 m² is degenerate.
+
     The mean normal is the direction of the sum of all normals, each multiplied
-    by the area of its triangle. If the sum is shorter than 1e-12 m², the
-    surface is degenerate. It then has no area, or its normals cancel. They
-    cancel in a closed box, or in four walls around a block. Rounding can leave
-    a longer sum, and the reason is then "non-planar".
+    by the area of its triangle. The normals can cancel, so that the sum is
+    almost zero, as in a closed box or in four walls around a block. The normal
+    of the largest triangle then takes the place of the mean.
 
     A surface is non-planar if a triangle is turned by more than
     `coplanarity_tol_deg` and also has a corner further than
     `_OFF_PLANE_TOLERANCE_M` from the plane. The plane goes through the centroid
     of the surface. A slightly curved surface can therefore pass.
+
+    If the normals cancel in a flat surface, it consists of triangles that lie
+    on each other and face opposite sides. It is overlapping. An example is a
+    panel that the file holds twice. This assumes that neighbouring triangles
+    face the same side, as `load_mesh` makes them.
 
     Triangles with less than 1e-12 of the area of the largest are ignored,
     because they have no reliable normal.
@@ -552,37 +572,94 @@ def _flatness_of_surfaces(triangles: np.ndarray, surface_of_face: np.ndarray, su
     normals = np.where(real[:, None], cross / np.where(real, doubled, 1.0)[:, None], 0.0)
     summed = np.add.reduceat(normals * area[:, None], starts)
     length = np.linalg.norm(summed, axis=1)
-    degenerate = length < 1e-12
-    mean = np.where(degenerate[:, None], 0.0, summed / np.where(degenerate, 1.0, length)[:, None])
+    total_area = np.add.reduceat(area, starts)
+    degenerate = total_area < 1e-12
+    cancelled = ~degenerate & (length < 1e-6 * total_area)
+    unit = ~degenerate & ~cancelled
+    mean = np.where(unit[:, None], summed / np.where(unit, length, 1.0)[:, None], 0.0)
+    if cancelled.any():
+        by_area = np.lexsort((doubled, surface))  # the largest of each surface is last
+        largest_triangle = by_area[np.append(starts[1:], len(surface)) - 1]
+        mean[cancelled] = normals[largest_triangle[cancelled]]
     cosines = np.clip(np.einsum("ij,ij->i", normals, mean[surface]), -1.0, 1.0)
     off_normal = real & (np.degrees(np.arccos(cosines)) > coplanarity_tol_deg)
-    total_area = np.add.reduceat(area, starts)
     centre = np.add.reduceat(triangles.mean(axis=1) * area[:, None], starts) / np.where(total_area > 0, total_area, 1.0)[:, None]
     off_plane = np.abs(np.einsum("ijk,ik->ij", triangles - centre[surface][:, None, :], mean[surface])).max(axis=1)
     furthest = np.maximum.reduceat(np.where(off_normal, off_plane, 0.0), starts)
     non_planar = ~degenerate & (furthest > _OFF_PLANE_TOLERANCE_M)
-    reasons = ["degenerate" if d else "non-planar" if n else None for d, n in zip(degenerate.tolist(), non_planar.tolist())]
+    reasons = ["degenerate" if d else "non-planar" if n else "overlapping" if c else None
+               for d, n, c in zip(degenerate.tolist(), non_planar.tolist(), cancelled.tolist())]
     return reasons, mean
 
 
-def _flatness(triangles: np.ndarray, coplanarity_tol_deg: float = 5.0) -> tuple[str | None, np.ndarray | None]:
-    """Return the reason and the mean normal of one surface.
+def _surfaces_without_outline(faces: np.ndarray, surface_of_face: np.ndarray, surface_count: int) -> np.ndarray:
+    """Return which surfaces have triangles that overlap and give no outline.
 
-    They are as in `_flatness_of_surfaces`, but the normal is None if the
-    surface is degenerate.
+    Parameters
+    ----------
+    faces : (T, 3) int array
+        Numbers of the corners of the triangles.
+    surface_of_face : (T,) int array
+        Number of the surface of each triangle, from 0.
+    surface_count : int
+
+    Returns
+    -------
+    (S,) bool array
+
+    Notes
+    -----
+    The outline and the holes consist of the edges that belong to one triangle
+    only. They close if an even number of these edges meets at each vertex. This
+    is always so if no edge belongs to more than two triangles. In a flat
+    surface, three triangles on one edge overlap, and can leave open ends. If
+    every edge belongs to two or more triangles, nothing is left of the outline.
     """
-    reasons, mean = _flatness_of_surfaces(triangles, np.zeros(len(triangles), dtype=np.int64), 1, coplanarity_tol_deg)
-    return reasons[0], (None if reasons[0] == "degenerate" else mean[0])
+    faces = np.asarray(faces, dtype=np.int64)
+    surface_of_face = np.asarray(surface_of_face, dtype=np.int64)
+    vertex_count = int(faces.max()) + 1
+    edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    _, first, edge = np.unique(edges[:, 0] * vertex_count + edges[:, 1], return_index=True, return_inverse=True)
+    # Two surfaces can share an edge, so the edges are counted per surface.
+    keys, counts = np.unique(np.tile(surface_of_face, 3) * len(first) + edge, return_counts=True)
+    surface, edge = np.divmod(keys[counts == 1], len(first))
+    ends, ends_count = np.unique((surface[:, None] * vertex_count + edges[first[edge]]).ravel(), return_counts=True)
+    without = np.bincount(surface, minlength=surface_count) == 0
+    without[ends[ends_count % 2 == 1] // vertex_count] = True
+    return without
 
 
-def skip_reasons(triangles: np.ndarray, surface_of_face: np.ndarray, surface_count: int,
+def _skip_reasons_and_normals(triangles: np.ndarray, faces: np.ndarray, surface_of_face: np.ndarray, surface_count: int,
+                              coplanarity_tol_deg: float) -> tuple[list[str | None], np.ndarray]:
+    """Return the result of `skip_reasons`, and the mean normals."""
+    reasons, mean = _flatness_of_surfaces(triangles, surface_of_face, surface_count, coplanarity_tol_deg)
+    without_outline = _surfaces_without_outline(faces, surface_of_face, surface_count)
+    return [reason or ("overlapping" if without else None)
+            for reason, without in zip(reasons, without_outline.tolist())], mean
+
+
+def skip_reasons(triangles: np.ndarray, faces: np.ndarray, surface_of_face: np.ndarray, surface_count: int,
                  coplanarity_tol_deg: float = 5.0) -> list[str | None]:
     """Return why a run would leave out surfaces before it samples them.
 
-    The parameters and the reasons are those of `_flatness_of_surfaces`. The
-    reason "no samples" is known only after the sampling, so it is not given.
+    Parameters
+    ----------
+    triangles : (T, 3, 3) array
+        Corners of the triangles.
+    faces : (T, 3) int array
+        Numbers of these corners. Triangles share an edge if the numbers agree.
+    surface_of_face, surface_count, coplanarity_tol_deg
+        See `_flatness_of_surfaces`.
+
+    Returns
+    -------
+    list of str or None
+        "degenerate": the surface has no area. "non-planar": it is not flat.
+        "overlapping": triangles lie on each other, so the surface has no clear
+        outline. None: it can be sampled. The reason "no samples" is known only
+        after the sampling, so it is not given.
     """
-    return _flatness_of_surfaces(triangles, surface_of_face, surface_count, coplanarity_tol_deg)[0]
+    return _skip_reasons_and_normals(triangles, faces, surface_of_face, surface_count, coplanarity_tol_deg)[0]
 
 
 def discretize_surface_with_normals(
@@ -629,8 +706,7 @@ def discretize_surface_with_normals(
     -----
     A surface narrower than about twice `edge_taper` has no point with full
     weight. The issue `edge_taper_excluded_component` reports it, because the
-    surface is then protected only in part. It is reported for sun hours and the
-    angle rule too, although they ignore the weights.
+    surface is then protected only in part.
     """
     # By default, trimesh closes openings with 3 or 4 corners. A test surface
     # would lose its real holes.
@@ -639,7 +715,7 @@ def discretize_surface_with_normals(
     all_quad_verts, all_quad_faces = [], []
     vertex_offset = 0
     taper_stats: list = []
-    skipped = {"degenerate": [], "non-planar": [], "no samples": []}
+    skipped = {"degenerate": [], "non-planar": [], "overlapping": [], "no samples": []}
 
     def skip(reason: str, index: int, surface: trimesh.Trimesh) -> None:
         skipped[reason].append(index)
@@ -649,7 +725,8 @@ def discretize_surface_with_normals(
     if skipped_surfaces is not None:
         skipped_surfaces.surface_count = len(submeshes)
     for component_index, submesh in enumerate(submeshes):
-        reason, mean_normal = _flatness(np.asarray(submesh.triangles), coplanarity_tol_deg)
+        (reason,), (mean_normal,) = _skip_reasons_and_normals(
+            submesh.triangles, submesh.faces, np.zeros(len(submesh.faces), dtype=np.int64), 1, coplanarity_tol_deg)
         if reason is not None:
             skip(reason, component_index, submesh)
             continue
@@ -702,7 +779,7 @@ def discretize_surface_with_normals(
             f"Test surface: {counts} components "
             f"were skipped and are not protected. Each panel must be a single "
             f"flat face (coplanarity tolerance {coplanarity_tol_deg:g} deg); "
-            f"explode polysurfaces into planar faces.",
+            f"explode polysurfaces into planar faces, and remove triangles that lie on each other.",
             counts=counts,
         )
 

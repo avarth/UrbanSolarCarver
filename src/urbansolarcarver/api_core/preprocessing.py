@@ -786,12 +786,6 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     skipped_surfaces = SkippedSurfaces()
     pts, norms, _analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
     _mark("sample_surface")
-    if pts.shape[0] == 0:
-        raise InputError(
-            "No sample points were generated from the test surface. "
-            "Check that test_surface_path contains valid geometry and that "
-            "grid_step is not larger than the surface extent."
-        )
 
     mode = settings.mode
     if mode == "radiative_cooling":

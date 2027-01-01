@@ -8,7 +8,7 @@ export interface InspectSurface {
   centre: Point3;             // relative to the header's frame
   normal: Point3;
   area: number;
-  /** Why a run leaves the surface out before sampling it ("non-planar", "degenerate"); absent or null when it does not. */
+  /** Why a run leaves the surface out before sampling it ("non-planar", "degenerate", "overlapping"); absent or null when it does not. */
   left_out?: string | null;
 }
 

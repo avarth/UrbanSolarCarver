@@ -131,7 +131,7 @@ def joined_ply_bytes(meshes: list[trimesh.Trimesh]) -> bytes:
     panels that share corners apart that way, and each panel is one connected component for the sampling. The
     normals of a mesh as load_mesh returned it are those of its faces, so a vertex of one flat panel carries the
     panel's normal, and panels that met at a corner in the uploaded file stay apart in the joined file. Without
-    normals they would merge into one component, which the sampling skips as degenerate or non-planar. Positions
+    normals they would merge into one component, which the sampling skips as non-planar. Positions
     are float64, as save_mesh writes georeferenced coordinates.
     """
     vertex_offsets = np.cumsum([0] + [len(mesh.vertices) for mesh in meshes[:-1]])

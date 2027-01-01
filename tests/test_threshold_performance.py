@@ -93,7 +93,7 @@ def test_a_cutoff_is_not_blamed_when_no_voxel_has_a_score(scores, no_scores):
 @pytest.mark.parametrize("cutoff, kept, share, codes", [
     (2.5, [True, True, False, False], 0.85, []),
     (9.0, [True] * 4, 0.6, [("nothing_carved", {"rule": "cutoff", "no_scores": False})]),
-    (0.5, [False] * 4, 1.0, [("everything_carved", {"rule": "cutoff"})]),
+    (0.5, [False] * 4, 1.0, [("everything_carved", {"rule": "cutoff", "others_remain": False})]),
 ])
 def test_user_cutoff_is_applied_and_measured(cutoff, kept, share, codes):
     carving, issues = _carve(_criterion("cutoff", cutoff))
@@ -112,7 +112,12 @@ def test_user_cutoff_that_leaves_nothing_with_carve_above_is_reported(carve):
     criterion = _criterion("cutoff", 2.0, values=scores, carve_above=True)
     masks = criterion.masking.at(2.0)
     assert masks.by_cutoff.sum() == 1 and masks.final.sum() == 0
-    assert carve(criterion) == [("everything_carved", {"rule": "cutoff"})]
+    assert carve(criterion) == [("everything_carved", {"rule": "cutoff", "others_remain": False})]
+
+
+def test_a_cutoff_that_leaves_only_the_kept_volume_says_that_something_remains():
+    issues = _issues_of(carve_at_cutoff, _criterion("cutoff", 0.5, protected=[1]))
+    assert issues == [("everything_carved", {"rule": "cutoff", "others_remain": True})]
 
 
 def test_performance_kept_needs_a_measure():

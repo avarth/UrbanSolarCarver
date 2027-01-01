@@ -26,7 +26,6 @@ from ladybug.analysisperiod import AnalysisPeriod
 from ladybug.dt import DateTime
 from ladybug.sunpath import Sunpath
 
-from ..run_context import report_issue
 from ..settings.site_location import SiteLocation, ladybug_location
 from ..settings.stage_settings import PreprocessingSettings
 
@@ -95,7 +94,7 @@ def get_sun_vectors(
     Returns:
       A float32 torch.Tensor of shape (N, 3), N <= len(date_list), one
       unit vector per kept time pointing from the model toward the sun.
-      Empty (0, 3) with a UserWarning if no time is kept.
+      Empty (0, 3) if no time is kept.
 
     Raises:
       ValueError: If there is neither a site nor a weather file, or
@@ -175,11 +174,6 @@ def get_sun_vectors(
                     (inverted_vector.x, inverted_vector.y, inverted_vector.z)
                 )
 
-    if not sun_vectors:
-        report_issue(
-            "no_sun_vectors",
-            f"get_sun_vectors: no sun vectors above {min_altitude:.1f}° for file '{epw_file}'",
-        )
     result_array = (
         torch.tensor(
             sun_vectors, dtype=torch.float32, device=device

@@ -956,7 +956,7 @@
       },
       "include_harm": {
         "default": false,
-        "description": "benefit mode only, experimental. False (default): weights use the heating-benefit formula: radiation of cold hours only; warm hours in the analysis period contribute nothing, so the result does not depend on how much warm season the period includes (recommended). True: follow Ladybug's composite radiation-benefit concept: hot-hour (T > balance + offset) radiation is subtracted per sky patch and the result clipped at zero. Results then depend on how much of the warm season the analysis period includes, and patches whose summer harm exceeds winter benefit drop to zero weight. Weights never go negative, so the shading value of mass in summer never protects it from carving.",
+        "description": "benefit mode only, experimental. False (default): weights use the heating-benefit formula: radiation of cold hours only; warm hours in the analysis period contribute nothing, so the result does not depend on how much warm season the period includes (recommended). True: follow Ladybug's composite radiation-benefit concept: hot-hour (T > balance + offset) radiation is subtracted per sky patch and the result clipped at zero. Results then depend on how much of the warm season the analysis period includes, and patches whose summer harm exceeds winter benefit drop to zero weight. Voxels that block the reduced patches score less, so they can stay. Weights never go negative, so a patch with more harm than benefit takes nothing from the score of the other patches.",
         "title": "Include Harm",
         "type": "boolean"
       },
@@ -1429,7 +1429,8 @@
       "code": "everything_carved",
       "values": {
         "rule": "view_from_height",
-        "from_height_m": null
+        "from_height_m": null,
+        "others_remain": null
       }
     },
     {
@@ -1442,14 +1443,15 @@
     {
       "code": "everything_carved",
       "values": {
-        "rule": "view_kept",
-        "others_remain": true
+        "rule": "cutoff",
+        "others_remain": null
       }
     },
     {
       "code": "everything_carved",
       "values": {
-        "rule": "cutoff"
+        "rule": "view_kept",
+        "others_remain": true
       }
     },
     {

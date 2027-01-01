@@ -480,11 +480,12 @@ test("a file changed in the project folder, found by the stage status when the w
   expect(plain(filesPanel().querySelector(".files-panel-problem"))).toBe("The file changed, so its unsaved flips were discarded.");
 });
 
-test("a test surface file's summary says how many surfaces a run leaves out as not flat or without area, and says nothing when none", async () => {
-  await openInspect(undefined, [...FILES, summary("test_surfaces", "roofs.obj", { surface_count: 43, not_flat_count: 3, no_area_count: 1, flippable: true })]);
+test("a test surface file's summary says how many surfaces a run leaves out as not flat, without area or overlapping, and says nothing when none", async () => {
+  await openInspect(undefined, [...FILES, summary("test_surfaces", "roofs.obj", { surface_count: 43, not_flat_count: 3, no_area_count: 1, overlapping_count: 2, flippable: true })]);
   await selectFile("roofs.obj");
   expect(summaryLines()).toContain("3 of 43 surfaces are not flat and will be skipped.");
   expect(summaryLines()).toContain("1 of 43 surfaces has no area and will be skipped.");
+  expect(summaryLines()).toContain("2 of 43 surfaces have overlapping triangles and will be skipped.");
   await selectFile("facades.obj");
   expect(summaryLines()).toEqual(["Bounds: x 0 to 7, y 0 to 1, z 0 to 2 m", "Surfaces: 2"]);
 });

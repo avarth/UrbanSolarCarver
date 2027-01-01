@@ -538,7 +538,7 @@ test("an error or a warning on the threshold links to the performance to keep of
     type: "run_failed", error_type: "ConfigError", message: "invalid", field_errors: [REMOVED_RULE],
   });
   const warned = runReducer(initialRunState(["thresholding"]), { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved", message: everything,
-                                                                        values: { rule: "cutoff" } });
+                                                                        values: { rule: "cutoff", others_remain: false } });
   const view = (state: RunState, mode: string, modeOfOther: string) => (
     <RunProgress runs={runs({ serial: 1, project: "p", origin: "carving_run_analysis", runId: "r", state, refusal: null })} project="p" origin="carving_run_analysis"
                  mode={mode} onGoToSetting={onGoToSetting} shownCriterionId="1" criterionNames={{ 1: "Facades", 2: "Windows" }}
@@ -663,7 +663,7 @@ test("a warning is said in plain words with a link to its setting; the engine's 
   let state = initialRunState(["preprocessing"]);
   state = runReducer(state, { type: "issue", stage: "thresholding", criterion: "2", code: "everything_carved",
                               message: "Thresholding produced an all-False mask (everything carved). Threshold value 0.1 may be too low.",
-                              values: { rule: "cutoff" } });
+                              values: { rule: "cutoff", others_remain: false } });
   const view = (shown: string) => (
     <RunProgress runs={runs({ serial: 1, project: "p", origin: "build", runId: "r", state: runReducer(state, { type: "run_finished", stages: [], files: [] }), refusal: null })}
                  project="p" origin="build" mode="time-based" onGoToSetting={onGoToSetting} shownCriterionId={shown}

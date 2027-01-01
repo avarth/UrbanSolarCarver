@@ -66,11 +66,14 @@ function sentenceOf(code: string, values: ValueReader, labelOf: (settingName: st
         case "view_kept":
           return { text: values.isTrue("others_remain") ? words.viewKeptAllDecidedCarved : words.viewKeptEverythingCarved, setting: "view_kept" };
         case "view_from_height":
-          return { text: words.viewHeightEverythingCarved(values.text("from_height_m")), setting: "view_from_height_m" };
+          return {
+            text: values.isTrue("others_remain") ? words.viewHeightAllDecidedCarved : words.viewHeightEverythingCarved(values.text("from_height_m")),
+            setting: "view_from_height_m",
+          };
         case "performance_kept":
           return { text: words.performanceEverythingCarved, setting: "performance_kept" };
         case "cutoff":
-          return { text: words.everythingCarved, setting: replacingSettingOf("threshold", mode) };
+          return { text: values.isTrue("others_remain") ? words.allDecidedCarved : words.everythingCarved, setting: replacingSettingOf("threshold", mode) };
       }
       return null;
     case "nothing_carved":

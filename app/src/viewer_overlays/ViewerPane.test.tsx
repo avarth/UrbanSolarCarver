@@ -597,9 +597,9 @@ test("the scene asks the view how much of its left a panel covers, each time it 
 });
 
 test("the line under the skipped surfaces counts them by reason", () => {
-  const surface = (reason: "non-planar" | "no samples") => ({ reason, vertices: [] });
-  expect(skippedSurfacesLine({ surface_count: 43, surfaces: [surface("non-planar"), surface("non-planar"), surface("no samples")] }))
-    .toBe("3 of 43 surfaces not protected: 2 not flat, 1 too small for the grid.");
+  const surface = (reason: "non-planar" | "no samples" | "overlapping") => ({ reason, vertices: [] });
+  expect(skippedSurfacesLine({ surface_count: 43, surfaces: [surface("non-planar"), surface("non-planar"), surface("no samples"), surface("overlapping")] }))
+    .toBe("4 of 43 surfaces not protected: 2 not flat, 1 without test points, 1 with overlapping triangles.");
 });
 
 test("the skipped surfaces are drawn in the local origin, with their count by reason in the layers menu", () => {

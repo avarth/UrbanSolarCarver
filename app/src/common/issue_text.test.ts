@@ -47,7 +47,7 @@ test("an unknown code, or one whose values are not there, keeps the engine's wor
 // The sentences
 
 test("a warning the app knows is said in plain words with the setting that changes it", () => {
-  expect(said("everything_carved", { rule: "cutoff" })).toEqual({ text: "The whole volume was removed. The cutoff is probably too low.", setting: "threshold" });
+  expect(said("everything_carved", { rule: "cutoff", others_remain: false })).toEqual({ text: "The whole volume was removed. The cutoff is probably too low.", setting: "threshold" });
   expect(said("nothing_carved", { rule: "cutoff", no_scores: false })).toEqual({ text: "Nothing was removed. The cutoff is probably too high.", setting: "threshold" });
   expect(said("smoothing_radius_clipped", { radius_m: "4" }))
     .toEqual({ text: "Score smoothing was reduced to 4 m, the maximum for this voxel size.", setting: "score_smoothing" });
@@ -56,8 +56,8 @@ test("a warning the app knows is said in plain words with the setting that chang
 
 test("a cutoff that carves everything or nothing links to the performance to keep in a weighted criterion, to the cutoff in Sun hours", () => {
   for (const code of ["everything_carved", "nothing_carved"]) {
-    for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) expect(said(code, { rule: "cutoff", no_scores: false }, mode).setting).toBe("performance_kept");
-    for (const mode of ["time-based", "view"]) expect(said(code, { rule: "cutoff", no_scores: false }, mode).setting).toBe("threshold");
+    for (const mode of ["daylight", "irradiance", "benefit", "radiative_cooling"]) expect(said(code, { rule: "cutoff", no_scores: false, others_remain: false }, mode).setting).toBe("performance_kept");
+    for (const mode of ["time-based", "view"]) expect(said(code, { rule: "cutoff", no_scores: false, others_remain: false }, mode).setting).toBe("threshold");
   }
 });
 
@@ -68,13 +68,19 @@ test("under the view kept rule the carved-nothing and carved-everything warnings
     .toEqual({ text: "The whole volume had to be removed to keep this view. Lower the required view.", setting: "view_kept" });
 });
 
-test("beside a kept volume, carving all a view criterion decides is not called the whole volume", () => {
+test("beside a kept volume, carving all a criterion decides is not called the whole volume", () => {
+  expect(said("everything_carved", { rule: "cutoff", others_remain: true }))
+    .toEqual({ text: "Only the parts that cannot be carved remain, such as the base volume. The cutoff is probably too low.", setting: "threshold" });
+  expect(said("everything_carved", { rule: "view_from_height", from_height_m: "12", others_remain: true })).toEqual({
+    text: "Only the parts that cannot be carved remain, such as the base volume. A greater height includes fewer test points and keeps more volume.",
+    setting: "view_from_height_m",
+  });
   expect(said("everything_carved", { rule: "view_kept", others_remain: true }))
     .toEqual({ text: "Only the parts that cannot be carved remain, such as the base volume. Lower the required view.", setting: "view_kept" });
 });
 
 test("under Whole view the carved-nothing and carved-everything warnings name the height", () => {
-  expect(said("everything_carved", { rule: "view_from_height", from_height_m: "12" })).toEqual({
+  expect(said("everything_carved", { rule: "view_from_height", from_height_m: "12", others_remain: false })).toEqual({
     text: "The whole volume had to be removed to keep the whole view of the test points from 12 m up. A greater height includes fewer test points and keeps more volume.",
     setting: "view_from_height_m",
   });

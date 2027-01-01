@@ -61,6 +61,9 @@ function FileSummary({ file }: { file: InspectedFile }) {
       {file.surface_count != null && (file.no_area_count ?? 0) > 0 && (
         <p className="inspect-left-out">{messages.inspectNoArea(file.no_area_count!, file.surface_count)}</p>
       )}
+      {file.surface_count != null && (file.overlapping_count ?? 0) > 0 && (
+        <p className="inspect-left-out">{messages.inspectOverlapping(file.overlapping_count!, file.surface_count)}</p>
+      )}
     </div>
   );
 }
