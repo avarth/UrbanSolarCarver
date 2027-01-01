@@ -1,20 +1,29 @@
-"""
-The cold period of a site, from its EnergyPlus weather (EPW) file.
+"""Find the cold period of a site from its weather file.
 
-A day is cold when the mean dry-bulb temperature of the month around it
-(a running mean of SMOOTHING_WINDOW_DAYS days, centred on the day and
-wrapping across the new year) is below a base temperature. The cold period
-is the longest unbroken run of cold days, which may wrap across the new
-year (start after end, as Ladybug's analysis period reads it). The running
-mean keeps a mild week inside winter from splitting the season and a cold
-snap in summer from being taken for one.
+The cold period is the longest part of the year in which the outdoor
+temperature, averaged over 31 days, stays below a base temperature.
 
-For benefit mode the base temperature is balance_temperature -
-balance_offset, the same threshold its heating-benefit filter applies to
-each hour. This is a degree-day reading of the weather file: a cold day is
-one with heating degree days at that base after smoothing. A later source of
-the daily heating need (the 5R1C simulation in typical_room/) can
-feed cold_day_span in place of the daily temperatures.
+Conventions
+-----------
+Temperatures are dry-bulb temperatures in °C. Days are counted from 0, which is
+1 January, in a year of 365 days.
+
+Background
+----------
+Base temperature
+    The outdoor temperature below which a day counts as cold. The caller chooses
+    it. For the benefit mode it is `balance_temperature` - `balance_offset`,
+    which is 13 °C with the default settings.
+Cold day
+    A day whose running mean temperature is below the base temperature. The
+    running mean is the mean of 31 days, with the day itself in the middle.
+Cold period
+    The longest run of cold days without a gap. It can run over the new year,
+    for example from October to April.
+
+The running mean is used because single weeks can be unusual. Without it, a mild
+week would divide the winter into two periods, and a cold week in summer could
+count as a cold period.
 """
 from __future__ import annotations
 
@@ -27,15 +36,29 @@ from ..settings.weather_file import read_weather_file
 
 DAYS_IN_YEAR = 365
 HOURS_IN_DAY = 24
-SMOOTHING_WINDOW_DAYS = 31              # a month, centred on the day
-LEAP_DAY_INDEX = 59                     # 29 February, counted from 1 January = 0
-MISSING_DRY_BULB = 99.9                 # the EPW format's mark for a missing dry-bulb temperature
+# Days in the running mean, about a month.
+SMOOTHING_WINDOW_DAYS = 31
+# 29 February, if 1 January is 0.
+LEAP_DAY_INDEX = 59
+# The value that the EPW format uses for a missing temperature.
+MISSING_DRY_BULB = 99.9
 DAYS_IN_MONTH = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 
 @dataclass(frozen=True)
 class ColdPeriod:
-    """Start and end dates of the cold period (inclusive, non-leap calendar); start after end wraps across the new year."""
+    """First and last day of a cold period, both included.
+
+    If the period runs over the new year, the first day is later in the calendar
+    than the last day. The dates are those of a year without 29 February.
+
+    Attributes
+    ----------
+    start_month, start_day : int
+        Date of the first day, from 1.
+    end_month, end_day : int
+        Date of the last day, from 1.
+    """
     start_month: int
     start_day: int
     end_month: int
@@ -43,9 +66,25 @@ class ColdPeriod:
 
 
 def daily_mean_temperatures(hourly_dry_bulb: Sequence[float]) -> np.ndarray:
-    """The 365 daily means of one year of hourly temperatures (8760 values, or 8784 with 29 February left out).
+    """Return the mean temperature of each day of the year.
 
-    Hours marked missing (99.9) are left out of their day's mean; a day with no hour given takes the mean of the days around it.
+    Parameters
+    ----------
+    hourly_dry_bulb : sequence of float
+        Temperature of each hour in °C: 8,760 values, or 8,784 for a leap year.
+        A value of 99.9 or more means that the hour is missing.
+
+    Returns
+    -------
+    (365,) float64 array
+        Mean of the hours of each day that are not missing. If all hours of a
+        day are missing, its value is interpolated between the nearest days that
+        have one. 29 February is left out.
+
+    Raises
+    ------
+    ValueError
+        If there are not 8,760 or 8,784 values, or if all hours are missing.
     """
     hourly = np.asarray(hourly_dry_bulb, dtype=float)
     if hourly.shape not in ((DAYS_IN_YEAR * HOURS_IN_DAY,), ((DAYS_IN_YEAR + 1) * HOURS_IN_DAY,)):
@@ -66,7 +105,16 @@ def daily_mean_temperatures(hourly_dry_bulb: Sequence[float]) -> np.ndarray:
 
 
 def _running_mean_around_the_year(daily: np.ndarray, window_days: int) -> np.ndarray:
-    """The mean of the *window_days* days centred on each day (an even window takes one day more), wrapping across the new year."""
+    """Return the mean of the days around each day, across the new year.
+
+    Parameters
+    ----------
+    daily : 1-D array
+        One value per day of the year.
+    window_days : int
+        Number of days, with the day itself in the middle. An even number is
+        raised by 1.
+    """
     half = window_days // 2
     wrapped = np.take(daily, np.arange(-half, daily.size + half), mode="wrap")
     return np.convolve(wrapped, np.full(2 * half + 1, 1.0 / (2 * half + 1)), mode="valid")
@@ -74,11 +122,33 @@ def _running_mean_around_the_year(daily: np.ndarray, window_days: int) -> np.nda
 
 def cold_day_span(daily_mean: Sequence[float], base_temperature: float,
                   smoothing_days: int = SMOOTHING_WINDOW_DAYS) -> tuple[int, int] | None:
-    """First and last day (0 = 1 January) of the longest run of cold days; None when no day is cold.
+    """Return the first and last day of the longest run of cold days.
 
-    The run may wrap across the new year, in which case start > end. Every day
-    cold gives (0, 364). Of two runs of equal length, the one with more degree
-    days below the base is taken.
+    Parameters
+    ----------
+    daily_mean : (365,) sequence of float
+        Mean temperature of each day in °C.
+    base_temperature : float
+        Base temperature in °C.
+    smoothing_days : int
+        Number of days in the running mean.
+
+    Returns
+    -------
+    tuple of int, or None
+        First and last day, from 0. The first is larger than the last if the run
+        crosses the new year. If all days are cold, the result is (0, 364). None
+        means that no day is cold.
+
+    Raises
+    ------
+    ValueError
+        If `daily_mean` does not have 365 values.
+
+    Notes
+    -----
+    If two runs have the same length, the colder one is returned: the one with
+    the larger sum of (base temperature - running mean) over its days.
     """
     daily = np.asarray(daily_mean, dtype=float)
     if daily.shape != (DAYS_IN_YEAR,):
@@ -89,9 +159,12 @@ def cold_day_span(daily_mean: Sequence[float], base_temperature: float,
         return None
     if cold.all():
         return 0, DAYS_IN_YEAR - 1
-    first_warm_day = int(np.argmin(cold))           # runs are counted from a warm day, so none is cut by the new year
+    # The search starts at a day that is not cold. No run is then divided by the
+    # new year.
+    first_warm_day = int(np.argmin(cold))
     order = np.roll(np.arange(DAYS_IN_YEAR), -first_warm_day)
-    best: tuple[int, float, int, int] | None = None  # (length, degree days, start, end)
+    # Length, sum of degrees below the base temperature, first and last day.
+    best: tuple[int, float, int, int] | None = None
     run_start = None
     for position, day in enumerate(order):
         if cold[day] and run_start is None:
@@ -107,7 +180,18 @@ def cold_day_span(daily_mean: Sequence[float], base_temperature: float,
 
 
 def month_and_day(day_index: int) -> tuple[int, int]:
-    """(month, day) of a day of a non-leap year, 0 = 1 January."""
+    """Return the calendar month and day for a day counted from 0.
+
+    Parameters
+    ----------
+    day_index : int
+        Day of a year of 365 days, from 0. Negative values are not checked.
+
+    Raises
+    ------
+    ValueError
+        If `day_index` is above 364.
+    """
     for month_index, days in enumerate(DAYS_IN_MONTH):
         if day_index < days:
             return month_index + 1, day_index + 1
@@ -116,7 +200,24 @@ def month_and_day(day_index: int) -> tuple[int, int]:
 
 
 def cold_period_from_weather_file(epw_path: str, base_temperature: float) -> ColdPeriod | None:
-    """The cold period of the site of *epw_path* for *base_temperature* (°C); None when no day is cold enough."""
+    """Return the cold period in a weather file, or None if no day is cold.
+
+    Parameters
+    ----------
+    epw_path : str
+        EnergyPlus weather file (EPW).
+    base_temperature : float
+        Base temperature in °C. For the benefit mode, use `balance_temperature`
+        - `balance_offset`: below this temperature, that mode counts the sun of
+        an hour as useful.
+
+    Raises
+    ------
+    FileNotFoundError, IOError
+        If the file is missing or cannot be read.
+    ValueError
+        If the file gives no temperature.
+    """
     span = cold_day_span(daily_mean_temperatures(read_weather_file(epw_path).dry_bulb_temperature()), base_temperature)
     if span is None:
         return None

@@ -1,15 +1,12 @@
-"""
-UrbanSolarCarver scoring module
+"""Return the weights of the sky patches for a mode, from a cache if possible.
 
-Sky-patch weight computation for voxel carving.
+`get_weights` checks the inputs and calls the function in sky_patches.py that
+computes the weights. For irradiance and benefit this runs gendaymtx, a program
+of Radiance, which takes 1 to 2 seconds for all hours of a year. A CarverSession
+keeps results in memory between runs, so a call with the same inputs then
+returns the stored weights.
 
-get_weights(mode, device, epw_file, hoys, …) → torch.Tensor
-   Per-patch weight vector for the specified mode.  Delegates to
-   compute_EPW_based_weights (sky_patches.py) for irradiance, benefit and
-   daylight, and to compute_radiative_cooling_weights for radiative_cooling.
-   Inside a CarverSession the result is cached, keyed by every argument
-   and by the contents of the EPW and simulated-weights files, so a
-   preprocessing run with unchanged weather settings skips the sky matrix.
+The Background of carving.py explains mode and sky patch.
 """
 import hashlib
 import inspect
@@ -29,17 +26,23 @@ if TYPE_CHECKING:
 
 
 def _file_contents_digest(path) -> str:
-    """SHA-1 of a file's bytes ("none" without a path), so a file rewritten
-    at the same path gets a new digest."""
+    """Return the SHA-1 hash of a file, or "none" if there is no path.
+
+    The contents are used and not the path, because a program can write another
+    file at the same path.
+    """
     if not path:
         return "none"
     return hashlib.sha1(Path(path).read_bytes()).hexdigest()
 
 
 def _weights_cache_key(args, kwargs) -> str:
-    """Session cache key of a get_weights call: every argument, with the
-    device resolved, the hour list hashed, and the EPW and simulated-weights
-    files replaced by digests of their contents."""
+    """Return the key under which a CarverSession stores the weights of a call.
+
+    It contains every argument of `get_weights`. The weather file and the file
+    of simulated weights are replaced by hashes of their contents, and the list
+    of hours by its hash.
+    """
     call = inspect.signature(get_weights).bind(*args, **kwargs)
     call.apply_defaults()
     values = dict(call.arguments)
@@ -67,73 +70,94 @@ def get_weights(
     simulated_weights_path: str = None,
     site: "SiteLocation | None" = None,
 ) -> torch.Tensor:
-    """
-    Return one weight per Tregenza sky patch for the given analysis mode.
+    """Return the weight of each of the 145 sky patches for a mode.
 
-    - irradiance: cumulative direct + diffuse irradiance per patch over the
-      hours in *hoys* (kWh/m²), from the EPW via a Ladybug sky matrix.
-    - benefit: the same, counted only in hours below the heating balance
-      point (*balance_temperature* minus *balance_offset*); with
-      *include_harm*, irradiance in hours above *balance_temperature* plus
-      *balance_offset* is subtracted (clipped at 0).
-    - daylight: CIE standard overcast sky luminance; needs no EPW.
-    - radiative_cooling: long-wave cooling potential from the dew point
-      (emissivity of Li et al. 2017, Bliss angular law), normalized to sum to 1.
-
-    'time-based' and 'tilted_plane' do not use sky-patch weights and raise
-    ValueError here.
-
-    Inside a CarverSession the weights are cached (see the module notes):
-    the returned tensor may be shared, so callers must not modify it.
+    The weight of a patch is its contribution to what the mode protects: solar
+    energy or light that comes from it, or heat that is lost to it.
 
     Parameters
     ----------
-    mode : str
-        One of 'irradiance', 'benefit', 'daylight', 'radiative_cooling'
-        (case and surrounding spaces are ignored).
+    mode : {'irradiance', 'benefit', 'daylight', 'radiative_cooling'}
+        What the weights stand for (see Notes). Capitals and spaces around the
+        word are ignored.
     device : torch.device or str, optional
-        Device of the returned tensor; default CUDA if available, else CPU.
-    epw_file : str, optional
-        EPW weather file; required for irradiance and benefit.
-    hoys : Sequence[int], optional
-        Hour-of-year indices (0..8759); required for irradiance and benefit.
-    dew_point_celsius : float, default 14.0
-        Dew-point temperature for radiative_cooling (°C).
-    bliss_k : float, default 1.8
-        Bliss angular-attenuation constant for radiative_cooling.
-    balance_temperature : float, default 15.0
-        Free-running balance-point temperature for benefit (°C).
-    balance_offset : float, default 2.0
-        Dead band around the balance point for benefit (°C).
-    north_deg : float, default 0.0
-        Model north, degrees clockwise from +Y (irradiance, benefit, daylight).
-    min_sky_elevation_deg : float, default 0.0
-        radiative_cooling only: patches below this elevation get weight 0.
-    include_harm : bool, default False
-        benefit only: subtract hot-hour irradiance, as described above.
+        Device of the returned tensor. Without it, `resolve_compute_device`
+        chooses.
+    epw_file : str
+        Weather file. Needed for irradiance and benefit.
+    hoys : sequence of int
+        Hours of the year, from 0 to 8759. Needed for irradiance and benefit.
+    dew_point_celsius : float
+        Outdoor dew point in °C, for radiative_cooling.
+    bliss_k : float
+        Diffusivity factor of the atmosphere, for radiative_cooling.
+    balance_temperature : float
+        Outdoor temperature in °C below which a building needs heat, for
+        benefit.
+    balance_offset : float
+        Half the width of the neutral band around `balance_temperature`, in K,
+        for benefit. In this band the sun is neither useful nor harmful.
+    north_deg : float
+        Direction of north in degrees, clockwise from +Y. It has no effect on
+        daylight and radiative_cooling, whose skies are the same in all compass
+        directions.
+    min_sky_elevation_deg : float
+        For radiative_cooling. Patches whose centre is below this altitude, in
+        degrees, get weight 0.
+    include_harm : bool
+        For benefit. Subtract the solar energy of the hours in which the sun is
+        harmful.
     simulated_weights_path : str, optional
-        benefit only: file of simulated hourly benefit/harm weights, read
-        with :func:`read_simulated_weights`; each hour's sky is
-        multiplied by its weight instead of the 0/1 temperature filter.
+        For benefit. File from `typical_room/simulated_weights.py` with two
+        numbers from 0 to 1 for each hour: how much the sun helps to heat a
+        typical room, and how much it overheats the room. They replace the
+        balance temperature.
     site : SiteLocation, optional
-        irradiance and benefit: the typed location where the sun and sky are
-        computed, with the weather file's radiation; default the file's own
-        location.
+        For irradiance and benefit. Location for which the sun and the sky are
+        computed, in place of that of the weather file. The radiation always
+        comes from the file.
 
     Returns
     -------
-    torch.Tensor
-        Shape (P,), one non-negative weight per sky patch (P = 145).
+    (145,) float32 torch.Tensor
+        Never negative. In a CarverSession, several callers can receive the same
+        tensor, so it must not be changed.
 
     Raises
     ------
     TypeError
-        If *mode* is not a non-empty string.
+        If `mode` is not a text or is empty.
     ValueError
-        If *mode* is not supported, or *epw_file* / *hoys* are missing for
-        irradiance or benefit.
-    FileNotFoundError
-        If *epw_file* is given but does not exist (irradiance, benefit).
+        If `mode` has no weights of sky patches, such as time-based, if a needed
+        input is missing, or if a value is not valid.
+    FileNotFoundError, IOError
+        If the weather file is missing or cannot be read. In a CarverSession,
+        also if any path that is given names a missing file, even if the mode
+        does not use it. Without a session, a missing file of simulated weights
+        raises ValueError.
+    RuntimeError
+        If gendaymtx is missing or fails.
+
+    Notes
+    -----
+    irradiance
+        Solar energy from the patch over the hours, direct and diffuse, in
+        kWh/m² on a plane that faces the patch.
+    benefit
+        The same, but only for the hours in which the sun helps to heat a
+        building. Without simulated weights, these are the hours with an outdoor
+        temperature below `balance_temperature` - `balance_offset`. The sun is
+        harmful above `balance_temperature` + `balance_offset`.
+    daylight
+        Light from the patch under the CIE overcast sky, as a share of the whole
+        sky.
+    radiative_cooling
+        Heat that a horizontal surface loses to the patch as long-wave
+        radiation, as a share of the heat lost to all patches that count (see
+        `min_sky_elevation_deg`).
+
+    The formulas are in `compute_EPW_based_weights` and
+    `compute_radiative_cooling_weights`.
     """
     if not isinstance(mode, str) or not mode.strip():
         raise TypeError(f"get_weights: mode must be a non-empty string, got {mode!r}")
@@ -146,12 +170,12 @@ def get_weights(
             min_elevation_deg=min_sky_elevation_deg,
         )
 
-    # Daylight: the CIE overcast sky depends only on patch geometry, so no EPW.
     if mode_key == 'daylight':
         return compute_EPW_based_weights(
             mode_key,
-            None,              # epw_path not used by daylight
-            None,              # hoys not used by daylight
+            # The overcast sky needs no weather file and no hours.
+            None,
+            None,
             torch.device(device),
             balance_temperature,
             balance_offset,
