@@ -1,30 +1,40 @@
-"""
-UrbanSolarCarver View Regions Module
+"""Divide the view regions into small view cells.
 
-Cuts regions painted by the user, outlines in compass bearing and altitude,
-into small direction cells that the ray tracer shoots through the voxel grid.
-Pure NumPy.
+A view region is a range of directions that the user draws, such as the sea. It
+is drawn as one or more outlines in bearing and altitude. Rays can only follow
+single directions, so each region is divided into cells, and every cell gets a
+few rays.
 
-The cells lie on one global lattice, so regions share cells and a cell
-belongs to the first region that contains it. Columns are ``cell_deg`` wide
-in bearing from 0, rows are ``cell_deg / 2`` high in altitude from -90. A
-cell is kept when its centre lies inside an outline; a region holds one
-outline or several, and a cell belongs to it when its centre lies inside any
-of them. Each cell is returned in
-the same form as a sky patch cell (see ``sky_patches.tregenza_patch_cells``):
-``(sin_alt_low, sin_alt_high, az_low, az_high)`` with azimuth in radians
-clockwise from +Y, and a direction is ``(cos alt sin az, cos alt cos az,
-sin alt)``.
+Contents
+--------
+- `cells_of_run` chooses the cell size for a run and cuts the cells.
+  `cell_size_deg` and `ray_side` belong to this choice.
+- `view_cells` cuts the cells for a given size.
+- `outlines_of`, `outline_crosses_itself` and `outline_mask` read the outlines.
 
-Core Functions
---------------
-1. view_cells(regions, north_deg, cell_deg) → ViewCells
-2. cell_size_deg(voxel_size, far_distance_m, rays_per_patch) → float
-3. ray_side(rays_per_patch) → int
-4. outline_crosses_itself(outline) → bool
-5. outlines_of(region) → list
-6. cells_of_run(settings, sample_points, grid_origin, grid_extent, frame_z, default_level) → RunCells
-7. outline_mask(outline, col_centres, row_centres) → bool array
+Conventions
+-----------
+Bearings and altitudes of outlines are in degrees. A bearing is measured
+clockwise from north, and an altitude upwards from the horizon. The azimuth of a
+cell is in radians, clockwise from the +Y axis of the model. An altitude alt and
+an azimuth az stand for the direction:
+
+    (cos(alt) * sin(az), cos(alt) * cos(az), sin(alt))
+
+V is the number of cells. Their extent has the same form as that of the sky
+patches (see `tregenza_patch_cells`).
+
+Background
+----------
+All regions use one lattice of cells, which covers all directions. The columns
+begin at bearing 0 and the rows at altitude -90 degrees. A row is half as high
+as a column is wide. A cell belongs to a region if its centre lies inside one of
+the outlines. If this holds for several regions, the cell belongs to the first
+of them.
+
+The weight of a cell is its solid angle, as a share of that of all cells:
+
+    solid angle = (sin(alt_high) - sin(alt_low)) * (az_high - az_low)
 """
 
 from __future__ import annotations
@@ -36,48 +46,121 @@ import numpy as np
 
 from ..errors import ViewRegionTooSmallError
 
-# The most sub-rays per test point a run traces: cells times the rays per cell (20,000 cells at 16 rays).
+# Largest number of sub-rays per test point in a run. With 16 sub-rays per cell
+# this is 20,000 cells. If a run needs more, its cells are enlarged and a
+# warning is reported.
 MAX_VIEW_SUB_RAYS = 320_000
-# The guard of view_cells: the most cells a run can have, MAX_VIEW_SUB_RAYS at the fewest rays per cell (4).
+# Largest number of cells that `view_cells` accepts. It is the number that a run
+# can reach with 4 sub-rays per cell, the fewest possible.
 MAX_VIEW_CELLS = MAX_VIEW_SUB_RAYS // 4
-# cells_of_run enlarges the cells by this factor again while the sub-rays are still above the limit.
+# Factor by which `cells_of_run` enlarges the cells again if there are still too
+# many sub-rays.
 _COARSEN_STEP = 1.05
+# Smallest and largest width that `cell_size_deg` returns, in degrees.
+# `cells_of_run` can make the cells wider.
 MIN_CELL_DEG = 0.1
 MAX_CELL_DEG = 1.0
 
 
 class ViewCells(NamedTuple):
-    """Direction cells of the view regions, ordered by region."""
+    """View cells of the view regions, ordered by region.
 
-    cells: np.ndarray            # (C, 4) float64: sin_alt_low, sin_alt_high, az_low, az_high
-    centres: np.ndarray          # (C, 3) float64 unit vectors
-    weights: np.ndarray          # (C,) float64, solid angle share, sums to 1
-    region_of_cell: np.ndarray   # (C,) int32
-    starts_at_m: np.ndarray      # (C,) float64, 0 where the region has none
-    level_m: np.ndarray          # (C,) float64, NaN where the region gives none
+    Attributes
+    ----------
+    cells : (V, 4) float64 array
+        Extent of each cell: the sines of its lowest and highest altitude, then
+        its first and last azimuth in radians.
+    centres : (V, 3) float64 array
+        Unit vectors to the middle of each cell, in altitude and azimuth.
+    weights : (V,) float64 array
+        Solid angle of each cell as a share of that of all cells.
+    region_of_cell : (V,) int32 array
+        Number of the view region of each cell.
+    starts_at_m : (V,) float64 array
+        Horizontal distance from the test point at which the region begins, in
+        metres, such as the sea behind a coast. A sight line that comes down to
+        `level_m` before this distance ends on land and is blocked. 0 if none is
+        given.
+    level_m : (V,) float64 array
+        Elevation of what the region shows, such as the sea, in metres. It is
+        only needed with `starts_at_m`. NaN if none is given.
+    """
+
+    cells: np.ndarray
+    centres: np.ndarray
+    weights: np.ndarray
+    region_of_cell: np.ndarray
+    starts_at_m: np.ndarray
+    level_m: np.ndarray
 
 
 class RunCells(NamedTuple):
-    """The cells of one run, the cell size they were cut at and the size the voxel rule asked for."""
+    """View cells of a run and their size.
+
+    Attributes
+    ----------
+    cells : ViewCells
+    cell_deg : float
+        Width of the cells in degrees.
+    cell_deg_wanted : float
+        Width before the cells were enlarged because of `MAX_VIEW_SUB_RAYS`.
+        Equal to `cell_deg` if this was not needed.
+    """
 
     cells: ViewCells
-    cell_deg: float              # the width of the cells, in degrees
-    cell_deg_wanted: float       # the width the voxel rule gives; below cell_deg when the cells were coarsened
+    cell_deg: float
+    cell_deg_wanted: float
 
 
 def ray_side(rays_per_patch: int) -> int:
-    """Rays per side of the square grid of sub-rays that traces one cell."""
+    """Return the number of sub-rays along each side of a cell.
+
+    It is at least 2, so `rays_per_patch` = 1 also gives 4 sub-rays per cell.
+    The test with `starts_at_m` works only with sub-rays.
+    """
     return max(2, math.isqrt(rays_per_patch))
 
 
 def cell_size_deg(voxel_size: float, far_distance_m: float, rays_per_patch: int) -> float:
-    """Cell width in degrees: one voxel at the far distance times the rays per side, within 0.1 to 1."""
+    """Return the cell width at which sight lines are about one voxel apart.
+
+    Parameters
+    ----------
+    voxel_size : float
+        Edge length of a voxel in metres.
+    far_distance_m : float
+        Largest distance from a test point to a corner of the voxel grid, in
+        metres.
+    rays_per_patch : int
+        Sub-rays per cell. At least 4 are used.
+
+    Returns
+    -------
+    float
+        Width in degrees, limited to the range from 0.1 to 1.
+
+    Notes
+    -----
+    Seen from the far distance, a voxel fills an angle of about `voxel_size /
+    far_distance_m` radians. The cell is that angle multiplied by the sub-rays
+    along its side. Near the horizon, neighbouring sub-rays of one test point
+    are then about one voxel apart horizontally at the far distance. In altitude
+    they are about half a voxel apart, because a cell is half as high as it is
+    wide.
+
+    With wider cells, sight lines could miss voxels at the far side of the grid,
+    and the scores could show bands.
+    """
     size = math.degrees(voxel_size / far_distance_m) * ray_side(rays_per_patch)
     return min(MAX_CELL_DEG, max(MIN_CELL_DEG, size))
 
 
 def _column_width(cell_deg: float) -> float:
-    """The width in degrees of the lattice's columns for a cell size of *cell_deg*: 360 over a whole number."""
+    """Return the width of the columns of the lattice in degrees.
+
+    This is `cell_deg`, changed slightly so that a whole number of columns fits
+    in 360 degrees.
+    """
     return 360.0 / max(1, round(360.0 / cell_deg))
 
 
@@ -88,13 +171,30 @@ def _field(region: Any, key: str, default: Any = None) -> Any:
 
 
 def outlines_of(region: Any) -> list:
-    """The outlines of *region* (a mapping or an object) as a list: its ``outlines``, or its ``outline`` alone."""
+    """Return the outlines of a view region as a list.
+
+    Parameters
+    ----------
+    region : mapping or object
+        With `outlines`, or with a single `outline`.
+    """
     outlines = _field(region, "outlines")
     return list(outlines) if outlines is not None else [_field(region, "outline")]
 
 
 def _unwrapped_outline(outline: Sequence[Sequence[float]]) -> np.ndarray:
-    """Outline as (N, 2) bearing and altitude in degrees, each bearing within 180 of the one before."""
+    """Return an outline whose bearings do not jump at north.
+
+    Turns of 360 degrees are added or taken off, so that each bearing is within
+    180 degrees of the one before. An edge from 350 to 10 degrees then runs to
+    370 and crosses north. The edge from the last corner to the first is not
+    shortened in this way (see `view_cells`).
+
+    Returns
+    -------
+    (N, 2) float64 array
+        Bearing and altitude of each corner, in degrees.
+    """
     points = np.array(outline, dtype=np.float64).reshape(-1, 2)
     for i in range(1, len(points)):
         points[i, 0] -= 360.0 * round((points[i, 0] - points[i - 1, 0]) / 360.0)
@@ -102,7 +202,10 @@ def _unwrapped_outline(outline: Sequence[Sequence[float]]) -> np.ndarray:
 
 
 def outline_crosses_itself(outline: Sequence[Sequence[float]]) -> bool:
-    """True when two non-adjacent edges of the unwrapped outline cross."""
+    """Return whether two edges of an outline cross.
+
+    Edges that only touch, or that lie on the same line, do not count.
+    """
     points = _unwrapped_outline(outline)
     n = len(points)
 
@@ -113,7 +216,7 @@ def outline_crosses_itself(outline: Sequence[Sequence[float]]) -> bool:
         a, b = points[i], points[(i + 1) % n]
         for j in range(i + 2, n):
             if i == 0 and j == n - 1:
-                continue  # the closing edge touches the first
+                continue  # These two edges share the first corner.
             c, d = points[j], points[(j + 1) % n]
             if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
                 return True
@@ -121,7 +224,22 @@ def outline_crosses_itself(outline: Sequence[Sequence[float]]) -> bool:
 
 
 def _inside(polygon: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Even-odd test of the grid of points (x[:, None], y[None, :]) against *polygon*."""
+    """Return which points of a grid lie inside a polygon.
+
+    A point is inside if a line from it in one direction crosses an odd number
+    of edges (even-odd rule).
+
+    Parameters
+    ----------
+    polygon : (N, 2) array
+        Corners.
+    x, y : 1-D arrays
+        The grid has a point for each pair of an x and a y.
+
+    Returns
+    -------
+    (len(x), len(y)) bool array
+    """
     inside = np.zeros((len(x), len(y)), dtype=bool)
     px, py = polygon[:, 0], polygon[:, 1]
     for i in range(len(polygon)):
@@ -135,7 +253,21 @@ def _inside(polygon: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def _region_mask(polygon: np.ndarray, col_centres: np.ndarray, row_centres: np.ndarray) -> np.ndarray:
-    """(columns, rows) mask of the lattice cells whose centre lies inside the unwrapped *polygon*."""
+    """Return which cells of the lattice have their centre inside an outline.
+
+    Parameters
+    ----------
+    polygon : (N, 2) array
+        Outline from `_unwrapped_outline`. Its bearings can be below 0 or above
+        360, so the lattice is also compared with it after shifts by whole
+        turns.
+    col_centres, row_centres : 1-D arrays
+        Bearings of the columns and altitudes of the rows, in degrees.
+
+    Returns
+    -------
+    (columns, rows) bool array
+    """
     mask = np.zeros((len(col_centres), len(row_centres)), dtype=bool)
     low, high = polygon.min(axis=0), polygon.max(axis=0)
     rows = np.nonzero((row_centres >= low[1]) & (row_centres <= high[1]))[0]
@@ -152,25 +284,60 @@ def _region_mask(polygon: np.ndarray, col_centres: np.ndarray, row_centres: np.n
 
 
 def outline_mask(outline: Sequence[Sequence[float]], col_centres: np.ndarray, row_centres: np.ndarray) -> np.ndarray:
-    """(columns, rows) mask of the lattice centres (bearings, altitudes in degrees) inside *outline*, read as the engine reads it."""
+    """Return which cells of a lattice have their centre inside an outline.
+
+    Parameters
+    ----------
+    outline : sequence of pairs
+        Bearing and altitude of each corner, in degrees.
+    col_centres, row_centres : 1-D arrays
+        Bearings of the columns and altitudes of the rows, in degrees.
+
+    Returns
+    -------
+    (columns, rows) bool array
+    """
     return _region_mask(_unwrapped_outline(outline), col_centres, row_centres)
 
 
 def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells:
-    """Cut *regions* into direction cells.
+    """Divide view regions into view cells of a given size.
 
-    Each region has ``name``, ``outline`` (pairs of bearing and altitude in
-    degrees) or ``outlines`` (a list of such outlines; a cell belongs to the
-    region when its centre lies inside any of them), and optionally
-    ``starts_at_m`` and ``level_m``. A bearing is
-    turned by *north_deg* into the model frame. Each corner of an outline is
-    taken within 180 degrees of the one before, so a region wider than 180
-    degrees needs corners in between. The closing edge is not unwrapped: the
-    last corner connects back to the first as their unwrapped bearings stand.
-    Raises ``ViewRegionTooSmallError`` when none of a region's outlines holds a
-    cell, and ``ValueError`` as a guard for a *cell_deg* given directly, when the cells outnumber
-    ``MAX_VIEW_CELLS`` (:func:`cells_of_run` sizes the cells of a run so it
-    stays within the limit).
+    Parameters
+    ----------
+    regions : sequence of mappings or objects
+        Each has a `name` and either `outline` or `outlines`. An outline is a
+        list of corners, as pairs of bearing and altitude in degrees.
+        `starts_at_m` and `level_m` are optional.
+    north_deg : float
+        Direction of north in degrees, clockwise from the +Y axis. It is added
+        to the bearings.
+    cell_deg : float
+        Wanted width of a cell in degrees. It is rounded so that a whole number
+        of cells fits in 360 degrees.
+
+    Returns
+    -------
+    ViewCells
+
+    Raises
+    ------
+    ViewRegionTooSmallError
+        If a region contains the centre of no cell.
+    ValueError
+        If all cells of a region belong to earlier regions, or if there are more
+        than `MAX_VIEW_CELLS` cells.
+
+    Notes
+    -----
+    From one corner to the next, the shorter way around the horizon is taken. An
+    edge longer than 180 degrees therefore needs a corner in between. The edge
+    from the last corner to the first does not follow this rule. It joins the
+    two bearings directly, even if that is the longer way.
+
+    A region from 0 to 200 degrees therefore gets a corner at 100 on its lower
+    and on its upper edge. Only an edge from the last corner to the first can do
+    without it.
     """
     cells = _cut(regions, north_deg, cell_deg)
     if len(cells.weights) > MAX_VIEW_CELLS:
@@ -181,7 +348,7 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
 
 
 def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells:
-    """The cells of :func:`view_cells`, without the guard on their count."""
+    """Do the work of `view_cells`, without the limit on the number of cells."""
     n_cols = max(1, round(360.0 / cell_deg))
     n_rows = max(1, round(180.0 / (cell_deg / 2.0)))
     col_width, row_height = 360.0 / n_cols, 180.0 / n_rows
@@ -189,7 +356,8 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
     row_centres = -90.0 + (np.arange(n_rows) + 0.5) * row_height
 
     claimed = np.zeros((n_cols, n_rows), dtype=bool)
-    owner = np.full((n_cols, n_rows), -1, dtype=np.int32)       # the region that took each cell
+    # Number of the region that each cell belongs to.
+    owner = np.full((n_cols, n_rows), -1, dtype=np.int32)
     col_ids, row_ids, region_ids = [], [], []
     for index, region in enumerate(regions):
         own = np.zeros((n_cols, n_rows), dtype=bool)
@@ -201,7 +369,7 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
                 f"{col_width:g} by {row_height:g} degrees", region=str(_field(region, "name")))
         mine = own & ~claimed
         if not mine.any():
-            # Every cell of it belongs to earlier regions: it would report no view and say nothing
+            # Such a region would have no view to report.
             earlier = ", ".join(repr(_field(regions[i], "name")) for i in sorted(set(owner[own].tolist())))
             raise ValueError(
                 f"view region {_field(region, 'name')!r} lies inside {earlier}, listed before it, which takes all its "
@@ -239,18 +407,44 @@ def _cut(regions: Sequence[Any], north_deg: float, cell_deg: float) -> ViewCells
 
 def cells_of_run(settings: Any, sample_points: np.ndarray, grid_origin: Sequence[float], grid_extent: float,
                  frame_z: float, default_level: float) -> RunCells:
-    """The cells of ``settings.view_regions`` for one run, in the run's local frame.
+    """Divide the view regions of a run into view cells.
 
-    The cell size wanted is one voxel (``settings.voxel_size``) seen from the
-    far distance, the largest distance from a sample point to a corner of the
-    cubic voxel grid, times the rays per side (``settings.rays_per_patch``).
-    When the cells at that size need more than ``MAX_VIEW_SUB_RAYS`` sub-rays
-    (cells times the rays per side squared), they are cut again at the wanted
-    size times the square root of the sub-rays over the limit, enlarged by
-    ``_COARSEN_STEP`` while still above it; the 1 degree upper bound does not
-    apply then. A region's level is turned from world z into the local frame
-    by taking off *frame_z*; a region without a level takes *default_level*.
-    Raises ``ValueError`` when none of a region's outlines holds a cell, or when earlier regions take all its cells.
+    Parameters
+    ----------
+    settings : PreprocessingSettings
+        Its `view_regions`, `voxel_size`, `rays_per_patch` and `north_deg` are
+        read.
+    sample_points : (P, 3) array
+        Test points, in the local frame of the grid.
+    grid_origin : sequence of 3 float
+        Lower corner of the voxel grid, in the local frame.
+    grid_extent : float
+        Edge length of the voxel grid in metres.
+    frame_z : float
+        Elevation of the local frame in the model. It is taken off `level_m`,
+        which the user gives in the coordinates of the model.
+    default_level : float
+        Level of the regions that give none, in the local frame.
+
+    Returns
+    -------
+    RunCells
+        With `level_m` in the local frame.
+
+    Raises
+    ------
+    ValueError
+        If a region has no cell of its own (see `view_cells`).
+
+    Notes
+    -----
+    The cell size comes from `cell_size_deg`. The far distance is the largest
+    one from a test point to a corner of the voxel grid.
+
+    If the cells need more than `MAX_VIEW_SUB_RAYS` sub-rays, they are enlarged.
+    The number of cells falls with the square of their size, so the size is
+    multiplied by `sqrt(sub-rays / MAX_VIEW_SUB_RAYS)`. If this is not enough,
+    steps of 5 % follow. The cells can then be wider than 1 degree.
     """
     corners = np.asarray(grid_origin, dtype=np.float64) + float(grid_extent) * np.array(
         [[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=np.float64)
