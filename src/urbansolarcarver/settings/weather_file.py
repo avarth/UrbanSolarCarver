@@ -1,25 +1,13 @@
-"""
-Cached reading of EPW weather files.
+"""Read EPW weather files and keep them in memory for later calls.
 
-``read_weather_file(path)`` parses an EnergyPlus weather (EPW) file with
-Ladybug once and returns a ``ParsedWeatherFile`` that every later call
-for the same file shares. Parsing a year of hourly weather takes about
-0.2 s; the engine needs the same file for the sun positions, the sky
-matrices, the cold period, the simulated weights and the service's sun
-path, often several times in one run.
+One run uses the same weather file several times, for example for the sun, the
+sky and the temperatures. Ladybug needs about 0.2 s to read it. Therefore
+`read_weather_file` keeps the last files that were used. It reads a file again
+if the file has changed.
 
-The cache key is the file's absolute path, its modification time and its
-size, so a file replaced on disk (a new upload, an edited EPW while the
-browser service runs) is read again.
-
-Ladybug's EPW, Location, data collections and Wea are mutable: a caller
-that set ``values`` on a collection, or the city of a location, would
-change what every later caller reads. ``ParsedWeatherFile`` therefore
-keeps the parsed EPW to itself and hands out copies: a new Location, a
-new numpy array, a new Wea on each call. A copy costs under a
-millisecond, against the parse it saves, and callers get the Ladybug
-types they pass on to Ladybug (a read-only numpy array could not stand in
-for a Wea or a Location).
+The objects of Ladybug can be modified. If a caller modified a shared one, all
+later callers would get wrong data. `ParsedWeatherFile` therefore gives each
+caller a copy.
 """
 
 import os
@@ -27,13 +15,18 @@ from functools import lru_cache
 
 import numpy as np
 
-# Each parsed file holds about 7 MB (35 hourly fields of a year); a few
-# files cover the service switching between projects and the test suite.
+# Number of weather files that are kept. Each takes about 7 MB.
 CACHED_WEATHER_FILE_COUNT = 8
 
 
 class ParsedWeatherFile:
-    """One parsed EPW file, shared by all callers: every accessor returns a copy."""
+    """Weather file that has been read. Its methods return copies.
+
+    Attributes
+    ----------
+    path : str
+        Absolute path of the file.
+    """
 
     __slots__ = ("path", "_epw")
 
@@ -43,23 +36,29 @@ class ParsedWeatherFile:
 
     @property
     def location(self):
-        """A copy of the file's Ladybug Location (latitude, longitude, time zone, city)."""
+        """Return the location in the file as a Ladybug `Location`."""
         return self._epw.location.duplicate()
 
     def dry_bulb_temperature(self) -> np.ndarray:
-        """A new float64 array of the 8760 hourly dry-bulb temperatures [°C]."""
+        """Return the air temperature of each hour of the year in °C.
+
+        It is the dry-bulb temperature, a float64 array with 8760 values, or
+        8784 if the file is for a leap year.
+        """
         return np.array(self._epw.dry_bulb_temperature.values, dtype=np.float64)
 
     def solar_irradiance_wea(self, location=None):
-        """A new Ladybug Wea with the file's hourly direct normal and diffuse horizontal irradiance [W/m²].
+        """Return the solar radiation of each hour as a Ladybug `Wea`.
 
-        *location* (a Ladybug Location) takes the place of the file's own
-        when given: the irradiance values stay the file's.
+        It holds the direct normal and the diffuse horizontal irradiance in
+        W/m². The result is the same as that of `Wea.from_epw_file`, except that
+        the metadata are shorter.
 
-        Built as ``Wea.from_epw_file`` builds it, from the same values,
-        location, one value per hour and the file's leap-year flag; only
-        the collections' metadata is shorter (source, country, city), which
-        no computation of the engine reads.
+        Parameters
+        ----------
+        location : ladybug.location.Location, optional
+            Location to write into the result. By default it is that of the
+            file. The irradiance does not change with it.
         """
         from ladybug.wea import Wea
         return Wea.from_annual_values(
@@ -73,15 +72,18 @@ class ParsedWeatherFile:
 
 @lru_cache(maxsize=CACHED_WEATHER_FILE_COUNT)
 def _parse_weather_file(absolute_path: str, modification_time_ns: int, size_bytes: int) -> ParsedWeatherFile:
-    """Parse the EPW file at *absolute_path*; the time and size are only part of the cache key.
+    """Read a weather file.
 
-    Reading the first hourly field makes Ladybug load the whole file now,
-    so a file that cannot be read fails here and the cached EPW is never
-    loaded lazily later by two threads at once.
+    `lru_cache` keeps the result and returns it for the same parameters without
+    a new reading. The time of the last change and the size are parameters only
+    for this purpose: if one of them differs, the file is read again.
     """
     from ladybug.epw import EPW
     try:
         epw = EPW(absolute_path)
+        # Ladybug reads the data only when a value is first used. This line uses
+        # one, so that a damaged file gives its error here. Two calls at the
+        # same time can then not both start the reading later.
         epw.dry_bulb_temperature
     except Exception as error:
         raise IOError(f"Cannot read the EPW weather file '{absolute_path}': {error}") from error
@@ -89,15 +91,28 @@ def _parse_weather_file(absolute_path: str, modification_time_ns: int, size_byte
 
 
 def read_weather_file(epw_path) -> ParsedWeatherFile:
-    """The parsed EPW file at *epw_path* (a str or a Path), read once while the file stays unchanged.
+    """Return the content of an EPW weather file.
 
-    Different spellings of one path (relative, forward or back slashes)
-    share a cache entry.
+    The file is read again if its size or the time of its last change is
+    different, or if `CACHED_WEATHER_FILE_COUNT` other files were used since.
 
-    Raises:
-      ValueError: If the path is empty or not a str or Path.
-      FileNotFoundError: If no file exists at the path.
-      IOError: If Ladybug cannot parse the file.
+    Parameters
+    ----------
+    epw_path : str or Path
+        Relative and absolute paths to the same file count as the same.
+
+    Returns
+    -------
+    ParsedWeatherFile
+
+    Raises
+    ------
+    ValueError
+        If the path is empty, or not a str or Path.
+    FileNotFoundError
+        If there is no such file.
+    OSError
+        If Ladybug cannot read the file.
     """
     if not isinstance(epw_path, (str, os.PathLike)) or not str(epw_path):
         raise ValueError(f"read_weather_file: invalid path: {epw_path!r}")

@@ -1,11 +1,12 @@
-"""Metrics and settings of the sun and sky check.
+"""Define the metrics and the settings of a study in Simulate.
 
-The check (:mod:`urbansolarcarver.envelope.solar_check`) measures per test point
-how much sun, solar energy or sky reaches it past a mesh: the maximum
-volume before carving, the carved envelope and the building massing
-after.  This module defines the metrics it can show and their settings,
-with the standard library and Pydantic only, so the browser service can
-list them without importing torch or Warp.
+A study measures the sun, the sky or the view at test points, on the empty site
+or with a building. The Background of envelope/solar_check.py, which does the
+calculation, explains study, metric and case. The word check in the names here
+means such a study.
+
+The module can be imported without torch and Warp, so that the local web service
+can list the metrics without them.
 """
 from __future__ import annotations
 
@@ -25,36 +26,37 @@ from .site_location import check_location_settings, check_sky_matrix_time_zone, 
 
 @dataclass(frozen=True)
 class CheckMetric:
-    """One quantity the check can show per test point.
+    """Quantity that a study can measure at a test point.
 
     Attributes
     ----------
     name : str
-        Key used in settings and files.
+        Name in the settings and in the files of a study.
     label : str
-        Plain name for people.
+        Name shown to users.
     unit : str
-        Unit of the per-point values.
+        Unit of the values.
     needs_epw : bool
-        The metric reads the weather file.
+        Whether the metric reads a weather file. See also `sun_position_only`.
     needs_period : bool
-        The metric sums over an analysis period.
+        Whether the metric is a sum over an analysis period.
     period_from_mode : str or None
-        The carving mode whose starting period the metric takes when the
-        carving itself has no period (for example sun hours in a daylight
-        project).
+        Carving mode with a suitable period for the metric. Its starting values
+        are used if the config of the run has no period.
     description : str
-        One sentence on what a value means.
+        Meaning of a value, for users.
     sun_position_only : bool
-        The metric reads only the location from the weather file (the sun
-        positions), so a typed location serves in its place.
-    group : str
-        ``"sun"``, ``"sky"``, or ``"view"`` for a metric of the view studies
-        (``CheckSettings.view_from``).
+        Whether the metric takes only the location from the weather file, to
+        find the positions of the sun. A typed location can then replace the
+        file.
+    group : {'sun', 'sky', 'view'}
+        Kind of metric. A metric of the group view needs the setting
+        `view_from`.
     ladybug_name : str or None
-        The view type of Ladybug's View Percent that the metric follows.
+        Name of the view type in the component View Percent of Ladybug that
+        measures the same.
     reads_sky_obstacles : bool
-        Distant features that block sun and sky block it too.
+        Whether far obstacles such as mountains block the rays of this metric.
     """
 
     name: str
@@ -71,7 +73,10 @@ class CheckMetric:
 
 
 def _view_metric(name: str, label: str, description: str, ladybug_name: Optional[str] = None) -> CheckMetric:
-    """A metric of the view studies: a percentage that needs no weather file and no period."""
+    """Return a metric for a view.
+
+    It is a percentage, and needs no weather file and no period.
+    """
     return CheckMetric(name, label, "%", False, False, None, description, group="view", ladybug_name=ladybug_name,
                        reads_sky_obstacles=False)
 
@@ -137,7 +142,7 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
     ),
 }
 
-# The metric each carving mode's check shows unless another is chosen.
+# Metric that a study starts with, for each carving mode.
 DEFAULT_CHECK_METRIC: Mapping[str, str] = {
     "time-based": "sun_hours",
     "irradiance": "solar_energy",
@@ -151,18 +156,18 @@ DEFAULT_CHECK_METRIC: Mapping[str, str] = {
 _PERIOD_FIELDS = ("start_month", "start_day", "start_hour", "end_month", "end_day", "end_hour")
 
 
-# The settings of a view study that choose what is shown of its result and change no value of it.
+# Settings of a view study that choose which of its results are shown. They do
+# not change the results.
 SHOWN_VIEWPOINT_SETTINGS = ("viewpoint", "include_unsuitable")
 
 
 class CheckSettings(BaseModel):
-    """What the check computes and how finely.
+    """Settings of one study.
 
-    The mode settings a metric reads (weather file, north, balance
-    temperature and the rest) have the meaning and the defaults of the
-    config keys of the same name; :meth:`for_config` takes them from a
-    run's config, so the check starts from the carving's settings and can
-    then differ from them (another metric, another period).
+    A setting that `UserConfig` has too means the same here and has the same
+    default, with two exceptions. `sun_steps_per_hour` is 1 by default and not
+    12. `viewpoint` is empty by default and only chooses which result is shown.
+    `for_config` takes the values from the config of a run.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -197,10 +202,11 @@ class CheckSettings(BaseModel):
         "Simulate: a study that would sample more test points is refused, as the config's max_study_points"))
     origin_offset: float = Field(0.01, ge=0.0, description="Ray origins move this far along the test normal (m)")
     ray_length: float = Field(3000.0, gt=0.0)
-    # Simulate: the surfaces a study samples besides its own file, sorted and each once (solar_check.study_surfaces).
+    # Surfaces that get test points, besides those in the file of test surfaces.
+    # The list is sorted and has no repeats.
     surfaces_from: list[Literal["context", "ground"]] = Field(
         default_factory=list, description="Also sample the context, or the ground around the site: the terrain where there is one, else a flat disc")
-    # Simulate: what stands on the plot in a study (solar_check.simulate_study), and whether its faces are sampled too.
+    # The building of the study, and whether its own faces get test points.
     geometry: Literal["none", "max_volume", "base_volume", "envelope", "massing"] = Field(
         "max_volume", description="What stands on the plot and blocks: nothing, the maximum volume, the base volume (the part kept "
                                   "below the base heights), the envelope or the massing")
@@ -209,12 +215,12 @@ class CheckSettings(BaseModel):
                                            "(solar_check.QUICK_SUN_POSITIONS), each day counting for the days it stands for")
     sky_obstacles: Optional[List[SkyObstacle]] = Field(
         None, description="Directions that block sun and sky for every test point (the config key of the same name)")
-    # View studies: what the view is measured from, and the distant features view_features looks for.
     view_from: Optional[Literal["surfaces", "building"]] = Field(
         None, description="A view study of the test surfaces and surroundings, or of the faces of the geometry that stands")
     view_regions: Optional[List[ViewRegion]] = Field(None, description="view_features: the regions of the view looked for")
-    # A view study is computed from both viewpoints: a standing person above each point, looking every way, and the surface itself,
-    # looking in front of it. These two say which one is shown and whether the surfaces that do not suit it are; they change no value.
+    # A view study always calculates the view from two viewpoints: that of a
+    # standing person, in all directions, and that of the surface, in the
+    # directions in front of it. The next two settings choose what is shown.
     viewpoint: Optional[Literal["standing", "surface"]] = Field(
         None, description="View studies: the viewpoint shown, a standing person or the surface (a facade or window)")
     include_unsuitable: bool = Field(False, description="View studies: also show the surfaces that do not suit the viewpoint")
@@ -236,6 +242,7 @@ class CheckSettings(BaseModel):
 
     @model_validator(mode="after")
     def _metric_inputs(self) -> "CheckSettings":
+        """Check that the other settings fit the metric."""
         spec = CHECK_METRICS[self.metric]
         check_location_settings(self.latitude, self.longitude, self.time_zone)
         if self.metric in ("solar_energy", "useful_solar_energy"):
@@ -260,7 +267,12 @@ class CheckSettings(BaseModel):
         return self
 
     def _check_view_study(self) -> None:
-        """A view metric and its kind of study go together, and each kind measures only its own surfaces."""
+        """Check that the settings of a view study fit together.
+
+        A view metric needs `view_from`, and no other metric accepts it. With
+        "building", the study measures the view only at the faces of the
+        building. With "surfaces", it never measures it there.
+        """
         if (self.spec.group == "view") != (self.view_from is not None):
             raise ValueError(f"view_from belongs to the view metrics, and each of them needs it; the metric is '{self.metric}'")
         if (self.metric == "view_features") != bool(self.view_regions):
@@ -273,21 +285,43 @@ class CheckSettings(BaseModel):
 
     @property
     def spec(self) -> CheckMetric:
+        """Return the facts about the metric."""
         return CHECK_METRICS[self.metric]
 
     @classmethod
     def for_config(cls, config, metric: Optional[str] = None, **changes) -> "CheckSettings":
-        """The check settings of a run's *config* (a UserConfig or any object with its attributes).
+        """Return the settings of a study that fits a run.
 
-        *metric* defaults to the mode's (:data:`DEFAULT_CHECK_METRIC`).  The
-        period is the config's when it has one, else the starting period of
-        the mode the metric belongs to (sun hours: 21 December, 10 to 14 h;
-        the solar energies: the whole year or the heating season).  The
-        sample spacing is the analysis's (``grid_step``, or half the voxel
-        size when unset), so the check samples the points the carving did.  The
-        check samples the sun once an hour unless *changes* say otherwise:
-        the config's ``sun_steps_per_hour`` and ``view_regions`` are the
-        carving's and are not copied.  *changes* override any field.
+        The study takes the settings of the run, with the same distance between
+        the test points. It samples the sun once per hour. The steps per hour
+        and the settings of a view (`view_regions`, `viewpoint`,
+        `person_height_m` and `standing_max_slope_deg`) belong to the carving
+        and are not taken over. `time_basis` is taken over only for sun hours.
+
+        Parameters
+        ----------
+        config : UserConfig
+            Config of the run. Other objects with the same attributes also work.
+        metric : str, optional
+            By default the metric in `DEFAULT_CHECK_METRIC` for the mode.
+        **changes
+            Settings that replace the others. A name that does not exist is
+            ignored.
+
+        Returns
+        -------
+        CheckSettings
+
+        Raises
+        ------
+        ConfigError
+            If the settings are not valid.
+
+        Notes
+        -----
+        If the config has no complete period, the metric gets the starting
+        period of the mode in `period_from_mode` (see mode_registry.py). For sun
+        hours this is 21 December from 10 to 14 h.
         """
         metric = metric or DEFAULT_CHECK_METRIC[config.mode]
         spec = CHECK_METRICS[metric]
@@ -307,10 +341,20 @@ class CheckSettings(BaseModel):
 
 
 def settings_digest(settings: CheckSettings) -> str:
-    """The sha256 of the settings' JSON (sorted keys) without the weather file's path, which a result records apart (with its
-    size and time), so moving the project's folder leaves the digest as it was. An empty ``surfaces_from``, an unset location
-    no obstacles and the settings of view studies elsewhere are left out too, so the results written before those settings existed keep their digest.
-    The limit on the test points is left out as well: it changes no result."""
+    """Return a code for the settings, to see whether a result is up to date.
+
+    The code is the SHA-256 hash of the settings as JSON with sorted keys. It is
+    compared with the code stored in a result. Most settings that the metric
+    does not read are also in the hash, so the codes can differ although the
+    results are equal.
+
+    These settings are left out: names and colours, the limit on test points and
+    what a view study shows. The path of the weather file is also left out,
+    because a result records the file separately. Some settings are left out if
+    they are empty, and the two settings of a standing person if the study is
+    not a view study. Results from before these settings existed then keep their
+    code.
+    """
     left_out = {"epw_path", "max_study_points"}
     if not settings.surfaces_from:
         left_out.add("surfaces_from")
@@ -324,17 +368,22 @@ def settings_digest(settings: CheckSettings) -> str:
         left_out.update(("person_height_m", "standing_max_slope_deg"))
     values = settings.model_dump(exclude=left_out)
     if settings.sky_obstacles:
-        # An obstacle's name is only a label: its outlines are what block, so a rename leaves the digest as it was.
         values["sky_obstacles"] = [{"outlines": obstacle["outlines"]} for obstacle in values["sky_obstacles"]]
-    if settings.view_regions:       # a feature's name and colour are labels too
+    if settings.view_regions:
         values["view_regions"] = [{key: value for key, value in region.items() if key not in ("name", "colour")}
                                   for region in values["view_regions"]]
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def build_check_settings(values: Mapping[str, object]) -> CheckSettings:
-    """Validate *values* into CheckSettings; raises ConfigError with one ConfigFieldError per problem, as
-    ``load_config.build_config`` does for a config."""
+    """Check the settings of a study and return them.
+
+    Raises
+    ------
+    ConfigError
+        If a value is not valid. Its `errors` has an entry for each value that
+        is not valid on its own, or else for the first check that fails.
+    """
     try:
         return CheckSettings(**dict(values))
     except ValidationError as exc:
@@ -344,7 +393,11 @@ def build_check_settings(values: Mapping[str, object]) -> CheckSettings:
 
 
 def metrics_available(mode: str, has_weather_file: bool) -> list[str]:
-    """The sun and sky metrics a project in *mode* can show, the mode's default first."""
+    """Return the metrics for the sun and the sky that a project can use.
+
+    The metric that fits the carving mode `mode` comes first. Without a weather
+    file, all metrics that need one are left out, even if a location is typed.
+    """
     default = DEFAULT_CHECK_METRIC[mode]
     names = [default] + [name for name, spec in CHECK_METRICS.items() if name != default and spec.group != "view"]
     return [name for name in names if has_weather_file or not CHECK_METRICS[name].needs_epw]

@@ -1,15 +1,43 @@
-"""Pydantic schemas for YAML configuration validation and stage manifests.
+"""Define the settings of a run and the manifests of its stages.
 
-Defines :class:`UserConfig` (the pipeline configuration model, imported
-elsewhere as ``user_config``), :class:`ThresholdSpec` (the normalized
-threshold setting), the four stage manifest schemas
-(:class:`PreprocessingManifest`, :class:`ThresholdingManifest`,
-:class:`ExportingManifest`, :class:`MassingManifest`) and the
-project-specific warning class :class:`UrbanSolarCarverWarning`.
+`UserConfig` holds all settings of a run, each with its type, limits, default
+and description. Comments in other files call it the schema. The library
+Pydantic checks the values when an object of the class is made. `usc schema`
+shows the descriptions to users. The web service sends them to the app, together
+with the docstrings of `UserConfig` and of the classes that are part of it, but
+the app shows its own texts.
 
-The config schemas use ``extra='forbid'`` so that typos in YAML keys are
-caught at load time rather than silently ignored. The manifest schemas use
-Pydantic's default and ignore unknown keys.
+Contents
+--------
+- `UserConfig`, and the classes of settings with several parts: `ThresholdSpec`,
+  `ViewRegion`, `ViewTarget`, `SkyObstacle`, `SiteRules` and `DevelopmentSite`.
+- `resolve_threshold`, `resolve_max_slope_deg` and `resolve_grid_step` give the
+  value that a run uses if the setting is empty.
+- `expand_analysis_period` splits the analysis period into single settings.
+- `config_field_errors` converts the errors of Pydantic.
+- `PreprocessingManifest`, `ThresholdingManifest`, `ExportingManifest` and
+  `MassingManifest`.
+
+Background
+----------
+The classes of the settings refuse a name that they do not have. A typing error
+in a YAML file is then reported and not ignored. The manifests accept unknown
+names and ignore them.
+
+A manifest is the file `manifest.json` in the folder of a stage. It holds what
+later stages and the app need to read the results of the stage. Statistics go to
+`diagnostics/diagnostic.json` instead.
+
+Each time a stage runs, it gets a new random `run_id`. The manifest of a later
+stage also records the `run_id` of the earlier stage whose results it used. If
+the earlier stage now has another `run_id`, it has run again, and the later
+result is out of date.
+
+Paths of result files and of other manifests are relative to the folder of the
+manifest and have forward slashes. Such a path is absolute if there is no
+relative one, as between two drives in Windows. The paths of the context, the
+terrain and the kept volume are those of the loaded config, and not relative to
+the manifest.
 """
 from __future__ import annotations
 
@@ -29,26 +57,31 @@ from .mode_registry import (
     ALL_MODE_NAMES, EXPERIMENTAL_MODES, MODES, MODES_NEEDING_EPW, MODES_NEEDING_PERIOD,
 )
 
-# Settings that only some modes read (each mode lists its own in the registry).
+# Settings that only some modes read.
 _MODE_SPECIFIC_FIELDS = frozenset().union(*(spec.extra_params for spec in MODES.values()))
 
 
-# ---------- Pydantic v2 JSON helpers (public) ----------
 def schema_from_json(cls, text: str):
-    """Deserialize a JSON string into a Pydantic model instance."""
+    """Read a manifest of the class `cls` from JSON text and check it."""
     return cls.model_validate_json(text)
 
 def schema_to_json(model: BaseModel, *, indent: int = 2) -> str:
-    """Serialize a Pydantic model to a JSON string."""
+    """Return a manifest as JSON text."""
     return model.model_dump_json(indent=indent)
 
 def config_field_errors(exc: ValidationError) -> List[ConfigFieldError]:
-    """The problems pydantic found, each with its field (None for a check of the whole model) and, when one of this package's
-    checks raised it (SettingsCheckError), its settings, code and values."""
+    """Convert the errors of Pydantic into those of this package.
+
+    Each converted error has the name of the setting (`field`) and a message.
+    `field` is None if the error is about the whole config. A
+    `SettingsCheckError` also passes on its code, its settings and its values.
+    Each of these can be empty.
+    """
     found = []
     for error in exc.errors():
         location = ".".join(map(str, error["loc"])) or None
-        raised = error.get("ctx", {}).get("error")      # what a validator raised; None for pydantic's own checks
+        # The exception of a validator. None for the checks of Pydantic itself.
+        raised = error.get("ctx", {}).get("error")
         message = error["msg"] if raised is None else str(raised)
         if isinstance(raised, SettingsCheckError):
             found.append(ConfigFieldError(location, message, raised.code, raised.settings, raised.values))
@@ -57,16 +90,20 @@ def config_field_errors(exc: ValidationError) -> List[ConfigFieldError]:
     return found
 
 
-# ---------- Viewpoint of a standing person (the view mode and the view studies) ----------
+# Default and largest height of the eyes of a standing person above the surface,
+# in metres.
 DEFAULT_PERSON_HEIGHT_M, MAX_PERSON_HEIGHT_M = 1.5, 10.0
+# Steepest surface that a person can stand on, in degrees from level.
 DEFAULT_STANDING_SLOPE_DEG = 20.0
 
-# What an unset score_smoothing (in voxels) and an unset max_slope_deg of the weighted modes mean, and the slope that means no limit.
-# The schema gives them beside the descriptions, for the settings form.
+# Radius of the score smoothing if `score_smoothing` is empty, in voxels.
 AUTOMATIC_SMOOTHING_VOXELS = 1.1
+# Slope limit in degrees if `max_slope_deg` is empty, for the modes with
+# weighted scores except the view. Then the value that stands for no limit.
 AUTOMATIC_SLOPE_LIMIT_DEG, SLOPE_LIMIT_OFF_DEG = 75.0, 90.0
 
-# Settings that were removed, each with the message that refuses a config that still carries it.
+# Settings that do not exist any more. A config that still has one is refused
+# with the message given here.
 REMOVED_SETTINGS = {
     "carve_fraction": (
         "carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept "
@@ -74,40 +111,50 @@ REMOVED_SETTINGS = {
 }
 
 
-# ---------- Threshold specification ----------
-# The threshold methods that were removed; a config that names one is refused with what to use instead.
+# Threshold methods that do not exist any more. A config that names one is
+# refused.
 _REMOVED_THRESHOLD_METHODS = ("carve_fraction", "headtail")
 
 
 def _removed_method_named_by(threshold) -> Optional[str]:
-    """The removed method that *threshold*, as a config writes it (a name, or a mapping with ``method``), names; None without one."""
+    """Return the removed threshold method that a config names, or None.
+
+    `threshold` is the setting as written: a name, a dict with `method`, or any
+    other value.
+    """
     named = threshold.get("method") if isinstance(threshold, dict) else threshold
     name = named.strip().lower() if isinstance(named, str) else None
     return name if name in _REMOVED_THRESHOLD_METHODS else None
 
 
 class ThresholdSpec(BaseModel):
-    """Canonical thresholding strategy: how per-voxel scores become a mask.
+    """Rule that decides which voxels are carved.
 
-    Every accepted config spelling of ``threshold`` (a bare number, a
-    strategy name, or a mapping) is normalized into this one shape at load
-    time, so downstream stages never re-interpret raw user input.
+    A config can give the threshold as a number, a name or a mapping. All of
+    them are converted into this class when the config is read. The Background
+    of api_core/thresholding.py explains the terms.
 
-    Methods
-    -------
-    * ``performance_kept`` (the weighted modes but the view mode): the least
-        carving after which the test surfaces keep ``value`` (above 0, at most
-        1) of what reaches them on an empty site; it needs the performance
-        measure that preprocessing writes under ``performance_readout``.
-    * ``cutoff``: carve voxels scoring strictly above ``value``; for
-        time-based this is the tolerated shading in m²·h.
-    * ``view_kept`` (view mode only): the least carving whose test points
-        keep ``value`` (above 0, at most 1) of the view an empty site leaves;
-        one trace gives the view kept at every candidate cutoff and the
-        cutoff is read from it.
-    * ``view_from_height`` (view mode only): every test point at or above
-        ``value`` (metres above the lowest test point, >= 0) keeps every
-        sight line it has to the view regions.
+    Attributes
+    ----------
+    method : {'performance_kept', 'cutoff', 'view_kept', 'view_from_height'}
+        performance_kept: carve as little as possible while the test surfaces
+        keep the share `value` of the sun or sky that reaches them on an empty
+        site. For the modes with weighted scores except the view. It needs the
+        setting `performance_readout`.
+
+        cutoff: carve the voxels with a score above `value`.
+
+        view_kept: carve as little as possible while the test points keep the
+        share `value` of the view that they have on an empty site. View mode
+        only.
+
+        view_from_height: carve the voxels that block a sight line of a test
+        point at the height `value` or above. View mode only.
+    value : float or None
+        A share above 0 and up to 1, a score of at least 0, or a height in
+        metres above the lowest test point. None takes the value of the setting
+        `performance_kept`, `view_kept` or `view_from_height_m`. A cutoff must
+        have a value.
     """
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -140,15 +187,16 @@ class ThresholdSpec(BaseModel):
 
 
 def _normalize_threshold(v):
-    """Accept threshold shorthands and return the canonical form.
+    """Convert a short form of the setting `threshold` into the full one.
 
-    * ``None``: left as is; :func:`resolve_threshold` gives the mode default.
-    * number: ``{method: cutoff, value: n}``. Booleans are rejected.
-    * ``'performance_kept'`` / ``'view_kept'`` / ``'view_from_height'``: ``{method: <name>}``.
-    * mapping or :class:`ThresholdSpec`: passed on to :class:`ThresholdSpec`
-      validation unchanged.
+    A number becomes a cutoff with this value. A name becomes a method without a
+    value. None, a mapping and a `ThresholdSpec` are returned unchanged, and
+    Pydantic checks them afterwards.
 
-    A removed method, as a name or in a mapping, raises a ValueError that says what to use instead.
+    Raises
+    ------
+    ValueError
+        If the value is a bool, an unknown name or a method that was removed.
     """
     if v is None or isinstance(v, ThresholdSpec):
         return v
@@ -182,17 +230,28 @@ def _normalize_threshold(v):
 def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
                       view_kept: float = 0.75, view_from_height_m: float = 0.0,
                       performance_kept: float = 0.7) -> ThresholdSpec:
-    """The complete thresholding strategy for *mode*.
+    """Return the carving rule that a run uses, with its value.
 
-    *threshold* is the config's field as written: None takes the mode
-    default (view_from_height with the *view_from_height_m* value for the
-    view mode, performance_kept with the *performance_kept* value for the
-    other weighted modes, cutoff 0 for the violation-count modes); a method
-    without a value takes its setting (``performance_kept``,
-    ``view_kept``, ``view_from_height_m``).  Raises ValueError for a method
-    the mode cannot use: violation-count scores take only a cutoff,
-    tilted_plane only cutoff 0, view_kept and view_from_height only the view
-    mode, and performance_kept every weighted mode but that one.
+    Parameters
+    ----------
+    mode : str
+    threshold : ThresholdSpec or None
+        The setting. None takes the default of the mode: a cutoff of 0 for sun
+        hours and the angle rule, `view_from_height` for the view, and
+        `performance_kept` for the others.
+    view_kept, view_from_height_m, performance_kept : float
+        Settings that give the value if `threshold` has none.
+
+    Returns
+    -------
+    ThresholdSpec
+
+    Raises
+    ------
+    SettingsCheckError
+        If the mode cannot use the method. Sun hours accepts only a cutoff, and
+        the angle rule only a cutoff of 0. `view_kept` and `view_from_height`
+        are for the view alone, which does not accept `performance_kept`.
     """
     if MODES[mode].score_kind == "violation_count":
         spec = threshold if threshold is not None else ThresholdSpec(method="cutoff", value=0.0)
@@ -206,8 +265,8 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
                 ("threshold",),
             )
         if mode == "tilted_plane" and spec.value != 0.0:
-            # tilted_plane is binary: a voxel either protrudes above a
-            # plane or it does not, so a tolerance has no meaning.
+            # A voxel is either above the plane or not, so a tolerance has no
+            # meaning.
             raise SettingsCheckError(
                 "tilted_plane mode is binary: threshold must be unset or 0. "
                 "A voxel either protrudes above the daylight plane (culled) "
@@ -237,43 +296,57 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
 
 
 def resolve_max_slope_deg(mode: str, max_slope_deg: Optional[float]) -> Optional[float]:
-    """The slope limit thresholding applies for *mode*, or None when it is off.
+    """Return the slope limit that a run uses in degrees, or None for no limit.
 
-    An explicit *max_slope_deg* applies as given (90 = off).  Unset, it is 75
-    degrees for the weighted modes, whose per-voxel score cutoffs can leave
-    cliffs and spires, and off for the violation-count modes (time-based,
-    tilted_plane) and for the view mode, whose corridors have vertical sides
-    that a slope limit would turn into ramps.
+    The slope limit is the steepest rise of a column of kept voxels above its
+    neighbours (see `limit_column_slope`).
+
+    An empty setting means 75 degrees for daylight, irradiance, benefit and
+    radiative cooling. In these modes, neighbouring columns with almost equal
+    scores can end at very different heights, which leaves cliffs and spires.
+    For the view it means no limit. The carving opens corridors towards the
+    view, and a limit would turn their vertical sides into ramps. Sun hours and
+    the angle rule have no limit either.
     """
     if max_slope_deg is not None:
         return None if max_slope_deg >= SLOPE_LIMIT_OFF_DEG else float(max_slope_deg)
     return AUTOMATIC_SLOPE_LIMIT_DEG if MODES[mode].score_kind == "weighted_sum" and mode != "view" else None
 
 
-# The most test points a Simulate study samples: the default of max_study_points, and the most it can be set to. A study keeps one sum
-# per point and column, not one per point and direction: 4.3 million points took 2.9 GB of memory and 26 s on an RTX 3060, about 0.5 GB
-# for each million more. The app's page holds and draws every point: 4.8 million took 1 GB of its memory (a browser allows about 4 GB)
-# and turned at 29 frames a second, which sets the most.
+# Default and largest value of `max_study_points`, the number of test points
+# that a study in Simulate may have. On an RTX 3060, a study with 4.3 million
+# points took 26 s and 2.9 GB of memory. The largest value comes from the app,
+# which holds and draws every point. With 4.8 million points it used 1 GB of the
+# 4 GB that a browser allows, and drew 29 frames per second.
 DEFAULT_MAX_STUDY_POINTS = 5_000_000
 LARGEST_MAX_STUDY_POINTS = 10_000_000
-# An unset grid_step samples the test surfaces at this share of the voxel size.
+# Distance between test points if `grid_step` is empty, as a share of the voxel
+# size.
 GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET = 0.5
-# The sun positions per hour a config and a study accept (Ladybug's timesteps); the settings schema lists them for the app
+# Numbers of sun positions per hour that Ladybug accepts. The schema lists them
+# for the app.
 SUN_STEPS_PER_HOUR = (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60)
 
 
 def resolve_grid_step(grid_step: Optional[float], voxel_size: float) -> float:
-    """The sample spacing on the test surfaces, in meters: *grid_step* as given, or half the voxel size when it is unset.
+    """Return the distance between test points that a run uses, in metres.
 
-    Measured on the district example (Solar usefulness, 1 m voxels), half the voxel size keeps the kept voxels within
-    about 1 % of a 0.25 m reference at about twice the time of a spacing of one voxel (2 %).
+    An empty setting means half the voxel size.
+
+    Notes
+    -----
+    In the District example with Solar heating and voxels of 1 m, the distances
+    0.5 m and 1 m were compared with 0.25 m. The kept voxels differed by 0.9 %
+    at 0.5 m and by 2.0 % at 1 m. The analysis took about twice as long at 0.5 m
+    as at 1 m.
     """
     return float(grid_step) if grid_step is not None else GRID_STEP_PER_VOXEL_SIZE_WHEN_UNSET * float(voxel_size)
 
 
-# Keys of an analysis_period mapping: Ladybug's AnalysisPeriod.to_dict() keys
-# map onto the six flat period fields; plain start_*/end_* spellings are
-# accepted too. Ladybug's other keys (type, timestep, is_leap_year) are ignored.
+# Keys that `analysis_period` accepts, and the setting for each. Ladybug writes
+# `st_month` where the settings have `start_month`. Both are accepted, so that
+# the result of `AnalysisPeriod.to_dict()` can be used directly. The keys in
+# `_PERIOD_IGNORED_KEYS` also come from Ladybug and have no effect.
 _PERIOD_KEY_ALIASES = {
     "st_month": "start_month", "st_day": "start_day", "st_hour": "start_hour",
     "start_month": "start_month", "start_day": "start_day", "start_hour": "start_hour",
@@ -283,13 +356,27 @@ _PERIOD_IGNORED_KEYS = {"type", "timestep", "is_leap_year"}
 
 
 def expand_analysis_period(data):
-    """Expand an ``analysis_period`` mapping into the six flat period fields.
+    """Replace an `analysis_period` by its six single settings.
 
-    Canonical form uses Ladybug's ``AnalysisPeriod.to_dict()`` keys
-    (``st_month`` ... ``end_hour``), so a Ladybug period can be pasted or
-    passed directly; ``start_month``-style keys work as well.  Returns a new
-    dict. Raises ValueError if ``analysis_period`` is not a mapping, has an
-    unknown key, or disagrees with a flat period field in the same dict.
+    The period can be written with the keys of Ladybug or with those of the
+    settings.
+
+    Parameters
+    ----------
+    data : object
+        Settings by name. It is not changed.
+
+    Returns
+    -------
+    object
+        A copy with the single settings. If `data` is not a dict or has no
+        `analysis_period`, `data` itself.
+
+    Raises
+    ------
+    ValueError
+        If the period is not a dict, has an unknown key, or contradicts a single
+        setting that is also given.
     """
     if not isinstance(data, dict) or "analysis_period" not in data:
         return data
@@ -323,28 +410,58 @@ def expand_analysis_period(data):
     return data
 
 
-# ---------- YAML config schema ----------
 class SiteRules(BaseModel):
-    """Develop's rules of one drawn site while they are set per site; each empty: no limit."""
+    """Rules of one site, if each site has its own.
+
+    The Background of api_core/massing_plan.py explains the terms.
+
+    Attributes
+    ----------
+    floor_area_ratio : float or None
+        Largest floor area ratio. None for no limit, as for the next two.
+    site_coverage : float or None
+        Largest share of the site that is built on.
+    height_limit : float or None
+        Largest height in metres above the lowest point of the maximum volume.
+    receives : bool
+        Whether the site can take the floor area that other sites lack, if
+        `transfer_shortfall` is on.
+    """
     model_config = ConfigDict(extra="forbid", frozen=True)
     floor_area_ratio: Optional[float] = Field(None, gt=0.0)
     site_coverage: Optional[float] = Field(None, gt=0.0, le=1.0)
     height_limit: Optional[float] = Field(None, gt=0.0)
-    # With transfer_shortfall: whether this site takes floor area the sites short of FAR miss
     receives: bool = True
 
 
 class DevelopmentSite(BaseModel):
-    """A drawn site's outline in plan, in the input files' coordinates, for Develop's rules per site (written by the service)."""
+    """Site that the user has drawn, in the coordinates of the input files.
+
+    Attributes
+    ----------
+    name : str
+    outline : list
+        Corners in plan as [x, y].
+    holes : list
+        Outlines of the holes, in the same form.
+    """
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(min_length=1)
-    outline: list[list[float]] = Field(min_length=3)        # [[x, y], ...]
+    outline: list[list[float]] = Field(min_length=3)
     holes: list[list[list[float]]] = Field(default_factory=list)
 
 
 def _check_outline(label: str, outline: List[Tuple[float, float]]) -> None:
-    """Raise a ValueError naming *label* unless *outline* has at least three finite corners, each altitude within -90 to 90
-    degrees, and does not cross itself."""
+    """Check an outline in bearing and altitude.
+
+    `label` names the region or the obstacle in the message.
+
+    Raises
+    ------
+    ValueError
+        If the outline has fewer than three corners, a value that is not finite
+        or an altitude outside -90 to 90 degrees, or if it crosses itself.
+    """
     if len(outline) < 3:
         raise ValueError(f"{label}: the outline needs at least three corners")
     if not all(math.isfinite(bearing) and math.isfinite(altitude) for bearing, altitude in outline):
@@ -356,12 +473,35 @@ def _check_outline(label: str, outline: List[Tuple[float, float]]) -> None:
 
 
 class ViewRegion(BaseModel):
-    """A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees)."""
+    """Range of directions that the view mode protects, such as towards the sea.
+
+    It has either `outline` or `outlines`.
+
+    Attributes
+    ----------
+    name : str
+    outline : list of tuple, optional
+        Corners as (bearing, altitude) in degrees. A bearing is measured
+        clockwise from north, and an altitude upwards from the horizon.
+    outlines : list of list of tuple, optional
+        Several outlines of one region.
+    starts_at_m : float, optional
+        Horizontal distance in metres from a test point to what is seen in these
+        directions, such as the sea. The land in front of it is taken to be
+        flat, at the height `level_m`. A sight line that comes down to this
+        height before the distance does not count.
+    level_m : float, optional
+        Elevation in metres of what is seen, such as the sea level. Only used
+        with `starts_at_m`. If it is empty, the lowest point of the terrain is
+        used or, without a terrain, that of the maximum volume.
+    colour : str, optional
+        Colour in the app.
+    """
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(min_length=1)
-    outline: Optional[List[Tuple[float, float]]] = None     # [(bearing, altitude), ...]
-    outlines: Optional[List[List[Tuple[float, float]]]] = None   # several outlines of one region
-    starts_at_m: Optional[float] = None                     # nearer things do not count as this view
+    outline: Optional[List[Tuple[float, float]]] = None
+    outlines: Optional[List[List[Tuple[float, float]]]] = None
+    starts_at_m: Optional[float] = None
     level_m: Optional[float] = None
     colour: Optional[str] = None
 
@@ -384,10 +524,17 @@ class ViewRegion(BaseModel):
 
 
 class ViewTarget(BaseModel):
-    """A surface the view mode keeps in sight, given as geometry: a name and a surface file read like a test surface file.
+    """Object that the view mode keeps in sight, such as a church or a park.
 
-    Sight lines run from the test points to samples on its faces and end there. The file is loaded, and refused when it
-    has no faces, at the start of preprocessing.
+    It is given as a mesh. Sight lines run from the test points to samples,
+    which are points on the faces of the mesh.
+
+    Attributes
+    ----------
+    name : str
+    path : Path
+        File with the mesh. It is read at the start of preprocessing, not
+        here.
     """
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(min_length=1)
@@ -395,16 +542,25 @@ class ViewTarget(BaseModel):
 
     @field_serializer("path")
     def _path_as_text(self, path: Path) -> str:
-        # The config snapshot is written with json.dump, which does not take a Path.
+        # json.dump writes the config and cannot write a Path.
         return str(path)
 
 
 class SkyObstacle(BaseModel):
-    """Something too far away to model as context, such as a mountain or a far tower, drawn as outlines in compass bearing and
-    altitude (degrees). It blocks sun and sky for every test point."""
+    """Object too far away to be part of the context, such as a mountain.
+
+    It blocks the sun and the sky in the same directions for all test points.
+
+    Attributes
+    ----------
+    name : str
+    outlines : list of list of tuple
+        Outlines with corners as (bearing, altitude) in degrees. A bearing is
+        measured clockwise from north, and an altitude upwards from the horizon.
+    """
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(min_length=1)
-    outlines: List[List[Tuple[float, float]]]               # [[(bearing, altitude), ...], ...]
+    outlines: List[List[Tuple[float, float]]]
 
     @model_validator(mode="after")
     def _check_outlines(self) -> "SkyObstacle":
@@ -416,13 +572,22 @@ class SkyObstacle(BaseModel):
 
 
 class UserConfig(BaseModel):
+    """All settings of a run.
+
+    Each field has a description for users. The checks that need several
+    settings are in the methods whose names begin with `_check_`, and in
+    `_warn_ignored_fields`.
+    """
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="before")
     @classmethod
     def _refuse_removed_settings(cls, data):
-        """Refuse a config that still carries a removed setting, with what to use instead. A threshold that names a removed method is
-        named in the same message: its own check comes after this one, and would refuse the config a second time."""
+        """Refuse a config with a removed setting, and say what to use.
+
+        A removed threshold method is named in the same message. Its own check
+        comes later and would refuse the config a second time.
+        """
         removed = [key for key in REMOVED_SETTINGS if isinstance(data, dict) and key in data]
         if removed:
             method = _removed_method_named_by(data.get("threshold"))
@@ -446,7 +611,8 @@ class UserConfig(BaseModel):
         None,
         description="Path to a terrain mesh (an open sheet is fine): it blocks rays, and the voxels below the ground are "
                     "removed. Optional")
-    # A mesh and not a level, so any volume can be kept, such as an existing building on the plot
+    # This is a mesh and not a height, so that any volume can be kept, such as
+    # an existing building on the plot.
     kept_volume_path: Optional[str] = Field(
         None,
         description="Path to a closed mesh of a volume that is never carved, for example everything below a base height: "
@@ -465,9 +631,9 @@ class UserConfig(BaseModel):
         description="Extension for the envelope mesh and the massing plates (massing writes plates.obj as well). One of {'ply','obj','stl','glb'}",
     )
 
-    # analysis period (required for time-based, irradiance and benefit; unused
-    # by the other modes). Can also be given as one `analysis_period:` mapping
-    # with Ladybug AnalysisPeriod.to_dict() keys; see expand_analysis_period.
+    # Analysis period. The modes time-based, irradiance and benefit need it. It
+    # can also be given as one mapping `analysis_period` (see
+    # `expand_analysis_period`).
     start_month: Optional[int] = Field(None, ge=1, le=12, description="Start month (1-12)")
     start_day:   Optional[int] = Field(None, ge=1, le=31, description="Start day of month (1-31)")
     start_hour:  Optional[int] = Field(None, ge=0, le=23, description="Start hour of day (0-23)")
@@ -501,10 +667,8 @@ class UserConfig(BaseModel):
         ),
     )
 
-    # sky model parameters
     north_deg: float = Field(0.0, ge=0.0, lt=360.0, description="North direction in degrees clockwise from the +Y axis (0 = +Y points north)")
 
-    # the site's location: when typed, it sets the sun in place of the weather file's location
     latitude: Optional[float] = Field(None, ge=-90, le=90, description="Site latitude in degrees, north positive; with longitude and time_zone it replaces the weather file's location")
     longitude: Optional[float] = Field(None, ge=-180, le=180, description="Site longitude in degrees, east positive")
     time_zone: Optional[float] = Field(None, ge=-12, le=14, description="Site time zone in hours from UTC, standard time, in steps of 0.25")
@@ -679,7 +843,8 @@ class UserConfig(BaseModel):
             "floor below; 'free' decides each floor on its own."
         ),
     )
-    # Develop: the massing trimmed to the rules of a plot
+    # Rules that limit the massing of a plot. The Background of
+    # api_core/massing_plan.py explains the terms.
     floor_area_ratio: Optional[float] = Field(
         None, gt=0.0, description="Massing: floor area ratio (floor area / plot area); empty: no limit")
     site_coverage: Optional[float] = Field(
@@ -958,22 +1123,17 @@ class UserConfig(BaseModel):
         return v
 
     def resolved_threshold(self) -> ThresholdSpec:
-        """The thresholding strategy this config applies; see :func:`resolve_threshold`."""
+        """Return the carving rule of this config (see `resolve_threshold`)."""
         return resolve_threshold(self.mode, self.threshold, view_kept=self.view_kept, view_from_height_m=self.view_from_height_m,
                                  performance_kept=self.performance_kept)
 
     @model_validator(mode='after')
     def _check_threshold(self) -> 'UserConfig':
-        """Check ``threshold`` against the mode and, under performance_kept,
-        that ``performance_readout`` is on; warn about an unused
-        ``performance_kept``, ``view_kept`` or ``view_from_height_m``, and
-        about a ``score_smoothing`` above 0 under ``view_from_height``.
+        """Check the threshold for the mode, and warn about unused settings.
 
-        ``threshold`` keeps the value as written (None = the mode default),
-        so a dumped config loads back with the same meaning; the strategy
-        is resolved by :meth:`resolved_threshold`.  An explicit
-        ``performance_kept`` that the resolved strategy does not read gives
-        a warning.
+        The setting `threshold` stays as the user wrote it. The default rule is
+        not written into it. If the config is saved and its mode is changed
+        later, the default of the other mode then applies.
         """
         spec = self.resolved_threshold()  # raises for a method the mode cannot use
         if spec.method == "performance_kept" and not self.performance_readout:
@@ -1035,7 +1195,7 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _check_mode_requirements(self) -> 'UserConfig':
-        """Require the EPW and the analysis period where the mode uses them."""
+        """Check that the mode has the location, weather and period it needs."""
         check_location_settings(self.latitude, self.longitude, self.time_zone)
         if self.mode in ("irradiance", "benefit"):
             check_sky_matrix_time_zone(self.time_zone, f"mode '{self.mode}'")
@@ -1062,7 +1222,7 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _warn_ignored_fields(self) -> 'UserConfig':
-        """Warn about mode-specific settings the chosen mode does not use."""
+        """Warn about settings that the mode does not read."""
         used = MODES[self.mode].extra_params
         ignored = sorted((self.model_fields_set & _MODE_SPECIFIC_FIELDS) - used)
         if ignored:
@@ -1075,11 +1235,10 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _check_time_basis(self) -> 'UserConfig':
-        """Refuse a clock other than standard time in a mode whose analysis hours select EPW records.
+        """Refuse a clock other than standard time for irradiance and benefit.
 
-        The EPW's hourly records are in local standard time, so irradiance and
-        benefit cannot read their period in another clock. The modes with no
-        analysis period ignore ``time_basis`` with the usual warning.
+        Their hours select records of the weather file, which are in standard
+        time.
         """
         if (self.time_basis != "standard" and self.mode in MODES_NEEDING_PERIOD
                 and "time_basis" not in MODES[self.mode].extra_params):
@@ -1110,7 +1269,10 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _check_calendar_dates(self) -> 'UserConfig':
-        """Validate that month/day combinations are real calendar dates."""
+        """Refuse dates that do not exist, and 29 February.
+
+        The calculation uses a year of 365 days.
+        """
         for prefix in ("start", "end"):
             month = getattr(self, f"{prefix}_month")
             day = getattr(self, f"{prefix}_day")
@@ -1145,7 +1307,7 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _check_view_regions(self) -> 'UserConfig':
-        """A view criterion looks either at regions (distant features) or at targets (surfaces), never both."""
+        """Check that the view mode has either view regions or view targets."""
         if self.mode != 'view':
             return self
         if self.view_regions and self.view_targets:
@@ -1179,27 +1341,60 @@ class UserConfig(BaseModel):
         return self
 
 
-# ---------- Stage manifests ----------
-# Manifests hold only the fields a downstream stage reads. Provenance and
-# statistics go to each stage's diagnostics/diagnostic.json instead.
-#
-# Every manifest has a ``run_id`` (random, new on every run of that stage);
-# a downstream manifest also records the ``run_id`` of the upstream manifest
-# it was built from, so a consumer can tell that the upstream was re-run.
-# Paths are stored relative to the manifest's own folder with forward
-# slashes (the absolute path when no relative one exists).
-
 class StageManifest(BaseModel):
-    """What the manifest of every stage holds."""
+    """Fields in the manifest of every stage.
+
+    Attributes
+    ----------
+    run_id : str
+        Random name of this run of the stage.
+    usc_version : str or None
+        Version of the package that ran the stage, for people who trace a result
+        back. `commit_manifest` fills it in. None in a manifest from before
+        0.12.4.
+    """
 
     run_id: str
-    # The version of the package that ran the stage, filled in when the manifest is written (_stage_io.commit_manifest); None in a
-    # manifest from before 0.12.4. For tracing a result back: no stage reads it.
     usc_version: Optional[str] = None
 
 
 class PreprocessingManifest(StageManifest):
-    """Manifest written by preprocessing, read by thresholding and exporting."""
+    """Manifest of preprocessing.
+
+    The section Files of api_core/preprocessing.py describes the files.
+
+    Attributes
+    ----------
+    scores_path, voxel_grid_path, footprint_path : str
+        Files that every run writes.
+    patch_weights_path, skipped_surfaces_path, view_measure_path : str or None
+    view_heights_path, performance_measure_path : str or None
+        Files that only some runs write. None if the run did not write the file.
+    scores_kind : {'weighted_sum', 'violation_count'}
+        Kind of the scores (see `ModeSpec`).
+    score_unit : str
+        Unit of the scores.
+    shape : tuple of int
+        Number of voxels along x, y and z.
+    origin : tuple of float
+        Lowest corner of the grid, in the coordinates of the model.
+    voxel_size, grid_step : float
+        Side of a voxel and distance between test points, in metres.
+    mode : str
+        Carving mode.
+    sample_point_count : int
+        Number of test points.
+    view_points_top_m : float or None
+        Height of the highest test point above the lowest, in metres. For the
+        view of a standing person, the highest point is not taken from surfaces
+        that are too steep to stand on. None for other modes than the view.
+    max_volume_lowest_z, max_volume_highest_z : float
+        Elevation of the lowest and the highest point of the maximum volume. The
+        floors of the massing lie between them.
+    context_path, terrain_path : str or None
+        Files of the context and the terrain, with the paths of the loaded
+        config. None if the config has none.
+    """
 
     scores_path: str
     scores_kind: Literal["weighted_sum", "violation_count"]
@@ -1208,76 +1403,100 @@ class PreprocessingManifest(StageManifest):
     voxel_size: float
     mode: str
     voxel_grid_path: str
-    # Absent in the violation-count modes, which have no sky patches.
     patch_weights_path: Optional[str] = None
     sample_point_count: int
-    # The sample spacing on the test surfaces the run used (resolve_grid_step).
     grid_step: float
-    # The unit of the scores (mode_registry score_unit: "kWh", "m²", "m²·h").
     score_unit: str
-    # The max volume's plan projection in world xy; massing reads it.
     footprint_path: str
-    # The test surfaces the sampling left out, with the reason (world coordinates); None when none was.
     skipped_surfaces_path: Optional[str] = None
-    # The view mode's view measure (view_measure.ViewMeasure); None in the other modes.
     view_measure_path: Optional[str] = None
-    # The performance measure (performance_measure.PerformanceMeasure) of daylight, irradiance, benefit and
-    # radiative_cooling; None in the other modes and with performance_readout off.
     performance_measure_path: Optional[str] = None
-    # The view mode's height field (per voxel, the height of the highest test point whose sight line crosses it) and
-    # the highest test point above the lowest, in metres; None in the other modes.
     view_heights_path: Optional[str] = None
     view_points_top_m: Optional[float] = None
-    # The max volume's lowest and highest points (world z): massing starts the
-    # ground floor at the lowest and ends the floors at or below the highest.
     max_volume_lowest_z: float
     max_volume_highest_z: float
-    # The optional context and terrain meshes the run used; None when absent.
     context_path: Optional[str] = None
     terrain_path: Optional[str] = None
 
 class ThresholdingManifest(StageManifest):
-    """Manifest written by thresholding, read by exporting and massing."""
+    """Manifest of thresholding.
+
+    The section Files of api_core/thresholding.py describes the files.
+
+    Attributes
+    ----------
+    mask_path, scores_compared_with_cutoff_path : str
+    view_cells_open_path : str or None
+        None if the run did not write the file.
+    upstream_manifest, upstream_run_id : str
+        Manifest and `run_id` of the preprocessing run.
+    resolved_threshold : ThresholdSpec
+        The carving rule that was used. For a rule such as `performance_kept`,
+        its value is the share and not the cutoff that was found.
+    score_smoothing_m : float
+        Radius of the score smoothing in metres. 0 for no smoothing.
+    max_slope_deg : float or None
+        Slope limit in degrees. None for no limit.
+    after_manifest, after_run_id : str or None
+        Manifest and `run_id` of the thresholding run of the previous criterion
+        in a chain. None for the first or only criterion.
+    kept_volume_path : str or None
+        File of the kept volume, with the path of the loaded config. None if
+        there is no kept volume.
+    """
 
     mask_path: str
-    # The values the cutoff is applied to (float32, the grid shape).
     scores_compared_with_cutoff_path: str
     upstream_manifest: str
     upstream_run_id: str
-    # The settings this run applied after resolving the config's "None =
-    # auto" values: the threshold strategy (not the score-dependent
-    # cutoff), the score smoothing radius in meters (0 = none) and the
-    # slope limit (None = off).
     resolved_threshold: ThresholdSpec
     score_smoothing_m: float
     max_slope_deg: Optional[float]
-    # The previous criterion's thresholding manifest (relative to this manifest's folder) and run id when this run
-    # decided only among the voxels it kept; None for a first or only criterion.
     after_manifest: Optional[str] = None
     after_run_id: Optional[str] = None
-    # The kept volume this run never carved (kept_volume_path), None for none.
     kept_volume_path: Optional[str] = None
-    # The view mode's open weight per view cell on an empty site and through the mask, with each cell's directions;
-    # None in the other modes and from a preprocessing run that did not store the empty site's per cell.
     view_cells_open_path: Optional[str] = None
 
 class ExportingManifest(StageManifest):
-    """Manifest written by exporting."""
+    """Manifest of exporting.
+
+    Attributes
+    ----------
+    mesh_path : str
+        Mesh of the envelope.
+    upstream_manifest, upstream_run_id : str
+        Manifest and `run_id` of the thresholding run.
+    """
 
     mesh_path: str
     upstream_manifest: str
     upstream_run_id: str
 
 class MassingManifest(StageManifest):
-    """Manifest written by massing."""
+    """Manifest of massing.
+
+    The Background of geometry/floor_plates.py explains plate, and that of
+    api_core/massing_plan.py explains received floors.
+
+    Attributes
+    ----------
+    plates_path : str
+        The file plates.json, with the plates and the floor area of each floor.
+    mesh_path : str
+        Mesh of the plates as OBJ, with one named part per plate.
+    export_mesh_path : str
+        Mesh of the plates in the format `final_mesh_format`. For OBJ it is the
+        same file as `mesh_path`.
+    standing_mesh_path : str or None
+        Mesh of the plates together with the received floors, for a study of the
+        massing. None if no site received floors.
+    upstream_manifest, upstream_run_id : str
+        Manifest and `run_id` of the thresholding run.
+    """
 
     plates_path: str
-    # The plates as OBJ with one named part per plate, written in every run.
     mesh_path: str
-    # The plates in final_mesh_format; the same file as mesh_path for OBJ.
     export_mesh_path: str
-    # With a transfer between sites, the plates and the floors received in one mesh, which a study of the massing traces;
-    # None without floors received, when the plates are all that stands.
     standing_mesh_path: Optional[str] = None
     upstream_manifest: str
     upstream_run_id: str

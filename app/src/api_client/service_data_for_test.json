@@ -3,7 +3,7 @@
     "$defs": {
       "DevelopmentSite": {
         "additionalProperties": false,
-        "description": "A drawn site's outline in plan, in the input files' coordinates, for Develop's rules per site (written by the service).",
+        "description": "Site that the user has drawn, in the coordinates of the input files.\n\nAttributes\n----------\nname : str\noutline : list\n    Corners in plan as [x, y].\nholes : list\n    Outlines of the holes, in the same form.",
         "properties": {
           "name": {
             "minLength": 1,
@@ -44,7 +44,7 @@
       },
       "SiteRules": {
         "additionalProperties": false,
-        "description": "Develop's rules of one drawn site while they are set per site; each empty: no limit.",
+        "description": "Rules of one site, if each site has its own.\n\nThe Background of api_core/massing_plan.py explains the terms.\n\nAttributes\n----------\nfloor_area_ratio : float or None\n    Largest floor area ratio. None for no limit, as for the next two.\nsite_coverage : float or None\n    Largest share of the site that is built on.\nheight_limit : float or None\n    Largest height in metres above the lowest point of the maximum volume.\nreceives : bool\n    Whether the site can take the floor area that other sites lack, if\n    `transfer_shortfall` is on.",
         "properties": {
           "floor_area_ratio": {
             "anyOf": [
@@ -97,7 +97,7 @@
       },
       "SkyObstacle": {
         "additionalProperties": false,
-        "description": "Something too far away to model as context, such as a mountain or a far tower, drawn as outlines in compass bearing and\naltitude (degrees). It blocks sun and sky for every test point.",
+        "description": "Object too far away to be part of the context, such as a mountain.\n\nIt blocks the sun and the sky in the same directions for all test points.\n\nAttributes\n----------\nname : str\noutlines : list of list of tuple\n    Outlines with corners as (bearing, altitude) in degrees. A bearing is\n    measured clockwise from north, and an altitude upwards from the horizon.",
         "properties": {
           "name": {
             "minLength": 1,
@@ -134,7 +134,7 @@
       },
       "ThresholdSpec": {
         "additionalProperties": false,
-        "description": "Canonical thresholding strategy: how per-voxel scores become a mask.\n\nEvery accepted config spelling of ``threshold`` (a bare number, a\nstrategy name, or a mapping) is normalized into this one shape at load\ntime, so downstream stages never re-interpret raw user input.\n\nMethods\n-------\n* ``performance_kept`` (the weighted modes but the view mode): the least\n    carving after which the test surfaces keep ``value`` (above 0, at most\n    1) of what reaches them on an empty site; it needs the performance\n    measure that preprocessing writes under ``performance_readout``.\n* ``cutoff``: carve voxels scoring strictly above ``value``; for\n    time-based this is the tolerated shading in m²·h.\n* ``view_kept`` (view mode only): the least carving whose test points\n    keep ``value`` (above 0, at most 1) of the view an empty site leaves;\n    one trace gives the view kept at every candidate cutoff and the\n    cutoff is read from it.\n* ``view_from_height`` (view mode only): every test point at or above\n    ``value`` (metres above the lowest test point, >= 0) keeps every\n    sight line it has to the view regions.",
+        "description": "Rule that decides which voxels are carved.\n\nA config can give the threshold as a number, a name or a mapping. All of\nthem are converted into this class when the config is read. The Background\nof api_core/thresholding.py explains the terms.\n\nAttributes\n----------\nmethod : {'performance_kept', 'cutoff', 'view_kept', 'view_from_height'}\n    performance_kept: carve as little as possible while the test surfaces\n    keep the share `value` of the sun or sky that reaches them on an empty\n    site. For the modes with weighted scores except the view. It needs the\n    setting `performance_readout`.\n\n    cutoff: carve the voxels with a score above `value`.\n\n    view_kept: carve as little as possible while the test points keep the\n    share `value` of the view that they have on an empty site. View mode\n    only.\n\n    view_from_height: carve the voxels that block a sight line of a test\n    point at the height `value` or above. View mode only.\nvalue : float or None\n    A share above 0 and up to 1, a score of at least 0, or a height in\n    metres above the lowest test point. None takes the value of the setting\n    `performance_kept`, `view_kept` or `view_from_height_m`. A cutoff must\n    have a value.",
         "properties": {
           "method": {
             "enum": [
@@ -167,7 +167,7 @@
       },
       "ViewRegion": {
         "additionalProperties": false,
-        "description": "A region of the view that the view mode keeps: one outline, or several, in compass bearing and altitude (degrees).",
+        "description": "Range of directions that the view mode protects, such as towards the sea.\n\nIt has either `outline` or `outlines`.\n\nAttributes\n----------\nname : str\noutline : list of tuple, optional\n    Corners as (bearing, altitude) in degrees. A bearing is measured\n    clockwise from north, and an altitude upwards from the horizon.\noutlines : list of list of tuple, optional\n    Several outlines of one region.\nstarts_at_m : float, optional\n    Horizontal distance in metres from a test point to what is seen in these\n    directions, such as the sea. The land in front of it is taken to be\n    flat, at the height `level_m`. A sight line that comes down to this\n    height before the distance does not count.\nlevel_m : float, optional\n    Elevation in metres of what is seen, such as the sea level. Only used\n    with `starts_at_m`. If it is empty, the lowest point of the terrain is\n    used or, without a terrain, that of the maximum volume.\ncolour : str, optional\n    Colour in the app.",
         "properties": {
           "name": {
             "minLength": 1,
@@ -272,7 +272,7 @@
       },
       "ViewTarget": {
         "additionalProperties": false,
-        "description": "A surface the view mode keeps in sight, given as geometry: a name and a surface file read like a test surface file.\n\nSight lines run from the test points to samples on its faces and end there. The file is loaded, and refused when it\nhas no faces, at the start of preprocessing.",
+        "description": "Object that the view mode keeps in sight, such as a church or a park.\n\nIt is given as a mesh. Sight lines run from the test points to samples,\nwhich are points on the faces of the mesh.\n\nAttributes\n----------\nname : str\npath : Path\n    File with the mesh. It is read at the start of preprocessing, not\n    here.",
         "properties": {
           "name": {
             "minLength": 1,
@@ -294,6 +294,7 @@
       }
     },
     "additionalProperties": false,
+    "description": "All settings of a run.\n\nEach field has a description for users. The checks that need several\nsettings are in the methods whose names begin with `_check_`, and in\n`_warn_ignored_fields`.",
     "properties": {
       "max_volume_path": {
         "description": "Path to the maximum volume mesh (PLY)",

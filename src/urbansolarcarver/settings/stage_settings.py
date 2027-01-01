@@ -1,12 +1,18 @@
-"""Per-stage settings projected from the flat configuration.
+"""Give each stage its settings and find the stages that must run again.
 
-Each stage reads only its own settings model; ``RunOptions`` holds what
-does not affect results.  ``effective_values`` gives the values a stage will
-apply (defaults resolved, fields its mode does not read left out), so two
-configs that mean the same compare equal, and :func:`stages_to_rerun` turns
-those comparisons into the list of stages to run.
+A stage is one of the four steps of a run: preprocessing, thresholding,
+exporting and massing. Each has a class here with the settings that it reads.
+`RunOptions` holds the settings that do not change a result.
 
-This module must not import ``api_core`` (it pulls in torch).
+The effective values of a stage are its settings, prepared for a comparison.
+Most settings without an effect are left out, and most empty settings are
+replaced by the values that the run uses for them. Two configs with the same
+effective values give the same result for the same input files. The reverse does
+not always hold: `edge_taper`, for example, stays for sun hours, which ignore
+it. `stages_to_rerun` compares the effective values of two configs.
+
+The module must not import `api_core`, which would import torch. The command
+line and the local web service use this module and must start without torch.
 """
 from __future__ import annotations
 
@@ -28,13 +34,13 @@ PIPELINE_STAGES = ("preprocessing", "thresholding", "exporting", "massing")
 
 
 def stage_folder(run_folder: Union[Path, str], stage: str) -> Path:
-    """The folder of *stage* in a run folder: ``<run_folder>/<stage>``."""
+    """Return the folder of a stage inside the folder of a run."""
     return Path(run_folder) / stage
 
-# The stages nothing else reads: they are what a run produces for the user.
+# Stages whose results no other stage reads.
 _LEAF_STAGES = ("exporting", "massing")
 
-# Stages that have to be current before each stage can run, itself included.
+# For each stage, itself and the earlier stages whose results it needs.
 _STAGES_NEEDED_BY = {
     "preprocessing": ("preprocessing",),
     "thresholding": ("preprocessing", "thresholding"),
@@ -44,11 +50,22 @@ _STAGES_NEEDED_BY = {
 
 
 def stages_needed_for(produce: Iterable[str]) -> List[str]:
-    """The stages that have to be current to produce *produce*, in pipeline order.
+    """Return the stages needed for some results, in the order of a run.
 
-    Each produced stage brings the stages it reads (exporting and massing
-    read thresholding, which reads preprocessing).  Raises ValueError for a
-    name that is not in :data:`PIPELINE_STAGES`.
+    Parameters
+    ----------
+    produce : iterable of str
+        Stages whose results are wanted.
+
+    Returns
+    -------
+    list of str
+        These stages and all stages before them whose results they read.
+
+    Raises
+    ------
+    ValueError
+        If a name is not in `PIPELINE_STAGES`.
     """
     produced = set(produce)
     unknown = produced - set(PIPELINE_STAGES)
@@ -60,12 +77,27 @@ def stages_needed_for(produce: Iterable[str]) -> List[str]:
 
 
 def requested_smoothing_radius_m(kind: str, voxel_size: float, score_smoothing: Optional[float]) -> float:
-    """The Gaussian radius in meters that was asked for, before clipping; 0 when off.
+    """Return the radius of the score smoothing that the settings ask for.
 
-    Violation-count scores are never smoothed.  For weighted-sum scores,
-    ``score_smoothing`` None means 1.1 x ``voxel_size``, 0 means off and a
-    positive value is the radius in meters.  With no usable ``voxel_size``
-    the radius cannot be converted to voxels and nothing is requested.
+    Score smoothing replaces each score by a weighted mean of the scores around
+    it (see `apply_score_smoothing`).
+
+    Parameters
+    ----------
+    kind : {'weighted_sum', 'violation_count'}
+        Kind of the scores. Scores that count rays are not smoothed.
+    voxel_size : float
+        Length of the side of a voxel in metres.
+    score_smoothing : float or None
+        The setting: a radius in metres, 0 for no smoothing, or None for
+        `AUTOMATIC_SMOOTHING_VOXELS` times the voxel size.
+
+    Returns
+    -------
+    float
+        Radius in metres. It is the standard deviation of the normal
+        distribution that gives the weights. 0 for no smoothing, also if
+        `voxel_size` is not above 0.
     """
     if kind != "weighted_sum" or not voxel_size or voxel_size <= 0:
         return 0.0
@@ -77,10 +109,11 @@ def requested_smoothing_radius_m(kind: str, voxel_size: float, score_smoothing: 
 
 
 def applied_smoothing_radius_m(kind: str, voxel_size: float, score_smoothing: Optional[float]) -> float:
-    """The Gaussian radius in meters that score smoothing applies, 0 when off.
+    """Return the radius of the score smoothing that a run applies.
 
-    This is :func:`requested_smoothing_radius_m` with its radius in voxels
-    clipped to 0.5 to 8 and converted back to meters.
+    It is the radius of `requested_smoothing_radius_m`, limited to 0.5 to 8
+    voxels. The source of these limits is not documented. The parameters are the
+    same. The result is in metres, and 0 for no smoothing.
     """
     requested_m = requested_smoothing_radius_m(kind, voxel_size, score_smoothing)
     if requested_m <= 0:
@@ -93,20 +126,33 @@ def applied_smoothing_radius_m(kind: str, voxel_size: float, score_smoothing: Op
 
 
 def has_performance_measure(mode: str) -> bool:
-    """Whether preprocessing writes the performance measure in *mode* when ``performance_readout`` is on: the weighted
-    modes that trace the sky patches (daylight, irradiance, benefit and radiative_cooling)."""
+    """Return whether a mode can have a performance measure.
+
+    The performance measure is a file of preprocessing. Thresholding calculates
+    from it the share of sun or sky that is kept (see the section Files of
+    api_core/preprocessing.py). The modes that can have one are daylight,
+    irradiance, benefit and radiative cooling. The file is written if the
+    setting `performance_readout` is on.
+    """
     return MODES[mode].score_kind == "weighted_sum" and mode != "view"
 
 
 class _StageSettings(BaseModel):
+    """Base class of the settings of one stage."""
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     @classmethod
     def from_config(cls, config: UserConfig):
+        """Return the settings of this class from a config."""
         return cls(**{name: getattr(config, name) for name in cls.model_fields})
 
 
 class PreprocessingSettings(_StageSettings):
+    """Settings that preprocessing reads.
+
+    They have the names and meanings of `UserConfig`, but `grid_step` is never
+    empty.
+    """
     max_volume_path: str
     test_surface_path: str
     context_path: Optional[str]
@@ -152,18 +198,33 @@ class PreprocessingSettings(_StageSettings):
 
     @classmethod
     def from_config(cls, config: UserConfig):
-        """The settings of *config*, with the sample spacing resolved (an unset grid_step is half the voxel size), so the
-        spacing a run uses is the one compared and the one every reader gets."""
+        """Return the settings of this class from a config.
+
+        An empty `grid_step` is replaced by the value used for it.
+        """
         values = {name: getattr(config, name) for name in cls.model_fields}
         values["grid_step"] = resolve_grid_step(config.grid_step, config.voxel_size)
         return cls(**values)
 
     def effective_values(self) -> dict:
-        """Every field except the mode-specific ones this mode does not read, ``context_blocks_rays`` where it has no
-        effect (no context or terrain, or tilted_plane, which traces no rays to the sky), ``rays_per_patch`` for a
-        view criterion with targets (a target ray has no sub-rays), the person's height and the slope limit of a view
-        criterion that looks from the surface (the limit then only warns), the site's location for a mode that reads neither the
-        sun nor a sky matrix, and ``performance_readout`` for a mode without a performance measure."""
+        """Return the settings that can change the result, by name.
+
+        Left out are:
+
+        - settings that `ModeSpec.extra_params` names for other modes and not
+          for this one;
+        - `context_blocks_rays`, if there is no context and no terrain, or for
+          the angle rule, which ignores them as obstacles;
+        - `rays_per_patch` for view targets, where each sight line is a single
+          ray;
+        - `person_height_m` and `standing_max_slope_deg`, if the view is not
+          that of a standing person. The height is then not used, and the slope
+          only leads to a warning;
+        - the location, for the modes without sun or weather;
+        - `performance_readout`, for the modes without a performance measure;
+        - `sky_obstacles`, for the view and the angle rule, which ignore them;
+        - names and colours of view regions, view targets and obstacles.
+        """
         unread = set(_MODE_SPECIFIC_FIELDS - MODES[self.mode].extra_params)
         if (self.context_path is None and self.terrain_path is None) or self.mode == "tilted_plane":
             unread.add("context_blocks_rays")
@@ -172,31 +233,34 @@ class PreprocessingSettings(_StageSettings):
         if self.viewpoint != "standing":
             unread.update({"person_height_m", "standing_max_slope_deg"})
         if not MODES[self.mode].needs_epw:
-            # No sun and no sky matrix: where the site is changes nothing in the run (daylight, night cooling, views, angle rule)
             unread.update({"latitude", "longitude", "time_zone"})
         if not has_performance_measure(self.mode):
             unread.add("performance_readout")
         values = {name: value for name, value in self.model_dump().items() if name not in unread}
         if self.mode in ("view", "tilted_plane"):
-            # These two never get the table of obstacles, so the setting changes nothing in them.
+            # These two modes ignore far obstacles.
             values.pop("sky_obstacles", None)
         elif values.get("sky_obstacles"):
-            # An obstacle's name is only how the app labels it; its outlines are what block.
             values["sky_obstacles"] = [{"outlines": obstacle["outlines"]} for obstacle in values["sky_obstacles"]]
         if values.get("view_regions"):
-            # A region's colour and name are only how the app draws and labels it; they change no score. A region's
-            # shape is the one key ``outlines``, whether it was given as ``outline`` or as ``outlines``.
+            # The outline of a region can be given as `outline` or in
+            # `outlines`. Here it is always in `outlines`, so that both forms
+            # compare as equal.
             values["view_regions"] = [
                 {**{k: v for k, v in region.items() if k not in ("colour", "name", "outline", "outlines")},
                  "outlines": outlines_of(region)}
                 for region in values["view_regions"]]
         if values.get("view_targets"):
-            # A target's name is only how the app and the report label it; its file is what the sight lines end at.
             values["view_targets"] = [{"path": target["path"]} for target in values["view_targets"]]
         return values
 
 
 class ThresholdingSettings(_StageSettings):
+    """Settings that thresholding reads.
+
+    All of them belong to one criterion, except `kept_volume_path`, which the
+    criteria of a chain share.
+    """
     threshold: Optional[ThresholdSpec]
     performance_kept: float
     view_kept: float
@@ -205,14 +269,16 @@ class ThresholdingSettings(_StageSettings):
     carve_above: bool
     carve_above_min_consecutive: int
     max_slope_deg: Optional[float]
-    # Shared by every criterion (not in CRITERION_KEYS); compared by path, so a changed file needs a new path.
     kept_volume_path: Optional[str]
 
     def effective_values(self, mode: str, voxel_size: float) -> dict:
-        """What thresholding applies for *mode* and *voxel_size*: the resolved
-        threshold, the smoothing radius in meters after clipping (0 under
-        ``view_from_height``, which cuts heights, not scores) and the resolved
-        slope limit; the kept volume only when there is one."""
+        """Return the values with which thresholding runs, by name.
+
+        The threshold, the smoothing radius in metres and the slope limit are
+        those that the run applies. The radius is 0 under `view_from_height`,
+        which compares heights and not scores. The kept volume is included only
+        if there is one.
+        """
         threshold = resolve_threshold(mode, self.threshold, view_kept=self.view_kept,
                                       view_from_height_m=self.view_from_height_m, performance_kept=self.performance_kept)
         values = {
@@ -229,6 +295,7 @@ class ThresholdingSettings(_StageSettings):
 
 
 class ExportingSettings(_StageSettings):
+    """Settings that exporting reads."""
     final_mesh_format: str
     apply_smoothing: bool
     min_voxels: int
@@ -236,7 +303,10 @@ class ExportingSettings(_StageSettings):
     smooth_iters: int
 
     def effective_values(self) -> dict:
-        """Every field, without ``smooth_iters`` when smoothing is off."""
+        """Return the settings that change the exported mesh, by name.
+
+        `smooth_iters` is left out if `apply_smoothing` is off.
+        """
         values = self.model_dump()
         if not self.apply_smoothing:
             del values["smooth_iters"]
@@ -244,8 +314,11 @@ class ExportingSettings(_StageSettings):
 
 
 class MassingSettings(_StageSettings):
-    # Also an exporting setting: massing writes its plates in this format
-    # besides the OBJ, so a change of it reruns both.
+    """Settings that massing reads.
+
+    `final_mesh_format` is also a setting of exporting, because both stages
+    write a mesh in this format. If it changes, both must run again.
+    """
     final_mesh_format: str
     ground_floor_height: float
     floor_height: float
@@ -264,12 +337,16 @@ class MassingSettings(_StageSettings):
     development_sites: list[DevelopmentSite] | None = None
 
     def effective_values(self) -> dict:
+        """Return all settings by name."""
         return self.model_dump()
 
 
 class RunOptions(_StageSettings):
-    """How a run executes. Never compared: none of it changes the results
-    (device and batch size are recorded in diagnostics instead). max_study_points is read by the studies of Simulate alone."""
+    """Settings that do not change the results of the stages.
+
+    They are never compared. `max_study_points` applies only to the studies in
+    Simulate.
+    """
     out_dir: str
     device: str
     ray_batch_size: int
@@ -280,20 +357,32 @@ class RunOptions(_StageSettings):
 
 def stages_to_rerun(previous_config: Optional[UserConfig], new_config: UserConfig,
                     produce: Iterable[str]) -> List[str]:
-    """The stages to run, in pipeline order, to bring *produce* up to date.
+    """Return the stages that must run to bring some results up to date.
 
-    Compares settings only; whether an input file changed, or whether a stage
-    was ever run, is for the caller to decide.
+    If the effective values of a stage differ between the two configs, the stage
+    must run again, together with the later stages that use its result. The
+    function does not check whether an input file has changed or whether a stage
+    has ever run.
 
-    * Preprocessing effective values differ: preprocessing, thresholding and
-      the produced leaves (exporting, massing).
-    * Else thresholding differs: thresholding and the produced leaves.
-    * Else each produced leaf whose own effective values differ.
+    Parameters
+    ----------
+    previous_config : UserConfig or None
+        Config of the existing results. None if there are none, which makes all
+        needed stages run.
+    new_config : UserConfig
+    produce : iterable of str
+        Stages whose results are wanted.
 
-    Only stages that *produce* needs are listed, so producing "preprocessing"
-    alone stops the list there.  With no *previous_config*, every stage
-    needed for *produce* is listed.  Raises ValueError for a name that is not
-    in :data:`PIPELINE_STAGES`.
+    Returns
+    -------
+    list of str
+        In the order of a run. A stage that is not needed for `produce` is never
+        included.
+
+    Raises
+    ------
+    ValueError
+        If a name is not in `PIPELINE_STAGES`.
     """
     produced = set(produce)
     needed = set(stages_needed_for(produced))

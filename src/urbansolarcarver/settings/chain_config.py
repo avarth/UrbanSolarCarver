@@ -1,9 +1,9 @@
-"""The ``criteria:`` form of a config: several criteria carved in sequence on one voxel grid.
+"""Read a config with several criteria, which are carved one after the other.
 
-A chain file sets the shared settings once at the top level (meshes, voxel size, weather file, output folder,
-exporting and massing) and lists the settings of each criterion under ``criteria:`` (mode, test surface, how the
-voxels are decided, the mode's own parameters, its analysis period). :func:`load_chain` turns it into one validated
-``user_config`` per criterion, so everything downstream reads ordinary configs.
+Such a YAML file has a list `criteria`. Each entry holds the settings of one
+criterion. The settings at the top level are shared by all criteria.
+`load_chain` combines the two into one complete config per criterion. The
+Background of api_core/thresholding.py explains criterion and chain.
 """
 from __future__ import annotations
 
@@ -20,13 +20,14 @@ from .mode_registry import mode_spec
 from .pydantic_schemas import _MODE_SPECIFIC_FIELDS, UserConfig, expand_analysis_period
 from .stage_settings import ThresholdingSettings
 
-# Mode-specific settings that the whole chain shares: one weather file serves every criterion that reads it, and the rays per sky
-# patch are a detail of the ray tracing, the same for every criterion that traces the sky (decided 2026-11-09), and a standing person is the same in every view criterion and
-# view study (decided 2026-12-19). A criterion whose mode
-# does not read one is given none, so it is not warned about a setting it ignores.
+# Settings that only some modes read, but that all criteria share. The weather,
+# the number of rays per sky patch and the standing person are the same for all
+# of them. A criterion does not get those that its mode does not read, because
+# the schema would warn about them.
 SHARED_MODE_SETTINGS = frozenset({"epw_path", "rays_per_patch", "person_height_m", "standing_max_slope_deg"})
 
-# The settings one criterion decides. Everything else in the config is shared by the whole chain and is set at the top level.
+# Settings that belong to one criterion. All others belong to the top level. The
+# kept volume is a setting of thresholding, but all criteria share it.
 CRITERION_KEYS = frozenset(
     {"name", "id", "mode", "test_surface_path"}
     | (set(ThresholdingSettings.model_fields) - {"kept_volume_path"})
@@ -36,7 +37,8 @@ CRITERION_KEYS = frozenset(
 
 _ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,40}")
 
-# Names Windows reserves for devices: a folder cannot have one of them (ignoring case).
+# Names that Windows does not allow for a folder, in upper or lower case. The id
+# of a criterion is the name of a folder.
 _RESERVED_FOLDER_NAMES = frozenset(
     {"CON", "PRN", "AUX", "NUL"}
     | {f"COM{n}" for n in range(1, 10)}
@@ -46,7 +48,17 @@ _RESERVED_FOLDER_NAMES = frozenset(
 
 @dataclass(frozen=True)
 class Criterion:
-    """One criterion of a chain: its id (also its folder name), its display name and its validated config."""
+    """One criterion of a chain.
+
+    Attributes
+    ----------
+    id : str
+        Name of its folder in the results.
+    name : str
+        Name shown to users.
+    config : user_config
+        Its own settings together with the shared ones.
+    """
     id: str
     name: str
     config: user_config
@@ -54,15 +66,26 @@ class Criterion:
 
 @dataclass(frozen=True)
 class ChainConfig:
-    """A chain of criteria. ``shared`` is the last criterion's config: exporting and massing read their settings from
-    it, and those are all shared keys, equal in every criterion."""
+    """Criteria of a chain, in the order in which they are carved.
+
+    Attributes
+    ----------
+    criteria : tuple of Criterion
+    shared : user_config
+        Config of the last criterion. Exporting and massing read their settings
+        from it. These are shared, so they are the same in every criterion.
+    """
     criteria: tuple[Criterion, ...]
     shared: user_config
 
 
 def is_chain_file(path: str) -> bool:
-    """Whether the YAML at *path* is a mapping with a ``criteria`` key. A missing or malformed file is not a chain
-    file; loading it reports the problem."""
+    """Return whether a YAML file has the key `criteria`.
+
+    The value of the key is not checked. The result is False if the file is
+    missing or is not valid YAML. Loading it then gives the error. A file that
+    is not in UTF-8 raises `UnicodeDecodeError`.
+    """
     try:
         return "criteria" in read_yaml_mapping(path)
     except (FileNotFoundError, ConfigError):
@@ -103,29 +126,33 @@ def load_chain(
     path: str,
     overrides: Optional[Union[List[str], Mapping[str, Any]]] = None,
 ) -> ChainConfig:
-    """Load the chain file at *path*, apply *overrides*, and validate each criterion.
-
-    Each criterion's config is the shared settings plus its own, without the weather file when its mode does not read
-    one. A criterion's ``id`` (default: its position from 1) names its output folder; its ``name`` (default: its mode)
-    is for display.
+    """Read a config with several criteria from a YAML file and check it.
 
     Parameters
     ----------
     path : str
-        YAML file with a ``criteria:`` list. Relative paths in it (top level and criteria) are resolved against the
-        file's folder.
-    overrides : list[str] | Mapping[str, Any] | None
-        Top-level settings that replace the YAML's: ``"key=value"`` strings or a mapping, as for
-        :func:`~urbansolarcarver.settings.load_config.load_config`. Shared settings only: a criterion setting in the overrides
-        is refused.
+        YAML file with a list `criteria`. Relative paths in it start at its
+        folder.
+    overrides : list of str or Mapping, optional
+        Shared settings that replace those of the file (see `parse_overrides`).
+        A setting that belongs to one criterion is refused here. Relative paths
+        stay as they are, and so start at the working directory.
+
+    Returns
+    -------
+    ChainConfig
+        A criterion without `id` gets its position in the list, from 1. Without
+        `name` it gets the name of its mode.
 
     Raises
     ------
     FileNotFoundError
-        If *path* does not exist.
+        If there is no such file.
     ConfigError
-        On malformed YAML, a file without ``criteria``, a shared setting inside a criterion, a criterion setting at the
-        top level, an id that is repeated, unsafe as a folder name or reserved by Windows, or an invalid criterion (the message starts ``criterion <id> (<name>): ``).
+        If the file is not valid YAML or has no criteria. If a shared setting is
+        inside a criterion, or a setting of a criterion is at the top level. If
+        an id is used twice or cannot name a folder. If the settings of a
+        criterion are not valid.
     """
     raw = read_yaml_mapping(path)
     if "criteria" not in raw:
@@ -153,7 +180,9 @@ def load_chain(
                     f"not at the top level", misplaced[0])
 
     ids = [_criterion_id(position, item) for position, item in enumerate(criteria, start=1)]
-    first_use: Dict[str, int] = {}  # by lower-cased id: the id names a folder, and Windows and macOS ignore case there
+    # Ids that differ only in case count as the same, because they name folders
+    # and Windows and macOS ignore case in these names.
+    first_use: Dict[str, int] = {}
     for position, value in enumerate(ids, start=1):
         earlier = first_use.setdefault(value.casefold(), position)
         if earlier != position:
