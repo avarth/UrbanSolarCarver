@@ -1,18 +1,23 @@
-"""
-UrbanSolarCarver: column post-processing of the carved grid
+"""Carve whole columns of voxels after the cutoff has been applied.
 
-Column rules applied by thresholding after the score threshold, so the
-kept volume is a buildable height field:
+A cutoff treats each voxel alone. It can leave voxels that float above a gap,
+and columns that stand far above their neighbours. Two rules correct this:
 
-* carve_above_columns / carve_above_scores: carve every occupied voxel
-  above the lowest sufficiently-carved region of each (x, y) column
-  (``carve_above``, ``carve_above_min_consecutive``), on a boolean carve
-  mask or directly on the scores.
-* limit_column_slope: cut columns that rise more steeply than
-  ``max_slope_deg`` above a median-filtered height map, which turns
-  one-voxel spires and tall cliffs into ramps.  It only removes voxels.
+- `carve_above_columns` and `carve_above_scores` carve what stands above a
+  carved voxel (setting `carve_above`).
+- `limit_column_slope` lowers columns that rise too steeply (setting
+  `max_slope_deg`).
 
-The column loops are numba kernels.
+Both rules only remove voxels, so they never add a voxel that blocks sun, sky or
+view.
+
+Conventions
+-----------
+Grids have the shape (X, Y, Z), and Z points up. A column is all voxels with the
+same X and Y. In a mask, True means that the voxel is kept. Voxels are cubes.
+
+The functions whose names end in `_kernel`, and `_slope_envelope`, are compiled
+with Numba, because plain Python loops over all columns are slow.
 """
 
 import warnings
@@ -26,32 +31,26 @@ def carve_above_columns(
     voxel_grid: "np.ndarray",
     min_consecutive: int = 1,
 ) -> "np.ndarray":
-    """Carve occupied voxels above the lowest sufficiently-carved run per column.
+    """Carve what stands above the carved voxels of each column.
 
-    For each (x, y) column, scans bottom-to-top (z=0 upward) for runs of
-    consecutive carved voxels (occupied in *voxel_grid*, False in *mask*;
-    empty cells break a run and never count as carved):
-
-    * Runs with length >= *min_consecutive* **trigger** carve-above: all
-      occupied voxels above the run are carved.  The first (lowest)
-      qualifying run triggers; scanning stops for that column.
-    * Shorter runs do not trigger, but stay carved: the result only ever
-      removes voxels, so it never re-violates the carving constraint.
+    A run is a series of carved voxels directly above each other in a column. It
+    ends at a kept voxel or at an empty cell. All voxels above the lowest run
+    that is long enough are carved.
 
     Parameters
     ----------
-    mask : ndarray (D, D, D) bool
-        Thresholding mask.  True = keep, False = carved.  Not mutated.
-    voxel_grid : ndarray (D, D, D) bool
-        Original envelope occupancy.  True = occupied.
+    mask : (X, Y, Z) bool array
+        True for the voxels that the cutoff keeps. It is not changed.
+    voxel_grid : (X, Y, Z) bool array
+        True for the occupied voxels before carving.
     min_consecutive : int, default 1
-        Minimum consecutive carved voxels to trigger carve-above.
+        Number of voxels that a run needs. With 2 or 3, a single carved voxel
+        does not remove what stands above it, which then floats.
 
     Returns
     -------
-    ndarray (D, D, D) bool
-        A copy of *mask* with the occupied voxels above qualifying runs
-        set to False.
+    (X, Y, Z) bool array
+        A copy of `mask` without the voxels above that run.
     """
     out = np.ascontiguousarray(mask.astype(bool, copy=True))
     occ = np.ascontiguousarray(voxel_grid.astype(bool, copy=False))
@@ -61,21 +60,15 @@ def carve_above_columns(
 
 @njit(cache=True)
 def _carve_above_kernel(out, voxel_grid, min_consecutive):
-    """Numba kernel for :func:`carve_above_columns`; mutates *out* in place.
-
-    Scans each column bottom-to-top: the first run of >= min_consecutive
-    carved voxels triggers carve-above for all occupied voxels higher in
-    that column; shorter runs are left as they are.
-    """
+    """Do the work of `carve_above_columns`. Changes `out` in place."""
     nx, ny, nz = out.shape
     for x in range(nx):
         for y in range(ny):
             trigger_top = -1
             z = 0
             while z < nz:
-                # Only occupied voxels can be carved. Empty cells (pre-existing
-                # voids, air under an overhang) neither start nor extend a run,
-                # whatever the mask says about them.
+                # An empty cell can be False in `out` too, but it was not
+                # carved.
                 if voxel_grid[x, y, z] and not out[x, y, z]:
                     run_start = z
                     while z < nz and voxel_grid[x, y, z] and not out[x, y, z]:
@@ -83,8 +76,6 @@ def _carve_above_kernel(out, voxel_grid, min_consecutive):
                     if z - run_start >= min_consecutive:
                         trigger_top = z - 1
                         break
-                    # Short run: too small to trigger, but it stays carved;
-                    # refilling it would undo the solar constraint.
                 else:
                     z += 1
 
@@ -95,30 +86,49 @@ def _carve_above_kernel(out, voxel_grid, min_consecutive):
 
 
 def carve_above_scores(scores, occupancy, min_consecutive: int = 1) -> np.ndarray:
-    """For each voxel, the score cutoff below which carve_above removes it.
+    """Return, for each voxel, the cutoff below which it is removed.
 
-    Carving the occupied voxels that score above a cutoff t and then running
-    :func:`carve_above_columns` removes exactly the occupied voxels whose
-    value here is above t: a voxel goes when it scores above t itself, or
-    when some run of *min_consecutive* consecutive occupied voxels below it
-    in its column all score above t.  So the value is the larger of the
-    voxel's own score and, over those runs below it, the smallest score in
-    the run.  Empty cells break runs.
-
-    With these values a score-mass cutoff can count everything carve_above
-    removes, not only the voxels the cutoff picks itself.  NaN scores count
-    as +inf (always carved).
+    The result contains the effect of `carve_above_columns`. One comparison with
+    a cutoff then gives the same mask as carving by score and applying that
+    function. Many cutoffs can be tested without repeating the column rule.
 
     Parameters
     ----------
-    scores : ndarray (X, Y, Z) float
-    occupancy : ndarray (X, Y, Z) bool
+    scores : (X, Y, Z) float array
+        Voxels with a score above the cutoff are carved. NaN counts as infinite,
+        so such a voxel is always carved.
+    occupancy : (X, Y, Z) bool array
+        True for the occupied voxels before carving.
     min_consecutive : int, default 1
+        Number of carved voxels above each other that is needed to carve what
+        stands above them.
 
     Returns
     -------
-    ndarray (X, Y, Z) float64
-        Values on empty cells are their own score and carry no meaning.
+    (X, Y, Z) float64 array
+        The voxel is removed if the cutoff is below this value. Empty cells keep
+        their own score, which has no meaning.
+
+    Notes
+    -----
+    A voxel is removed for one of two reasons. Its own score is above the
+    cutoff, or all scores of a run of `min_consecutive` voxels below it are. All
+    scores of a run are above the cutoff if the smallest one is. The value is
+    therefore:
+
+        value = max(own score, largest of min(scores of the run))
+
+    The largest is taken over all runs below the voxel in its column. An empty
+    cell ends a run.
+
+    Examples
+    --------
+    The second voxel from the ground scores 5. It takes the two voxels above it
+    with it at every cutoff below 5:
+
+    >>> scores = np.array([[[0.0, 5.0, 1.0, 2.0]]])
+    >>> carve_above_scores(scores, np.ones((1, 1, 4), dtype=bool))
+    array([[[0., 5., 5., 5.]]])
     """
     s = np.ascontiguousarray(np.asarray(scores, dtype=np.float64))
     occ = np.ascontiguousarray(np.asarray(occupancy, dtype=bool))
@@ -129,11 +139,10 @@ def carve_above_scores(scores, occupancy, min_consecutive: int = 1) -> np.ndarra
 
 @njit(cache=True)
 def _carve_above_scores_kernel(scores, occ, k, out):
-    """Column scan for :func:`carve_above_scores`.
+    """Do the work of `carve_above_scores`. Writes the result into `out`.
 
-    Walking up a column, ``trigger`` is the largest cutoff at which some run
-    of k consecutive occupied voxels below the current voxel is entirely
-    carved (the smallest score in that run).
+    `k` is the number of voxels in a run. `trigger` is the largest of the
+    smallest scores of the runs below the current voxel.
     """
     nx, ny, nz = occ.shape
     for x in range(nx):
@@ -142,7 +151,7 @@ def _carve_above_scores_kernel(scores, occ, k, out):
             run = 0
             for z in range(nz):
                 value = scores[x, y, z]
-                if value != value:          # NaN: always carved
+                if value != value:          # only NaN differs from itself
                     value = np.inf
                 if not occ[x, y, z]:
                     out[x, y, z] = value
@@ -161,46 +170,57 @@ def _carve_above_scores_kernel(scores, occ, k, out):
 
 
 def limit_column_slope(mask, occupancy, max_slope_deg: float, median_size: int = 5):
-    """Lower columns that rise too steeply above their neighbours.
+    """Lower the columns that rise too steeply above their neighbours.
 
-    Each building column's kept height (one above its highest kept voxel,
-    0 if nothing is kept) is capped so that it rises at most
-    ``tan(max_slope_deg)`` voxels per voxel of horizontal distance above a
-    reference height map, counting the reference at the column itself as
-    one voxel away; every kept voxel above the cap is removed.  The result
-    only ever removes voxels.
-
-    The reference is the kept height map after a ``median_size`` x
-    ``median_size`` median filter over the building's columns, so features
-    one or two columns wide are ignored: a single tall column (a spire) is
-    measured against its surroundings and ends at most one slope step above
-    them, and a single low column (a stub left at a curved edge) or a
-    narrow slot does not pull its neighbours down.  Wider differences in
-    height, including next to areas carved to the ground, become ramps of
-    the given slope, cut from the taller side.  Columns outside the
-    building (no occupied voxel) take no part.
-
-    The cap never rises when the input loses voxels, so carving more before
-    this step never keeps more after it (the masks of rising
-    cutoffs stay nested).
+    Neighbouring columns with almost equal scores can end at very different
+    heights. The heights are smoothed with a median filter and then limited to a
+    maximum slope. This turns cliffs into ramps and removes spires.
 
     Parameters
     ----------
-    mask : ndarray (X, Y, Z) bool
-        Kept voxels (True), normally after carve_above.  Not mutated.
-    occupancy : ndarray (X, Y, Z) bool
-        The building's voxels before carving; decides which columns count.
+    mask : (X, Y, Z) bool array
+        True for the kept voxels. It is not changed.
+    occupancy : (X, Y, Z) bool array
+        True for the occupied voxels before carving. Columns without any are not
+        part of the building and are left out of the calculation.
     max_slope_deg : float
-        Steepest allowed rise between neighbouring columns, in degrees
-        above horizontal (0 < angle < 90; voxels are cubes, so the slope is
-        the same in metres).
+        Largest slope in degrees above horizontal, between 0 and 90. It is
+        measured against the median heights, so the difference to a single
+        neighbour can be larger, for example beside a narrow slot.
     median_size : int, default 5
-        Width in voxels of the median filter that builds the reference.
+        Width of the window of the median filter, in voxels.
 
     Returns
     -------
-    ndarray (X, Y, Z) bool
-        A copy of *mask* with the voxels above each column's cap removed.
+    (X, Y, Z) bool array
+        A copy of `mask` without the voxels above the limit.
+
+    Raises
+    ------
+    ValueError
+        If `max_slope_deg` is not between 0 and 90. Both ends are excluded.
+
+    Notes
+    -----
+    The height of a column is that of its highest kept voxel. Gaps below it do
+    not matter. With all lengths in voxels, the limit of a column c is:
+
+        rise     = tan(max_slope_deg)
+        limit(c) = rise + min over q of (median(q) + rise * distance(c, q))
+
+    Here median(q) is the median height in the window around a column q. The
+    distance is that of a way over columns of the building (see
+    `_slope_envelope`). Voxels above the limit are removed. The first `rise`
+    lets each column stand up to `rise` voxels above its own median.
+
+    The median ignores what fills less than half of the window, such as a spire
+    or a narrow slot. A spire therefore ends at most `rise` voxels above flat
+    surroundings, which is 3 whole voxels at 75 degrees. At the edge of the
+    building the window holds fewer columns. A tall strip along the edge that is
+    two columns wide is therefore not ignored.
+
+    If `mask` has fewer voxels, no limit becomes higher. A lower cutoff
+    therefore never keeps a voxel that a higher cutoff removes.
     """
     from numpy.lib.stride_tricks import sliding_window_view
     if not 0.0 < max_slope_deg < 90.0:
@@ -210,7 +230,9 @@ def limit_column_slope(mask, occupancy, max_slope_deg: float, median_size: int =
     top = np.where(mask.any(axis=2), (mask * (z + 1)).max(axis=2), 0).astype(np.float64)
     half = median_size // 2
     with np.errstate(all="ignore"), warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # windows with no building column
+        # Windows without a building column give a warning. Their median is not
+        # used.
+        warnings.simplefilter("ignore", RuntimeWarning)
         windows = sliding_window_view(
             np.pad(np.where(building, top, np.nan), half, constant_values=np.nan),
             (median_size, median_size))
@@ -218,17 +240,45 @@ def limit_column_slope(mask, occupancy, max_slope_deg: float, median_size: int =
     rise = float(np.tan(np.radians(max_slope_deg)))
     cap = _slope_envelope(np.ascontiguousarray(reference), building, rise, rise * np.sqrt(2.0))
     cap = np.minimum(top, cap + rise)
+    # The 1e-9 makes up for rounding errors. The computed tangent of 45 degrees,
+    # for example, is slightly below 1, and would be rounded down to 0.
     return mask & (z[None, None, :] < np.floor(cap + 1e-9)[:, :, None])
 
 
 @njit(cache=True)
 def _slope_envelope(h, valid, rise_axis, rise_diag):
-    """Lower *h* (in place) to min over neighbours q of h[q] + rise * distance.
+    """Lower the heights so that none rises too steeply above another.
 
-    Two raster passes over the 8-neighbourhood (forward, then backward)
-    give the chamfer approximation of the Euclidean distance: axis steps
-    cost *rise_axis*, diagonal steps *rise_diag*.  Only cells with
-    ``valid`` True take part.  Returns *h*.
+    Parameters
+    ----------
+    h : (X, Y) float array
+        Height of each column in voxels. It is changed in place.
+    valid : (X, Y) bool array
+        True for the columns of the building. The others are neither read nor
+        changed.
+    rise_axis : float
+        Allowed rise to one of the four columns beside a column.
+    rise_diag : float
+        Allowed rise to one of the four columns at its corners.
+
+    Returns
+    -------
+    (X, Y) float array
+        `h` itself.
+
+    Notes
+    -----
+    Each column limits every other column to its own height plus the rise along
+    the shortest way between them. The way goes over columns of the building,
+    straight or diagonally. On an open plan it is at most about 8 % longer than
+    the straight line. Columns that no such way connects do not limit each
+    other.
+
+    The first pass carries the limits towards higher X and Y, and the second
+    pass carries them back. This is enough for a rectangle along the axes of the
+    grid. In an L or U shape, or around a courtyard, two passes can miss part of
+    a way. Some columns then stay higher than allowed, and the result depends on
+    how the building is turned.
     """
     nx, ny = h.shape
     for i in range(nx):

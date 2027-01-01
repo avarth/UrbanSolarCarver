@@ -1,13 +1,20 @@
-"""Carve the weighted modes and measure the performance they keep.
+"""Carve for daylight, irradiance, benefit and radiative cooling.
 
-The weighted modes are irradiance, benefit, daylight and radiative cooling. The
-user gives a cutoff, or the share of the performance to keep
-(``performance_kept``).
+The user gives a cutoff, or the performance to keep (``performance_kept``). The
+performance is measured by tracing rays from the test points through the voxels
+that are kept:
 
-Performance is what reaches the test surfaces, as a share of what reaches them
-on an empty site. Shares are between 0 and 1.
+    performance = what reaches the test points / what an empty site gives them
 
-``_performance_readout.py`` contains the search for the cutoff.
+It is between 0 and 1. It cannot be read from the scores, because a ray that
+crosses several voxels adds to the score of each of them.
+
+Preprocessing stores a performance measure: the test points, the value of each
+sky patch, the rays that the surroundings block, and what an empty site gives.
+With it, any set of voxels can be measured without the meshes.
+
+`_performance_readout.py` contains the search for the cutoff. The Background of
+thresholding.py explains the terms, such as criterion and empty site.
 """
 from __future__ import annotations
 
@@ -24,23 +31,25 @@ from ._threshold_shared import (
 )
 from ._util import asked_percent, percent_below
 
-# Share of the progress for a new performance curve. The rest is for tracing the
-# final masks. The value is close to the timings of the district example.
+# Part of the progress bar for a new performance curve. The rest is for tracing
+# the final masks. The curve took about this share of the time in the example
+# with a whole district.
 _CURVE_PART = 0.75
 
 
 def _load_measure(pre: LoadedManifest) -> PerformanceMeasure | None:
-    """Load the performance measure of a preprocessing run.
+    """Load the performance measure that preprocessing stored.
 
     Parameters
     ----------
     pre : LoadedManifest
-        Preprocessing run.
+        Manifest of the preprocessing run.
 
     Returns
     -------
     PerformanceMeasure or None
-        None if the run was made without ``performance_readout``.
+        None if nothing was stored, because the setting ``performance_readout``
+        was off or the run is from an earlier version.
 
     Raises
     ------
@@ -59,25 +68,25 @@ def _load_measure(pre: LoadedManifest) -> PerformanceMeasure | None:
 
 
 def carve_weighted(criterion: Criterion, earlier: EarlierCurve | None) -> Carving:
-    """Carve one criterion of a weighted mode.
+    """Carve for one criterion, and measure the performance if that is possible.
 
     Parameters
     ----------
     criterion : Criterion
         Inputs of the run.
     earlier : EarlierCurve or None
-        Performance curve of the last run in this folder. It is reused if only
-        the threshold has changed.
+        Performance curve of the last run in this folder. It is used again if
+        only the threshold has changed.
 
     Returns
     -------
     Carving
-        Includes the performance if preprocessing stored a measure for it.
 
     Raises
     ------
     StageChainError
-        If ``performance_kept`` is used without a performance measure.
+        If ``performance_kept`` is used and preprocessing stored no performance
+        measure.
     """
     if criterion.voxels.nothing_to_decide:
         return carve_at_cutoff(criterion)
@@ -93,25 +102,29 @@ def carve_weighted(criterion: Criterion, earlier: EarlierCurve | None) -> Carvin
 
 
 def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: EarlierCurve | None) -> Carving:
-    """Carve one criterion and measure the performance it keeps.
+    """Carve for one criterion and measure the performance that it keeps.
 
-    Reports an issue if the cutoff carves nothing or everything, or if the
-    requested share is out of reach.
+    A curve gives the performance and the volume at a series of cutoffs. Under
+    ``performance_kept``, `cutoff_keeping` then searches for the cutoff between
+    two points of the curve. An issue is reported if everything is carved or the
+    performance cannot be reached, also because nothing reaches the test
+    surfaces on an empty site. If the cutoff carves nothing, this is reported
+    for a cutoff of the user, but not under ``performance_kept``.
 
     Parameters
     ----------
     criterion : Criterion
-        Inputs of the run. It must have at least one voxel to carve.
+        Inputs of the run. At least one voxel must be free to carve.
     measure : PerformanceMeasure
-        Measure that preprocessing stored.
+        Performance measure of the preprocessing run.
     earlier : EarlierCurve or None
         Performance curve of the last run in this folder.
 
     Returns
     -------
     Carving
-        The result, with its performance and volume. Both are None if nothing
-        reaches the test surfaces on an empty site.
+        Its performance and volume are None if nothing reaches the test surfaces
+        on an empty site.
     """
     voxels, masking, options = criterion.voxels, criterion.masking, criterion.options
     asked = float(criterion.threshold.value) if criterion.threshold.method == "performance_kept" else None
@@ -145,10 +158,10 @@ def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: E
 
 
 def _nothing_to_keep(criterion: Criterion) -> Carving:
-    """Return a carving with a cutoff that carves nothing, and report an issue.
+    """Report that there is no performance to keep, and carve nothing by cutoff.
 
-    This applies when nothing reaches the test surfaces on an empty site. The
-    slope limit can still carve voxels.
+    Called if nothing reaches the test surfaces on an empty site. The slope
+    limit can still carve voxels.
     """
     report_issue(
         "performance_no_open_rays",
@@ -160,18 +173,18 @@ def _nothing_to_keep(criterion: Criterion) -> Carving:
 
 
 def _warn_of_share(asked: float, taken: Taken, kept: float, masks: Masks, voxels: Voxels) -> None:
-    """Report an issue if the share is out of reach or carves everything.
+    """Report if the performance is not reached or everything is carved.
 
     Parameters
     ----------
     asked : float
-        Share of the performance that the user asked for.
+        Performance that the user asked for.
     taken : Taken
         Cutoff that was chosen.
     kept : float
-        Share of the performance that this cutoff keeps.
+        Performance at this cutoff.
     masks : Masks
-        Masks for this cutoff.
+        Masks at this cutoff.
     voxels : Voxels
         Voxels of the criterion.
     """
