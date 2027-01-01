@@ -483,27 +483,12 @@ class AnalysisMesh:
         Corners of the squares.
     faces : (N, 4) int32 array
         Indices of the corners of each square.
-    face_normals : (N, 3) float32 array or None
-        Unit normals of the test points.
     """
-    __slots__ = ("vertices", "faces", "face_normals")
+    __slots__ = ("vertices", "faces")
 
-    def __init__(self, vertices: np.ndarray, faces: np.ndarray,
-                 face_normals: np.ndarray | None = None):
+    def __init__(self, vertices: np.ndarray, faces: np.ndarray):
         self.vertices = vertices
         self.faces = faces
-        self.face_normals = face_normals
-
-    def to_dict(self) -> dict:
-        """Return the mesh as a dict of lists, which can be written as JSON."""
-        out = {
-            "type": "AnalysisMesh",
-            "vertices": self.vertices.tolist(),
-            "faces": self.faces.tolist(),
-        }
-        if self.face_normals is not None:
-            out["face_normals"] = self.face_normals.tolist()
-        return out
 
 
 # In metres. A triangle turned away from its surface counts only if a corner is
@@ -735,7 +720,6 @@ def discretize_surface_with_normals(
         analysis_mesh = AnalysisMesh(
             np.vstack(all_quad_verts),
             np.vstack(all_quad_faces),
-            normals,
         )
 
     return points, normals, analysis_mesh, weights, taper_stats

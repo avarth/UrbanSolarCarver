@@ -46,8 +46,6 @@ grid, the unit of the scores, and the paths that later stages need.
   columns that the context takes. Empty if it could not be computed.
 - `test_points.npy`, `test_normals.npy`: (P, 3) arrays. The points lie on the
   test surfaces, also if the view is that of a standing person.
-- `analysis_mesh.json`: a square per test point, to show results on. No later
-  stage reads it.
 - `skipped_surfaces.json`: the test surfaces without test points. Written only
   if there are any.
 - `patch_weights.npy`: (V,) array, the weight of each sky patch, view cell or
@@ -103,7 +101,7 @@ from ..envelope.view_targets import MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, tar
 log = logging.getLogger(__name__)
 
 # begin_stage deletes these files of an earlier run. A new output must be added
-# here.
+# here. analysis_mesh.json is no longer written, but old folders can hold one.
 _PREPROCESSING_OUTPUTS = (
     "scores.npy", "voxel_grid.npy", "patch_weights.npy", "test_points.npy",
     "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json", "view_measure.npz",
@@ -786,7 +784,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         obstacles = obstacle_table(settings.sky_obstacles, settings.north_deg, resolved_device)
     _mark("voxelize")
     skipped_surfaces = SkippedSurfaces()
-    pts, norms, analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
+    pts, norms, _analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
     _mark("sample_surface")
     if pts.shape[0] == 0:
         raise InputError(
@@ -958,14 +956,6 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     voxel_grid_path = out_path / "voxel_grid.npy"
     np.save(voxel_grid_path, voxel_grid.cpu().numpy() if isinstance(voxel_grid, torch.Tensor) else voxel_grid, allow_pickle=False)
 
-    if analysis_mesh is not None:
-        analysis_mesh.vertices = analysis_mesh.vertices + frame
-        analysis_mesh_path = out_path / "analysis_mesh.json"
-        analysis_mesh_path.write_text(
-            json.dumps(analysis_mesh.to_dict()), encoding="utf-8"
-        )
-    else:
-        analysis_mesh_path = None
     footprint_path = out_path / "footprint.json"
     footprint_path.write_text(json.dumps(floor_plates.footprint_to_dict(footprint)), encoding="utf-8")
     skipped_surfaces_path = None
@@ -1017,7 +1007,6 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         "voxels_filled": int(voxel_grid.sum().item() if hasattr(voxel_grid, 'sum') else np.sum(voxel_grid)),
         "test_surface_points": int(pts.shape[0]),
         "test_points_path": str(test_points_path),
-        "analysis_mesh_path": str(analysis_mesh_path) if analysis_mesh_path else None,
         "test_normals_path": str(test_normals_path),
         "scores_path": str(scores_path),
         "score_stats": score_statistics(rs, detailed=options.diagnostics),
