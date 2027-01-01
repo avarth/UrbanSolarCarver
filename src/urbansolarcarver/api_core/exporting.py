@@ -1,9 +1,21 @@
-"""Exporting stage: convert a carved binary mask into a triangle mesh.
+"""Turn the voxels that are kept into a mesh and write it to a file.
 
-Reads the thresholding manifest, builds a mesh from the binary voxel field
-(voxel cubes, or a smoothed surface with ``apply_smoothing``), and writes it
-to disk (PLY/OBJ/STL/GLB) together with a run report.  This is the final
-pipeline stage.
+This stage reads the mask of thresholding and the voxel grid of preprocessing,
+so the folders of both stages must exist. The mesh shows the envelope, which is
+what carving leaves of the maximum volume. `geometry/meshing.py` describes the
+two ways to make it: cubic, or smoothed with `apply_smoothing`.
+
+Files
+-----
+- `export.ply`, or `.obj`, `.stl` or `.glb`: the mesh, in the coordinates of the
+  model. A GLB file has Y up instead of Z (see `save_glb`). The setting
+  `final_mesh_format` chooses the format.
+- `diagnostics/diagnostic.json`: numbers and timings of the run.
+- `manifest.json`: the path of the mesh and the thresholding run that it comes
+  from.
+- `run_report.md`: the run report (see `write_run_report`). If the folder of
+  this stage is named `exporting`, the report is in the folder above it.
+  Otherwise it is in the folder of this stage.
 """
 from __future__ import annotations
 
@@ -32,9 +44,10 @@ if TYPE_CHECKING:
     from .thresholding import ThresholdingResult
 import time
 
-# Everything exporting writes into its folder, besides manifest.json; every
-# mesh format is listed so that a change of final_mesh_format leaves no
-# export of the earlier format behind.
+# Files that `begin_stage` deletes, besides manifest.json. All formats are
+# listed, so that a mesh in another format is deleted too. The run report is not
+# listed, because `write_run_report` replaces it later. If the run fails before
+# that, the old report stays.
 _EXPORTING_OUTPUTS = (
     "export.ply", "export.obj", "export.stl", "export.glb",
     "diagnostics/diagnostic.json",
@@ -42,12 +55,25 @@ _EXPORTING_OUTPUTS = (
 
 @dataclass(frozen=True)
 class ExportingResult:
-    """Immutable record returned by :func:`exporting`.
+    """Path and figures of a finished export.
 
-    Holds the filesystem path to the exported triangle mesh, the voxel
-    retention percentage, and mesh statistics (volume, vertex/face counts).
-    Implements ``__fspath__`` so the result can be used directly as a
-    path-like pointing to the exported mesh file.
+    It can be used as the path of the mesh.
+
+    Attributes
+    ----------
+    out_dir : Path
+        Folder of the stage.
+    export_path : Path
+        Path of the mesh.
+    retention_pct : float
+        Voxels from which the mesh is made, in percent of those of the maximum
+        volume. Parts that `min_face_count` removes are still counted.
+    mesh_volume_m3 : float or None
+        Volume of the mesh. None if the mesh is not closed.
+    vertices, faces : int
+        Numbers of vertices and triangles of the mesh.
+    issues : tuple of Issue
+        Warnings and notes for the user. They do not stop the run.
     """
     out_dir: Path
     export_path: Path
@@ -69,71 +95,46 @@ def exporting(
     cfg: Union[user_config, str, Path],
     out_dir: Union[str, Path]
 ) -> ExportingResult:
-    """Third stage of the 3-stage pipeline: mesh extraction from the binary mask.
-
-    Loads the Boolean voxel mask produced by :func:`thresholding` and the
-    occupancy grid persisted during :func:`preprocessing`, combines them
-    (logical AND), and converts the resulting carved voxel field into a
-    triangle mesh suitable for downstream CAD / BIM / visualisation workflows.
-
-    Mesh extraction proceeds through :func:`~urbansolarcarver.geometry.meshing.finalize_mesh`,
-    which supports two strategies (selected by ``cfg.apply_smoothing``):
-
-    * **cubic** (``apply_smoothing=False``, default): a 3x3x3 neighbour
-      filter first drops isolated voxels, then the exposed faces of the
-      occupied voxels are emitted; fast, produces the classic voxel look.
-    * **smoothed** (``apply_smoothing=True``): the binary field is converted
-      to a signed-distance field, smoothed, and iso-surfaced with Marching
-      Cubes, then polished with ``cfg.smooth_iters`` Taubin passes (0-6).
-
-    On both paths, connected voxel clusters smaller than ``cfg.min_voxels``
-    and mesh fragments with fewer than ``cfg.min_face_count`` faces are
-    removed.  The mesh uses the voxel size and origin recorded by
-    preprocessing; the config's ``voxel_size`` is not read.
+    """Write the mesh of the voxels that thresholding kept.
 
     Parameters
     ----------
-    threshold_manifest : ThresholdingResult | str | Path
-        Either the :class:`ThresholdingResult` from the previous stage, or a
-        path to its output directory / ``manifest.json``.
-    cfg : user_config | str | Path
-        Validated config or path to config file.
-    out_dir : str | Path
-        Output directory for this stage; created if it does not exist.
-        All artifacts are written directly into it.
+    threshold_manifest : ThresholdingResult, str or Path
+        The result of `thresholding`, or the path of its folder or manifest.
+    cfg : user_config, str or Path
+        The settings, or the path of a YAML or JSON file with them. The voxel
+        size is not read from here but from the preprocessing run.
+    out_dir : str or Path
+        Folder for the files, created if needed. Once the settings are read, the
+        files of an earlier run in it are deleted, also if the run then fails.
+        Only an old `run_report.md` stays in that case.
 
     Returns
     -------
     ExportingResult
-        Frozen dataclass with the exported mesh path and provenance metadata.
-
-    Persisted artifacts
-    -------------------
-    ``export.{ply,obj,stl,glb}``
-        Triangle mesh in the format specified by ``cfg.final_mesh_format``
-        (default ``ply``), in world coordinates.
-    ``diagnostics/diagnostic.json``
-        Mesh statistics (vertex/face counts, watertightness, volume, bounding
-        box), voxel retention percentage, and wall/CPU timings.
-    ``run_report.md``
-        Markdown summary of the stages, written to the parent folder when
-        *out_dir* is named ``exporting``, otherwise into *out_dir*; it keeps
-        a Massing section when the run's massing folder was built from the
-        same thresholding run.
-    ``manifest.json``
-        ``ExportingManifest`` with a random ``run_id`` (new on every run), the
-        mesh path and the thresholding manifest's path and ``run_id`` (paths
-        relative to the manifest's folder).  The outputs of an earlier
-        run in *out_dir* (any mesh format) are deleted first and the
-        manifest is written last, so a failed run leaves no manifest.
 
     Raises
     ------
     StageChainError
-        If a manifest cannot be read, preprocessing was re-run after the
-        thresholding run, or the mask or occupancy grid is missing or does
-        not match the grid shape (a ValueError; the message names the stage
-        to re-run).
+        If a file of an earlier stage is missing, if the mask or the voxel grid
+        has another shape than the manifest says, or if an earlier stage has
+        been run again since. The message names the stage to run again.
+    FileNotFoundError
+        If the settings file does not exist.
+    ConfigError
+        If the settings in the file are not valid.
+
+    Notes
+    -----
+    Parts with fewer than `min_voxels` voxels are removed before the mesh is
+    made, and parts of the mesh with fewer than `min_face_count` faces after it.
+    In the cubic way, voxels with fewer than two neighbours are removed too (see
+    `prune_voxels_morph`). If every part of the mesh has too few faces, the
+    largest one stays.
+
+    The kept volume is the space that the user protects from carving (see
+    thresholding.py). This cleaning can remove its voxels too, and no issue
+    reports it.
     """
     with stage_context("exporting") as context:
         conf = _resolve_cfg(cfg)
@@ -146,11 +147,24 @@ def exporting(
 
 def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: ThresholdedGrid,
                    out_path: Path, context: RunContext) -> ExportingResult:
-    """The computation of :func:`exporting`, from its own settings only.
+    """Run the stage with settings that are already checked.
 
-    *upstream* is the loaded thresholding chain (manifests, mask, occupancy
-    grid); the voxel size and origin of the mesh come from it.  *out_path* is
-    the stage folder, already cleared by :func:`begin_stage`.
+    Parameters
+    ----------
+    settings : ExportingSettings
+        Settings of this stage.
+    options : RunOptions
+        Gives the device.
+    upstream : ThresholdedGrid
+        Mask and voxel grid of the earlier stages.
+    out_path : Path
+        Folder for the files. `begin_stage` must have cleared it.
+    context : RunContext
+        Collects the issues that are reported during the run.
+
+    Returns
+    -------
+    ExportingResult
     """
     _t0_wall = time.perf_counter()
     _t0_cpu = time.process_time()
@@ -158,7 +172,7 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
     thr, pre_manifest = chain.thr, chain.pre.manifest
     mask = chain.mask
 
-    import torch  # lazy
+    import torch
     resolved_device = resolve_compute_device(options.device)
     mask_tensor = torch.as_tensor(mask, dtype=torch.bool, device=resolved_device)
 
@@ -166,10 +180,9 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
     carve_grid = (voxel_grid.bool() & mask_tensor)
     origin = np.array(pre_manifest.origin, dtype=np.float64)
 
-    # The grid's voxel size is a fact of the preprocessing run, not a setting
-    # of this stage.  Mesh at the grid's own origin, then place it in float64:
-    # the mesh builders emit float32 vertices, which cannot hold georeferenced
-    # coordinates to better than ~0.5 m.
+    # The mesh is made near the origin and then moved. Its vertices can be
+    # float32, which rounds large map coordinates to about 0.5 m (see
+    # `finalize_mesh`).
     cleaned_voxels, _, final_mesh = finalize_mesh(
         carve_grid, np.zeros(3), settings, chain.voxel_size)
     final_mesh.apply_translation(origin)
@@ -179,7 +192,6 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
 
     save_mesh(final_mesh, str(export_path))
 
-    # Per-stage diagnostics
     v_count = int(len(final_mesh.vertices)) if hasattr(final_mesh, "vertices") else None
     f_count = int(len(final_mesh.faces)) if hasattr(final_mesh, "faces") else None
     try:
@@ -187,20 +199,20 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
     except Exception as exc:
         log.warning("Could not determine watertightness: %s", exc)
         watertight = None
-    # Mesh volume and bounding box
     try:
         mesh_volume = float(final_mesh.volume) if watertight else None
     except Exception as exc:
         log.warning("Could not compute mesh volume: %s", exc)
         mesh_volume = None
     try:
-        bbox = final_mesh.bounds  # None when mesh is empty
+        bbox = final_mesh.bounds  # None if the mesh is empty.
     except Exception as exc:
         log.warning("Could not compute mesh bounds: %s", exc)
         bbox = None
     bbox_dims = [float(bbox[1][i] - bbox[0][i]) for i in range(3)] if bbox is not None else None
-    # Voxel retention over occupied voxels, counted on the voxels that were
-    # actually meshed (after small clusters and isolated voxels are removed).
+    # The voxels are counted after `finalize_mesh` has removed small parts and,
+    # in the cubic way, stray voxels. Parts of the mesh that `min_face_count`
+    # removes are still counted.
     kept_by_mask = int(carve_grid.sum().item())
     retained_voxels = int(cleaned_voxels.sum().item())
     original_voxels = int(voxel_grid.sum().item())
@@ -221,7 +233,6 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
         "voxels_removed_by_cleanup": kept_by_mask - retained_voxels,
         "voxel_retention_pct": retention_pct,
     }
-    # One diagnostic file per stage.
     diagnostic["timings"] = {
         "wall_seconds": float(time.perf_counter() - _t0_wall),
         "cpu_seconds": float(time.process_time() - _t0_cpu),
@@ -231,7 +242,7 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
     write_run_report("exporting", out_path, chain.pre.folder, thr.folder,
                      thr.manifest.run_id)
 
-    # Manifest last (see begin_stage at the start).
+    # A manifest means that the stage is finished, so it is written last.
     commit_manifest(out_path, ExportingManifest(
         run_id=new_run_id(), mesh_path=stored_path(export_path, out_path),
         upstream_manifest=stored_path(thr.manifest_path, out_path),

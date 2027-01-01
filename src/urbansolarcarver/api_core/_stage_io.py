@@ -1,18 +1,20 @@
-"""Stage folders and manifests: the one place that knows the run-folder layout,
-how a stage starts and finishes, and how a stage reads its upstream.
+"""Start and finish a stage, and read the results of an earlier one.
 
-A run folder holds one subfolder per stage (``<run>/preprocessing``, ...).
-Each stage
+Each stage has its own folder in the folder of the run. Its manifest is the file
+`manifest.json` in that folder. It gives the paths of the main files of the
+stage. Except in preprocessing, it also names the upstream run: the run of the
+earlier stage whose results were used.
 
-* starts with :func:`begin_stage`, which deletes the outputs of an earlier
-  run of that stage;
-* writes the paths in its manifest with :func:`stored_path` (relative to the
-  manifest's folder, so a run folder can be moved or copied);
-* ends with :func:`commit_manifest`, so a run that fails midway leaves no
-  manifest.
+A stage begins with `begin_stage`, which deletes the manifest and the files of
+an earlier run. It ends with `commit_manifest`. A folder without a manifest
+therefore holds an unfinished run. `load_upstream` refuses results that no
+longer belong together.
 
-A downstream stage reads its upstream with :func:`load_upstream`, which also
-checks that the upstream is the run the downstream manifest was built from.
+Conventions
+-----------
+The paths of files that a stage writes are relative to the folder of the
+manifest, so that a run folder can be moved or copied. The paths of the
+context, the terrain and the kept volume are those of the config.
 """
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ _MANIFEST_CLASSES = {
     "massing": MassingManifest,
 }
 
-# The stage whose manifest each downstream manifest names as its upstream.
+# For each stage, the stage whose results it reads.
 _UPSTREAM_STAGE = {
     "thresholding": "preprocessing",
     "exporting": "thresholding",
@@ -49,19 +51,33 @@ _UPSTREAM_STAGE = {
 
 
 def new_run_id() -> str:
-    """A random identifier for one run of a stage."""
+    """Return a random identifier for one run of a stage."""
     return uuid.uuid4().hex
 
 
 def begin_stage(out_dir: Union[Path, str], output_names: Iterable[str]) -> Path:
-    """Create the stage folder and delete the outputs of an earlier run in it.
+    """Create the folder of a stage and delete the files of an earlier run.
 
-    *output_names* are the paths, relative to *out_dir*, that the stage
-    writes (diagnostics included).  The manifest goes first and each stage
-    writes it last, so a run that fails midway leaves no manifest, and an
-    output the new run does not write (another mesh format, a plot that is
-    now off) does not survive beside the new ones.  Only these names are
-    deleted; other files in the folder are left alone.  Returns the folder.
+    Without this, a file that the new run does not write would stay beside the
+    new ones, such as a mesh in another format. Other files in the folder stay.
+
+    Parameters
+    ----------
+    out_dir : Path or str
+    output_names : iterable of str
+        Every file that the stage can write, relative to `out_dir`. The manifest
+        need not be named. It is always deleted, and before the other files, so
+        that a failure never leaves a manifest in an incomplete folder.
+
+    Returns
+    -------
+    Path
+        The folder.
+
+    Raises
+    ------
+    ValueError
+        If `out_dir` is None.
     """
     if out_dir is None:
         raise ValueError("An explicit out_dir must be provided for a stage")
@@ -74,15 +90,24 @@ def begin_stage(out_dir: Union[Path, str], output_names: Iterable[str]) -> Path:
 
 
 def commit_manifest(folder: Path, manifest: StageManifest) -> None:
-    """Write *manifest*, with the version of this package, as ``manifest.json`` in *folder*; a stage does this last."""
+    """Write the manifest of a stage, with the version of this package.
+
+    This must be the last step of a stage, because a manifest means that the
+    stage is finished.
+    """
     manifest = manifest.model_copy(update={"usc_version": __version__})
     (Path(folder) / MANIFEST_NAME).write_text(schema_to_json(manifest), encoding="utf-8")
 
 
 def stored_path(path: Union[Path, str], manifest_folder: Union[Path, str]) -> str:
-    """The text a manifest stores for *path*: relative to *manifest_folder*
-    with forward slashes, or the absolute path when no relative path exists
-    (another drive on Windows)."""
+    """Return the text that a manifest stores for a path.
+
+    Returns
+    -------
+    str
+        Path relative to `manifest_folder`, with forward slashes. On Windows, a
+        file on another drive has no relative path and gives an absolute one.
+    """
     try:
         return Path(os.path.relpath(path, manifest_folder)).as_posix()
     except ValueError:
@@ -91,19 +116,35 @@ def stored_path(path: Union[Path, str], manifest_folder: Union[Path, str]) -> st
 
 @dataclass(frozen=True)
 class LoadedManifest:
-    """A parsed manifest with the folder it lives in."""
+    """Manifest that has been read, with its place on the disk.
+
+    Attributes
+    ----------
+    manifest : BaseModel
+        The manifest of the stage, such as `ThresholdingManifest`.
+    folder : Path
+        Folder of the stage.
+    manifest_path : Path
+    """
     manifest: BaseModel
     folder: Path
     manifest_path: Path
 
     def resolve(self, relative_path: str) -> Path:
-        """The file a stored path points at (absolute paths are returned as they are)."""
+        """Return the path of a file from the path that the manifest stores.
+
+        A relative path is joined to `folder`. An absolute path is returned as
+        it is.
+        """
         path = Path(relative_path)
         return path if path.is_absolute() else Path(os.path.normpath(self.folder / path))
 
 
 def _manifest_path_of(source) -> Path:
-    """The ``manifest.json`` that *source* (a Result, a folder or a manifest path) names."""
+    """Return the path of the manifest that a result, folder or path stands for.
+
+    The file need not exist. A path that is not a folder is returned as it is.
+    """
     manifest_path = getattr(source, "manifest_path", None)
     if manifest_path is not None:
         return Path(manifest_path)
@@ -115,22 +156,37 @@ def _manifest_path_of(source) -> Path:
 
 
 def load_upstream(source, expected_stage: str) -> LoadedManifest:
-    """Read the manifest of *expected_stage* that *source* names.
+    """Read the manifest of a stage and check that its results belong together.
 
-    *source* is a stage Result, a stage folder or a ``manifest.json`` path.
-    For a downstream manifest, the upstream manifest it names is read as
-    well, and its ``run_id`` must equal the ``upstream_run_id`` recorded in
-    the downstream one: otherwise the upstream stage was re-run since, and
-    its new outputs do not belong to this run.
+    If a stage is run again, the results of the stages after it were built from
+    a run that no longer exists. Each run has a random `run_id`. A manifest also
+    stores the `run_id` of the upstream run. If the upstream folder now has
+    another `run_id`, the results are refused, even if the settings are the
+    same.
 
-    Raises :class:`StageChainError`, naming the stage to re-run, when a
-    manifest is missing or unreadable (a manifest written by an older
-    version has no ``run_id``) or the run IDs differ.
+    Parameters
+    ----------
+    source : result of a stage, str or Path
+        The result, or the path of the folder or the manifest.
+    expected_stage : str
+        Name of the stage. A manifest of another stage is refused.
 
-    A thresholding manifest with an ``after_manifest`` (a criterion decided
-    after another one) is checked the same way against that criterion's
-    thresholding manifest and ``after_run_id``; that load checks the
-    criterion's own links in turn.
+    Returns
+    -------
+    LoadedManifest
+
+    Raises
+    ------
+    StageChainError
+        If a manifest is missing or cannot be read, or if an earlier stage has
+        been run again since. The message names the stage to run again.
+
+    Notes
+    -----
+    All earlier stages are checked, back to preprocessing. In a chain, the
+    thresholding of each earlier criterion is checked in the same way, back to
+    the first. Only the manifests are read. The function does not check whether
+    the files that they name exist, or whether the settings have changed.
     """
     manifest_path = _manifest_path_of(source)
     try:
@@ -152,7 +208,6 @@ def load_upstream(source, expected_stage: str) -> LoadedManifest:
                 f"the {expected_stage} output at {manifest_path} was built from (it has been "
                 f"re-run since). Re-run the stages after {upstream_stage}."
             )
-    # A criterion that decided after another one also depends on that criterion's thresholding.
     after_manifest = getattr(manifest, "after_manifest", None)
     if expected_stage == "thresholding" and after_manifest is not None:
         previous = load_upstream(loaded.resolve(after_manifest), "thresholding")

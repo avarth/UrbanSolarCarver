@@ -1,6 +1,8 @@
-"""``PipelineResult``: what one ``run_pipeline`` call produced, and what ``run_chain`` holds per criterion.
+"""Define `PipelineResult`, the results of one run of the stages.
 
-It lives here, below ``api``, because both ``api.run_pipeline`` and ``api_core.chain.run_chain`` build it.
+Both `run_pipeline` in api.py and `run_chain` in chain.py need the class. It has
+its own module because api.py imports chain.py, so chain.py cannot import the
+class from api.py.
 """
 from __future__ import annotations
 
@@ -16,11 +18,16 @@ from .thresholding import ThresholdingResult
 
 @dataclass(frozen=True)
 class PipelineResult:
-    """What one :func:`~urbansolarcarver.run_pipeline` call produced.
+    """Results of the stages of a run, or of those of one criterion in a chain.
 
-    Each stage attribute holds the Result of a stage that ran in this call and
-    is None for a stage that did not.  ``issues`` are the conditions reported
-    during the call, from all stages, in the order they were noticed.
+    Attributes
+    ----------
+    preprocessing, thresholding, exporting, massing : stage result or None
+        None for a stage that did not run.
+    issues : tuple of Issue
+        Warnings and notes for the user, in the order in which they were
+        reported. They come from these stages and, if `run_pipeline` read the
+        settings from a file, also from the check of the settings.
     """
     preprocessing: Optional[PreprocessingResult]
     thresholding: Optional[ThresholdingResult]
