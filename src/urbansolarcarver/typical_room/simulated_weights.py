@@ -1,9 +1,12 @@
 """Calculate the weights of the sun for one room, and write or read their file.
 
+The weights are two numbers from 0 to 1 for each hour of the year. `benefit` is
+the share of one more watt-hour of sun that saves heating or removes
+underheating. `harm` is the share that adds cooling or overheating.
 `generate_simulated_weights` does the whole calculation: the solar gains of the
-windows, the simulated year of the room, and the `benefit` and `harm` of the sun
-in each hour. The file holds the two series of 8760 values between 0 and 1, and
-a description of the calculation. `docs/simulated-weights.md` describes it.
+windows, the simulated year of the room, and the weights. The file holds the two
+series of 8760 values and a description of the calculation.
+`docs/simulated-weights.md` explains the method and the file.
 """
 from __future__ import annotations
 

@@ -1,9 +1,10 @@
 """Measure how much sun or sky still reaches the test points past a building.
 
-A criterion is one carving pass, with its own mode and test surfaces. Its
-performance is the share of the sun or sky on these surfaces that remains when
-the building stands. It is found by tracing rays from the test points to the sky
-through the voxels of the building.
+A criterion is one demand of the user: a mode, its test surfaces and a rule for
+carving. The building is here a set of occupied voxels, for example those that
+are kept after carving. The performance is the share of the sun or sky on the
+test surfaces that remains when this building stands. It is found by tracing
+rays from the test points to the sky through the voxels of the building.
 
 A measure also stores which rays the context, the terrain and the far obstacles
 block. It therefore needs no mesh. The thresholding, which decides later which
@@ -26,9 +27,9 @@ Contents
 
 Conventions
 -----------
-Lengths are in metres. Coordinates are in the local frame of the grid. Shapes
-are given with P for test points and res for voxels per axis. There are 145 sky
-patches (Tregenza).
+Lengths are in metres. Coordinates are in the local frame of preprocessing.py.
+Shapes are given with P for test points and res for voxels per axis. There are
+145 sky patches (Tregenza).
 
 Background
 ----------
@@ -42,11 +43,10 @@ The value of a patch is what it contributes to the metric. It comes from
 `performance_patch_values`.
 
 The performance is the sum of the open weights of all test points, divided by
-the same sum on the empty site. The empty site has no building, but it keeps the
-context, the terrain and the far obstacles.
+the same sum on the empty site. The empty site has nothing of the maximum volume
+on it, but the context, the terrain and the far obstacles still block rays.
 
-A cutoff is a score: the thresholding removes the voxels that score higher.
-Different cutoffs can therefore leave different buildings.
+A cutoff is the score above which the thresholding removes a voxel.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ from ..rays.warp_kernels import require_dda_backend
 
 @dataclass
 class PerformanceMeasure:
-    """Rays, weights and grid with which a criterion is measured.
+    """Test points, weights and grid to measure the performance of a building.
 
     Attributes
     ----------
@@ -100,7 +100,8 @@ class PerformanceMeasure:
     resolution : int
         Voxels per axis.
     skin_bits : uint8 array
-        `skin_mass` of `build_performance_measure`, packed with `np.packbits`.
+        All solid mass before the carving, 1 where solid, packed with
+        `np.packbits`. See `skin_mass` of `build_performance_measure`.
     open_empty : (P,) float64 array or None
         Open weight of each test point on the empty site.
     """
@@ -204,7 +205,7 @@ class PerformanceMeasure:
 
     def open_curve(self, bin_of_voxel, bin_count: int, device=None,
                    progress: Callable[[float], None] | None = None) -> np.ndarray:
-        """Return the weight of the rays by the smallest bin that blocks them.
+        """Return the weight of the rays that each cutoff is the first to block.
 
         Gives the open weight for many cutoffs with one pass over the rays. The
         cutoffs are numbered from the lowest, from 0. The bin of a voxel is the
@@ -232,8 +233,9 @@ class PerformanceMeasure:
 
         Notes
         -----
-        A building of the voxels with a bin up to j blocks every ray whose
-        smallest bin is j or less. Its open weight is therefore the sum of the
+        The building at cutoff j consists of the voxels with a bin of j or less.
+        A ray counts in the entry of the smallest bin among the voxels that can
+        block it. The open weight of the building is therefore the sum of the
         entries after j.
         """
         device = self._device_for(device, bin_of_voxel=bin_of_voxel)
@@ -398,10 +400,10 @@ def build_performance_measure(*, mode, settings, points, normals, patch_weights,
         Far obstacles.
     skin_mass : (res, res, res) array or tensor
         All solid mass before the carving, nonzero where solid: the maximum
-        volume, the context and the ground. Columns of the maximum volume that
-        contain context are left out. The array decides whether there is mass
-        behind a skin voxel (see the Background of carving.py), so it must be
-        the one that the carving used.
+        volume, the context and the ground. Vertical columns of voxels that
+        contain context are left out of the maximum volume. The array decides
+        whether there is mass behind a skin voxel (see the Background of
+        carving.py), so it must be the one that the carving used.
     origin : (3,) array
         Lower corner of the grid.
     extent : float

@@ -1,11 +1,12 @@
 """Carve for a view and measure the view that is kept.
 
 The user gives a cutoff, the share of the view to keep (``view_kept``), or a
-height from which every test point keeps its whole view (``view_from_height``).
+height (``view_from_height``). The test points at or above this height are to
+keep their whole view.
 
 Sight lines go from the test points to the view regions or view targets. Each
-has a weight, and it is open if no voxel or obstacle blocks it. The sum of the
-weights of the open sight lines is called the open weight:
+has a weight, and it is open if neither a voxel nor the surroundings block it.
+The sum of the weights of the open sight lines is called the open weight:
 
     view kept = open weight after carving / open weight on an empty site
 
@@ -41,8 +42,9 @@ from ._util import percent_below
 # Tolerance for comparing shares of the view. The weights are added in varying
 # order, which changes the last digits of a sum.
 _VIEW_KEPT_TOLERANCE = 1e-9
-# The counted test points are those from the height of `view_from_height` up. A
-# loss of their view below this share is not reported.
+# Largest loss of view that is not reported, as a share of the view of the
+# counted test points. These are the points at or above the height of
+# `view_from_height`.
 _COUNTED_VIEW_TOLERANCE = 1e-6
 # Largest number of points of the curve in the run summary.
 _CURVE_POINTS = 64
@@ -70,7 +72,7 @@ class _Curve(NamedTuple):
 
 
 class _ViewBefore(NamedTuple):
-    """View before this criterion carves anything.
+    """View on an empty site, before carving and, if needed, at many cutoffs.
 
     Attributes
     ----------
@@ -79,9 +81,10 @@ class _ViewBefore(NamedTuple):
     start : np.ndarray
         Open weight with all received voxels in place.
     curve : _Curve or None
-        None if the user gave a cutoff, if no test point has a view on an empty
-        site, or if no voxel can be carved. Under ``view_kept`` also None if no
-        voxel that can be carved has a value above 0.
+        View and volume kept at many cutoffs. None if the user gave a cutoff, if
+        no test point has a view on an empty site, or if no voxel can be carved.
+        Under ``view_kept`` also None if no voxel that can be carved has a value
+        above 0.
     """
     empty: np.ndarray
     start: np.ndarray
@@ -124,8 +127,8 @@ def carve_view(criterion: Criterion) -> Carving:
 def carve_measured(criterion: Criterion, measure: ViewMeasure) -> Carving:
     """Carve for one criterion and measure the view that it keeps.
 
-    Also writes `view_cells_open.npz`, if preprocessing stored the values on an
-    empty site for each view cell or sample.
+    Also writes `view_cells_open.npz`, if preprocessing stored the open weight
+    of each view cell or sample on an empty site.
 
     Parameters
     ----------
@@ -225,7 +228,7 @@ def _measure_before(criterion: Criterion, measure: ViewMeasure, progress) -> _Vi
 
 def _measure_after(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore, mask: np.ndarray,
                    progress) -> tuple[np.ndarray, np.ndarray | None]:
-    """Measure the view through the final mask.
+    """Measure the view past the voxels that the final mask keeps.
 
     Parameters
     ----------
@@ -317,7 +320,7 @@ def _keep_share(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore)
 
 
 def _keep_from_height(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore) -> tuple[Carving, dict | None]:
-    """Carve every voxel that blocks a view of the test points from a height up.
+    """Carve what blocks the view from test points at or above a height.
 
     The value of a voxel is the height of the highest test point that has a
     sight line through it. The voxel is carved if this height is at or above the
@@ -363,7 +366,7 @@ def _curve_cutoffs(criterion: Criterion) -> np.ndarray:
 
 
 def _cutoff_below(height):
-    """Return the cutoff that keeps only the voxels with a lower height.
+    """Return the cutoff that carves the voxels whose value is `height` or more.
 
     A voxel at the cutoff is kept, so the cutoff must be below `height` itself.
     It is the next smaller float32 number, because the heights are stored as
@@ -556,8 +559,8 @@ def load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
     """Load the height of the highest test point that looks through each voxel.
 
     The heights are in metres above the lowest test point, in the shape of the
-    grid. Cells without a sight line have `carving.VIEW_HEIGHT_NONE`, which is
-    negative.
+    grid. Grid cells without a sight line have `carving.VIEW_HEIGHT_NONE`, which
+    is negative.
 
     Raises
     ------
@@ -581,7 +584,7 @@ def load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
 
 
 def _save_view_cells(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:
-    """Save how much of the view is open in each direction or on each target.
+    """Save the open weight of each view cell, or of each view target sample.
 
     The file has one entry per view cell, or per sample on the view targets.
     Each has its open weight on an empty site (`open_empty`) and after carving

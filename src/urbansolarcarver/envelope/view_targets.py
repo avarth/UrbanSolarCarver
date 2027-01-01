@@ -1,9 +1,11 @@
 """Spread samples over the view targets and make the rays to them.
 
-A view target is a surface to keep in view, such as a monument. Its view is
-measured as the share of the surface that a test point can see. The samples are
-points on the targets. Each stands for about the same share of their area,
-except that a very small target still gets one sample.
+A view target is an object to keep in view, such as a monument, given as a mesh.
+The view of it is measured as the share of its surface that a test point can
+see. Test points are points on the surfaces from which the view is protected,
+such as facades. The samples are points on the targets. Each stands for about
+the same share of their area, except that a very small target still gets one
+sample.
 
 Contents
 --------
@@ -25,10 +27,11 @@ gets the whole part of n, and one more with a probability equal to the rest,
 which gives n on average.
 
 If all rays to a sample ended in the same point, no ray would show whether the
-target is visible between the samples. Each test point therefore looks at a
-place of its own, at most half the spacing from the sample. A hash function
-computes this place from the numbers of the test point and the sample. The same
-pair always gives the same ray, also if the rays are made again in other parts.
+target is visible between the samples. The rays from different test points to
+one sample therefore end in different places, at most half the spacing from the
+sample. A hash function computes each place from the numbers of the test point
+and the sample. The same pair always gives the same ray, also if the rays are
+made again in other parts.
 
 A ray ends 1 cm in front of the target, so that the target itself does not block
 it.
@@ -159,8 +162,7 @@ def _all_samples(meshes: Sequence[trimesh.Trimesh], spacing: float, seed: int):
 def _estimated_count(meshes: Sequence[trimesh.Trimesh], spacing: float) -> float:
     """Return about how many samples the targets get, from their areas.
 
-    This is the average number for the rule, where each target counts at least
-    1.
+    Each target counts as its area / spacing**2, but at least as 1.
     """
     return sum(max(float(mesh.area) / (spacing * spacing), 1.0) for mesh in meshes)
 
@@ -305,10 +307,11 @@ def target_ray_set(device, points, normals, samples: TargetSamples, sample_range
     Returns
     -------
     SkyPatchRaySet
-        Without sub-rays, ordered by sample and then by test point. `patch_ids`
-        counts from the first of all samples, not from the start of the range.
-        `lengths` is the distance from each test point to the end of its ray.
-        The setting `ray_length` does not limit it.
+        One ray for each pair of test point and sample that is kept, ordered by
+        sample and then by test point. `patch_ids` holds the number of the
+        sample of each ray, in the list of all samples. The rays have no
+        sub-rays. `lengths` is the distance from each test point to the end of
+        its ray. The setting `ray_length` does not limit it.
 
     Raises
     ------

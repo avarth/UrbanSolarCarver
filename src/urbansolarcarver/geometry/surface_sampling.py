@@ -1,11 +1,13 @@
 """Place the test points on the test surfaces.
 
-A test surface is a connected part of the mesh, whose triangles share edges. It
-must be flat, because all its points get the same normal. Four walls that share
-their corner edges are one part, which is not flat and gets no points. The
-triangles of a surface must not overlap, because its outline is found from them.
-Each other surface gets a square grid of points, and more points along its edges
-where the grid leaves gaps.
+A test surface is a surface whose sun, sky or view is protected, such as a
+facade, a window or a public square. Test points are points on it from which
+rays are traced. In the mesh, each connected group of triangles that share edges
+is one test surface. It must be flat, because all its points get the same
+normal. Four walls that share their corner edges are one part, which is not flat
+and gets no points. The triangles of a surface must not overlap, because its
+outline is found from them. Each other surface gets a square grid of points, and
+more points along its edges where the grid leaves gaps.
 
 Contents
 --------
@@ -20,9 +22,10 @@ Conventions
 Lengths are in metres. Shapes are given with N for test points, S for surfaces
 and T for triangles. The coordinates u and v lie in the plane of a surface. Its
 normal points to the side from which the corners of its triangles run
-counter-clockwise. Rays leave the surface only on this side. Exceptions are
-the view of a standing person, and the angle rule on surfaces that face partly
-downwards.
+counter-clockwise. Rays leave the surface only on this side. Exceptions are the
+view of a standing person, and the angle rule on surfaces that face partly
+downwards. The angle rule is the mode `tilted_plane`, which keeps the building
+below a plane that rises from the test surface.
 """
 
 from dataclasses import dataclass, field
@@ -58,7 +61,8 @@ class SkippedSurfaces:
     surfaces: list = field(default_factory=list)
 
 
-# The words and the advice for each reason of `SkippedSurfaces`.
+# Text of the error message for each reason of `SkippedSurfaces`: what is wrong,
+# and what the user can do.
 _NO_POINTS_ADVICE = {
     "non-planar": ("not flat", "Walls that share corner edges count as one surface, which is not flat: split "
                                "them into separate flat panels in the program that made them."),
@@ -337,8 +341,8 @@ def sample_planar_surface(
         points are added in both cases.
     edge_taper : float, default 0.0
         Distance from the edges at which a point gets its full weight. Points
-        nearer to an edge count less, so that they do not clear the mass right
-        beside the surface. With 0, all weights are 1.
+        nearer to an edge count less, so that they do not force the carving of
+        the volume right beside the surface. With 0, all weights are 1.
 
     Returns
     -------
@@ -505,10 +509,10 @@ class AnalysisMesh:
         self.faces = faces
 
 
-# In metres. A triangle turned away from its surface counts only if a corner is
-# further than this from the plane of the surface. Modelling tools leave
-# triangles a few micrometres high on flat faces, and rounding makes their
-# normals unreliable.
+# Distance in metres of a corner from the plane of its surface. A triangle that
+# is turned away from the mean normal makes the surface non-planar only if one
+# of its corners is further out than this. Modelling tools leave triangles a few
+# micrometres high on flat faces, and rounding makes their normals unreliable.
 _OFF_PLANE_TOLERANCE_M = 1e-4
 
 

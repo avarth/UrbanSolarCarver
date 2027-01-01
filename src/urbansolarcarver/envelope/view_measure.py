@@ -1,11 +1,11 @@
 """Measure how much of their view the test points keep past a building.
 
-A `ViewMeasure` belongs to one criterion of the view mode. It stores the test
-points, the directions or samples to look at, and the sight lines that the
-surroundings block. It therefore needs no mesh. The thresholding, which decides
-later which voxels are carved, can use it for any set of voxels.
-`PerformanceMeasure` in performance_measure.py does the same for the sun and
-sky.
+A `ViewMeasure` is the data from which the view past any building can be
+calculated, for one criterion of the view mode. It contains the test points, the
+directions or samples to look at, and the sight lines that the surroundings
+block. It therefore needs no mesh. The thresholding, which decides later which
+voxels are carved, can use it for any set of voxels. `PerformanceMeasure` in
+performance_measure.py does the same for the sun and sky.
 
 Contents
 --------
@@ -17,15 +17,15 @@ Contents
 
 Conventions
 -----------
-Lengths are in metres. Coordinates are in the local frame of the grid. Shapes
-are given with P for test points, G for view regions, V for view cells and res
-for voxels per axis.
+Lengths are in metres. Coordinates are in the local frame of preprocessing.py.
+Shapes are given with P for test points, G for view regions, V for view cells
+and res for voxels per axis.
 
 Background
 ----------
 The Background of carving.py explains view region, view cell, view target,
-sample, sub-ray and skin. That of thresholding.py explains cutoff and empty
-site.
+sample, sub-ray and skin. That of thresholding.py explains criterion, cutoff and
+empty site.
 
 A sight line is a sub-ray to a view cell, or a ray to a sample on a view target.
 It is open if it lies in front of the test surface, and if neither the
@@ -44,10 +44,10 @@ With N sub-rays per cell, the open weight of a test point for a region is:
     view kept   = open weight past the building / open weight on an empty site
 
 The weight of a cell is its share of the solid angle of all cells. The weight of
-a test point is 1. The setting `edge_taper` can lower it near an edge. With the
-setting `viewpoint` at "standing", the view is that of a person who stands on
-the test surface. The weight is then 0 where the surface is too steep to stand
-on.
+a test point is 1, or less near an edge if the setting `edge_taper` is on. With
+the setting `viewpoint` at "standing", the view is that of a person who stands
+on the test surface. The weight is then 0 where the surface is too steep to
+stand on.
 
 If the criterion looks at targets, these take the place of the regions, and
 their samples take the place of the cells. Each sample has the same weight, and
@@ -82,10 +82,10 @@ NO_VIEW_TOLERANCE = 1e-12
 
 @dataclass
 class ViewMeasure:
-    """Test points, view cells and grid with which a view criterion is measured.
+    """Data from which the view past any building can be calculated.
 
-    Exactly one of `cells` and `targets` must be given. The fields that can be
-    None because of an earlier version are those of files that it wrote.
+    Exactly one of `cells` and `targets` must be given. Files written by earlier
+    versions of the program lack some fields, which are then None.
 
     Attributes
     ----------
@@ -94,8 +94,9 @@ class ViewMeasure:
     region_names : list of str
         Names of the view regions, or of the view targets.
     points, normals : (P, 3) arrays
-        Test points and their normals. A normal of zero stands for a person, who
-        can look in every direction.
+        Points from which the sight lines start, and their normals: the test
+        points or, for a standing person, the eyes above them. A normal of zero
+        stands for a person, who can look in every direction.
     point_weights : (P,) array or None
         Weight of each test point, explained in the Background above. None means
         1.
@@ -120,8 +121,7 @@ class ViewMeasure:
     skin_bits : uint8 array
         All solid mass before any criterion carves, not only the skin, packed
         with `np.packbits`: the maximum volume, with the context and the terrain
-        if there are any. A voxel in the plane of a facade is skin if this mass
-        continues behind it.
+        if there are any. It shows whether there is mass behind a skin voxel.
     sub_rays_of_part : list of int or None
         Number of sight lines in each part, including those that are skipped.
         None in files of earlier versions.
@@ -129,11 +129,11 @@ class ViewMeasure:
         Open weight on an empty site. None if it was not measured yet, and in
         files of earlier versions.
     open_empty_of_cell : (V,) array or None
-        Open weight of each cell on an empty site. None in files of earlier
-        versions.
+        Open weight of each cell on an empty site, added over the test points.
+        None if it was not measured yet, and in files of earlier versions.
     north_deg : float or None
-        The setting `north_deg`. The azimuths of `cells` already include it.
-        None in files of earlier versions.
+        Direction of north in degrees, clockwise from the +Y axis. The azimuths
+        of `cells` already include it. None in files of earlier versions.
     targets : TargetSamples or None
         Samples on the view targets.
     frame : (3,) array or None
@@ -297,7 +297,7 @@ class ViewMeasure:
 
     def open_curve(self, bin_of_voxel, bin_count: int, skin_occupancy=None, device=None,
                    progress: Callable[[float], None] | None = None) -> tuple[np.ndarray, np.ndarray]:
-        """Add up the sight lines by the smallest bin that blocks them.
+        """Add sight line weights to the smallest bin of their blocking voxels.
 
         Gives the open weight for many cutoffs with one pass over the rays. The
         cutoffs are numbered from the lowest, from 0. The bin of a voxel is the
@@ -317,8 +317,9 @@ class ViewMeasure:
         Returns
         -------
         histogram : (bin_count + 1,) float64 array
-            Sums over all regions and test points. The last entry is for the
-            sight lines that no voxel blocks.
+            Weight of the sight lines per smallest bin, added over all regions
+            and test points. The last entry is for the sight lines that no voxel
+            blocks.
         open_weight : (G, P) float64 array
             Open weight past all occupied voxels, as from `open_weight`.
 
@@ -455,9 +456,9 @@ class ViewMeasure:
 
         The rays of each part are made again, because the measure does not store
         them. `skip_bits` fits only if they are the same rays in the same order
-        as those of the carver. The device is the processor or the graphics
-        card. Another one could round differently and choose other rays. Their
-        number is therefore compared, which cannot find all such cases.
+        as those of the carver. The processor and the graphics card can round
+        differently and so choose different rays. The number of rays is
+        therefore compared, which cannot find all such cases.
 
         Parameters
         ----------
@@ -499,9 +500,10 @@ class ViewMeasure:
 
 
 def _threads_of(rays) -> "tuple[int, str]":
-    """Return how many lines are traced, and the word for them.
+    """Return the number of rays or sub-rays, and the word for them.
 
-    Without sub-rays these are the rays, and otherwise all sub-rays.
+    If the rays are divided, the sub-rays are counted. Those that are skipped
+    count too.
     """
     if rays.sub_rays is None:
         return rays.origins.shape[0], "rays"
@@ -603,16 +605,17 @@ def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequen
     open_empty, open_start, open_now : (G, P) arrays
         Open weights on an empty site, before and after carving.
     point_z : (P,) array
-        Height of each test point in metres, in the local frame of the grid.
-        Another level can change the rounding, and with it the points that
-        `counted` contains.
+        Height of each test point in metres, in the local frame. Heights from
+        another zero level could round differently, and `counted` could then
+        contain other points.
     region_names : sequence of str
     band_m : float, default 6.0
         Height of the bands in metres.
     counted_from_m : float, optional
         Height of the rule `view_from_height`, in metres above the lowest test
-        point. This rule carves every voxel that blocks a view of the test
-        points from this height up. They can still lose view to the kept volume.
+        point. This rule carves the voxels that block the view from test points
+        at or above this height. Voxels of the kept volume are never carved, so
+        these points can still lose view.
 
     Returns
     -------
@@ -627,8 +630,9 @@ def view_summary(open_empty, open_start, open_now, point_z, region_names: Sequen
         - `regions`: the same four figures for each region, with its `name`.
         - `by_height`: the same four figures for each band, from `from_m` to
           `to_m` above the lowest test point.
-        - `counted`: the test points with a view from `counted_from_m` up, as
-          `points`, and the view that they keep. None without `counted_from_m`.
+        - `counted`: for the test points at or above `counted_from_m` that have
+          a view on an empty site, their number (`points`) and the view that
+          they keep (`view_kept`). None without `counted_from_m`.
     """
     empty, start, now = (np.asarray(a, dtype=np.float64).reshape(len(region_names), -1)
                          for a in (open_empty, open_start, open_now))

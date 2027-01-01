@@ -1,9 +1,9 @@
 """Turn the maximum volume into a grid of voxels.
 
-The maximum volume is everything that could be built on the site, before
-carving. `voxelize` takes the settings of a run and calls `voxelize_mesh`, which
-makes the grid. `voxelize_solid_warp` finds the voxels inside a mesh with NVIDIA
-Warp.
+The maximum volume is the largest building volume allowed on the site, before
+carving. A voxel is one cube of the grid, occupied or empty. `voxelize` takes
+the settings of a run and calls `voxelize_mesh`, which makes the grid.
+`voxelize_solid_warp` finds the voxels inside a mesh with NVIDIA Warp.
 
 Conventions
 -----------
@@ -36,7 +36,7 @@ _log = logging.getLogger(__name__)
 
 
 def voxelize(envelope_mesh, settings: PreprocessingSettings, device: torch.device | None = None):
-    """Return the maximum volume as a cube of voxels with empty space around it.
+    """Return the voxel grid of the maximum volume, with empty space around it.
 
     Parameters
     ----------
@@ -92,7 +92,7 @@ def voxelize_mesh(
     margin_frac: float = 0.2,
     device: torch.device = None
 ) -> Tuple[torch.Tensor, np.ndarray, float, int]:
-    """Return a closed mesh as a cube of voxels with empty space around it.
+    """Return the voxel grid of a closed mesh, with empty space around it.
 
     Solid voxelization: a voxel is occupied if its centre is inside the mesh. It
     is also occupied if a line through its centre along x, y or z meets the
@@ -102,8 +102,9 @@ def voxelize_mesh(
     surface can differ.
 
     If a session is active (see `CarverSession`), it keeps the result for later
-    calls. For this, give the mesh without its name, and `voxel_size` and
-    `margin_frac` with their names. Otherwise the result is not kept.
+    calls. This works only if the call has the form `voxelize_mesh(mesh,
+    voxel_size=..., margin_frac=..., device=...)`, with these names written out.
+    `device` can be left out.
 
     Parameters
     ----------
@@ -264,11 +265,11 @@ def voxelize_solid_warp(
         True for only the voxels whose centre is inside. False adds the voxels
         in which one of the rays meets the surface.
     span_min, span_max : (3,) arrays, optional
-        Lower and upper corner of the mesh, if it reaches out of the grid. With
-        them, the rays start and end outside the mesh, which the parity rule
-        needs. None means that the mesh lies inside the grid. Use them with
-        `centre_only`, because each crossing outside the grid would otherwise
-        add a voxel at its border.
+        Lower and upper corner of the bounding box of the mesh, if the mesh
+        reaches out of the grid. With them, the rays start and end outside the
+        mesh, which the parity rule needs. None means that the mesh lies inside
+        the grid. Use them with `centre_only`, because each crossing outside the
+        grid would otherwise add a voxel at its border.
 
     Returns
     -------

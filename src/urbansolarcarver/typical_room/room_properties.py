@@ -1,8 +1,9 @@
-"""Thermal properties of one room, and the simple box that describes it.
+"""Calculate the thermal properties of a room, given by its areas or as a box.
 
 `expand_shoebox` turns a box with a share of window on each wall into areas and
 windows. `ZoneParams.from_archetype` turns areas and U-values into the
-conductances and the heat capacity of the simple hourly method of ISO 13790.
+conductances and the heat capacity of the simple hourly method of ISO 13790 (see
+Background in room_simulation.py).
 
 Conventions
 -----------
@@ -47,8 +48,8 @@ class NoAirChangeError(ValueError):
 
 HOURS = 8760
 
-# Heat transfer between the air and the internal surfaces, and between the
-# surfaces and the mass, in W/(m²K) (ISO 13790, 7.2.2.2 and 12.2.2).
+# Heat transfer coefficients between the air and the internal surfaces, and
+# between the surfaces and the mass, in W/(m²K) (ISO 13790, 7.2.2.2 and 12.2.2).
 H_IS = 3.45
 H_MS = 9.1
 # Area of all internal surfaces per m² of floor (ISO 13790, 7.2.2.2).
@@ -91,7 +92,8 @@ class ZoneParams:
     h_tr_ms : float
         Conductance between the internal surfaces and the mass.
     h_ve : float or numpy.ndarray
-        Conductance of the air change. One value, or one per hour, shape
+        Conductance of the ventilation and infiltration, between the outdoor air
+        and the room air, after heat recovery. One value, or one per hour, shape
         (8760,).
     c_m : float
         Heat capacity of the mass in J/K.
@@ -156,7 +158,8 @@ class ZoneParams:
         ach_infiltration : float
             Infiltration in air changes per hour, the same in every hour.
         heat_recovery : float, optional
-            Share of the heat recovered from the fresh air, 0 to 1. A value of 1
+            Efficiency of the heat recovery: the share of the ventilation heat
+            loss that is recovered from the exhaust air, 0 to 1. A value of 1
             needs an infiltration above 0 (see `NoAirChangeError`).
         mass_class : str, optional
             A key of `MASS_CLASSES`. If neither this nor `mass_capacity_kj_m2k`
@@ -277,7 +280,7 @@ class ZoneParams:
 
 
 def window_conductance(volume: float, vent_ach: float) -> float:
-    """Return the conductance that fully open windows add, in W/K.
+    """Return the conductance of the air flow through open windows, in W/K.
 
     `volume` is the air volume of the room in m³ and `vent_ach` the air changes
     per hour through the windows. The heat capacity of air is 1200 J/(m³K).
@@ -312,7 +315,8 @@ _SHOEBOX_EXTRA_KEYS = frozenset({"wwr", "g_value", "orientation", "u_wall",
                                  "floor_exposed"})
 _EXPLICIT_KEYS = frozenset({"floor_area", "volume", "area_opaque",
                             "area_window", "windows"})
-# For each wall: its azimuth in degrees and the key of its length.
+# For each wall: its azimuth in degrees, and the side of the box that it runs
+# along, `width` or `length`.
 _FACADES = {
     "north": (0.0, "width"),
     "east": (90.0, "length"),
@@ -322,7 +326,7 @@ _FACADES = {
 
 
 def expand_shoebox(archetype: dict) -> dict:
-    """Return the room with areas and windows in place of a simple box.
+    """Turn a room given as a box into a room given by its areas and windows.
 
     Parameters
     ----------

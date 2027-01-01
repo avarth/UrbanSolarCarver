@@ -1,4 +1,4 @@
-"""Find how much sun or sky each voxel of the maximum volume blocks.
+"""Find how much sun, sky or view each voxel of the grid blocks.
 
 Each carver traces rays from the test points through the voxel grid and adds up
 what crosses every voxel. A threshold is applied to these sums later, so a new
@@ -9,7 +9,8 @@ Contents
 --------
 - Carvers: `carve_with_sun_rays` counts rays to positions of the sun,
   `carve_with_sky_patch_rays` adds up weighted rays to the sky or to a view, and
-  `carve_with_planes` cuts along planes of a fixed angle.
+  `carve_with_planes` removes everything above planes that rise from the test
+  surfaces at a given angle above the horizontal.
 - Ray sets: `sun_ray_set`, `sky_patch_ray_set`, `tregenza_rays` and
   `view_cell_ray_set`.
 - Blocked rays: `drop_blocked_patch_rays` and `_drop_blocked_by_length` find the
@@ -20,9 +21,9 @@ Contents
 Conventions
 -----------
 Lengths are in metres. All coordinates of a call are in one frame, usually the
-local frame of the grid. Shapes are given with P for test points, R for rays, V
-for sky patches and res for voxels per axis. In the view mode, V stands for the
-view cells, or for the samples on the view targets (see Background).
+local frame of preprocessing.py. Shapes are given with P for test points, R for
+rays, V for sky patches and res for voxels per axis. In the view mode, V stands
+for the view cells, or for the samples on the view targets (see Background).
 
 The carvers raise `WarpBackendUnavailableError` if Warp, the library that traces
 the rays, cannot run on the device of the voxel grid. Counts are the same in
@@ -31,35 +32,46 @@ additions can vary.
 
 Background
 ----------
-Test points are spread over the test surfaces, whose sun, sky or view is
-protected. Rays go from the test points to the sun, the sky or the view. A voxel
-that a ray crosses would block that ray if it were built. The maximum volume is
-everything that could be built on the site, before carving. The context is the
-existing buildings and large trees.
+The maximum volume is the largest building volume allowed on the site, given as
+a mesh. A grid divides this volume and the space around it into equal cubes, the
+voxels. The voxels inside the volume are occupied. Voxels below the terrain are
+first taken out of the maximum volume. So are the vertical columns of voxels in
+which the context stands. The context is the existing buildings and large trees
+that remain. The terrain is the surface of the ground.
+
+A test surface is a flat surface whose sun, sky or view is protected, such as a
+facade, a window or a public square. A test point is a point on a test surface
+from which rays are traced to the sun, the sky or the view. A voxel can block
+the rays that cross it, if it is built. The score of a voxel is the number of
+these rays, or the sum of their weights.
 
 The setting `mode` says what is protected, such as sun hours, irradiance,
 daylight or a view. The sky is divided into 145 patches. Each has a weight, such
-as the solar energy that comes from it (see `get_weights`). One ray per patch
-leaves gaps of 11 to 14 degrees. A ray can therefore be divided: N sub-rays,
-spread over the patch, take its place and share its weight.
+as the solar energy that comes from it (see `get_weights`). One ray to the
+centre of each patch leaves gaps of 11 to 14 degrees. N sub-rays can therefore
+take its place. They go to different places in the patch and share its weight.
 
 The view mode protects a view in place of the sun or sky. A view region is a
-range of directions that the user draws, such as the sea. It is divided into
-small view cells. A view target is a surface to keep in view, such as a
-monument. Samples are points on it. The parameters `sample_points` and
-`sample_normals` are not samples in this sense: they describe the test points.
+range of directions that the user draws, such as the directions towards the sea.
+It is divided into small view cells. A view target is an object to keep in view,
+such as a monument, given as a mesh. Samples are points on its surface. The
+parameters `sample_points` and `sample_normals` are not samples in this sense:
+they describe the test points.
 
-The plane of a facade passes through the outer voxels of its own building. These
-voxels are called the skin. They would block every ray that starts at the
-facade, so they are not counted. The skin is corrected afterwards: a skin voxel
-that a ray crosses gets the count or score of the voxel behind it, if that is
-larger. Otherwise the skin would stay when that mass is carved. An occupied
-voxel in the plane with no mass behind it belongs to something else than the
-building of the test surface, so it is counted.
+The skin is the layer of voxels that the plane of a test surface cuts. If the
+surface is a facade of the maximum volume, these are the outer voxels of its own
+building. They would block every ray that starts at the facade, so they are not
+counted. The skin is corrected afterwards: a skin voxel that a ray crosses gets
+the count or score of the voxel behind it, if that is larger. Otherwise the skin
+would stay when that mass is carved. An occupied skin voxel with no mass behind
+it belongs to something else than the building of the test surface, so it is
+counted.
 
-Sun, sky or view that the context or the terrain blocks is lost whatever is
-built. Far obstacles, such as mountains, block the sun and sky in the same way.
-The blocked rays are therefore left out and add nothing to any voxel.
+The surroundings are everything that blocks a ray whatever is built on the site:
+the context, the terrain and, for the sun and sky, far obstacles such as
+mountains. For a view, they also include the land in front of a view region, and
+the view targets themselves. The sun, sky or view that they block is lost in any
+case. The blocked rays are therefore left out and add nothing to any voxel.
 """
 
 import math
@@ -94,7 +106,8 @@ if TYPE_CHECKING:
 # The view mode traces its rays in parts, so that they fit in memory. This is
 # the largest number of rays in a part.
 VIEW_RAYS_PER_PART = 20_000_000
-# Below every height, because heights are measured from the lowest test point.
+# Value in `view_heights` for a voxel that no sight line crosses. Real heights
+# are 0 or more, because they are measured from the lowest test point.
 VIEW_HEIGHT_NONE = -1.0
 # Distance in metres from a test point to the start of its ray, when the program
 # tests what blocks the rays to targets. See `mesh_blocks_rays`.
@@ -102,7 +115,7 @@ _TARGET_TEST_ORIGIN_OFFSET_M = 0.01
 
 
 class SkyPatchCarvingResult(NamedTuple):
-    """Result of `carve_with_sky_patch_rays`.
+    """Score of each voxel, with the rays and weights that gave it.
 
     The fields that begin with `view_` are None except in the view mode. A part
     is a range of view cells, or of samples on the view targets, whose rays are
@@ -383,7 +396,7 @@ class SunRaySet(NamedTuple):
 
 def sun_ray_set(device, sample_points, sample_normals, settings: PreprocessingSettings,
                 datetimes) -> "SunRaySet | None":
-    """Make the rays from each test point to the sun positions that it faces.
+    """Make a ray from each test point to each sun position its surface faces.
 
     Parameters
     ----------
@@ -399,7 +412,7 @@ def sun_ray_set(device, sample_points, sample_normals, settings: PreprocessingSe
     -------
     SunRaySet or None
         None if the sun is never above `min_altitude`, with the issue
-        `no_sun_vectors`. If no test point faces the sun, the set has no rays.
+        `no_sun_vectors`. If no test surface faces the sun, the set has no rays.
 
     Raises
     ------
@@ -662,7 +675,7 @@ _facing_margin_cache: "float | None" = None
 
 
 def _tregenza_facing_margin() -> float:
-    """Return `patch_facing_margin` of the sky patches, calculated once."""
+    """Return the sine of the largest angle from a patch centre to its edge."""
     global _facing_margin_cache
     if _facing_margin_cache is None:
         from ..sun_and_sky.sky_patches import tregenza_patch_cells
@@ -692,10 +705,10 @@ def carve_with_sun_rays(
 ):
     """Remove the voxels that block sun rays, and count these rays per voxel.
 
-    This is the solar envelope: the part of the maximum volume that shades no
-    test point at the given times. Times with the sun at or below `min_altitude`
-    are left out. The count of a voxel is the number of rays that it would
-    block, with one ray for each test point and sun position.
+    What remains is the solar envelope: the part of the maximum volume that
+    shades no test point at the given times. Times with the sun at or below
+    `min_altitude` are left out. The count of a voxel is the number of rays that
+    it would block, with one ray for each test point and sun position.
 
     Parameters
     ----------
@@ -713,8 +726,9 @@ def carve_with_sun_rays(
     settings : PreprocessingSettings
         Gives what `sun_ray_set` needs, and `ray_length`.
     datetimes : sequence of ladybug DateTime
-        Times at which the sun is protected. The setting `time_basis` says if
-        they are standard, daylight saving or solar time.
+        Times for which the sunlight of the test points is protected. The
+        setting `time_basis` says if they are standard, daylight saving or solar
+        time.
     return_counts : bool, default False
         Whether to return the counts too.
     return_rays : bool, default False
@@ -1064,7 +1078,7 @@ def _view_parts(region_of_cell: np.ndarray, num_points: int, max_pairs: int) -> 
 
 def drop_blocked_patch_rays(rays: SkyPatchRaySet, blocking_mesh: "BlockingMesh | None", ray_length: float,
                             ground=None, obstacles: "ObstacleTable | None" = None):
-    """Find the rays that the surroundings block, before they cross the grid.
+    """Remove or mark the rays that the surroundings block.
 
     Rays without sub-rays are removed if they are blocked. A ray with sub-rays
     is kept, and `skip` says which of its sub-rays are left out.
@@ -1140,7 +1154,7 @@ def _target_rays_of(device, sample_points, sample_normals, view_targets: "Target
 
 
 class _TargetRayBlocking(NamedTuple):
-    """Rays to the view targets that are blocked, per test point.
+    """Numbers and weights of the rays to view targets, per test point.
 
     The results of several parts can be added.
 
@@ -1329,7 +1343,7 @@ def _score_rays(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: 
 
 def _follow_mass_behind_skin_of(rays: SkyPatchRaySet, skip, scores, grid_origin, grid_extent_m: float, res: int,
                                 occupancy, ray_length: float):
-    """Return `_follow_mass_behind_skin` for a set of rays."""
+    """Return scores or heights with the skin corrected, for a set of rays."""
     return _follow_mass_behind_skin(
         scores, grid_origin, grid_extent_m, res, rays.origins,
         rays.directions, rays.point_ids, rays.surface_normals, occupancy,
@@ -1358,7 +1372,7 @@ def _traced_rays(rays: SkyPatchRaySet, skip) -> "tuple[np.ndarray, np.ndarray]":
 
 
 def _tilt_angles_deg(horizontal_dirs, spec, north_deg) -> np.ndarray:
-    """Return the angle of the plane for each horizontal direction.
+    """Return the angle of the tilted plane for each direction in plan.
 
     Parameters
     ----------
@@ -1420,8 +1434,8 @@ def _tilted_directions(horizontal_dirs, alpha_deg) -> np.ndarray:
 _CORNER_NEIGHBOUR_STEPS = 1.5
 # In metres. Two test points that are closer are in the same place.
 _SAME_PLACE_M = 0.001
-# With a larger turn the normals are opposite, as on the two sides of a thin
-# wall.
+# Largest angle in plan between the normals of two walls that form a corner.
+# Above it the normals are opposite, as on the two sides of a thin wall.
 _CORNER_MAX_TURN_DEG = 179.0
 
 
@@ -1430,8 +1444,8 @@ def _corner_fan_rays(points, horizontal_normals, usable, spec, north_deg,
     """Make extra rays that turn the tilted plane around outside corners.
 
     At an outside corner, the rays of the two walls point away from each other.
-    The columns between them would be crossed by no ray and stay at full height.
-    Extra rays fill this gap like a fan.
+    No ray would cross the vertical columns of voxels between them, which would
+    stay at full height. Extra rays fill this gap like a fan.
 
     Parameters
     ----------
@@ -1554,8 +1568,9 @@ def carve_with_planes(
 
     This is an angle rule as in the Greek New Building Regulation (law
     4067/2012, article 15): a building must stay below a plane that starts at
-    the test surface and rises at a fixed angle α. The plane is traced with one
-    ray per test point, and every voxel above a ray is removed too.
+    the test surface and rises at an angle α above the horizontal. The plane is
+    traced with one ray per test point, and every voxel above a ray is removed
+    too.
 
     The parameters that are not listed are as in `carve_with_sun_rays`. The rays
     only mark the plane, so the context and the terrain do not block them.

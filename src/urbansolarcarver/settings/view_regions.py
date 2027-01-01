@@ -1,14 +1,15 @@
 """Divide the view regions into small view cells.
 
-A view region is a range of directions that the user draws, such as the sea. It
-is drawn as one or more outlines in bearing and altitude. Rays can only follow
-single directions, so each region is divided into cells, and every cell gets a
-few rays.
+A view region is a range of directions that the user draws, such as the
+directions towards the sea. It is drawn as one or more outlines in bearing and
+altitude. Rays can only follow single directions, so each region is divided into
+cells, and every cell gets a few rays.
 
 Contents
 --------
 - `cells_of_run` chooses the cell size for a run and cuts the cells.
-  `cell_size_deg` and `ray_side` belong to this choice.
+  `cell_size_deg` calculates this size. `ray_side` gives the number of sub-rays
+  along each side of a cell.
 - `view_cells` cuts the cells for a given size.
 - `outlines_of`, `outline_crosses_itself` and `outline_mask` read the outlines.
 
@@ -26,11 +27,11 @@ patches (see `tregenza_patch_cells`).
 
 Background
 ----------
-All regions use one lattice of cells, which covers all directions. The columns
-begin at bearing 0 and the rows at altitude -90 degrees. A row is half as high
-as a column is wide. A cell belongs to a region if its centre lies inside one of
-the outlines. If this holds for several regions, the cell belongs to the first
-of them.
+The Background of carving.py explains test point and sub-ray. All regions use
+one lattice of cells, which covers all directions. The columns begin at bearing
+0 and the rows at altitude -90 degrees. A row is half as high as a column is
+wide. A cell belongs to a region if its centre lies inside one of the outlines.
+If this holds for several regions, the cell belongs to the first of them.
 
 The weight of a cell is its solid angle, as a share of that of all cells:
 
@@ -77,8 +78,8 @@ class ViewCells(NamedTuple):
     region_of_cell : (V,) int32 array
         Number of the view region of each cell.
     starts_at_m : (V,) float64 array
-        Horizontal distance from the test point at which the region begins, in
-        metres, such as the sea behind a coast. A sight line that comes down to
+        Horizontal distance in metres from the test point to what the region
+        shows, such as the sea behind a coast. A sight line that comes down to
         `level_m` before this distance ends on land and is blocked. 0 if none is
         given.
     level_m : (V,) float64 array
@@ -335,9 +336,8 @@ def view_cells(regions: Sequence[Any], north_deg: float, cell_deg: float) -> Vie
     from the last corner to the first does not follow this rule. It joins the
     two bearings directly, even if that is the longer way.
 
-    A region from 0 to 200 degrees therefore gets a corner at 100 on its lower
-    and on its upper edge. Only an edge from the last corner to the first can do
-    without it.
+    For example, an edge from 0 to 200 degrees needs a corner at about 100,
+    unless it is the edge from the last corner to the first.
     """
     cells = _cut(regions, north_deg, cell_deg)
     if len(cells.weights) > MAX_VIEW_CELLS:
@@ -415,7 +415,7 @@ def cells_of_run(settings: Any, sample_points: np.ndarray, grid_origin: Sequence
         Its `view_regions`, `voxel_size`, `rays_per_patch` and `north_deg` are
         read.
     sample_points : (P, 3) array
-        Test points, in the local frame of the grid.
+        Test points, in the local frame of preprocessing.py.
     grid_origin : sequence of 3 float
         Lower corner of the voxel grid, in the local frame.
     grid_extent : float
