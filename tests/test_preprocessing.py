@@ -62,11 +62,7 @@ def _zero_area_panel():
 
 @pytest.mark.parametrize("test_surface", [_bent_panel, _zero_area_panel], ids=["non-planar", "zero area"])
 def test_preprocessing_refuses_a_test_surface_that_gives_no_sample_points(tmp_path, test_surface):
-    """Every component skipped leaves nothing to protect: the run stops before tracing and writes no manifest.
-
-    sample_surface raises this error; the InputError after it in _run_preprocessing ("No sample points were generated")
-    is not reached, since sample_surface never returns zero points.
-    """
+    """Every component skipped leaves nothing to protect: the run stops before tracing and writes no manifest."""
     from urbansolarcarver import preprocessing
     from urbansolarcarver.errors import InputError
     config = _cube_and_test_surface_config(tmp_path, test_surface())

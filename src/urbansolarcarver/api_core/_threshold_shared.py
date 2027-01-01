@@ -559,11 +559,13 @@ def warn_of_cutoff(cutoff: float, masks: Masks, criterion: Criterion) -> None:
             f"Thresholding produced an all-True mask (nothing carved). {reason}",
             rule="cutoff", no_scores=no_scores)
     elif carves_everything(masks.final, voxels):
+        others_remain = bool(masks.final.any())
+        carved = ("Thresholding carved every voxel this criterion decides. Only the voxels it does not decide are kept."
+                  if others_remain else "Thresholding produced an all-False mask (everything carved).")
         report_issue(
             "everything_carved",
-            f"Thresholding produced an all-False mask (everything carved). Threshold value {cutoff:.4g} "
-            f"may be too low.",
-            rule="cutoff")
+            f"{carved} Threshold value {cutoff:.4g} may be too low.",
+            rule="cutoff", others_remain=others_remain)
 
 
 def run_summary(criterion: Criterion, scores: np.ndarray, smoothing: Smoothing, carving: Carving) -> dict:

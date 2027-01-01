@@ -398,8 +398,8 @@ def sun_ray_set(device, sample_points, sample_normals, settings: PreprocessingSe
     Returns
     -------
     SunRaySet or None
-        None if the sun is never above `min_altitude`. If no test point faces
-        the sun, the set has no rays.
+        None if the sun is never above `min_altitude`, with the issue
+        `no_sun_vectors`. If no test point faces the sun, the set has no rays.
 
     Raises
     ------
@@ -416,6 +416,10 @@ def sun_ray_set(device, sample_points, sample_normals, settings: PreprocessingSe
     else:
         sun_arr = torch.as_tensor(sun_dirs, dtype=torch.float32, device=device)
     if sun_arr.numel() == 0:
+        report_issue(
+            "no_sun_vectors",
+            f"The sun is never above {settings.min_altitude:g}° at the given times, so there are no rays to it.",
+        )
         return None
     sun_arr = sun_arr / (sun_arr.norm(dim=1, keepdim=True) + 1e-9)
 
@@ -756,11 +760,6 @@ def carve_with_sun_rays(
 
     rays = sun_ray_set(voxel_grid.device, sample_points, sample_normals, settings, datetimes)
     if rays is None:
-        report_issue(
-            "no_sun_vectors",
-            "carve_with_sun_rays: no sun vectors above min_altitude; "
-            "the grid is returned unmodified.",
-        )
         empty = np.empty((0, 3), dtype=np.float32) if return_rays else None
         out = (voxel_grid.clone(), empty, empty)
         if return_counts:

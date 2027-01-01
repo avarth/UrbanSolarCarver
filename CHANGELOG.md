@@ -259,6 +259,18 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Test surfaces: overlapping triangles no longer stop a run, and a closed box is no longer said to have no area.** A flat
+  surface whose triangles lie on each other could stop the run with a `KeyError`. It is now left out and reported as a surface
+  with overlapping triangles, in Inspect before a run and under **Skipped test surfaces** after it. A panel that the file holds
+  twice is reported the same way. A closed box, or four walls that share their corner edges, was left out as having no area and
+  is now reported as not flat. The test points of all other surfaces are the same as before. If no test
+  surface can be used, the error gives the reasons that were found; it always blamed joined walls and the grid step.
+- **Warnings that were wrong or came twice.** With a kept volume, a cutoff or a height from which the whole view is kept that
+  carves everything else was said to remove the whole volume; the warning now says that only the parts that cannot be carved
+  remain. A period in which the sun is never high enough was reported twice, by the analysis and by a Sun hours study. Sun
+  hours and the Angle rule, which ignore **Lower weight near edges**, also warned that it leaves a narrow surface only partly
+  protected. The description of `include_harm` said that shading in summer never protects volume from carving; it can.
+- **Inputs: a run that starts ends the picking of test surfaces**, as it ends the drawing tools.
 - **Solar heating weighted by the typical building: fresh air on a schedule.** Each degree-hour outside the comfort band was
   multiplied by the mean heat loss of the year. A room without fresh air at night loses less heat then, so the benefit of some
   hours came out above 1 and was cut off: up to 1.05 in the four example offices, and 1.50 for a room with 4 air changes per

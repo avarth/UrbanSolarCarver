@@ -1187,3 +1187,14 @@ def test_renaming_or_recolouring_a_feature_keeps_the_digest_and_repainting_chang
         return settings_digest(_built(metric="view_features", view_from="surfaces", view_regions=[region]))
     assert digest(SEA) == digest({**SEA, "name": "Bay", "colour": "#112233"})
     assert digest(SEA) != digest({**SEA, "outlines": [[[80, -2], [120, -2], [120, 2], [80, 2]]]})
+
+
+def test_a_study_without_sun_reports_it_once(example_epw_path):
+    from urbansolarcarver.envelope.solar_check import check_directions
+    from urbansolarcarver.run_context import RunContext, run_context
+    settings = _settings("sun_hours", epw_path=str(example_epw_path), start_month=1, start_day=1, start_hour=1,
+                         end_month=1, end_day=1, end_hour=3)
+    with run_context(RunContext()) as context:
+        directions = check_directions(settings)
+    assert len(directions.directions) == 0
+    assert [issue.code for issue in context.issues] == ["no_sun_positions"]

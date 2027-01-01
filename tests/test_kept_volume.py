@@ -44,7 +44,7 @@ def scene(tmp_path):
 def test_the_kept_voxels_stay_whatever_the_cutoff(scene, tmp_path):
     conf = scene.config(tmp_path / "a", kept_volume_path=_kept_box(tmp_path), threshold=0.0)
     pre = preprocessing(conf, tmp_path / "a/pre")
-    with pytest.warns(UserWarning, match="everything carved"):     # judged on the voxels above the base
+    with pytest.warns(UserWarning, match="every voxel this criterion decides"):     # judged on the voxels above the base
         thr = thresholding(pre, conf, tmp_path / "a/thr")
     mask = np.load(thr.mask_path)
     kept, occ = _kept_cells(pre)
@@ -145,7 +145,7 @@ def test_overlapping_bodies_of_the_kept_volume_keep_their_overlap(scene, tmp_pat
     trimesh.util.concatenate([west, east]).export(path)
     conf = scene.config(tmp_path / "a", kept_volume_path=path, threshold=0.0)
     pre = preprocessing(conf, tmp_path / "a/pre")
-    with pytest.warns(UserWarning, match="everything carved"):
+    with pytest.warns(UserWarning, match="every voxel this criterion decides"):
         mask = np.load(thresholding(pre, conf, tmp_path / "a/thr").mask_path)
     kept, _ = _kept_cells(pre)
     assert not (kept & ~mask).any()

@@ -460,11 +460,14 @@ def _warn_of_height(height: float, masks: Masks, voxels: Voxels) -> None:
             f"nothing is carved.",
             rule="view_from_height", from_height_m=f"{height:g}", beside_kept_volume=beside_kept_volume)
     elif carves_everything(masks.final, voxels):
+        others_remain = bool(masks.final.any())
+        carved = ("carves every voxel this criterion decides. Only the voxels it does not decide are kept."
+                  if others_remain else "removes the whole volume. Every voxel is carved.")
         report_issue(
             "everything_carved",
-            f"Keeping every view from {height:g} m up removes the whole volume. "
-            f"Every voxel is carved. A greater height counts fewer test points and keeps more.",
-            rule="view_from_height", from_height_m=f"{height:g}")
+            f"Keeping every view from {height:g} m up {carved} "
+            f"A greater height counts fewer test points and keeps more.",
+            rule="view_from_height", from_height_m=f"{height:g}", others_remain=others_remain)
 
 
 def _warn_of_lost_view(height: float, kept: float | None) -> None:

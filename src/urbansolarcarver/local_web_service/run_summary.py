@@ -470,18 +470,13 @@ def _sun_vectors(config: UserConfig, date_times, min_altitude: float, time_basis
     """The sun directions at the times when the sun is above ``min_altitude``, in time order.
 
     *date_times* are in the clock *time_basis* names: local standard time, daylight saving time or true solar time.
-
-    A time with the sun below it is an ordinary outcome here, so the engine's issue about an empty
-    result is collected in a throwaway run context instead of being raised as a warning.
     """
     if not date_times:
         return []
     import torch
-    from ..run_context import RunContext, run_context
     from ..sun_and_sky.sun import get_sun_vectors
-    with run_context(RunContext()):
-        vectors = get_sun_vectors(config.epw_path, date_times, min_altitude, torch.device("cpu"), config.north_deg,
-                                  time_basis, site=site_of(config))
+    vectors = get_sun_vectors(config.epw_path, date_times, min_altitude, torch.device("cpu"), config.north_deg,
+                              time_basis, site=site_of(config))
     return vectors.tolist()
 
 

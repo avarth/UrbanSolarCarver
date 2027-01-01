@@ -259,3 +259,26 @@ def test_a_skipped_sub_ray_counts_as_neither_open_nor_blocked():
     _, blocked_all = _access(skip=None, occ=roof)
     _, blocked_half = _access(skip=skip, occ=roof)
     assert 0.0 < blocked_half < blocked_all
+
+
+def _issues_at_night(run):
+    """The codes that *run* reports for the hours 1 to 3 of 1 January, when the sun is down."""
+    from _epw import BUNDLED_EPW
+    from urbansolarcarver.run_context import RunContext, run_context
+    from urbansolarcarver.sun_and_sky.sun import sample_period
+    settings = _settings(mode="time-based", epw_path=str(BUNDLED_EPW), start_month=1, start_day=1,
+                         start_hour=1, end_month=1, end_day=1, end_hour=3)
+    with run_context(RunContext()) as context:
+        run(settings, sample_period(settings)[0])
+    return [issue.code for issue in context.issues]
+
+
+@REQUIRES_WARP_CPU
+def test_a_period_without_sun_is_reported_once():
+    from urbansolarcarver.envelope.carving import carve_with_sun_rays
+    points, normals = np.asarray(POINTS[:1], np.float32), np.asarray(NORMALS[:1], np.float32)
+    grid = torch.ones((RES,) * 3, dtype=torch.uint8)
+    assert _issues_at_night(lambda settings, times: carve_with_sun_rays(
+        grid, np.zeros(3), EXTENT, RES, points, normals, settings, times, ray_batch_size=0)) == ["no_sun_vectors"]
+    assert _issues_at_night(lambda settings, times: _evaluate(
+        np.zeros((RES,) * 3, bool), points, normals, settings)) == ["no_sun_vectors"]

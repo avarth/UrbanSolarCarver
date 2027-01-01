@@ -138,7 +138,12 @@ def test_height_reports_a_view_lost_to_the_kept_volume():
 def test_height_zero_counts_every_test_point():
     carving, issues = _carve("view_from_height", 0.0, values=HEIGHTS)
     assert _kept(carving) == [False] * 4
-    assert issues == [("everything_carved", {"rule": "view_from_height", "from_height_m": "0"})]
+    assert issues == [("everything_carved", {"rule": "view_from_height", "from_height_m": "0", "others_remain": False})]
+
+
+def test_height_that_leaves_only_the_kept_volume_says_that_something_remains():
+    _, issues = _carve("view_from_height", 0.0, values=HEIGHTS, protected=[1])
+    assert ("everything_carved", {"rule": "view_from_height", "from_height_m": "0", "others_remain": True}) in issues
 
 
 def test_height_above_the_test_points_is_reported():

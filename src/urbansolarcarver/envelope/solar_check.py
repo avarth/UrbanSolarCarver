@@ -1151,7 +1151,7 @@ def flat_pieces(mesh):
 
     A piece whose faces cancel (their areas times their normals sum to nothing) is left out: the wall two touching bodies share, a
     face of each, back to back and joined along its foot once the bottoms are gone.  Nothing reaches it, and the sampler would
-    report it as a degenerate surface."""
+    report it as a surface with overlapping triangles."""
     import trimesh
     piece = np.full(len(mesh.faces), -1, dtype=np.int64)
     for index, facet in enumerate(mesh.facets):

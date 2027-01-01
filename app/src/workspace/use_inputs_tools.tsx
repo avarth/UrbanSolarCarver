@@ -74,9 +74,8 @@ export function useInputsTools(options: InputsToolsOptions): InputsTools {
   });
   const editedSetIsGone = ground.editedFile !== null && !files.test_surfaces.some((file) => file.name === ground.editedFile);
   if (ground.tool !== null && (!siteToolsWork || siteTool !== null || blockTool !== null || editedSetIsGone)) ground.end();
-  // A run in progress does not end the picking.
   const surfacePicking = useSurfacePicking({
-    testSurfaceFiles: files.test_surfaces, applies: section === "site", context, maxVolume, origin,
+    testSurfaceFiles: files.test_surfaces, applies: siteToolsWork, context, maxVolume, origin,
     onStart: () => ground.end(), reloadStoredFiles, reloadRoles, refreshStageStatus,
   });
 

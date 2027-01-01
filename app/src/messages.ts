@@ -507,6 +507,8 @@ export const messages = {
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "is not flat and will be skipped." : "are not flat and will be skipped."}`,
   inspectNoArea: (count: number, total: number) =>
     `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "has no area and will be skipped." : "have no area and will be skipped."}`,
+  inspectOverlapping: (count: number, total: number) =>
+    `${groupedDigits(count)} of ${groupedDigits(total)} surfaces ${count === 1 ? "has overlapping triangles and will be skipped." : "have overlapping triangles and will be skipped."}`,
   // The check for test surfaces facing into the context, run only when the button is pressed
   inspectFindFacing: "Find surfaces facing into the context",
   inspectCheckingFacing: "Checking…",
@@ -1131,12 +1133,14 @@ export const messages = {
   // A run's warnings by their code (common/issue_text.ts)
   issues: {
     everythingCarved: "The whole volume was removed. The cutoff is probably too low.",
+    allDecidedCarved: "Only the parts that cannot be carved remain, such as the base volume. The cutoff is probably too low.",
     nothingCarved: "Nothing was removed. The cutoff is probably too high.",
     nothingScored: "Nothing was removed, because no voxel blocks what this criterion protects.",
     viewKeptEverythingCarved: "The whole volume had to be removed to keep this view. Lower the required view.",
     viewKeptAllDecidedCarved: "Only the parts that cannot be carved remain, such as the base volume. Lower the required view.",
     viewHeightEverythingCarved: (height: string) =>
       `The whole volume had to be removed to keep the whole view of the test points from ${height} m up. A greater height includes fewer test points and keeps more volume.`,
+    viewHeightAllDecidedCarved: "Only the parts that cannot be carved remain, such as the base volume. A greater height includes fewer test points and keeps more volume.",
     // At 0 m every test point is included already: there is no lower height to suggest.
     viewHeightNothingCarved: (height: string) =>
       `Nothing was removed, because the volume does not block the view of the test points from ${height} m up.${Number(height) > 0 ? " Lower the height to include more test points." : ""}`,
@@ -1158,7 +1162,7 @@ export const messages = {
     testPointsBlocked: (blocked: string, total: string) =>
       `${blocked} of ${total} test points have no view of the sky, because the context or the terrain covers them. They have no effect. Check the position and orientation of the test surfaces.`,
     testSurfacesSkipped: (counts: string) =>
-      `Test surfaces that were skipped and are not protected: ${counts}. Each surface must be a single flat face. Turn on Skipped test surfaces in the Layers menu to see them.`,
+      `Test surfaces that were skipped and are not protected: ${counts}. Each surface must be a single flat face without overlapping triangles. Turn on Skipped test surfaces in the Layers menu to see them.`,
     horizontalTestSurfaces: (flat: string, total: string) =>
       `${flat} of ${total} test points are on horizontal surfaces, where the angle rule protects only the sky directly above.`,
     contextNotClosed: "The context is not a closed mesh. Where it overlaps the maximum volume, the overlap may not be removed correctly. It still blocks sun, sky and views.",
@@ -1768,7 +1772,7 @@ export const messages = {
   noResultForStage: "No result yet, because the last run stopped before this step",
   skyDomeUnreadable: "The sky dome of this result could not be read. Its file may be damaged. Change a setting and run the analysis again to replace it.",
   skippedSurfaceCount: (count: number) => `${count} ${count === 1 ? "surface" : "surfaces"}`,
-  skippedSurfaceReasons: { "non-planar": "not flat", "no samples": "too small for the grid", degenerate: "no area" } as Record<string, string>,
+  skippedSurfaceReasons: { "non-planar": "not flat", "no samples": "without test points", degenerate: "no area", overlapping: "with overlapping triangles" } as Record<string, string>,
   /** The line under the layer: how many surfaces protect nothing; *why* counts them by reason. */
   skippedSurfacesLine: (skipped: number, surfaceCount: number, why: string) => `${skipped} of ${surfaceCount} surfaces not protected: ${why}.`,
   edgeStripCarriedOver: (metres: number) => `Lower weight near edges (${metres} m, set in Night cooling) applies here too. Switch to Night cooling to change it.`,

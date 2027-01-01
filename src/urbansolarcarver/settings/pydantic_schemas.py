@@ -818,8 +818,9 @@ class UserConfig(BaseModel):
             "per sky patch and the result clipped at zero. Results then depend "
             "on how much of the warm season the analysis period includes, and "
             "patches whose summer harm exceeds winter benefit drop to zero "
-            "weight. Weights never go negative, so the shading value of mass "
-            "in summer never protects it from carving."
+            "weight. Voxels that block the reduced patches score less, so they "
+            "can stay. Weights never go negative, so a patch with more harm than "
+            "benefit takes nothing from the score of the other patches."
         ),
     )
 

@@ -7,9 +7,9 @@ import * as THREE from "three";
 import type { CriterionEntry, InputFileInfo, ProjectDetail } from "../api_client/client";
 import { FakeViewerScene } from "../viewer/fake_scene_for_test";
 import { byRole, type } from "../viewer_overlays/render_for_test";
-import { FACADES, WINDOWS, criterion, openChain, protectedFiles, service } from "./chain_service_for_test";
+import { FACADES, OUT_OF_DATE, WINDOWS, criterion, openChain, protectedFiles, service, type CriterionStages } from "./chain_service_for_test";
 import {
-  buttonIn, container, endWorkspaceTest, openPanelSection, openStep, settle, startWorkspaceTest, stepIsOpen, surfaceSetSwitches, surfaceSetsBox, switchMode,
+  buttonIn, container, endWorkspaceTest, openPanelSection, openStep, pressRunAnalysis, settle, startWorkspaceTest, stepIsOpen, surfaceSetSwitches, surfaceSetsBox, switchMode,
 } from "./project_workspace_for_test";
 import { openSimulate, openStudySettings, simulateService, study, studyPopover } from "./simulate_service_for_test";
 
@@ -38,11 +38,13 @@ function rayTo(point: number[]): number[] {
  * Opens the project of these criteria at the Site section, with the surroundings (city.obj) unless *withSurroundings* is false, and
  * *sets* stored besides the criteria's files (a set a criterion lists is given here with its name and whether it was picked).
  */
-async function openCarve(entries: CriterionEntry[], { sets = [], withSurroundings = true }: { sets?: InputFileInfo[]; withSurroundings?: boolean } = {}) {
+async function openCarve(entries: CriterionEntry[], { sets = [], withSurroundings = true, stages }: {
+  sets?: InputFileInfo[]; withSurroundings?: boolean; stages?: Record<string, CriterionStages>;
+} = {}) {
   const usersOf = (name: string) => entries.filter((entry) => (entry.test_surface_files ?? []).includes(name)).map((entry) => entry.name);
   const storedOf = (names: string[]) => names.map((name) => ({ ...(sets.find((set) => set.name === name) ?? { name, triangle_count: 1 }), used_by: usersOf(name) }));
   const listed = [...new Set([...entries.flatMap((entry) => entry.test_surface_files ?? []), ...sets.map((set) => set.name)])];
-  await openChain(entries, undefined, (chain) => {
+  await openChain(entries, stages, (chain) => {
     chain.inputFileContents["/inputs/context/city.obj"] = CITY_OBJ;
     chain.surfacePicks["picked_1.ply"] = [FLOOR_PICK];
   }, [], (opened: ProjectDetail) => ({
@@ -269,4 +271,13 @@ test("Pick ends the drawing on the ground, and Draw ends the picking", async () 
   await press(drawButton());
   expect(bar()).toBeNull();
   expect(groundEditor()!.textContent).toContain("Drawing Ground 1");
+});
+
+test("a run that starts ends the picking", async () => {
+  await openCarve([FACADES], { stages: { 1: OUT_OF_DATE } });
+  await press(pickButton()!);
+  expect(bar()).not.toBeNull();
+  await pressRunAnalysis();
+  expect(service.runsStarted).toHaveLength(1);
+  expect(bar()).toBeNull();
 });
