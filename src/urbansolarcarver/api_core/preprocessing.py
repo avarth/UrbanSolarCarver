@@ -11,24 +11,27 @@ Contents
 - `preprocessing` checks the input, clears the folder and calls
   `_run_preprocessing`, which does the work. `PreprocessingResult` says where
   the files are.
-- `_remove_context_voxels` takes away what cannot be built.
+- `_remove_context_voxels` removes the voxels below the ground and the columns
+  that the context occupies.
 - `_seen_from` gives the points from which a view is seen.
 - `_compute_raw_scores_and_ray_drop` calls the carver of the mode.
 - The functions that begin with `_warn_` or `_check_` test the input.
 
 Conventions
 -----------
-Lengths are in metres and z points up. The calculation uses a local frame, whose
-origin is the lowest corner of the box around the maximum volume. The grid is
-usually larger than this box, so its own lowest corner can have negative
+Lengths are in metres and z points up. The calculation uses a local frame, a
+coordinate system with its origin at the lowest corner of the box around the
+maximum volume. The lowest corner is the one with the smallest x, y and z. The
+grid is usually larger than this box, so its own lowest corner can have negative
 coordinates. "Coordinates of the model" are those of the input files. Grids are
 cubes with res voxels per side. P stands for test points, and V for sky patches,
 view cells or samples on view targets. The Background of carving.py explains
 these terms, and others such as context and skin.
 
-Sun hours is the mode `time-based`, and the angle rule is `tilted_plane`. The
-angle rule removes everything above a plane that rises from the test surfaces at
-a given angle. Its rays mark this plane and do not lead to the sun. A sight line
+Sun hours (the mode `time-based`) protects the direct sun on the test surfaces
+during a chosen period. The angle rule is the mode `tilted_plane`. The angle
+rule removes everything above a plane that rises from the test surfaces at a
+given angle. Its rays mark this plane and do not lead to the sun. A sight line
 is a ray of the view mode. It goes from a test point, or from the eyes of a
 person above it, to a view region or a view target.
 
@@ -50,13 +53,15 @@ grid, the unit of the scores, and the paths that later stages need.
   if there are any.
 - `patch_weights.npy`: (V,) array, the weight of each sky patch, view cell or
   sample. Not written for sun hours and the angle rule.
-- `view_measure.npz`: what thresholding needs to find the view that is kept.
-  View mode only.
+- `view_measure.npz`: the test points, the view cells or samples, and the sight
+  lines that are blocked whatever is built. Thresholding calculates from them
+  the view that is kept. View mode only.
 - `view_heights.npy`: (res**3,) float32, the height of the highest test point
   with a sight line through the voxel, above the lowest test point. It is
   `carving.VIEW_HEIGHT_NONE` if there is no such line. View mode only.
-- `performance_measure.npz`: what thresholding needs to find the
-  performance, the share of sun or sky that the test surfaces keep.
+- `performance_measure.npz`: the test points, the value of each sky patch, and
+  the rays that are blocked whatever is built. Thresholding calculates from them
+  the performance, the share of sun or sky that the test surfaces keep.
   Daylight, irradiance, benefit and radiative cooling only, and only with
   `performance_readout`.
 - `diagnostics/`: numbers, timings and settings of the run, and plots if
@@ -132,7 +137,7 @@ class PreprocessingResult:
     device_info : str
         Description of the graphics card or processor.
     issues : tuple of Issue
-        What was reported during the stage.
+        Warnings and notes for the user. They do not stop the run.
     """
     out_dir: Path
     volume_path: Path
@@ -152,7 +157,8 @@ def _check_radiative_cooling_surface(norms: np.ndarray) -> None:
     """Raise InputError if the test surfaces do not face upwards.
 
     The weights of the radiative cooling mode are for a horizontal surface. They
-    contain the cosine between the direction of a patch and the zenith.
+    contain the cosine of the angle between the direction of a patch and the
+    zenith.
 
     Parameters
     ----------
@@ -197,7 +203,7 @@ def _max_volume_footprint(max_volume_mesh) -> list:
 
 
 def _warn_regions_below_the_horizon_without_ground(regions, terrain_blocks_nothing: bool = False) -> None:
-    """Report view regions below the horizon for which no land is known.
+    """Report view regions that go below the horizon and have no start distance.
 
     A sight line below the horizon ends on land or on what lies behind it, such
     as the sea. Only the terrain, or the distance at which the region starts,
@@ -278,7 +284,7 @@ def _warn_targets_in_max_volume(names: list, samples, voxel_grid, origin, voxel_
 
 
 def _warn_unseen_targets(names: list, samples, open_empty_of_sample: np.ndarray) -> None:
-    """Report each view target that no test point sees on an empty site.
+    """Report view targets that no test point sees, even if nothing is built.
 
     Parameters
     ----------
@@ -387,10 +393,10 @@ def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, co
             removed_columns, report)
 
 
-# Section `context` of the diagnostics for a run without context and terrain, if
-# a view region starts at a distance. An example is a sea that begins 400 m
-# away. A sight line that comes down to the level of the region before this
-# distance ends on land, so it does not count. This needs no terrain mesh.
+# Section `context` of the diagnostics for a run without context and terrain. It
+# is used if a view region starts at a distance, such as a sea that begins 400 m
+# away. The land in front of the region then blocks sight lines, although the
+# run has no terrain mesh.
 _NO_CONTEXT_REPORT = {
     "context_used": False,
     "terrain_used": False,
@@ -402,10 +408,10 @@ _NO_CONTEXT_REPORT = {
 
 
 def _protects_hidden_views(settings: PreprocessingSettings) -> bool:
-    """Return whether the setting `protect_hidden_views` applies to this run.
+    """Return whether the run also protects views that the context hides today.
 
-    The context, such as existing buildings, then blocks no sight lines. The run
-    therefore also protects the views that it hides today. The terrain still
+    This is the setting `protect_hidden_views` of the view mode. The context,
+    such as existing buildings, then blocks no sight lines. The terrain still
     blocks sight lines, unless `context_blocks_rays` is off.
     """
     return settings.mode == "view" and bool(settings.protect_hidden_views)
@@ -434,13 +440,14 @@ def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
         For a person, 0 where the surface is steeper than
         `standing_max_slope_deg`. No sight line starts there.
     left_out : int
-        Number of points that are too steep to stand on.
+        Number of test points on surfaces that are too steep to stand on.
 
     Notes
     -----
-    Two cases are reported as issues: points too steep for a person, and level
-    surfaces that are used like a window. A level surface sees nothing below the
-    horizon, because only what lies in front of a surface counts.
+    Two cases are reported as issues: surfaces too steep for a person to stand
+    on, and level surfaces that are used like a window. A level surface sees
+    nothing below the horizon, because only what lies in front of a surface
+    counts.
     """
     steep = slopes_of(normals) > settings.standing_max_slope_deg
     limit_deg = f"{settings.standing_max_slope_deg:g}"
@@ -502,8 +509,9 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
                                      view_cells=None, obstacles=None, view_targets=None, target_blocking_mesh=None):
     """Return the score of each voxel for the mode of the run.
 
-    A score adds up the rays that a voxel would block. It is multiplied by the
-    area that a test point stands for, except for the angle rule.
+    The score of a voxel is the number of rays that it would block, or the sum
+    of their weights. Except for the angle rule, it is multiplied by the area
+    that a test point stands for.
 
     Parameters
     ----------
@@ -516,7 +524,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     resolution : int
         Voxels per side of the grid.
     pts, norms : (P, 3) arrays
-        Start and normal of the rays, see `_seen_from` for a view.
+        Points from which the rays start, and the normals of the test surfaces
+        there. For a view, see `_seen_from`.
     settings : PreprocessingSettings
     options : RunOptions
         Gives `ray_batch_size`.
@@ -528,7 +537,7 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         All solid mass before the carving: the maximum volume, the context and
         the ground. None means the maximum volume.
     view_cells : ViewCells or None
-        Directions of the view regions.
+        Small cells of direction into which the view regions are divided.
     obstacles : ObstacleTable or None
         Far obstacles. Must be None in the view mode.
     view_targets : TargetSamples or None
@@ -687,10 +696,10 @@ def preprocessing(
        can hold several surfaces, such as facades and a square. Their rays add
        to the same scores.
     3. Rays that the surroundings block are left out, because their sun or view
-       is lost whatever is built. The setting `context_blocks_rays` turns this
-       off for the context and the terrain. In the view mode,
-       `protect_hidden_views` turns it off for the context alone. The angle rule
-       leaves out no rays.
+       is lost whatever is built. If the setting `context_blocks_rays` is off,
+       the context and the terrain block no rays. In the view mode with
+       `protect_hidden_views`, the context blocks no rays. The angle rule leaves
+       out no rays.
     4. The other rays are traced through the voxels and give the scores (see
        `_compute_raw_scores_and_ray_drop`).
 
@@ -881,8 +890,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         view_heights_path = out_path / "view_heights.npy"
         np.save(view_heights_path, np.asarray(view_heights, dtype=np.float32), allow_pickle=False)
         # Points with weight 0 do not count for the highest point, such as those
-        # too steep for a person to stand on. The lowest is taken from all
-        # points, as in view_heights.npy.
+        # on surfaces too steep for a person to stand on. The lowest is taken
+        # from all points, as in view_heights.npy.
         counted = np.ones(len(pts), dtype=bool) if point_weights is None else np.asarray(point_weights) > 0
         view_points_top_m = float(pts[counted if counted.any() else slice(None), 2].max() - pts[:, 2].min())
         # The user can choose from which height above the lowest test point a
@@ -904,8 +913,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             # Added to local coordinates, this gives those of the model.
             frame=np.asarray(frame, dtype=np.float64) if view_targets is not None else None,
         )
-        # The view on an empty site does not depend on the threshold. It is
-        # found once here, and every thresholding reads it.
+        # The view with nothing built in the maximum volume does not depend on
+        # the threshold. It is found once here, and every thresholding reads it.
         measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(
             np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
         measure.save(view_measure_path)

@@ -1,8 +1,8 @@
 """Calculate the sun that enters a room through its windows in each hour.
 
 The radiation of a weather file is transposed to the plane of each window with
-Ladybug's method. Shading is a declared share of the sun that passes, for the
-whole year or for a hot period. No shading device is modelled.
+Ladybug's method. Shading is given by a factor: the share of the sun that passes
+it, for the whole year or for a hot period. No shading device is modelled.
 
 Conventions
 -----------
@@ -186,9 +186,9 @@ _CARDINALS = ("north", "east", "south", "west")
 
 
 def _nearest_cardinal(azimuth_deg: float) -> str:
-    """Return the side of the compass that an azimuth is nearest to.
+    """Return the cardinal direction that is nearest to an azimuth.
 
-    Halfway between two sides, the next one clockwise counts: 45 degrees is
+    Halfway between two directions, the next one clockwise counts: 45 degrees is
     east.
     """
     a = float(azimuth_deg) % 360.0
@@ -196,11 +196,12 @@ def _nearest_cardinal(azimuth_deg: float) -> str:
 
 
 def _normalize_shading(value, name: str) -> dict:
-    """Return a shading factor for each side of the compass.
+    """Return a shading factor for each cardinal direction.
 
-    `value` is one factor for all sides, or a dictionary by side, in which a
-    missing side means 1. ValueError if a side is unknown or a factor is outside
-    0 to 1.
+    The factor is the share of the sun that passes the shading. `value` is one
+    factor for all directions, or a dictionary by direction, in which a missing
+    direction means 1. ValueError if a direction is unknown or a factor is
+    outside 0 to 1.
     """
     if isinstance(value, dict):
         unknown = set(value) - set(_CARDINALS)
@@ -264,9 +265,11 @@ def _shading_factors(windows, shading_permanent, shading_hot, hot_months,
     windows : sequence of sequence of float
         Windows as in `transmitted_solar_from_epw`.
     shading_permanent : float or dict or None
-        Factor for the whole year, one or by side of the compass.
+        Share of the sun that passes in the whole year: one value, or one for
+        each cardinal direction.
     shading_hot : float or dict or None
-        Factor for the hot period. It multiplies the permanent one.
+        The same for seasonal shading, which is in use only in the hot period.
+        It multiplies the permanent factor.
     hot_months : sequence of int or None
         Months of the hot period.
     hot_period : sequence of int or None
@@ -285,9 +288,9 @@ def _shading_factors(windows, shading_permanent, shading_hot, hot_months,
 
     Notes
     -----
-    A window belongs to the side of the compass that it really faces. If the
-    room is turned by 45 degrees, its north wall faces north-east and takes the
-    factor of the east side.
+    A window takes the factor of the cardinal direction nearest to its azimuth.
+    If the room is turned by 45 degrees, its north wall faces north-east and
+    takes the factor of east.
     """
     if hot_months is not None and hot_period is not None:
         raise ValueError("give either hot_months or shading_hot_period, "

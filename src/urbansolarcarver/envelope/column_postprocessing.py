@@ -1,10 +1,13 @@
-"""Carve whole columns of voxels after the cutoff has been applied.
+"""Remove voxels that float, or that rise too steeply, after carving.
 
-A cutoff treats each voxel alone. It can leave voxels that float above a gap,
-and columns that stand far above their neighbours. Two rules correct this:
+A cutoff is a limit on the scores of the voxels: those with a higher score are
+carved. It treats each voxel alone. It can therefore leave voxels that float
+above a gap, and columns that stand far above their neighbours. Two rules
+correct this:
 
-- `carve_above_columns` and `carve_above_scores` carve what stands above a
-  carved voxel (setting `carve_above`).
+- What stands above a run of carved voxels is carved too (setting
+  `carve_above`). `carve_above_columns` applies this rule to a mask, and
+  `carve_above_scores` includes it in the scores.
 - `limit_column_slope` lowers columns that rise too steeply (setting
   `max_slope_deg`).
 
@@ -106,8 +109,8 @@ def carve_above_scores(scores, occupancy, min_consecutive: int = 1) -> np.ndarra
     Returns
     -------
     (X, Y, Z) float64 array
-        The voxel is removed if the cutoff is below this value. Empty cells keep
-        their own score, which has no meaning.
+        The voxel is removed if the cutoff is below this value. The values of
+        empty cells have no meaning.
 
     Notes
     -----
@@ -118,8 +121,9 @@ def carve_above_scores(scores, occupancy, min_consecutive: int = 1) -> np.ndarra
 
         value = max(own score, largest of min(scores of the run))
 
-    The largest is taken over all runs below the voxel in its column. An empty
-    cell ends a run.
+    Here a run is any `min_consecutive` occupied voxels directly above each
+    other, with no empty cell between them. The largest is taken over all runs
+    below the voxel in its column.
 
     Examples
     --------
@@ -257,9 +261,11 @@ def _slope_envelope(h, valid, rise_axis, rise_diag):
         True for the columns of the building. The others are neither read nor
         changed.
     rise_axis : float
-        Allowed rise to one of the four columns beside a column.
+        Largest allowed height of a column above one of the four columns beside
+        it, in voxels.
     rise_diag : float
-        Allowed rise to one of the four columns at its corners.
+        Largest allowed height of a column above one of the four columns at its
+        corners, in voxels.
 
     Returns
     -------
@@ -270,9 +276,9 @@ def _slope_envelope(h, valid, rise_axis, rise_diag):
     -----
     Each column limits every other column to its own height plus the rise along
     the shortest way between them. The way goes over columns of the building,
-    straight or diagonally. On an open plan it is at most about 8 % longer than
-    the straight line. Columns that no such way connects do not limit each
-    other.
+    straight or diagonally. If no courtyard or notch lies in between, it is at
+    most about 8 % longer than the straight line. Columns that no such way
+    connects do not limit each other.
 
     The first pass carries the limits towards higher X and Y, and the second
     pass carries them back. This is enough for a rectangle along the axes of the

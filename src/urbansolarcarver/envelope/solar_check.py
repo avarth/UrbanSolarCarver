@@ -29,24 +29,33 @@ for test points, D for directions and N for cells of directions.
 
 Background
 ----------
-A study is one calculation in the Simulate workspace of the app. The building is
-what stands on the site in a study. It can be the maximum volume, the envelope,
-the massing or the base volume. The envelope is the mesh of the voxels that the
-carving keeps. The massing divides the envelope into floors. The base volume is
-the part of the maximum volume below the base height, which is never carved.
+A study is a simulation of one metric at the test points, started in the
+Simulate workspace of the app. A metric is a quantity measured at a test point,
+such as the solar energy or the sky view factor. In this file, a test surface is
+any flat surface with test points: a facade of a neighbour, the ground, or a
+face of the building itself.
+
+The building is the volume that stands on the site in a study. It can be the
+maximum volume, the envelope, the massing or the base volume. The maximum volume
+is the largest building volume allowed on the site. The envelope is the part of
+it that is left after carving. The massing is a model of the floors that are
+placed in the envelope. The base volume is the part of the maximum volume below
+the base height, which is never carved.
 
 The result of a study is a table with a row for each test point and a column for
 each case. The cases differ in what blocks the rays. On the empty site only the
-surroundings do. In another case, for example, the envelope stands on the site
-too. All cases use the same test points, so the columns can be compared point by
-point. In the code, a column is an array with one value per test point, stored
-under the name of its case. The column "open" is the empty site. The column of a
-building has the name of the building, such as "envelope".
+context, the terrain and the far obstacles do. In another case, for example, the
+envelope stands on the site too. All cases use the same test points, so the
+columns can be compared point by point. In the code, a column is an array with
+one value per test point, stored under the name of its case. The column "open"
+is the empty site. The column of a building has the name of the building, such
+as "envelope".
 
-The context, with the neighbouring buildings, and the terrain are the blocking
-meshes. They block in all columns, except that "without_context" in some view
-studies leaves out the context. Far obstacles such as mountains block the sun
-and sky in all columns, but not a view.
+The context is the existing buildings and large trees that remain. In this file,
+the context and the terrain are called the blocking meshes. They block in all
+columns, except that "without_context" in some view studies leaves out the
+context. Far obstacles such as mountains block the sun and sky in all columns,
+but not a view.
 
 Each direction has a value, such as the radiation that comes from a part of the
 sky. With θ the angle between the direction and the normal of the test surface,
@@ -54,20 +63,25 @@ the result of a test point is:
 
     result = scale * sum of (value of the direction * cos θ)
 
-The sum goes over the directions in front of the test surface in which nothing
-blocks the ray. The factor cos θ is left out for sun hours, for the sky exposure
-and for the views. The metrics are listed in `CHECK_METRICS`.
+The sum goes over the directions in which nothing blocks the ray. Only
+directions in front of the test surface count, except for a standing person, who
+can look in every direction. The factor cos θ is left out for sun hours, for the
+sky exposure and for the views. The scale converts the sum to the unit of the
+metric. The metrics are listed in `CHECK_METRICS`.
 
-The sky is divided into the 145 patches of Tregenza. With one ray per patch, the
-ray goes to the centre of the patch. With more, the patch is divided into parts
-of equal solid angle, and each part gets one sub-ray at a pseudo-random place
-(see `sub_ray_directions` in sky_patches.py).
+The sky is divided into the 145 patches of Tregenza. A cell is one of these
+patches or, for a view metric, a similar part of the field of view. With one ray
+per patch, the ray goes to the centre of the patch. With more, the patch is
+divided into parts of equal solid angle, and each part gets one sub-ray at a
+pseudo-random place (see `sub_ray_directions` in sky_patches.py).
 
-The view metrics are those whose name begins with `view_`. The sky view factor
-and the sky exposure are metrics of the sky. A study with a view metric is
-called a view study. It has one table of results for each of two viewpoints:
-from the surface, in the directions in front of it, and from the eyes of a
-person who stands on it, in all directions.
+A view metric is the share of a set of directions in which nothing blocks the
+view. The set can be all directions, a band along the horizon, the level
+directions, or those to distant features. The names of these metrics begin with
+`view_`. The sky view factor and the sky exposure are metrics of the sky. A
+study with a view metric is called a view study. It has one table of results for
+each of two viewpoints: from the surface, in the directions in front of it, and
+from the eyes of a person who stands on it, in all directions.
 """
 from __future__ import annotations
 
@@ -112,8 +126,9 @@ _MIN_HIT = 1e-3
 QUICK_SUN_POSITIONS = 240
 # Smallest number of edges of the polygon from `ground_disc`.
 GROUND_DISC_MIN_SEGMENTS = 64
-# A surface can be ground or a roof only if the upward part of its unit normal
-# is above this. Its slope is then below about 46 degrees.
+# A surface counts as ground or a roof here only if the vertical component of
+# its unit normal is above this. Its slope is then below about 46 degrees, so
+# steeper roofs do not count.
 UPWARD_NORMAL_Z = 0.7
 # Viewpoints of a view study, explained in the Background above.
 VIEWPOINTS = ("surface", "standing")
@@ -166,8 +181,9 @@ class CheckDirections(NamedTuple):
         Extent of each cell, in the form of `tregenza_patch_cells`. None if the
         cells are the 145 sky patches, or if there are no cells.
     eye_height : float
-        Above 0, the rays start this far above the test point and go in all
-        directions, for a standing person.
+        Height of the eyes of a standing person above the test point, in metres.
+        The rays start there and go in all directions. 0 if they start at the
+        test surface.
     """
     directions: np.ndarray
     values: np.ndarray
@@ -216,8 +232,8 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
       building. With `include_harm`, the energy that overheats it is subtracted
       (see `compute_EPW_based_weights`).
     - `sky_component`, `cooling_sky` and `sky_view`: see
-      `sky_metric_patch_values`. The result is a percentage of what an open
-      horizontal surface receives.
+      `sky_metric_patch_values`. The result is a percentage of the value for an
+      unobstructed horizontal surface.
     - `sky_exposure`: the solid angle of the patch. 100 % is the whole sky.
     - View metrics: see `_view_directions`.
 
@@ -281,7 +297,7 @@ def check_directions(settings: CheckSettings) -> CheckDirections:
 
 
 def _cell_directions(cells: np.ndarray, side: int, unit: str) -> CheckDirections:
-    """Return the directions to the sub-rays of cells, weighted by solid angle.
+    """Return the directions to cells, weighted by their solid angles.
 
     Parameters
     ----------
@@ -371,9 +387,11 @@ def standing_directions(directions: CheckDirections, settings: CheckSettings) ->
 def feature_directions(settings: CheckSettings) -> list[tuple[str, float, CheckDirections]]:
     """Return the directions to each distant feature.
 
-    A distant feature is a view region, such as the sea or a mountain. It is
-    divided into view cells (see view_regions.py). The same mountain can also be
-    a far obstacle for the sun and sky, but it does not block the views.
+    A distant feature is something far away whose visibility is measured, such
+    as the sea or a mountain. It is given as a view region, which is the range
+    of directions that it covers. The region is divided into view cells (see
+    view_regions.py). The same mountain can also be a far obstacle for the sun
+    and sky, but it does not block the views.
 
     Parameters
     ----------
@@ -464,7 +482,7 @@ def evaluate_test_points(
     progress=None,
     obstacles=None,
 ) -> np.ndarray:
-    """Return the metric at each test point past a building.
+    """Return a metric at each test point, with a building on the site.
 
     Parameters
     ----------
@@ -481,13 +499,13 @@ def evaluate_test_points(
         building then blocks only inside the maximum volume, because its voxels
         or smoothed surface can reach beyond it.
     blocking : trimesh.Trimesh, path, list of them, or None
-        Context and terrain. Any crossing with them blocks a ray, whichever way
-        their faces point. The Notes give one exception, which needs faces that
-        point outwards.
+        Context and terrain. They block a ray that crosses them, whichever way
+        their faces point. The faces must point outwards only for the rule in
+        the Notes, about rays that start inside a solid.
     surface_tolerance, clip_tolerance, blocking_tolerance : float
-        If a face of the mesh lies at most this far in front of the test
-        surface, and the two normals are less than 90 degrees apart, it counts
-        as the test surface itself (see Notes). In metres. For an envelope or
+        Largest distance, in metres, at which a face of the mesh in front of the
+        test surface still counts as the test surface itself. Their normals must
+        also be less than 90 degrees apart (see Notes). For an envelope or
         massing this is the voxel size of the run.
     origin_offset : float
         Distance from the test surface to the start of the rays, in metres.
@@ -663,7 +681,7 @@ class CheckPoints(NamedTuple):
 
 
 def sample_test_surfaces(test_surfaces, spacing: float, frame=None) -> CheckPoints:
-    """Place test points on flat surfaces, as the preprocessing does.
+    """Place test points on flat surfaces, by the same method as a carving run.
 
     Parameters
     ----------
@@ -1028,11 +1046,13 @@ class SolarCheckResult(NamedTuple):
         was not tested. In a view study, ground under a neighbour is in
         `left_out` instead.
     left_out : (P,) uint8 array or None
-        Result of `left_out_points`. Only for a view study.
+        Marks of the points on ground under a neighbour and of those that face
+        no distant feature (see `left_out_points`). Only for a view study.
     standing_values : dict or None
         As `values`, for a standing person. Only for a view study.
     steep : (P,) bool array or None
-        Result of `steep_points`. Only for a view study.
+        True if the surface is too steep for a standing person (see
+        `steep_points`). Only for a view study.
     """
     settings: CheckSettings
     unit: str
@@ -1046,8 +1066,9 @@ class SolarCheckResult(NamedTuple):
     steep: Optional[np.ndarray] = None
 
 
-# For `points_on_neighbors`, in metres. A roof that is drawn this much too low
-# or too high still counts as the roof of the neighbour.
+# Largest height difference, in metres, between a test surface and the roof of a
+# neighbour that it stands for. Used by `points_on_neighbors`. With a larger
+# difference, the surface does not count as that roof.
 ROOF_REACH = 0.2
 
 
@@ -1084,7 +1105,7 @@ def points_on_neighbors(points: CheckPoints, context, geometry_count: int = 0, *
 
 def left_out_points(points: CheckPoints, context, features, geometry_count: int = 0, *, origin_offset: float = 0.01,
                     on_neighbors: Optional[np.ndarray] = None, device=None) -> np.ndarray:
-    """Return which test points lie under a neighbour or face no feature.
+    """Mark ground under a neighbour, and points that face no distant feature.
 
     The statistics of a view study leave these points out. In a study of sun or
     sky only the app does. Their values are still calculated.
@@ -1100,8 +1121,8 @@ def left_out_points(points: CheckPoints, context, features, geometry_count: int 
         As in `evaluate_test_points`.
     on_neighbors : (P,) bool array, optional
         Result of `points_on_neighbors`. These points do not count as ground
-        under a neighbour, although a roof that is drawn too low lies inside
-        one.
+        under a neighbour. They can lie inside the neighbour, if their test
+        surface is drawn a little below the roof.
     device : torch.device or str, optional
 
     Returns
@@ -1343,10 +1364,11 @@ def solar_check(
 
     In a study of sun or sky, the statistics of the summary count all points,
     also the covered ones. The figures in the app leave those out, so they can
-    differ. In a view study the statistics are given for each viewpoint and
-    count only the points that suit it, without ground under a building or a
-    neighbour. From the surface, points that face none of the features do not
-    count either.
+    differ. In a view study the statistics are given for each viewpoint. Those
+    from the surface count only steep surfaces, and those of a standing person
+    count only the others (see `steep_points`). Ground under a building or a
+    neighbour does not count. From the surface, points that face none of the
+    features do not count either.
 
     The tolerance of `_statistics` is 0.1 % of the highest value on the empty
     site.
@@ -1358,8 +1380,8 @@ def solar_check(
       which is in the file too.
     - check_values.npz: the values of each column as float32, and the marks of
       the points.
-    - check_sky.json: the result of `sky_patch_values`. Deleted if the metric
-      does not use the sky patches.
+    - check_sky.json: the value of each sky patch, from `sky_patch_values`.
+      Deleted if the metric does not use the sky patches.
     - check_summary.json: metric, settings, statistics and the files that were
       read. It is deleted at the start of the writing and written last, so a
       folder with a summary is complete.
@@ -1597,8 +1619,8 @@ def load_solar_check(folder: Union[str, Path]) -> Optional[SolarCheckResult]:
     Returns
     -------
     SolarCheckResult or None
-        None if one of the files is missing. The values have the precision of
-        float32.
+        None if the file of the points, of the values or of the summary is
+        missing. The values have the precision of float32.
     """
     folder = Path(folder)
     summary_path = folder / SUMMARY_FILE

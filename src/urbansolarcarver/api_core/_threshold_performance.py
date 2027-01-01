@@ -1,8 +1,9 @@
 """Carve for daylight, irradiance, benefit and radiative cooling.
 
 The user gives a cutoff, or the performance to keep (``performance_kept``). The
-performance is measured by tracing rays from the test points through the voxels
-that are kept:
+performance is the share of the sun or sky of an empty site that still reaches
+the test points. It is measured by tracing rays from the test points and finding
+those that the kept voxels block:
 
     performance = what reaches the test points / what an empty site gives them
 
@@ -106,10 +107,10 @@ def carve_measured(criterion: Criterion, measure: PerformanceMeasure, earlier: E
 
     A curve gives the performance and the volume at a series of cutoffs. Under
     ``performance_kept``, `cutoff_keeping` then searches for the cutoff between
-    two points of the curve. An issue is reported if everything is carved or the
-    performance cannot be reached, also because nothing reaches the test
-    surfaces on an empty site. If the cutoff carves nothing, this is reported
-    for a cutoff of the user, but not under ``performance_kept``.
+    two points of the curve. An issue is reported if everything is carved. For a
+    cutoff of the user, an issue is also reported if it carves nothing. Under
+    ``performance_kept``, an issue is also reported if the performance cannot be
+    reached, or if nothing reaches the test surfaces on an empty site.
 
     Parameters
     ----------

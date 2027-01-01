@@ -26,18 +26,20 @@ volume and empty site. That of performance_measure.py explains the open weight.
     performance = open weight after carving / open weight on an empty site
     volume      = kept voxels / voxels of the maximum volume
 
-A higher cutoff carves less. A voxel that is kept at one cutoff is therefore
-kept at every higher one too. For each voxel it is enough to know the first
-candidate that keeps it. One trace of the rays then gives the performance at all
-candidates (see `PerformanceMeasure.open_curve`).
+The volume is here a share of the maximum volume and not a number of cubic
+metres. A higher cutoff carves less. A voxel that is kept at one cutoff is
+therefore kept at every higher one too. For each voxel it is enough to know the
+first candidate that keeps it. One trace of the rays then gives the performance
+at all candidates (see `PerformanceMeasure.open_curve`).
 
 `solar_check`, the simulation of the sun and sky at the test points, finds a
 slightly higher performance for the same envelope. It cuts off what stands out
 of the maximum volume. Here whole voxels block the rays, and they stand out of
-it by up to about half a voxel. The difference was 0.1 to 0.2 percentage points
-in two examples of the package, and 2 points on a plot 12 m wide with voxels of
-1 m. For the volume before carving it was 0.5 points in the examples and 5
-points on that plot.
+it by up to about half a voxel. The performance differed by 0.1 to 0.2
+percentage points in two examples of the package. On a site 12 m wide with
+voxels of 1 m, it differed by 2 percentage points. Before carving, the
+performance differed by 0.5 percentage points in the examples and by 5 on that
+site.
 """
 from __future__ import annotations
 
@@ -51,15 +53,16 @@ import numpy as np
 from ..run_context import active_context
 from ..envelope.view_curve import candidate_cutoffs
 
-# Largest number of candidate cutoffs. Each candidate needs a mask, and most of
-# that time goes into the slope limit. In the example with a whole district (232
-# voxels per axis), about 30 masks took 6 s and about 130 took 23 s. In three
-# examples the curve of 32 stayed within 0.2 percentage points (performance) and
-# 1.6 points (volume) of the curve of 128. This concerns only the curve. The
-# figures at the chosen cutoff are always those of its own mask.
+# Largest number of candidate cutoffs. Each candidate needs a mask, and the
+# slope limit takes most of the time to build one. In the example with a whole
+# district (232 voxels per axis), about 30 masks took 6 s and about 130 took 23
+# s. In three examples the curve of 32 stayed within 0.2 percentage points
+# (performance) and 1.6 points (volume) of the curve of 128. This concerns only
+# the curve. The figures at the chosen cutoff are always those of its own mask.
 _CANDIDATES = 32
-# Raise this number if the curve is computed in another way. It is part of
-# `curve_key`, so that no run uses a curve of an older version again.
+# Version number of the method that computes the curve. Raise it if the method
+# changes. It is part of `curve_key`, so that no run uses a curve of an older
+# version again.
 _CURVE_METHOD = 2
 # Part of the progress bar for the masks of a new curve. The rest is for the
 # trace. The masks took about this share of the time in the example with a whole
@@ -73,9 +76,9 @@ _POINT_FIELDS = ("cutoff", "performance", "volume")
 _SHARE_DECIMALS = 12
 # Tolerance for comparing the performance of a candidate with the one asked for.
 _CANDIDATE_TOLERANCE = 1e-9
-# A reading is one cutoff of the search in `cutoff_keeping`, whose mask is built
-# and traced. Its performance may be below the one asked for by this much, which
-# is 0.1 percentage points.
+# A reading is one measurement in the search of `cutoff_keeping`: the mask of
+# one cutoff is built and traced. The performance that it gives may be below the
+# one asked for by this much, which is 0.1 percentage points.
 _READING_TOLERANCE = 0.001
 # The search ends if the performance is above the one asked for by at most this
 # much, which is 0.2 percentage points.
@@ -90,9 +93,10 @@ class Curve(NamedTuple):
     Attributes
     ----------
     cutoffs : np.ndarray
-        Candidate cutoffs in ascending order. No voxel that can be carved has a
-        finite value above the last one. At that cutoff only the slope limit can
-        still carve, apart from voxels whose value is not finite.
+        Candidate cutoffs in ascending order. The last one is the largest finite
+        value of the voxels that can be carved, or 0 if none is above 0. At this
+        cutoff only the slope limit still carves, apart from voxels whose value
+        is not finite.
     open_at : np.ndarray
         Open weight of all test points at each cutoff.
     voxels_kept : np.ndarray
@@ -157,7 +161,7 @@ class EarlierCurve(NamedTuple):
 
 
 class _MaskCounts(NamedTuple):
-    """Number of voxels and masks, for the masks of a series of cutoffs.
+    """Voxels kept by each mask of a series, and masks that keep each voxel.
 
     Attributes
     ----------
@@ -296,12 +300,12 @@ def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, decided_valu
        next candidate. The lower cutoff carves more, so its performance is
        higher. The last lower end is taken (`reached`).
 
-    In case 3, a reading is one cutoff between the two ends whose final mask is
-    built and traced. If its performance is at most 0.1 percentage points below
-    the one asked for, it becomes the lower end. Otherwise it becomes the upper
-    end. The search ends if the performance at the lower end is at most 0.2
-    points above the one asked for, if no score is left between the ends, or
-    after six readings.
+    In case 3, each reading builds and traces the final mask of one cutoff
+    between the two ends. If the performance is at most 0.1 percentage points
+    below the one asked for, this cutoff becomes the lower end. Otherwise it
+    becomes the upper end. The search ends if the performance at the lower end
+    is at most 0.2 points above the one asked for, if no score is left between
+    the ends, or after six readings.
 
     The mask changes only at a value that is compared with the cutoff. Here
     these values are called scores. Each reading therefore uses one of the
@@ -384,9 +388,9 @@ def cutoff_keeping(asked: float, curve: Curve, measure, mask_at, *, decided_valu
 def figures_at(cutoff: float, curve: Curve, measure, mask_at, *, device=None, progress=None) -> Taken:
     """Return the figures at a cutoff that the user gave.
 
-    If the cutoff is a candidate, they are read from the curve. This needs a
-    curve that includes the slope limit. Otherwise the final mask is traced. The
-    parameters are those of `cutoff_keeping`.
+    The figures are read from the curve if the cutoff is a candidate and the
+    curve includes the slope limit. Otherwise the final mask is built and
+    traced. The other parameters are as in `cutoff_keeping`.
     """
     report = parts_of(progress)(0.0, 1.0)
     at_candidate = np.nonzero(curve.cutoffs == cutoff)[0]

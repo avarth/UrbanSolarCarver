@@ -18,14 +18,14 @@ Background
 ----------
 The Background of carving.py explains terms such as test point, context and
 maximum volume. The modes are sun hours, the angle rule (nothing above a sloping
-plane), daylight, irradiance (solar energy), benefit (solar gains that are
-useful for heating), radiative cooling (heat lost to the sky) and view.
+plane), daylight, irradiance (solar energy over a period, in the strict sense
+irradiation), benefit (solar gains that are useful for heating), radiative
+cooling (heat lost to the sky) and view.
 
-The score of a voxel says how much sun, sky or view it blocks. The voxels that
-block the most are carved first. All voxels with a score above one number, the
-cutoff, are carved. A higher cutoff therefore carves less. The setting
-`threshold` is either the cutoff itself or a target, such as the share of the
-view to keep. This stage then finds the cutoff for the target.
+The score of a voxel says how much sun, sky or view it blocks. All voxels with a
+score above one number, the cutoff, are carved. A higher cutoff therefore carves
+less. The setting `threshold` is either the cutoff itself or a target, such as
+the share of the view to keep. This stage then finds the cutoff for the target.
 
 Two rules then act on whole columns of voxels. `carve_above`, which is on by
 default, carves what stands above a carved voxel, so that it does not float. The
@@ -36,14 +36,16 @@ A criterion is one demand of the user: a mode, its test surfaces and a rule for
 carving. A chain is a list of criteria. Each criterion receives the voxels that
 the one before it kept, and it can carve only those.
 
-The kept volume is a closed mesh that the user can give. Its voxels are never
-carved, also if they then float. It is not the result of the carving.
+The kept volume is a space that must not be carved, given by the user as a
+closed mesh. Its voxels are kept even if they then float. The name does not mean
+what is left of the maximum volume after carving, which is the envelope.
 
-An empty site has the context and the terrain, but nothing of the maximum
-volume. For a view, `protect_hidden_views` leaves out the context. If
-`context_blocks_rays` is off, both are left out for a view. The performance is
-the sun or sky that reaches the test surfaces after carving, as a share of what
-reaches them on an empty site. The view kept is the same share for a view.
+An empty site has nothing of the maximum volume on it, but its surroundings
+still block rays (see carving.py). For a view, `protect_hidden_views` leaves out
+the context. If `context_blocks_rays` is off, the context and the terrain are
+both left out for a view. The performance is the sun or sky that reaches the
+test surfaces after carving, as a share of what reaches them on an empty site.
+The view kept is the same share for a view.
 
 Files
 -----
@@ -268,8 +270,9 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     previous : LoadedManifest, optional
         Manifest of the thresholding of the previous criterion.
     earlier : EarlierCurve, optional
-        Performance curve of the last run in this folder. It saves time if only
-        the threshold has changed. It must be read before the folder is cleared.
+        Performance at a series of cutoffs, from the last run in this folder. It
+        is used again if only the threshold has changed. It must be read before
+        the folder is cleared.
 
     Returns
     -------
@@ -280,7 +283,8 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     StageChainError
         If a file of an earlier run is missing or belongs to another run.
     ValueError
-        If the threshold is not a cutoff for sun hours or the angle rule.
+        If the mode is sun hours or the angle rule, and the threshold is not a
+        cutoff.
     """
     t0_wall, t0_cpu = time.perf_counter(), time.process_time()
     pre = upstream.manifest

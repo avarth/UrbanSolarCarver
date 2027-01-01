@@ -1,10 +1,10 @@
 """Clean the carved voxel grid and turn it into the output mesh.
 
-There are two ways, chosen by the setting `apply_smoothing`. The cubic way
-draws the outer faces of the voxels. The smoothed way draws a surface through
-a smoothed signed distance field. This field holds, for each voxel, the
-distance to the nearest voxel on the other side of the surface, positive
-inside the volume and negative outside.
+There are two ways, chosen by the setting `apply_smoothing`. The cubic way draws
+the voxel faces next to empty space. The smoothed way draws a surface through a
+smoothed signed distance field. This field holds, for each voxel, the distance
+to the nearest voxel on the other side of the surface, positive inside the
+volume and negative outside.
 
 Contents
 --------
@@ -128,9 +128,9 @@ def prune_voxels_morph(
 ) -> torch.Tensor:
     """Remove small parts and stray voxels from a grid, for the cubic mesh.
 
-    After the small parts (see `prune_voxels`), this removes every voxel that
-    has fewer than two occupied voxels among the 26 around it, such as the ends
-    of a thin rod. No voxel is ever added, because that would undo carving.
+    A stray voxel has fewer than two occupied voxels among the 26 around it,
+    such as the end of a thin rod. The small parts are removed first (see
+    `prune_voxels`). No voxel is ever added, because that would undo carving.
 
     Parameters
     ----------
@@ -215,8 +215,8 @@ def _pm_anisotropic_diffuse(sdf: np.ndarray, iters: int = 16, k: float = 1.0, ta
     iters : int
         Number of steps. With 0 or less, a copy is returned.
     k : float
-        Differences between neighbours that are much larger than k are hardly
-        smoothed.
+        Scale of the differences between neighbours. Differences much larger
+        than k are hardly smoothed.
     tau : float
         Step size. The steps are stable up to 1/6.
 
@@ -268,9 +268,9 @@ def _voxel_presmooth(field_bool: np.ndarray) -> np.ndarray:
     Returns
     -------
     (X, Y, Z) float32 array
-        In voxels. Before smoothing, the surface is where the field is 0.
-        Smoothing lowers the values in thin parts, so the caller must choose
-        another value, called the level.
+        Distances in voxels. The level is the value of the field at which the
+        surface is drawn. Before smoothing it is 0. Smoothing lowers the values
+        in thin parts, so the caller must choose another level.
 
     Notes
     -----
@@ -281,14 +281,12 @@ def _voxel_presmooth(field_bool: np.ndarray) -> np.ndarray:
 
         d <- d + tau * sum over the 6 neighbours of exp(-(D / k)²) * D
 
-    D is the difference between the neighbour and the cell. This is a heat
+    D is the value of the neighbour minus that of the voxel. This is a heat
     equation whose conductivity falls where d changes sharply: differences much
     larger than k are hardly smoothed. k is 1.05 times the median gradient
-    magnitude in the cells near the surface, where the blurred d is between -2
-    and 2.
-
-    Only these cells take the result. The others keep the distance from before
-    the blur. The source of the constants is not documented.
+    magnitude in the voxels near the surface, where the blurred d is between -2
+    and 2. Only these voxels take the result. The others keep the distance from
+    before the blur. The source of the constants is not documented.
     """
     occ = field_bool.astype(bool)
 
@@ -315,10 +313,11 @@ def _voxel_presmooth(field_bool: np.ndarray) -> np.ndarray:
     return sdf
 
 def _volume_matched_threshold(sdf: np.ndarray, target_inside_voxels: int) -> float:
-    """Return the level at which a field has a given number of cells inside.
+    """Return the level at which a given number of voxels lie inside.
 
-    A cell is inside if its value is at least the level. If several cells have
-    the value of the level, more cells than asked for can be inside.
+    A voxel is inside the surface if its value in the field is at least the
+    level. If several voxels have the value of the level, more than asked for
+    can be inside.
 
     Parameters
     ----------
@@ -334,10 +333,10 @@ def _volume_matched_threshold(sdf: np.ndarray, target_inside_voxels: int) -> flo
     tgt = int(max(0, min(n, target_inside_voxels)))
     idx = n - tgt
     if idx <= 0:
-        # Every cell is inside.
+        # Every voxel is inside.
         return float(np.min(flat))
     if idx >= n:
-        # No cell is inside.
+        # No voxel is inside.
         return float(np.nextafter(np.max(flat), flat.dtype.type(np.inf)))
     return float(np.partition(flat, idx)[idx])
 
@@ -410,7 +409,7 @@ def mesh_from_voxels(
     min_corner: np.ndarray,
     voxel_size: float
 ) -> trimesh.Trimesh:
-    """Return the cubic mesh of a voxel grid, that is, its outer voxel faces.
+    """Return the cubic mesh of a voxel grid: voxel faces next to empty space.
 
     Parameters
     ----------
@@ -435,7 +434,7 @@ def _cubic_mesh_from_occupancy(
     min_corner: np.ndarray,
     voxel_size: float,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Return the vertices and triangles of the outer voxel faces of a grid.
+    """Return the vertices and triangles of the cubic mesh of a voxel grid.
 
     Faces that meet share their vertices. The parameters are those of
     `mesh_from_voxels`.

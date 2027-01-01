@@ -16,8 +16,9 @@ Contents
 Conventions
 -----------
 Grids have the shape (X, Y, Z), and Z points up. Lengths are in metres and
-angles in degrees. A cell is any position in the grid. A voxel is a cell that
-the maximum volume occupies. In a mask, True means that the voxel is kept.
+angles in degrees. A cell is one of the equal cubes of the grid. In this file, a
+voxel is a cell that the maximum volume occupies. In a mask, True means that the
+voxel is kept.
 """
 from __future__ import annotations
 
@@ -188,7 +189,8 @@ def _cells_of_kept_volume(path, origin, voxel_size: float, grid_shape, device_na
     path : str or None
         Mesh file of the kept volume.
     origin : sequence of float
-        Lowest corner of the grid, in the coordinates of the mesh file.
+        Corner of the grid with the smallest x, y and z, in the coordinates of
+        the mesh file.
     voxel_size : float
         Voxel size in metres.
     grid_shape : tuple of int
@@ -235,14 +237,15 @@ def _cells_of_kept_volume(path, origin, voxel_size: float, grid_shape, device_na
 
 
 class Smoothing(NamedTuple):
-    """Smoothing that was applied to the scores.
+    """Radius of the Gaussian blur of the scores, and whether it was applied.
 
     Attributes
     ----------
     applied : bool
         False if the scores were left as they were.
     radius_m : float
-        Radius in metres, after clipping.
+        Radius of the blur in metres, after clipping. It is the standard
+        deviation of the normal distribution.
     sigma_voxels : float
         The same radius in voxels.
     """
@@ -318,7 +321,7 @@ def apply_score_smoothing(raw, kind, voxel_size, score_smoothing, occ):
         smoothing off. A radius outside 0.5 to 8 voxels is clipped and reported.
         Above about 2 voxels, features become visibly rounded.
     occ : np.ndarray
-        Boolean grid of the voxels that take part.
+        Boolean grid, True for the voxels whose scores are smoothed.
 
     Returns
     -------
@@ -375,7 +378,7 @@ class Masks(NamedTuple):
     Attributes
     ----------
     by_cutoff : np.ndarray
-        After comparing the scores with the cutoff.
+        Voxels that the cutoff alone keeps, with the protected voxels.
     before_slope : np.ndarray
         After ``carve_above``.
     final : np.ndarray
@@ -407,12 +410,14 @@ class Masking:
     voxels : Voxels
         Voxels of the criterion.
     values : np.ndarray
-        Value of each cell: its score, or a height in metres under
-        ``view_from_height``.
+        Value of each cell, usually its score. With the threshold method
+        ``view_from_height``, which protects the view from a given height up, it
+        is a height in metres. This is the height of the highest test point with
+        a sight line through the cell, above the lowest test point.
     removed_above : np.ndarray or None
-        Values that include the effect of ``carve_above`` (see
-        `carve_above_scores`). None if ``carve_above`` is off or if no voxel can
-        be carved.
+        For each voxel, the lowest cutoff at which it is kept if ``carve_above``
+        acts too (see `carve_above_scores`). None if ``carve_above`` is off or
+        if no voxel can be carved.
     max_slope_deg : float or None
         Slope limit in degrees, or None for no limit.
     """
@@ -478,7 +483,7 @@ class Masking:
 
 @dataclass(frozen=True)
 class Criterion:
-    """Inputs of one thresholding run.
+    """One criterion, with the data that its thresholding needs.
 
     Attributes
     ----------

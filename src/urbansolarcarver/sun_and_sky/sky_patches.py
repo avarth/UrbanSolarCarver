@@ -1,8 +1,9 @@
 """Compute the directions, solid angles and weights of the 145 sky patches.
 
-The sky is divided into the 145 patches usually named after Tregenza (1987),
-as Ladybug defines them. A weight says how much a patch matters for one goal,
-such as daylight or solar energy.
+The sky is divided into the 145 patches usually named after Tregenza (1987), as
+Ladybug defines them. The weight of a patch is its share of the daylight or of
+the heat lost to the sky. For solar energy, it is the energy that comes from the
+patch.
 
 Contents
 --------
@@ -13,8 +14,8 @@ Contents
   lie while a part of the patch is in front.
 - Weights: `compute_EPW_based_weights` for daylight and the sun, and
   `compute_radiative_cooling_weights` for the heat lost to a clear sky.
-- `sky_metric_patch_values`: patch values for results in percent of the value
-  for an open horizontal surface.
+- `sky_metric_patch_values`: contribution of each patch to a result that is
+  given in percent of that of an open horizontal surface.
 
 Conventions
 -----------
@@ -60,8 +61,8 @@ _sky_matrix_cls = None
 # SkyMatrix.
 _COLOUR_SHARES = np.array([0.265074126, 0.670114631, 0.064811243])
 
-# In °C. Berdahl and Martin (1984) expect their formula to be useful in this
-# range. Their data were monthly means from -13 to 24.
+# Range of dew points in °C in which Berdahl and Martin (1984) expect their
+# formula to be useful. Their data were monthly means from -13 to 24.
 _DEW_POINT_RANGE = (-20, 30)
 
 def _load_view_sphere() -> "ViewSphere":
@@ -75,8 +76,9 @@ def _load_view_sphere() -> "ViewSphere":
 def gendaymtx_path() -> str:
     """Return the path of the program gendaymtx in the pyradiance package.
 
-    gendaymtx is the part of Radiance that computes the sky matrix. A Radiance
-    installed on the computer is not used.
+    gendaymtx is the part of Radiance that computes the sky matrix. This is the
+    radiation from each sky patch, for each hour or as a mean over many hours. A
+    Radiance installed on the computer is not used.
 
     Raises
     ------
@@ -148,7 +150,7 @@ def _with_ladybug_header(output: bytes) -> bytes:
 
 
 def _load_sky_matrix() -> type:
-    """Return a Ladybug SkyMatrix class that turns the sky to its `north`.
+    """Return a Ladybug SkyMatrix class whose sky is turned to a given north.
 
     Ladybug's own class always computes the patch values for a north along +Y,
     so its user has to turn the patches. Here the patches stay fixed in the axes
@@ -325,7 +327,8 @@ def patch_facing_margin(cells: np.ndarray, centres: np.ndarray) -> float:
     Parameters
     ----------
     cells : (V, 4) array
-        Extent of each patch, from `tregenza_patch_cells`, or of each view cell.
+        Extent of each patch, from `tregenza_patch_cells`, or of each view cell
+        (see Background in envelope/carving.py).
     centres : (V, 3) array
         Directions of the patch centres.
 
@@ -444,7 +447,7 @@ def sky_emissivity_deficit(dewpoint_celsius: float, bliss_k: float, cos_zenith) 
 
 def sky_metric_patch_values(metric: str, rays_per_patch: int, dew_point_celsius: float,
                             bliss_k: float) -> "tuple[np.ndarray, float]":
-    """Return the value of each sky patch for a metric, and a scale to percent.
+    """Return the contribution of each sky patch to a metric, and its scale.
 
     Multiply each value by the cosine of incidence, add those of the patches
     that a surface sees, and multiply by the scale. The result is a percentage
@@ -453,6 +456,8 @@ def sky_metric_patch_values(metric: str, rays_per_patch: int, dew_point_celsius:
     Parameters
     ----------
     metric : {'sky_component', 'cooling_sky', 'sky_view'}
+        Light from the CIE overcast sky, heat lost to the clear sky, or the sky
+        view factor.
     rays_per_patch : int
         1 or the number of sub-rays.
     dew_point_celsius, bliss_k : float
@@ -520,10 +525,10 @@ def compute_radiative_cooling_weights(
     device : torch.device
         Device of the returned tensor.
     min_elevation_deg : float
-        In degrees above the horizon. Patches whose centre is lower than this
-        get weight 0. Only the higher sky is then protected, similar to the
-        obstruction angles of daylight codes. This is a design choice, not part
-        of the physics.
+        Lowest altitude that counts, in degrees above the horizon. A patch whose
+        centre is lower gets weight 0. Only the sky above this angle is then
+        protected, as with the obstruction angles of daylight codes. This is a
+        design choice, not part of the physics.
 
     Returns
     -------
@@ -697,7 +702,8 @@ def _simulated_patch_weights(epw_path: str, benefit, harm, hoys_list, lb_north: 
     epw_path : str
         Weather file.
     benefit, harm : (8760,) arrays
-        From 0 to 1 for each hour.
+        How much the sun of each hour helps to heat a typical room, and how much
+        it overheats the room, from 0 to 1.
     hoys_list : list
         Hours of the period.
     lb_north : float
@@ -766,7 +772,10 @@ def compute_EPW_based_weights(
     Parameters
     ----------
     mode : {'time-based', 'daylight', 'irradiance', 'benefit'}
-        Capitals and spaces around the word are ignored.
+        What the weights stand for: daylight, solar energy (irradiance), or the
+        solar energy that helps to heat a building (benefit). In time-based,
+        which counts hours of sun, all weights are 1. Capitals and spaces around
+        the word are ignored.
     epw_path : str
         Weather file. Needed for irradiance and benefit.
     hoys : sequence of float
@@ -774,12 +783,12 @@ def compute_EPW_based_weights(
     device : torch.device, optional
         Without it, `resolve_compute_device` chooses.
     balance_temperature : float
-        In °C, for benefit. Below this outdoor temperature the sun is useful,
-        because it helps to heat a building. Above it the sun is harmful,
-        because it overheats the building.
+        Balance point of a building in °C, for benefit: the outdoor temperature
+        below which it needs heat, so that the sun is useful. Above it the sun
+        is harmful, because it overheats the building.
     balance_offset : float
-        In °C, for benefit. Hours this close to `balance_temperature` count as
-        neither.
+        Half the width of the neutral band around `balance_temperature`, in K,
+        for benefit. In this band the sun is neither useful nor harmful.
     north : float
         Direction of north in degrees clockwise from +Y. The patches stay in the
         axes of the model, and the sky turns.

@@ -1,11 +1,12 @@
-"""Simulate one room over a year, and value the sun of each hour.
+"""Simulate a room over a year, and find if the sun of each hour helps.
 
 The room is simulated with the simple hourly method of ISO 13790 (2008, Annex
 C). The solar gain of each hour is then changed a little, to see what one more
 watt-hour in that hour does over the year. The result is two series of 8760
 values between 0 and 1. `benefit` is the heating that a watt-hour saves, and
-`harm` the cooling that it adds. A room without heating and cooling is judged by
-its degree-hours outside a comfort band.
+`harm` the cooling that it adds. In a room without heating and cooling,
+`benefit` comes from the degree-hours below a comfort band that the watt-hour
+removes. `harm` comes from those above the band that it adds.
 
 Contents
 --------
@@ -80,7 +81,7 @@ class SimulationResult:
 
 
 def _hourly_constants(p: ZoneParams):
-    """Return the quantities that do not depend on temperatures or gains.
+    """Return the coefficients of the equations that `_air_temperature` solves.
 
     If `p.h_ve` is hourly, those that depend on it have the shape (8760,).
 
@@ -122,7 +123,7 @@ def _constants_by_hour(consts):
 
 
 def _air_temperature(p, consts, t_m_prev, t_e, phi_int, phi_sol, phi_hc):
-    """Return the temperatures of the air and the mass after one hour.
+    """Return the air temperature of an hour and the mass temperature after it.
 
     The heat balance of the mass is solved with the mean of its temperatures at
     the start and the end of the hour (Crank-Nicolson). The surfaces and the air
@@ -187,7 +188,8 @@ def _air_temperature(p, consts, t_m_prev, t_e, phi_int, phi_sol, phi_hc):
     return t_air, t_m_next
 
 
-# The simulation reports its progress 20 times a year.
+# Simulated hours between two progress reports. One run of the year gives 20
+# reports.
 _PROGRESS_HOURS = HOURS // 20
 
 
@@ -394,10 +396,10 @@ def attribute_solar_gains(p: ZoneParams, t_out, phi_int, phi_sol,
                      t_m_init: float = 20.0, progress=None) -> Tuple[np.ndarray, np.ndarray]:
     """Return the benefit and harm of the sun for a heated and cooled room.
 
-    Each value is the derivative of the annual heating or cooling demand with
-    respect to the solar gain of one hour. It is estimated by central
-    differences: the year is simulated with a slightly larger and a slightly
-    smaller gain.
+    The benefit of an hour is the annual heating that one more watt-hour of sun
+    in that hour saves. The harm is the annual cooling that it adds. Both are
+    estimated by central differences: the year is simulated with a slightly
+    larger and a slightly smaller gain.
 
     Parameters
     ----------
@@ -650,8 +652,9 @@ def attribute_free_running(p: ZoneParams, t_out, phi_int, phi_sol, h_open: float
                            t_m_init: "float | None" = None, progress=None) -> Tuple[np.ndarray, np.ndarray]:
     """Return the benefit and harm of the sun for a free-running room.
 
-    Each value is the derivative of the annual degree-hours outside the comfort
-    band with respect to the solar gain of one hour, by central differences. The
+    The benefit of an hour is the degree-hours below the comfort band that one
+    more watt-hour of sun in that hour removes. The harm is the degree-hours
+    above the band that it adds. Both are estimated by central differences. The
     degree-hours are multiplied by the heat loss coefficient of their hour, so
     that the value is a share of the gain.
 

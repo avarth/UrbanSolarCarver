@@ -1,15 +1,73 @@
-"""Floor-plate massing: stacked floor plates that follow the footprint.
+"""Divide the maximum volume into floors and draw the outline of each floor.
 
-The carved envelope is turned into floors (a ground floor, then floors of
-equal height).  Each floor plate is made of *bays*: square modules of the
-footprint that belong to one facade, cut along it and in depth behind it.  A
-module is built on a floor when its full floor height fits the envelope
-within a tolerance and stays inside the maximum volume.  See docs/massing.md.
+The footprint is divided into bays: cells of about `bay_width` by `bay_width`,
+aligned with the facades. On each floor a bay is either built or left out. It is
+built if it lies inside the maximum volume and enough of it lies inside the
+envelope (`build_floors` gives all conditions). Connected built bays form a
+floor plate. docs/massing.md describes the method with its settings.
 
-All geometry is in a local frame: world xy minus the voxel grid's origin, so
-voxel column (i, j) covers [i*vs, (i+1)*vs] x [j*vs, (j+1)*vs].  The stage
-wrapper is ``api_core/massing.py``; ``api_core/massing_plan.py`` decides the
-form built from the modules (the rules, rules per site, the transfer).
+Contents
+--------
+- `footprint_polygons`, `footprint_from_columns` and `split_facades` give the
+  footprint and its facades.
+- `assign_faces`, `cut_bays` and `bay_polygons` divide the footprint into bays
+  and draw them.
+- `floor_levels` and `build_floors` decide which bays are built on each floor.
+- `footprint_for_allocation` gives the footprint to aim for. `trim_bays`,
+  `trim_with_order` and `grow_bays` remove or add bays to reach a floor area.
+  `floors_of_mask`, `floors_side_by_side` and `with_kept_bays` turn the result
+  into floors again.
+- `plate_polygons` and `prism_mesh` give the outline and the mesh of a plate.
+
+Conventions
+-----------
+Lengths are in metres. Plan coordinates are local: they are measured from the
+lower corner of the voxel grid. Column (i, j) therefore covers i * voxel_size to
+(i + 1) * voxel_size in x, and the same with j in y. Heights are those of the
+model. Shapes are given with N for columns, B for bays and F for floors.
+
+The outlines of the footprint and of the plates have the building on their left:
+exterior rings run counter-clockwise and holes clockwise. For a facade with the
+unit direction (x, y), the unit normal (-y, x) therefore points into the
+building. The outlines of `bay_polygons` can run either way.
+
+Background
+----------
+Maximum volume
+    The largest building volume allowed on the site, before carving.
+Envelope
+    The part of the maximum volume that is left after carving.
+Column
+    The voxels above one square of the grid, not a structural column. Only
+    columns with a voxel of the maximum volume are used.
+Footprint
+    The area that the maximum volume covers in plan, without the columns that
+    the context takes. It can consist of several separate polygons, called
+    parts. The functions that remove or add bays use the footprint of the built
+    floors. It is the total area of the bays with at least one built floor, in
+    m².
+Corner
+    A point where the edge of the footprint turns by more than 30 degrees.
+Facade
+    An outer wall of the maximum volume, also one around a courtyard, drawn in
+    plan as a line. It runs from one corner to the next, and can be curved. A
+    round tower has a single facade.
+Face
+    The part of the footprint that is assigned to one facade, as a set of
+    columns. It is an area in plan, not a surface of the building. Most columns
+    belong to their nearest facade, but at a corner the longer facade takes
+    columns from the shorter one. The end walls of a slab therefore have no face
+    (see `assign_faces`).
+Bay
+    One cell of a face, about `bay_width` wide and deep. On a floor, also the
+    block above this cell, as high as the floor. The app and docs/massing.md
+    call it a module.
+Row
+    The bays one behind the other, from the facade inward.
+Plate
+    A group of connected built bays on one floor.
+Stack
+    All built blocks of one bay. Its height is the number of its floors.
 """
 from __future__ import annotations
 
@@ -20,60 +78,123 @@ import shapely
 from shapely.geometry import LineString, Polygon
 from shapely.geometry.polygon import orient
 
-CORNER_ANGLE_DEG = 30.0  # turns sharper than this split facades
-MIN_CUT_ANGLE_DEG = 30.0  # a module cut at a slanted end keeps no angle sharper than this (see bay_polygons)
-JOINT_TOLERANCE_SHARE = 0.5  # of the module: how far the edge between two modules drawn from their columns is straightened
-_TIE_SHIFT = np.array([1.1e-6, 2.3e-6])  # m; see assign_faces
+# The outline has a corner where it turns by more than this. Smaller turns
+# belong to a curved facade or to one with many short edges.
+CORNER_ANGLE_DEG = 30.0
+# Smallest angle that a cut between two faces may leave at a corner of a bay
+# (see `bay_polygons`).
+MIN_CUT_ANGLE_DEG = 30.0
+# Tolerance for simplifying the shared edge of two bays that are drawn from
+# their columns, as a share of the bay width (see `_outlines_from_columns`).
+JOINT_TOLERANCE_SHARE = 0.5
+# Shift of the column centres in metres. `assign_faces` gives the reason. The
+# two values differ, because an equal shift in x and y would leave a point on a
+# line at 45 degrees.
+_TIE_SHIFT = np.array([1.1e-6, 2.3e-6])
 
 
-# ----------------------------------------------------------------- footprint and facades
 @dataclass(frozen=True)
 class Facade:
-    """A run of footprint edges between two corners (local xy, m)."""
-    part: int               # index of the footprint polygon it belongs to
+    """Outer wall, drawn in plan as a line from corner to corner or as a ring.
+
+    Attributes
+    ----------
+    part : int
+        Index of the footprint polygon.
+    line : LineString
+        The wall in plan, with the building on its left.
+    length : float
+        Length of `line`.
+    straight : bool
+        Whether `line` is a single edge.
+    direction : ndarray, shape (2,)
+        Unit vector from `start` to `end`. It is (1, 0) if the two are the same
+        point.
+    start, end : ndarray, shape (2,)
+        Ends of `line`.
+    closed : bool
+        Whether the line is a ring without corners, as for a round tower.
+    """
+    part: int
     line: LineString
     length: float
-    straight: bool          # a single edge
-    direction: np.ndarray   # unit vector from start to end
+    straight: bool
+    direction: np.ndarray
     start: np.ndarray
     end: np.ndarray
-    closed: bool            # a whole ring without corners (e.g. a round tower)
+    closed: bool
 
 
 @dataclass(frozen=True)
 class Corner:
-    """Where facade *ending* meets facade *starting* (indices into the facade list)."""
+    """Two successive facades and the corner of the building between them.
+
+    Attributes
+    ----------
+    ending, starting : int
+        Indices of the two facades.
+    convex : bool
+        Whether the outline turns left, so that the angle inside the building is
+        below 180 degrees.
+    point : ndarray, shape (2,)
+        End of the first facade.
+    across_short_facades : bool
+        Whether facades that are too short for a face lie between the two.
+    """
     ending: int
     starting: int
-    convex: bool            # the outline turns towards the solid side
+    convex: bool
     point: np.ndarray
-    across_short_facades: bool = False   # facades too short for a face lie between the two
+    across_short_facades: bool = False
 
 
 def footprint_polygons(mesh, offset_xy) -> list:
-    """The plan projection of *mesh* in local xy: the area it covers seen from above.
+    """Return the area that a mesh covers, seen from above.
 
-    Every triangle is projected onto the ground plane and the projections
-    are merged, so the outline does not depend on the height or flatness of
-    each body's base (an uneven or raised base keeps its whole footprint);
-    overhangs are included.  Coordinates are snapped to 1 micrometre so that
-    shared triangle edges merge exactly.  Returns shapely Polygons (exterior
-    counter-clockwise, holes kept), or an empty list when the mesh covers no
-    area in plan.
+    All triangles are projected onto the ground plane and merged. The result
+    does not depend on the shape of the base, and overhangs are included.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+        The maximum volume or another building volume.
+    offset_xy : array_like
+        Plan coordinates of the point that becomes the origin of the result.
+        Values after the second are not used.
+
+    Returns
+    -------
+    list of Polygon
+        One polygon for each separate part, with its holes. Empty if the mesh
+        covers no area.
     """
     tri = np.asarray(mesh.triangles, dtype=np.float64)[:, :, :2] - np.asarray(offset_xy, dtype=np.float64)[:2]
     a, b = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
-    tri = tri[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-12]   # walls project to lines
+    # Upright triangles project to lines and are left out.
+    tri = tri[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-12]
     if not len(tri):
         return []
+    # Coordinates are rounded to 1 micrometre, so that the shared edges of the
+    # triangles merge exactly.
     merged = shapely.union_all(shapely.polygons(tri), grid_size=1e-6)
     parts = getattr(merged, "geoms", [merged])
     return [orient(p, 1.0) for p in parts if isinstance(p, Polygon) and p.area > 0.0]
 
 
 def footprint_to_dict(polygons) -> dict:
-    """*polygons* as plain data for JSON: ``{"polygons": [{"exterior": [[x, y], ...],
-    "holes": [[[x, y], ...], ...]}, ...]}``."""
+    """Return polygons as plain lists that can be written as JSON.
+
+    Parameters
+    ----------
+    polygons : list of Polygon
+        The footprint.
+
+    Returns
+    -------
+    dict
+        Under "polygons" one dict for each polygon. Its "exterior" is a list of
+        [x, y], and its "holes" is a list of such lists.
+    """
     return {"polygons": [{
         "exterior": np.asarray(p.exterior.coords).tolist(),
         "holes": [np.asarray(ring.coords).tolist() for ring in p.interiors],
@@ -81,30 +202,45 @@ def footprint_to_dict(polygons) -> dict:
 
 
 def footprint_from_dict(data) -> list:
-    """The shapely Polygons of data written by :func:`footprint_to_dict`."""
+    """Return the polygons of a dict from `footprint_to_dict`."""
     return [Polygon(entry["exterior"], entry["holes"]) for entry in data["polygons"]]
 
 
 def footprint_from_columns(columns, voxel_size) -> list:
-    """Fallback outline: the union of the occupied columns' squares (local xy),
-    simplified to three quarters of a voxel.
+    """Return the outline of the occupied columns as a footprint.
 
-    The tolerance is above the 0.71 voxel by which a 45-degree staircase
-    deviates from its straight line, so diagonal outlines become straight
-    facades instead of one facade per step."""
+    It is used if there is no usable footprint from the mesh. Its edges can be
+    up to about one and a half voxels off.
+
+    Parameters
+    ----------
+    columns : ndarray of bool, shape (nx, ny)
+        Columns of the grid with a voxel of the maximum volume.
+    voxel_size : float
+        Side of a voxel.
+
+    Returns
+    -------
+    list of Polygon
+        One polygon for each separate part, in local coordinates.
+    """
     i, j = np.nonzero(columns)
     vs = float(voxel_size)
     squares = shapely.box(i * vs, j * vs, (i + 1) * vs, (j + 1) * vs)
+    # An outline at 45 degrees to the grid has steps, whose corners lie 0.71
+    # voxels off the straight line. The tolerance is a little larger, so that
+    # such an outline becomes one facade and not one for each step.
     merged = shapely.coverage_union_all(squares).simplify(0.75 * vs, preserve_topology=True)
     parts = getattr(merged, "geoms", [merged])
     return [orient(p, 1.0) for p in parts if isinstance(p, Polygon) and p.area > 0.0]
 
 
 def _facade(part, xy, closed, straight_tolerance=1e-6) -> Facade:
-    """A facade through the points *xy*; straight when every point lies within
-    *straight_tolerance* of the line from the first to the last (stray
-    vertices from mesh sections, off the line by less than the voxel grid
-    can resolve, do not make it curved)."""
+    """Return the facade through the points `xy`.
+
+    It is straight if all points lie within `straight_tolerance` of the line
+    from the first to the last one. The points between them are then dropped.
+    """
     start, end = xy[0], xy[-1]
     chord = end - start
     norm = float(np.hypot(*chord))
@@ -117,13 +253,20 @@ def _facade(part, xy, closed, straight_tolerance=1e-6) -> Facade:
 
 
 def _ring_facades(coords, part, corner_angle_deg, straight_tolerance):
-    """Facades of one ring, and for each the convexity of the corner at its end."""
-    pts = np.asarray(coords, dtype=np.float64)[:-1]          # drop the closing point
-    edge = np.roll(pts, -1, axis=0) - pts                     # edge k: pts[k] -> pts[k+1]
-    incoming = np.roll(edge, 1, axis=0)                       # edge ending at pts[k]
+    """Return the facades of one ring and the kind of the corner after each.
+
+    The second list tells for each facade whether the corner at its end is
+    convex. It is empty for a ring without corners.
+    """
+    # The last point repeats the first one. Edge k goes from point k to the next
+    # one, and `incoming` is the edge that ends at point k.
+    pts = np.asarray(coords, dtype=np.float64)[:-1]
+    edge = np.roll(pts, -1, axis=0) - pts
+    incoming = np.roll(edge, 1, axis=0)
     cross = incoming[:, 0] * edge[:, 1] - incoming[:, 1] * edge[:, 0]
     dot = (incoming * edge).sum(axis=1)
-    turn = np.degrees(np.arctan2(cross, dot))                 # signed turn at each vertex
+    # Positive where the outline turns left.
+    turn = np.degrees(np.arctan2(cross, dot))
     corners = np.flatnonzero(np.abs(turn) > corner_angle_deg)
     if corners.size == 0:
         return [_facade(part, np.vstack([pts, pts[:1]]), closed=True)], []
@@ -132,25 +275,40 @@ def _ring_facades(coords, part, corner_angle_deg, straight_tolerance):
     for a, b in zip(corners, np.roll(corners, -1)):
         idx = np.arange(a, b + 1) if b > a else np.r_[np.arange(a, n), np.arange(0, b + 1)]
         facades.append(_facade(part, pts[idx], closed=False, straight_tolerance=straight_tolerance))
-        # Rings are oriented with the solid on the left (exterior counter-
-        # clockwise, holes clockwise), so a left turn is a convex corner.
+        # The building is on the left of every ring, so a left turn is a convex
+        # corner.
         convex.append(bool(turn[b] > 0.0))
     return facades, convex
 
 
 def split_facades(polygons, corner_angle_deg=CORNER_ANGLE_DEG, straight_tolerance=1e-6):
-    """Split every ring of every footprint polygon into facades at its corners.
+    """Split the outline of the footprint into facades at its corners.
 
-    A corner is a vertex where the outline turns by more than
-    *corner_angle_deg*; smaller turns (curved or faceted facades) continue
-    the facade.  A ring without corners is one closed facade.  A facade
-    whose vertices all lie within *straight_tolerance* of the line from its
-    first to its last is straight (the massing stage passes 1 cm, more for
-    coordinates far from the origin, at most half a voxel).
+    Parameters
+    ----------
+    polygons : list of Polygon
+        Parts of the footprint.
+    corner_angle_deg : float
+        The outline has a corner where it turns by more than this.
+    straight_tolerance : float
+        A facade is straight if all its vertices lie within this distance of the
+        line from its first to its last vertex.
 
     Returns
     -------
-    (list of Facade, list of Corner)
+    facades : list of Facade
+        Facades of all exterior rings and holes. A ring without corners is one
+        closed facade.
+    corners : list of Corner
+        Corners between two facades. A ring with a single corner has none,
+        because its facade would meet itself.
+
+    Notes
+    -----
+    Footprints from meshes can have vertices a fraction of a millimetre off a
+    straight wall. With a tolerance below that, such a wall counts as curved,
+    and its bays are drawn less exactly. The default of 1 micrometre is too
+    small for these footprints.
     """
     facades, corners = [], []
     for part, polygon in enumerate(polygons):
@@ -169,19 +327,43 @@ def split_facades(polygons, corner_angle_deg=CORNER_ANGLE_DEG, straight_toleranc
     return facades, corners
 
 
-# ----------------------------------------------------------------- faces
 @dataclass(frozen=True)
 class Faces:
-    """For each footprint column: its facade, its position along that facade and its depth behind it."""
-    face: np.ndarray   # (N,) facade index
-    u: np.ndarray      # (N,) m along the facade
-    d: np.ndarray      # (N,) m behind the facade: from its line when straight, from the facade itself when curved
-                       #      (past either end of a curved facade, from the line through its end edge)
+    """Facade of each column, and its position along and behind this facade.
+
+    Attributes
+    ----------
+    face : ndarray of int, shape (N,)
+        Index of the facade.
+    u : ndarray, shape (N,)
+        Position along the facade, in metres.
+    d : ndarray, shape (N,)
+        Distance behind the facade, in metres. It is negative in front of a
+        straight facade. For a curved facade it can be negative only beyond an
+        end. `assign_faces` defines u and d.
+    """
+    face: np.ndarray
+    u: np.ndarray
+    d: np.ndarray
 
 
 def part_of_points(points, polygons):
-    """Index of the polygon containing each point; points on no polygon (edge
-    rounding) take the nearest one."""
+    """Return the index of the polygon that contains each point.
+
+    A point outside all polygons gets the nearest one.
+
+    Parameters
+    ----------
+    points : ndarray of Point, shape (N,)
+        The points.
+    polygons : list of Polygon
+        Parts of the footprint.
+
+    Returns
+    -------
+    ndarray of int, shape (N,)
+        Index into `polygons`.
+    """
     part = np.full(len(points), -1, dtype=np.int64)
     for k, polygon in enumerate(polygons):
         part[(part < 0) & shapely.intersects(polygon, points)] = k
@@ -193,8 +375,12 @@ def part_of_points(points, polygons):
 
 
 def _half_depth(facade, polygon, voxel_size):
-    """Half the part's thickness measured inward from *facade* along its normal
-    (median over positions along the facade, one per voxel)."""
+    """Return half the building depth behind a facade, in metres.
+
+    Lines are drawn inward from points along the facade, about one for each
+    voxel length. The building depth is the median of their lengths up to the
+    next outline. The result is 0 if no line enters the building.
+    """
     n = max(1, int(facade.length / voxel_size))
     t = (np.arange(n) + 0.5) * facade.length / n
     step = min(1e-3, facade.length / (4 * n))
@@ -203,7 +389,7 @@ def _half_depth(facade, polygon, voxel_size):
     at = shapely.get_coordinates(shapely.line_interpolate_point(facade.line, t))
     tangent = ahead - behind
     tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
-    inward = np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)   # solid on the left
+    inward = np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)
     x0, y0, x1, y1 = polygon.bounds
     reach = float(np.hypot(x1 - x0, y1 - y0)) + 1.0
     thickness = []
@@ -212,19 +398,22 @@ def _half_depth(facade, polygon, voxel_size):
         ray = LineString([p + d * step_inside, p + d * reach])
         inside = ray.intersection(polygon)
         pieces = [g for g in getattr(inside, "geoms", [inside]) if g.length > 0.0]
+        # Only the stretch at the facade counts. Behind a courtyard the line can
+        # enter the building again.
         first = [g for g in pieces if shapely.distance(g, shapely.Point(p)) < 1e-4]
         if first:
-            thickness.append(first[0].length + step_inside)   # the ray starts that far inside
+            thickness.append(first[0].length + step_inside)
     return 0.5 * float(np.median(thickness)) if thickness else 0.0
 
 
 def _longer(a, b, facades):
-    """(longer, shorter) facade index.
+    """Return the indices of the longer and of the shorter of two facades.
 
-    Equal lengths (a square) go to the facade closer to the x axis, so the
-    partition does not depend on where the outline's vertex list starts;
-    only a tie in that too (a square at 45 degrees) falls back to the lower
-    index."""
+    If both have the same length, as in a square, the one closer to the
+    direction of the x axis counts as longer. The result then does not depend on
+    the vertex at which the outline starts. If that is equal too, as in a square
+    turned by 45 degrees, the lower index counts as longer.
+    """
     la, lb = facades[a].length, facades[b].length
     if abs(la - lb) > 1e-9:
         return (a, b) if la > lb else (b, a)
@@ -235,11 +424,13 @@ def _longer(a, b, facades):
 
 
 def _corners_across_short_facades(facades, corners, short):
-    """The corners between facades that carry faces.
+    """Return the corners between the facades that have a face.
 
-    Where facades marked *short* lie between two others (a chamfer, a
-    small step), the two meet at one corner, convex when the first one's
-    last edge turns left into the second one's first edge."""
+    A facade marked in `short`, such as a chamfer or a small step, has no face.
+    The facades before and after it are then treated as if they met at one
+    corner. That corner is convex if the outline turns left from the last edge
+    of the first facade to the first edge of the second.
+    """
     following = {c.ending: c.starting for c in corners}
     kept = []
     for c in corners:
@@ -248,7 +439,8 @@ def _corners_across_short_facades(facades, corners, short):
         nxt = c.starting
         while short[nxt] and nxt != c.ending:
             nxt = following[nxt]
-        if nxt == c.ending:          # no other facade on this ring carries a face
+        # No other facade of this ring has a face.
+        if nxt == c.ending:
             continue
         if nxt == c.starting:
             kept.append(c)
@@ -262,7 +454,11 @@ def _corners_across_short_facades(facades, corners, short):
 
 
 def _distance_to_tangent(facade, at_end, xy):
-    """Distance from *xy* to the line through the facade's first or last edge."""
+    """Return the distance of points from the line through an end edge.
+
+    The edge is the last one of the facade if `at_end`, and the first one
+    otherwise.
+    """
     coords = np.asarray(facade.line.coords)
     a, b = (coords[-2], coords[-1]) if at_end else (coords[0], coords[1])
     d = (b - a) / np.hypot(*(b - a))
@@ -271,13 +467,17 @@ def _distance_to_tangent(facade, at_end, xy):
 
 
 def _outside_columns_onto_the_footprint(probe, part, polygons, step_inside=1e-4):
-    """*probe* with each point outside its part moved to the nearest point of the part, then *step_inside* further
-    in the same direction (into the part).
+    """Return the points with those outside the footprint moved just inside.
 
-    Along a facade not aligned with the grid the voxelizer fills columns whose centre lies just outside it.  Beside
-    a corner such a column would be nearest to the other facade there and past the end of the facade that takes the
-    corner square, so it would keep a face of its own, cut in rows that do not line up with the depth cuts of the
-    faces beside it.  Assigned from the point of the footprint nearest to it, it joins the face that point is in."""
+    The voxels of the maximum volume also fill columns with their centre just
+    outside a facade that is not parallel to the grid. At a convex corner, such
+    a column could stay with the shorter facade while the columns beside it go
+    to the longer one (see `assign_faces`). Its bay would then not line up with
+    theirs, because each face has its own cuts. Each point outside is therefore
+    moved to the nearest point of its part, and `step_inside` metres further.
+
+    `probe` has shape (N, 2), and `part` gives the polygon of each point.
+    """
     probe = probe.copy()
     for k, polygon in enumerate(polygons):
         outside = np.flatnonzero((part == k) & ~shapely.contains_xy(polygon, probe[:, 0], probe[:, 1]))
@@ -291,41 +491,64 @@ def _outside_columns_onto_the_footprint(probe, part, polygons, step_inside=1e-4)
 
 
 def assign_faces(xy, facades, corners, polygons, voxel_size, min_facade_length=0.0) -> Faces:
-    """Assign footprint columns (centres *xy*, local) to faces.
+    """Assign each column of the footprint to a facade.
 
-    Each column first goes to its nearest facade of the same part, which
-    splits the footprint into faces meeting along ridges (diagonal at
-    corners).  Facades shorter than *min_facade_length* (chamfers, small
-    steps) get no face of their own: their columns go to the neighbouring
-    facades, which then meet at one corner across them (a part whose
-    facades are all that short keeps them).  Corners are then squared:
+    Each column goes to its nearest facade, as in a Voronoi diagram. At a square
+    corner this alone would end both faces in a diagonal. The longer facade
+    therefore takes the columns at the corner, up to half the depth of the
+    building. The remaining faces end at a right angle to their facade, and the
+    end wall of a slab keeps no columns.
 
-    * convex corner: the shorter facade's columns that lie in front of the
-      longer facade (projection within its extent) and within its half
-      depth (half the part's thickness behind it) move to the longer facade;
-      across short facades the corner square reaches past the longer
-      facade's end up to the outline, with the depth measured from the
-      line through its last edge;
-    * reflex corner: the columns that lie past the end of one facade and
-      before the start of the other, and within each facade's half depth of
-      its tangent line, move to the longer facade, extending it past its end.
+    Parameters
+    ----------
+    xy : ndarray, shape (N, 2)
+        Centres of the columns.
+    facades : list of Facade
+        Facades of `split_facades`.
+    corners : list of Corner
+        Corners of `split_facades`.
+    polygons : list of Polygon
+        Parts of the footprint.
+    voxel_size : float
+        Side of a voxel.
+    min_facade_length : float
+        Shorter facades, such as chamfers, get no face. Their columns go to the
+        neighbouring facades. If all facades of a part are shorter, they keep
+        their faces.
 
-    Equal lengths go to the facade closer to the x axis (see ``_longer``).
-    A column whose centre lies outside the footprint gets the face of the
-    footprint point nearest to it (see ``_outside_columns_onto_the_footprint``).
-    ``u`` is the projection on the facade direction measured from the
-    part's centroid for straight facades (so parallel facades share cut
-    positions), the arc length otherwise, continued along the end edges
-    past either end. ``d`` is the distance behind the facade: from the line
-    through a straight facade (so a corner square past its end keeps its
-    depth), from the facade itself when it is curved, and past either end of
-    a curved facade from the line through its end edge, as ``u`` continues.
-    Columns whose centre lies outside a straight facade's line get ``d < 0``.
+    Returns
+    -------
+    Faces
+        Facade, position and depth of each column.
+
+    Notes
+    -----
+    The half depth of a facade is half the building depth behind it. The longer
+    of the two facades at a corner (see `_longer`) gets these columns:
+
+    - Convex corner: the columns of the shorter facade that lie straight behind
+      the longer one, up to the half depth of the longer one. If facades without
+      a face lie between the two, the area also reaches past the end of the
+      longer facade.
+    - Reflex corner, where the building has an angle above 180 degrees as inside
+      an L: the columns beyond the ends of both facades, up to the half depth of
+      each.
+
+    For a straight facade, a column with the centre p has:
+
+        u = (p - centroid of the part) · direction
+        d = (p - start of the facade) · inward normal
+
+    u starts at the centroid, so that parallel facades on both sides of a
+    building can be cut at the same places.
+
+    For a curved facade, u is the length along it from its start, and d is the
+    distance from it. Beyond an end, the end edge is extended as a straight
+    line. There u continues along this line, and d is the distance from it.
     """
     xy = np.asarray(xy, dtype=np.float64)
-    # Columns whose centre lies exactly on a ridge (aligned grids, odd voxel
-    # counts) would make every test below a tie; a fixed sub-micrometre shift
-    # sends all of them to the same side, so faces stay rectangular.
+    # A centre can be equally far from two facades. The shift sends all such
+    # columns to the same one, so that faces stay rectangular.
     probe = xy + _TIE_SHIFT
     part = part_of_points(shapely.points(probe), polygons)
     probe = _outside_columns_onto_the_footprint(probe, part, polygons)
@@ -346,11 +569,16 @@ def assign_faces(xy, facades, corners, polygons, voxel_size, min_facade_length=0
     face = nearest.copy()
     for c in (c for c in corners if c.convex):
         longer, shorter = _longer(c.ending, c.starting, facades)
-        at_end = longer == c.ending            # the corner is at the longer facade's end
+        # Whether the longer facade ends at the corner. Otherwise it starts
+        # there.
+        at_end = longer == c.ending
         length = facades[longer].length
         t = shapely.line_locate_point(facades[longer].line, points)
+        # A column lies straight behind the facade if its nearest point there is
+        # not an end. If facades without a face lie between the two, only the
+        # far end counts.
         if c.across_short_facades:
-            within = (t > 1e-9) if at_end else (t < length - 1e-9)   # only its far end limits
+            within = (t > 1e-9) if at_end else (t < length - 1e-9)
             depth = _distance_to_tangent(facades[longer], at_end, probe)
         else:
             within = (t > 1e-9) & (t < length - 1e-9)
@@ -374,14 +602,15 @@ def assign_faces(xy, facades, corners, polygons, voxel_size, min_facade_length=0
             continue
         if f.straight:
             u[mine] = (xy[mine] - centroids[f.part]) @ f.direction
-            inward = np.array([-f.direction[1], f.direction[0]])     # solid on the left
+            inward = np.array([-f.direction[1], f.direction[0]])
             d[mine] = (xy[mine] - f.start) @ inward
         else:
             d[mine] = shapely.distance(points[mine], f.line)
             t = shapely.line_locate_point(f.line, points[mine])
             if not f.closed:
-                # Past either end (corner squares at reflex corners) the arc
-                # length continues along the end edge instead of stopping.
+                # Beyond an end, as at a reflex corner, the position continues
+                # along the line of the end edge. Otherwise all these columns
+                # would have the same position.
                 coords = np.asarray(f.line.coords)
                 first, last = coords[1] - coords[0], coords[-1] - coords[-2]
                 first, last = first / np.hypot(*first), last / np.hypot(*last)
@@ -389,8 +618,8 @@ def assign_faces(xy, facades, corners, polygons, voxel_size, min_facade_length=0
                 at_start, at_end = t <= 1e-9, t >= f.length - 1e-9
                 t = np.where(at_start, np.minimum(before, 0.0),
                              np.where(at_end, f.length + np.maximum(after, 0.0), t))
-                # The depth there is measured from the line through the end
-                # edge too (solid on the left), so modules stay square.
+                # The depth is measured from the same line, so that the bays
+                # there are square.
                 inward_first, inward_last = np.array([-first[1], first[0]]), np.array([-last[1], last[0]])
                 d[mine] = np.where(at_start, (xy[mine] - f.start) @ inward_first,
                                    np.where(at_end, (xy[mine] - f.end) @ inward_last, d[mine]))
@@ -398,26 +627,52 @@ def assign_faces(xy, facades, corners, polygons, voxel_size, min_facade_length=0
     return Faces(face=face, u=u, d=d)
 
 
-# ----------------------------------------------------------------- bays
 def _bay_span(u, voxel_size):
+    """Return the length that columns cover along u or d, in metres.
+
+    `u` holds the positions of their centres. One voxel is added to the distance
+    between the outermost centres, which is exact only for a facade parallel to
+    the grid.
+    """
     return float(u.max() - u.min()) + voxel_size
 
 
 def row_cut_lines(facade, polygon, bay_width):
-    """Positions ``u`` (along a straight *facade*, from the centroid of its
-    part *polygon*) of the cuts between rows of modules, in increasing order.
+    """Return the positions of the cuts between the rows of a straight facade.
 
-    Rows of *bay_width* are laid from both ends of the part's extent along
-    the facade; what is left over widens the middle row, or the two middle
-    rows equally.  An end wing therefore starts with a whole row, whatever
-    the building's length, and the cuts are the same lines for the parallel
-    facade opposite (the extent and its middle do not depend on the
-    direction)."""
+    Parameters
+    ----------
+    facade : Facade
+        A straight facade.
+    polygon : Polygon
+        Part of the footprint that the facade belongs to.
+    bay_width : float
+        Width of a row.
+
+    Returns
+    -------
+    ndarray
+        Positions u along the facade, in increasing order (see `assign_faces`).
+        Empty if the part is shorter than two rows.
+
+    Notes
+    -----
+    The rows are laid from both ends of the part towards its middle. The middle
+    row takes the remainder, or the two middle rows share it. With rows of 3 m,
+    a length of 10 m gives rows of 3, 4 and 3 m, and 13 m gives 3, 3.5, 3.5 and
+    3 m.
+
+    With at least three rows, the first and last row therefore have the normal
+    width. A remainder at an end would make the last row wider. In a block with
+    a courtyard that is carved lower, this row could be wider than the wing at
+    the end. Its bays would then reach over the courtyard and could be left out.
+    The opposite parallel facade is cut at the same places.
+    """
     w = float(bay_width)
     centroid = np.array(polygon.centroid.coords[0])
     extent = (np.asarray(polygon.exterior.coords) - centroid) @ facade.direction
     lo, hi = float(extent.min()), float(extent.max())
-    n = int(np.floor((hi - lo) / w + 1e-9))       # whole rows
+    n = int(np.floor((hi - lo) / w + 1e-9))
     from_each_end = max(n - 1, 0) // 2
     cuts = [lo + w * np.arange(1, from_each_end + 1), hi - w * np.arange(from_each_end, 0, -1)]
     if n >= 2 and n % 2 == 0:
@@ -426,37 +681,63 @@ def row_cut_lines(facade, polygon, bay_width):
 
 
 def _rows(faces, mine, facade, polygon, bay_width):
-    """Row of each of the columns *mine* of *facade*'s face: between the cut lines of ``row_cut_lines`` on a straight
-    facade, every *bay_width* of arc length from its start on a curved one."""
+    """Return the row number of the columns `mine` of a facade.
+
+    A curved facade is cut every `bay_width` of its length, from its start.
+    """
     if facade.straight:
         return np.searchsorted(row_cut_lines(facade, polygon, bay_width), faces.u[mine] + 1e-9, side="right")
     return np.floor(faces.u[mine] / bay_width + 1e-9).astype(np.int64)
 
 
 def cut_bays(faces: Faces, facades, polygons, bay_width, voxel_size):
-    """Cut each face into bays: square modules of *bay_width*, cut along the facade in rows (see ``row_cut_lines``;
-    on a curved facade every *bay_width* of arc length) and in depth behind it at ``d = m * bay_width``.
+    """Divide each face into bays.
 
-    A row of modules at either end of a face that is narrower than
-    *bay_width* (where the face ends inside the building, at a corner square)
-    merges into its neighbour, and so does a module at the back of a row
-    (the ridge where the face ends) shallower than *bay_width*. Each
-    module is built on a floor on its own, so a wing keeps its floors
-    whatever lies behind it in the same face (a courtyard carved lower).
+    The cuts run across the facade and parallel to it, `bay_width` apart, so
+    most bays are squares. A bay that takes a remainder is larger, usually less
+    than twice as wide or deep and in rare cases more than three times. A bay is
+    smaller where the face itself is smaller.
+
+    Parameters
+    ----------
+    faces : Faces
+        Facade, position and depth of each column.
+    facades : list of Facade
+        Facades of the footprint.
+    polygons : list of Polygon
+        Parts of the footprint.
+    bay_width : float
+        Width and depth of a bay.
+    voxel_size : float
+        Side of a voxel.
 
     Returns
     -------
-    bay : ndarray (N,) int
-        Bay of each column, numbered 0..B-1.
-    bay_face : ndarray (B,) int
-        Facade index of each bay.
+    bay : ndarray of int, shape (N,)
+        Bay of each column, from 0 to B - 1.
+    bay_face : ndarray of int, shape (B,)
+        Index of the facade of each bay.
+
+    Notes
+    -----
+    `row_cut_lines` gives the cuts across a straight facade. The cuts parallel
+    to it lie at the depths `bay_width`, 2 * `bay_width` and so on. A face can
+    end inside the building, at a corner area that belongs to another facade.
+    Its first or last row can then be narrower than `bay_width`, and joins the
+    row beside it. If the last bay of a row is shallower than `bay_width`, it
+    joins the one in front.
+
+    The maximum volume of a perimeter block can also cover its courtyard, where
+    the carving lowers it. Without cuts in depth, a bay would reach from the
+    street into this lower area. The building along the street would then lose
+    its upper floors.
     """
     k = np.zeros(len(faces.u), dtype=np.int64)
     for f in np.unique(faces.face):
         mine = faces.face == f
         k[mine] = _rows(faces, mine, facades[f], polygons[facades[f].part], bay_width)
-    # Columns whose centre lies in front of the facade line (d < 0, along
-    # facades not aligned with the grid) belong to the first module.
+    # A column whose centre lies in front of the facade has a negative depth. It
+    # belongs to the first bay of its row.
     m = np.floor(np.maximum(faces.d, 0.0) / bay_width + 1e-9).astype(np.int64)
     for f in np.unique(faces.face):
         mine = np.flatnonzero(faces.face == f)
@@ -480,18 +761,28 @@ def cut_bays(faces: Faces, facades, polygons, bay_width, voxel_size):
 
 
 def _rectangle(origin, along, inward, u0, u1, d0, d1):
+    """Return a rectangle given by positions along a facade and depths.
+
+    `origin` is the point where both are 0. `along` and `inward` are unit
+    vectors.
+    """
     corners = [(u0, d0), (u1, d0), (u1, d1), (u0, d1)]
     return Polygon([origin + u * along + d * inward for u, d in corners])
 
 
 def _inward(facade):
-    return np.array([-facade.direction[1], facade.direction[0]])    # solid on the left
+    """Return the unit normal of a straight facade, into the building."""
+    return np.array([-facade.direction[1], facade.direction[0]])
 
 
 def _bisector(facade, other):
-    """The line of points as far behind straight *facade* as behind straight *other* (the ridge the nearest-facade
-    rule draws between their faces), as (unit normal, offset) of ``normal @ p == offset``; None when they are
-    parallel and face the same way."""
+    """Return the unit normal and offset of the bisector of two facades.
+
+    Each point p of the bisector is equally far behind both straight facades,
+    and n · p = offset. The two faces meet along this line, unless
+    `assign_faces` has given the corner to one of them. The result is None if
+    the facades are parallel and have the building on the same side.
+    """
     towards = _inward(facade) - _inward(other)
     norm = float(np.hypot(*towards))
     if norm <= 1e-9:
@@ -500,19 +791,44 @@ def _bisector(facade, other):
 
 
 def _neighbours(facades, k, part_facades):
-    """The facades among *part_facades* that meet facade *k* at one of its ends."""
+    """Return the facades of `part_facades` that meet facade `k` at an end."""
     f = facades[k]
     return [j for j in part_facades if j != k
             and (np.allclose(facades[j].end, f.start, atol=1e-9) or np.allclose(facades[j].start, f.end, atol=1e-9))]
 
 
 def _lines_between_faces(facades, mine, theirs, part_facades, half_depth):
-    """Lines along which the face of facade *mine* (straight) can meet the face of facade *theirs*, as (unit normal,
-    offset) of ``normal @ p == offset``, in the order they are tried: the bisector of the two facades; the lines of
-    their corner squares (``assign_faces``: for each of the two that is straight, the line *half_depth* of it behind
-    it and the lines across it at its two ends); then the bisectors of each with the facades that meet it
-    (*part_facades*, indices into *facades*, are the facades of their part).  A facade that touches neither gives no
-    line: one that happens to separate the columns would cut a wedge where the faces do not meet."""
+    """Return the lines along which the faces of two facades can meet.
+
+    Parameters
+    ----------
+    facades : list of Facade
+        Facades of the footprint.
+    mine, theirs : int
+        Indices of the two facades.
+    part_facades : list of int
+        Indices of all facades of their part.
+    half_depth : callable
+        Returns the half depth of the facade with a given index.
+
+    Returns
+    -------
+    list of tuple
+        Unit normal and offset of each line, as in `_bisector`. The best line
+        comes first.
+
+    Notes
+    -----
+    Only straight facades give lines. The order is:
+
+    1. The bisector of the two facades.
+    2. The edges of the corner areas of `assign_faces`: for each facade the line
+       at its half depth and the lines across it at its two ends.
+    3. The bisectors of each facade with the facades that meet it.
+
+    Other facades give no line. Such a line could separate the columns by chance
+    and would cut a wedge out of the bay.
+    """
     pair = [k for k in (mine, theirs) if facades[k].straight]
     lines = [_bisector(facades[mine], facades[theirs])] if len(pair) == 2 else []
     for k in pair:
@@ -525,17 +841,41 @@ def _lines_between_faces(facades, mine, theirs, part_facades, half_depth):
 
 
 def _separates(mine, theirs, normal, offset):
+    """Return whether a line lies between two groups of points.
+
+    The points `mine` must be on the side n · p <= offset, and `theirs` on the
+    other.
+    """
     return (mine @ normal - offset).max() <= 1e-9 and (theirs @ normal - offset).min() >= -1e-9
 
 
 def _separating_line(mine, theirs, candidate_lines, snap_normals=()):
-    """(unit normal, offset) of a line with the points *mine* on its side ``normal @ p <= offset`` and the points
-    *theirs* on the other, or None.
+    """Return a line between two groups of points, or None.
 
-    The first of *candidate_lines* that separates them; otherwise the line midway across the widest gap between their
-    convex hulls, turned to the nearest of *snap_normals* (the directions of the two facades, their normals and their
-    bisector) and placed midway across the gap the columns leave in that direction, when that still separates them.
-    A line at any other angle would cut a wedge into the module, so there is none: it is drawn from its columns."""
+    Parameters
+    ----------
+    mine, theirs : ndarray, shape (number of points, 2)
+        Centres of the columns of two bays.
+    candidate_lines : list of tuple
+        Unit normal and offset of the lines to try, in this order.
+    snap_normals : sequence of ndarray
+        Directions that the normal can have if no candidate separates the
+        groups.
+
+    Returns
+    -------
+    tuple or None
+        Unit normal n and offset, with n · p <= offset for all points p of
+        `mine`. None if no allowed line separates the two groups.
+
+    Notes
+    -----
+    If no candidate separates the groups, the widest straight strip between them
+    is used. The normal is the one of `snap_normals` that is closest to the
+    direction across this strip. The line lies in the middle between the two
+    groups in the direction of its normal. A line in any other direction would
+    cut a wedge out of the bay.
+    """
     for normal, offset in candidate_lines:
         for sign in (1.0, -1.0):
             if _separates(mine, theirs, sign * normal, sign * offset):
@@ -553,11 +893,11 @@ def _separating_line(mine, theirs, candidate_lines, snap_normals=()):
 
 
 def _convex_cut(polygon, lines):
-    """The part of the convex *polygon* on the side ``normal @ p <= offset`` of every line (normal, offset) in
-    *lines*, or None when nothing is left.
+    """Return the part of a convex polygon behind all given lines, or None.
 
-    Cut edge by edge (each edge keeps its start when on that side and gains the point where it crosses the line),
-    with vertices closer than a nanometre merged, so that two lines crossing at a vertex leave no spike."""
+    Each line has a unit normal n and an offset, and the points with n · p <=
+    offset are kept. The result is None if nothing is left.
+    """
     points = np.asarray(polygon.exterior.coords)[:-1]
     for normal, offset in lines:
         side = points @ normal - offset
@@ -568,6 +908,8 @@ def _convex_cut(polygon, lines):
                 kept.append(p + (q - p) * side_p / (side_p - side_q))
             if side_q <= 0.0:
                 kept.append(q)
+        # Points closer than a nanometre are merged. Otherwise two lines that
+        # cross at a corner of the polygon would leave a spike.
         kept = [p for k, p in enumerate(kept) if np.hypot(*(p - kept[k - 1])) > 1e-9] if len(kept) > 1 else kept
         if len(kept) < 3:
             return None
@@ -576,48 +918,64 @@ def _convex_cut(polygon, lines):
 
 
 def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, voxel_size):
-    """The outline of each bay on a straight facade, as a rectangle in the
-    facade's frame (local xy); None for the others.
+    """Draw the outline of each bay.
 
-    In the frame of its facade (u along the facade from the part's
-    centroid, d inward from the facade) a bay is the rectangle around its
-    columns' squares, with its sides moved onto exact lines:
+    The columns give an outline with steps at any facade that is not parallel to
+    the grid. A bay on a straight facade is therefore drawn as a rectangle along
+    the facade, with its sides on exact lines.
 
-    * a side with columns of the same face across it lies on its cut line:
-      a line of ``row_cut_lines`` along the facade, ``d = m * bay_width`` in depth;
-    * a back with only columns of the face of a parallel, opposite facade
-      across it lies on the midline between the two facades (the ridge
-      the nearest-facade rule draws there);
-    * a side with no columns across it borders the outline and moves one
-      voxel past it, and so does the front wherever the facade runs, so
-      that clipping to the footprint gives the outline itself;
-    * any other side stays at the edge of the columns' squares.
+    Parameters
+    ----------
+    xy : ndarray, shape (N, 2)
+        Centres of the columns. No square of the grid can occur twice.
+    faces : Faces
+        Facade, position and depth of each column.
+    bay, bay_face : ndarray of int, shapes (N,) and (B,)
+        Result of `cut_bays`.
+    facades : list of Facade
+        Facades of the footprint.
+    polygons : list of Polygon
+        Parts of the footprint.
+    bay_width : float
+        Width and depth of a bay.
+    voxel_size : float
+        Side of a voxel.
 
-    A rectangle that holds column centres of another bay (a slanted end
-    where a corner is not square) is first grown, on each side that is not a
-    cut line and has columns beyond it, by a module up to the next cut line,
-    then cut by a line between its columns and those of every other bay
-    inside it: one of ``_lines_between_faces`` (for two straight facades
-    first the bisector of their corner, which the nearest-facade rule
-    draws), else the line across the widest gap between the columns turned
-    to a direction of the two facades or their bisector
-    (``_separating_line``).  Where no line separates them, or the cut leaves
-    a piece narrower than a voxel or an angle under MIN_CUT_ANGLE_DEG away
-    from the footprint's corners, the rectangle is cut without being grown;
-    where that fails too, and for a bay on a curved facade, the bay has no
-    rectangle and gets the outline of its columns, straightened
-    (``_outlines_from_columns``).
+    Returns
+    -------
+    list of Polygon, MultiPolygon or None
+        Outline of each bay in local coordinates. It can reach out of the
+        footprint, and `plate_polygons` cuts it there. None or empty for a bay
+        that others cover completely.
 
-    *xy* are voxel column centres, one per grid square.  Every test looks at
-    columns within two modules of the bay, so each bay reads only the columns
-    of a window of the grid around it.
+    Notes
+    -----
+    The place of each side of the rectangle depends on what lies beyond it:
+
+    - Another bay of the same face: the cut between the two.
+    - The face of a parallel facade opposite: the middle between the two
+      facades.
+    - Nothing: one voxel beyond the edge of the columns, which is outside the
+      footprint. The front of a bay at the facade also lies outside.
+      `plate_polygons` cuts both at the footprint.
+    - Anything else: the edge of the columns.
+
+    Columns of other bays can lie inside the rectangle, for example at a corner
+    of the building that is not square. The rectangle is then extended to the
+    next cuts, by at most `bay_width`, so that it reaches the line where the two
+    faces meet. It is cut along this line (see `_separating_line`). If there is
+    no such line, or if the cut leaves a piece narrower than a voxel or a sharp
+    angle (`MIN_CUT_ANGLE_DEG`), the rectangle is cut without being extended. If
+    that fails too, the outline comes from the columns (see
+    `_outlines_from_columns`), as for all bays on curved facades.
     """
     xy = np.asarray(xy, dtype=np.float64)
     vs, w = float(voxel_size), float(bay_width)
     part = part_of_points(shapely.points(xy), polygons)
-    # Where assign_faces saw each column (columns exactly on a ridge moved off it), for the lines between faces.  Only
-    # columns whose centre lies inside the footprint count there: the others, along facades not aligned with the grid,
-    # were assigned from a point of the outline and lie where clipping to the footprint removes their squares anyway.
+    # Positions of the columns as `assign_faces` used them. Only columns with
+    # their centre inside the footprint help to place the lines between faces.
+    # The others were assigned by the nearest point of the outline and not by
+    # their own position.
     seen_at = xy + _TIE_SHIFT
     in_footprint = shapely.contains_xy(shapely.union_all(polygons), seen_at[:, 0], seen_at[:, 1])
     facades_of_part = {}
@@ -633,6 +991,9 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
     shapes = [None] * len(bay_face)
     columns_of_bay = np.split(np.argsort(bay, kind="stable"),
                               np.cumsum(np.bincount(bay, minlength=len(bay_face)))[:-1])
+    # Table of the column in each square of the grid, or -1. With it each bay
+    # reads only the columns near it. Reading all columns for each bay took 78 s
+    # and not 4 s for a footprint of 400 x 400 m with voxels of 0.5 m.
     grid_cell = np.rint(xy / vs - 0.5).astype(np.int64)
     first_cell = grid_cell.min(axis=0)
     grid_cell -= first_cell
@@ -640,22 +1001,31 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
     column_at_cell[grid_cell[:, 0], grid_cell[:, 1]] = np.arange(len(xy))
 
     def columns_near(corners_xy):
-        """Columns whose centre lies within a voxel of the bounding box of *corners_xy*."""
+        """Return the columns in and just around the bounding box of points."""
         lo = np.maximum(np.floor(corners_xy.min(axis=0) / vs).astype(np.int64) - first_cell - 1, 0)
         hi = np.floor(corners_xy.max(axis=0) / vs).astype(np.int64) - first_cell + 2
         window = column_at_cell[lo[0]:max(hi[0], 0), lo[1]:max(hi[1], 0)].ravel()
         return window[window >= 0]
 
     def snap_normals_of(f_index, other):
-        """The directions a line between the faces of two facades may take: along or across either, or their bisector."""
+        """Return the normals that a line between two faces can have.
+
+        They are the directions and normals of the two facades and the normal of
+        their bisector. Curved facades give none.
+        """
         straight = [facades[k] for k in (f_index, other) if facades[k].straight]
         normals = [direction for f in straight for direction in (f.direction, _inward(f))]
         bisector = _bisector(facades[f_index], facades[other]) if len(straight) == 2 else None
         return normals + ([bisector[0]] if bisector is not None else [])
 
     def well_shaped(shape, lines, part_index):
-        """Whether *shape*, cut by *lines*, has within its part neither a piece narrower than a voxel nor, on a cut line
-        and away from the part's own vertices, an angle sharper than MIN_CUT_ANGLE_DEG: a wedge or a sliver the cut made."""
+        """Return whether a cut leaves no sliver and no sharp wedge.
+
+        The result is False if a piece of `shape` inside the footprint is
+        narrower than a voxel everywhere. It is also False if a corner on one of
+        the `lines` is sharper than `MIN_CUT_ANGLE_DEG`, unless it is a corner
+        of the footprint.
+        """
         polygon = polygons[part_index]
         corners = shapely.MultiPoint(np.vstack([np.asarray(ring.coords) for ring in [polygon.exterior, *polygon.interiors]]))
         for piece in shapely.get_parts(shape.intersection(polygon)):
@@ -675,8 +1045,12 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
         return True
 
     def cut_between_bays(pieces, b, f_index):
-        """The union of the convex *pieces* cut by a line between bay *b*'s columns and those of each other bay with
-        a column centre inside it; None when no line separates the two or the cut is not ``well_shaped``."""
+        """Return a bay's rectangles, cut off where the next bays begin.
+
+        `pieces` are convex polygons that are joined after the cut. The result
+        is None if no line separates the columns of bay `b` from those of
+        another bay, or if the cut is not `well_shaped`.
+        """
         shape = shapely.union_all(pieces)
         x0, y0, x1, y1 = shape.bounds
         near = columns_near(np.array([[x0, y0], [x1, y1]]))
@@ -702,17 +1076,23 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
             continue
         origin = np.array(polygons[facade.part].centroid.coords[0])
         along = facade.direction
-        inward = np.array([-along[1], along[0]])             # solid on the left
-        reach = 0.5 * vs * (abs(along[0]) + abs(along[1]))  # half a column square along u and d
-        gap = 2.0 * reach + 1e-9                              # a neighbouring column is this close
-        on_facade = origin + ((facade.start - origin) @ inward) * inward   # u = 0, d = 0
+        inward = np.array([-along[1], along[0]])
+        # A column's square reaches this far from its centre along u and along
+        # d. Columns that touch are at most `gap` apart in each of the two.
+        reach = 0.5 * vs * (abs(along[0]) + abs(along[1]))
+        gap = 2.0 * reach + 1e-9
+        # The point of the facade's line with u = 0 and d = 0.
+        on_facade = origin + ((facade.start - origin) @ inward) * inward
         u_all = (xy - on_facade) @ along
         d_all = (xy - on_facade) @ inward
         u_start, u_end = (facade.start - on_facade) @ along, (facade.end - on_facade) @ along
         cuts = row_cut_lines(facade, polygons[facade.part], w)
 
         def side(edge, outward, beyond):
-            """Edge of the columns' squares, or one voxel further when nothing lies beyond."""
+            """Return the edge of the columns on one side of the bay.
+
+            If nothing lies beyond, it is moved out by one voxel.
+            """
             return edge + outward * (reach if beyond.any() else reach + vs)
 
         for b in np.flatnonzero(bay_face == f_index):
@@ -720,8 +1100,10 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
             u, d = u_all[mine], d_all[mine]
             u_lo, u_hi, d_lo, d_hi = u.min(), u.max(), d.min(), d.max()
             k_lo, k_hi = np.searchsorted(cuts, [u_lo + 1e-9, u_hi + 1e-9], side="right")
-            # Every column the tests below look at lies in this rectangle of the facade's frame: the rows on either
-            # side (an end row is at most two modules wide).
+            # All columns that the tests below need lie between these limits.
+            # They cover the rows on both sides. If such a row is the first or
+            # last one, two bay widths are enough, because it is less than one
+            # and a half wide.
             row_before = cuts[k_lo - 2] if k_lo >= 2 else u_lo - 2 * w
             row_after = cuts[k_hi + 1] if k_hi + 1 < len(cuts) else u_hi + 2 * w
             u_min, u_max = min(row_before, u_lo - gap) - vs, max(row_after, u_hi + gap) + vs
@@ -731,33 +1113,42 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
             near = near[bay[near] != b]
             others = near[part[near] == facade.part]
             u_o, d_o = u_all[others], d_all[others]
+            # True if columns of another bay lie inside the rectangle.
             slanted_end = ((u_o > u_lo + 1e-9) & (u_o < u_hi - 1e-9)
                            & (d_o > d_lo + 1e-9) & (d_o < d_hi - 1e-9)).any()
             in_u = (u_o >= u_lo - 1e-9) & (u_o <= u_hi + 1e-9)
             in_d = (d_o >= d_lo - 1e-9) & (d_o <= d_hi + 1e-9)
             others_on_face = faces.face[others] == f_index
             face_near = near[faces.face[near] == f_index]
+            # Row of each nearby column of the same face, and whether the column
+            # lies at the same depth as this bay.
             k_face, d_face = np.searchsorted(cuts, u_all[face_near] + 1e-9, side="right"), d_all[face_near]
-            at_depth = (d_face >= d_lo - 1e-9) & (d_face <= d_hi + 1e-9)    # the face's columns beside this module
+            at_depth = (d_face >= d_lo - 1e-9) & (d_face <= d_hi + 1e-9)
             u0_on_cut, u1_on_cut = ((k_face == k_lo - 1) & at_depth).any(), ((k_face == k_hi + 1) & at_depth).any()
             before, after = in_d & (u_o < u_lo) & (u_o >= u_lo - gap), in_d & (u_o > u_hi) & (u_o <= u_hi + gap)
             u0 = cuts[k_lo - 1] if u0_on_cut else side(u_lo, -1.0, before)
             u1 = cuts[k_hi] if u1_on_cut else side(u_hi, 1.0, after)
             in_front = in_u & (d_o < d_lo) & (d_o >= d_lo - gap)
             behind = in_u & (d_o > d_hi) & (d_o <= d_hi + gap)
-            module_in_front = (in_front & others_on_face).any()        # cut in depth: modules of the same row
+            module_in_front = (in_front & others_on_face).any()
             module_behind = (behind & others_on_face).any()
             m_lo = np.floor(max(d_lo, 0.0) / w + 1e-9)
             d0 = m_lo * w if module_in_front else side(d_lo, -1.0, in_front)
             d1 = (m_lo + 1) * w if module_behind else side(d_hi, 1.0, behind)
             across = np.unique(faces.face[others[behind]])
+            # True if only the face of a parallel facade opposite lies behind.
             on_ridge = (not module_behind and len(across) == 1 and facades[across[0]].straight
-                        and facades[across[0]].direction @ along < -1.0 + 1e-9)   # parallel, opposite
+                        and facades[across[0]].direction @ along < -1.0 + 1e-9)
             if on_ridge:
                 d1 = 0.5 * ((facades[across[0]].start - on_facade) @ inward)
 
             def module(u0, u1, d0, d1):
-                """The rectangle, and where the facade runs one reaching a voxel in front of it."""
+                """Return the bay's rectangle and one that reaches the facade.
+
+                The second reaches one voxel in front of the facade, over the
+                length where the bay and the facade overlap. It is left out if
+                another bay of the row lies in front.
+                """
                 pieces = [_rectangle(on_facade, along, inward, u0, u1, d0, d1)]
                 a, z = max(u0, u_start), min(u1, u_end)
                 if z > a and d0 > -vs and not module_in_front:
@@ -767,8 +1158,10 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
             rectangles = module(u0, u1, d0, d1)
             shapes[b] = shapely.union_all(rectangles)
             if slanted_end:
-                # Each side that is not a cut line and has columns beyond it moves out by a module, up to the next
-                # cut line, so that the line between the faces, not the edge of the columns, ends the module.
+                # Move each side with other columns beyond it out to the next
+                # cut, by at most the bay width, unless it lies on a cut
+                # already. The line between the two faces then ends the bay, and
+                # not the edge of its columns.
                 m_hi = np.floor(max(d_hi, 0.0) / w + 1e-9)
                 if not u0_on_cut and before.any():
                     u0 = max(u0 - w, cuts[k_lo - 1] if k_lo > 0 else -np.inf)
@@ -778,21 +1171,42 @@ def bay_polygons(xy, faces: Faces, bay, bay_face, facades, polygons, bay_width, 
                     d0 = max(d0 - w, m_lo * w)
                 if not module_behind and not on_ridge and behind.any():
                     d1 = min(d1 + w, (m_hi + 1) * w)
-                # A cut that leaves a wedge or a sliver falls back to the cut of the rectangle not grown, then to None.
                 grown = cut_between_bays(module(u0, u1, d0, d1), b, f_index)
                 shapes[b] = grown if grown is not None else cut_between_bays(rectangles, b, f_index)
     return _outlines_from_columns(_without_overlaps(shapes), xy, bay, vs, JOINT_TOLERANCE_SHARE * w)
 
 
 def _outlines_from_columns(shapes, xy, bay, voxel_size, tolerance):
-    """*shapes* with an outline for each bay that has none (a slanted end no line separates, a curved facade), from its
-    columns' squares: the edges two such bays share are simplified by *tolerance* (m), so a staircase of one-voxel steps
-    between them becomes one or two straight lines; then the outline is grown by one and a half voxels up to the shapes of
-    the bays that have one and to the other such bays, so the rest of its sides are its neighbours' exact sides, or lie
-    past the footprint, which ``plate_polygons`` clips to. A bay keeps the ground of its own columns to within the
-    tolerance. A bay left with nothing stays None.
+    """Return `shapes` with an outline from the columns for each missing one.
 
-    Drawn from its squares alone, such a bay shows the staircase wherever the bay beside it is not built."""
+    Parameters
+    ----------
+    shapes : list
+        Outline of each bay, or None.
+    xy : ndarray, shape (N, 2)
+        Centres of the columns.
+    bay : ndarray of int, shape (N,)
+        Bay of each column.
+    voxel_size : float
+        Side of a voxel.
+    tolerance : float
+        A vertex is removed if the triangle that it forms with its two
+        neighbours has an area below about the square of this length, in metres.
+
+    Returns
+    -------
+    list
+        Outline of each bay. None if the others leave nothing of a bay.
+
+    Notes
+    -----
+    The squares of the columns give an outline with steps of one voxel. Such
+    steps would show wherever the next bay is not built. The edges between two
+    of these bays are therefore simplified to a few straight lines. All other
+    edges are first moved out by one and a half voxels. The parts that then lie
+    in another bay are removed, so the edge there is that of the other bay.
+    Edges to the outside are cut later at the footprint.
+    """
     missing = np.array([b for b, shape in enumerate(shapes) if shape is None], dtype=np.int64)
     if not len(missing):
         return shapes
@@ -800,7 +1214,8 @@ def _outlines_from_columns(shapes, xy, bay, voxel_size, tolerance):
     half = 0.5 * vs
     squares = shapely.box(xy[:, 0] - half, xy[:, 1] - half, xy[:, 0] + half, xy[:, 1] + half)
     of_columns = np.array([shapely.coverage_union_all(squares[bay == b]) for b in missing], dtype=object)
-    # Only the edges between two of these bays: the others are replaced below by the neighbours' sides
+    # Simplify only the edges between two of these bays. The other edges are
+    # replaced below.
     straightened = shapely.coverage_simplify(of_columns, tolerance, simplify_boundary=False)
     with_shape = np.array([shape for shape in shapes if shape is not None], dtype=object)
     shaped_near = shapely.STRtree(with_shape) if len(with_shape) else None
@@ -813,7 +1228,9 @@ def _outlines_from_columns(shapes, xy, bay, voxel_size, tolerance):
             others += list(with_shape[shaped_near.query(grown, predicate="intersects")])
         if others:
             grown = grown.difference(shapely.union_all(others))
-        # Growing can reach across a neighbour's corner and leave a piece cut off from the bay: only what holds its columns
+        # The larger outline can reach around a corner of another bay, which
+        # leaves a separate piece there. Keep only the pieces that hold columns
+        # of the bay.
         core = straightened[k].buffer(-0.25 * vs)
         parts = [part for part in shapely.get_parts(grown) if isinstance(part, Polygon) and part.intersects(core)]
         shapes[b] = shapely.union_all(parts) if parts else None
@@ -821,12 +1238,12 @@ def _outlines_from_columns(shapes, xy, bay, voxel_size, tolerance):
 
 
 def _without_overlaps(shapes):
-    """*shapes* with each one's overlap with a shape of lower index removed.
+    """Return `shapes` without the areas where two of them overlap.
 
-    At a slanted end the rectangles of two modules can overlap where neither
-    holds the other's column centres; the overlap goes to the module of lower
-    index, so plates made of different modules neither overlap nor both leave
-    it out."""
+    The rectangles of two bays can overlap at a corner that is not square. The
+    bay with the lower index keeps the area. Plates of different bays then
+    neither overlap nor leave a gap there.
+    """
     indices = np.array([b for b, shape in enumerate(shapes) if shape is not None], dtype=np.int64)
     if not len(indices):
         return shapes
@@ -834,20 +1251,41 @@ def _without_overlaps(shapes):
     this, other = shapely.STRtree(geoms).query(geoms, predicate="intersects")
     lower = other < this
     this, other = this[lower], other[lower]
-    interiors_meet = shapely.relate_pattern(geoms[this], geoms[other], "2********")    # not only touching
+    # Leave out pairs that only touch.
+    interiors_meet = shapely.relate_pattern(geoms[this], geoms[other], "2********")
     this, other = this[interiors_meet], other[interiors_meet]
     overlap = shapely.area(shapely.intersection(geoms[this], geoms[other])) > 1e-9
     shapes = list(shapes)
-    for n in np.unique(this[overlap]):           # increasing, so each lower shape is already final
+    # In increasing order, so that all shapes with a lower index are final.
+    for n in np.unique(this[overlap]):
         b = indices[n]
         shapes[b] = shapes[b].difference(shapely.union_all([shapes[indices[m]] for m in other[overlap & (this == n)]]))
     return shapes
 
 
-# ----------------------------------------------------------------- floors
 def floor_levels(z0, z_top, ground_floor_height, floor_height):
-    """(bottom, top) of each floor from *z0*: the ground floor, then equal
-    floors, while the floor's top is at or below *z_top*."""
+    """Return the bottom and top of each floor.
+
+    Parameters
+    ----------
+    z0 : float
+        Bottom of the ground floor.
+    z_top : float
+        Height that no floor can exceed.
+    ground_floor_height, floor_height : float
+        Height of the ground floor and of each floor above it.
+
+    Returns
+    -------
+    list of tuple
+        Bottom and top of each floor, from the lowest. Empty if the ground floor
+        does not fit.
+
+    Examples
+    --------
+    >>> floor_levels(0.0, 12.0, ground_floor_height=5.0, floor_height=3.0)
+    [(0.0, 5.0), (5.0, 8.0), (8.0, 11.0)]
+    """
     levels = []
     zb, zt = float(z0), float(z0) + ground_floor_height
     while zt <= z_top + 1e-6:
@@ -857,49 +1295,111 @@ def floor_levels(z0, z_top, ground_floor_height, floor_height):
 
 
 def layers_centred_within(z_grid0, voxel_size, nz, lowest_z, highest_z):
-    """(nz,) bool: the voxel layers whose centre lies between *lowest_z* and
-    *highest_z*, the maximum volume's lowest and highest points.
+    """Return which voxel layers are centred within the maximum volume's height.
 
-    A layer whose centre lies below the lowest point (above the highest) lies
-    mostly outside the maximum volume.  Its voxels are filled only where rays
-    hit the base (the roof), so columns along facades that are not aligned
-    with the grid lack them; ``build_floors`` does not count such a layer.
+    Parameters
+    ----------
+    z_grid0 : float
+        Bottom of the voxel grid.
+    voxel_size : float
+        Side of a voxel.
+    nz : int
+        Number of layers.
+    lowest_z, highest_z : float
+        Lowest and highest point of the maximum volume.
+
+    Returns
+    -------
+    ndarray of bool, shape (nz,)
+        True for each layer with its centre between the two heights.
+
+    Notes
+    -----
+    A layer with its centre below the base or above the roof lies mostly outside
+    the maximum volume. A voxel of this layer is filled only if the vertical
+    line through its centre meets the base or the roof. A column with its centre
+    just outside a facade therefore has no filled voxel there. If the layer
+    counted, this gap would add to the share of the bay outside the envelope.
+    Without `column_share`, the bay would even fail the first condition of
+    `build_floors`.
     """
     centres = z_grid0 + (np.arange(nz) + 0.5) * voxel_size
     return (centres >= lowest_z - 1e-9) & (centres <= highest_z + 1e-9)
 
 
 def layer_overlaps(z_grid0, voxel_size, nz, zb, zt):
-    """Length of [zb, zt) inside each of the *nz* voxel layers (layer k spans
-    [z_grid0 + k*vs, z_grid0 + (k+1)*vs])."""
+    """Return how much of each voxel layer lies between two heights.
+
+    Parameters
+    ----------
+    z_grid0 : float
+        Bottom of the voxel grid.
+    voxel_size : float
+        Side of a voxel.
+    nz : int
+        Number of layers.
+    zb, zt : float
+        Lower and upper height.
+
+    Returns
+    -------
+    ndarray, shape (nz,)
+        Height of the overlap in metres, from 0 to `voxel_size`.
+    """
     bottoms = z_grid0 + np.arange(nz) * voxel_size
     return np.clip(np.minimum(zt, bottoms + voxel_size) - np.maximum(zb, bottoms), 0.0, voxel_size)
 
 
 @dataclass(frozen=True)
 class Floor:
+    """One floor: which bays are built on it, and its plates.
+
+    Attributes
+    ----------
+    zb, zt : float
+        Heights of its bottom and top.
+    kept_bays : ndarray of bool, shape (B,)
+        Bays that are built.
+    outside_share : ndarray, shape (B,)
+        Share of the volume of each bay on this floor that lies outside the
+        envelope, from 0 to 1. It is also given for bays that are not built.
+    plate : ndarray of int, shape (N,)
+        Number of the plate of each column, or -1 if the column is not built.
+    on_ground : ndarray of bool, shape (B,), or None
+        Bays that reach the terrain on this floor. Without a terrain it is False
+        for all bays, also on the lowest floor. None means the same.
+    """
     zb: float
     zt: float
-    kept_bays: np.ndarray      # (B,) bool
-    outside_share: np.ndarray  # (B,) share of each bay's volume outside the envelope
-    plate: np.ndarray          # (N,) plate index of each column, -1 = not built
-    on_ground: np.ndarray | None = None   # (B,) bool: the bays the ground supports on this floor (None: no terrain)
+    kept_bays: np.ndarray
+    outside_share: np.ndarray
+    plate: np.ndarray
+    on_ground: np.ndarray | None = None
 
 
 def _disc(side):
-    """(side, side) bool: the cells whose centre lies within a disc of diameter *side* cells."""
+    """Return a disc with a diameter of `side` columns, as a mask.
+
+    Up to a `side` of 3, the mask is a full square.
+    """
     offset = np.arange(side) - 0.5 * (side - 1)
     return offset[:, None] ** 2 + offset[None, :] ** 2 <= (0.5 * side) ** 2
 
 
 def _drop_narrow_bays(keep, bay, cells_ij, grid_shape, side, column_share, bay_columns):
-    """Drop bays that keep less than half of their columns (counted by *column_share*,
-    *bay_columns* in all) after a morphological opening with a disc *side* columns
-    across (parts narrower than the minimum).
+    """Return `keep` without the bays in parts of the floor that are too narrow.
 
-    A disc fits a strip of the minimum width at any angle to the grid, as
-    the inward offset in ``plate_polygons`` does; a square fits only one
-    ``side * (cos t + sin t)`` wide at angle t."""
+    A part is wide enough where a disc of `side` columns fits into it (a
+    morphological opening). A bay stays if such discs cover at least half of its
+    columns. Each column counts by its `column_share`.
+
+    A disc depends less on the angle to the grid than a square. At an angle t, a
+    strip must be side * (cos t + sin t) columns wide to hold the square, but
+    only `side` wide to hold the disc. Up to a `side` of 3, however, `_disc` is
+    a square. This is so with bays of 3 m and voxels of 1 m. A strip one bay
+    wide can then lose bays if it is not parallel to the grid, most of all near
+    45 degrees.
+    """
     from scipy.ndimage import binary_opening
     built = keep[bay]
     grid = np.zeros(grid_shape, dtype=bool)
@@ -911,6 +1411,11 @@ def _drop_narrow_bays(keep, bay, cells_ij, grid_shape, side, column_share, bay_c
 
 
 def _label_plates(built, cells_ij, grid_shape):
+    """Return the number of the plate of each column, or -1 if it is not built.
+
+    A plate is a group of built columns that are connected by their edges.
+    Columns that touch only at a corner are not connected.
+    """
     from scipy.ndimage import label
     grid = np.zeros(grid_shape, dtype=bool)
     grid[cells_ij[built, 0], cells_ij[built, 1]] = True
@@ -921,11 +1426,25 @@ def _label_plates(built, cells_ij, grid_shape):
 
 
 def column_shares_inside(cells_ij, voxel_size, footprint):
-    """(N,) share of each column's square inside *footprint* (local xy).
+    """Return the share of each column's square that lies inside the footprint.
 
-    Along a facade not aligned with the grid the voxelizer fills every column
-    the facade passes through, so these columns lie partly, some mostly,
-    outside the footprint."""
+    It is below 1 where a facade passes through the square. The voxels of the
+    maximum volume also fill most of these columns.
+
+    Parameters
+    ----------
+    cells_ij : ndarray of int, shape (N, 2)
+        Indices of the columns in the grid.
+    voxel_size : float
+        Side of a voxel.
+    footprint : Polygon or MultiPolygon
+        The footprint in local coordinates.
+
+    Returns
+    -------
+    ndarray, shape (N,)
+        Shares from 0 to 1.
+    """
     i, j = cells_ij[:, 0], cells_ij[:, 1]
     vs = float(voxel_size)
     squares = shapely.box(i * vs, j * vs, (i + 1) * vs, (j + 1) * vs)
@@ -937,47 +1456,91 @@ def column_shares_inside(cells_ij, voxel_size, footprint):
 
 
 def bay_column_counts(bay, n_bays, column_share=None):
-    """(B,) number of columns of each bay, each counted by its share inside the footprint (None: 1 each)."""
+    """Return the number of columns of each bay, each counted by its share.
+
+    Parameters
+    ----------
+    bay : ndarray of int, shape (N,)
+        Bay of each column.
+    n_bays : int
+        Number of bays.
+    column_share : ndarray, shape (N,), optional
+        Share by which each column counts. By default each counts as 1.
+
+    Returns
+    -------
+    ndarray, shape (B,)
+        Sum of the shares in each bay.
+    """
     return np.bincount(bay, weights=column_share, minlength=n_bays).astype(np.float64)
 
 
 def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
                  tolerance, stacking, min_dimension, counted_layers=None, column_share=None, ground=None):
-    """Decide, floor by floor, which bays are built.
+    """Decide which bays are built on each floor.
 
-    A bay is built on a floor when every one of its columns is filled by
-    the maximum volume (*occupancy*) over the floor's full height, the share
-    of its volume outside the carved envelope (*kept*) is at most
-    *tolerance*, and, with ``stacking == "supported"``, it is built on the
-    floor below.  Bays left in parts narrower than *min_dimension* are then
-    dropped.  The connected built columns of a floor are its plates.
+    The floors are decided from the lowest to the highest. Each bay is built
+    completely or not at all.
 
-    Only the voxel layers in *counted_layers* ((nz,) bool, from
-    ``layers_centred_within``; None: every layer) count: a floor's height
-    and its share outside the envelope are measured over them, so a layer
-    mostly outside the maximum volume, filled only where rays hit its base or
-    roof, does not fail the columns that lack it.
+    Parameters
+    ----------
+    cells_ij : ndarray of int, shape (N, 2)
+        Indices of the columns in the grid.
+    bay : ndarray of int, shape (N,)
+        Bay of each column.
+    occupancy : ndarray of bool, shape (nx, ny, nz)
+        Voxels of the maximum volume.
+    kept : ndarray of bool, shape (nx, ny, nz)
+        Voxels of the envelope.
+    z_grid0 : float
+        Bottom of the voxel grid.
+    voxel_size : float
+        Side of a voxel.
+    levels : list of tuple
+        Bottom and top of each floor, from `floor_levels`.
+    tolerance : float
+        Largest share of a bay's volume that can lie outside the envelope.
+    stacking : str
+        "supported" if a bay needs a built bay or the ground below it, or
+        "free".
+    min_dimension : float
+        Smallest width of a part of a floor.
+    counted_layers : ndarray of bool, shape (nz,), optional
+        Layers to count, from `layers_centred_within`. By default all.
+    column_share : ndarray, shape (N,), optional
+        Share of each column inside the footprint, from `column_shares_inside`.
+        By default 1.
+    ground : ndarray of bool, shape (nx, ny, nz), optional
+        Voxels below the terrain.
 
-    Each column counts by *column_share* ((N,), from ``column_shares_inside``;
-    None: 1 for every column), its share inside the footprint, in a bay's share
-    outside the envelope and in the test for narrow parts: a column along a
-    facade not aligned with the grid counts only for the part of its volume
-    inside the building, so a module's share does not depend on the angle of
-    the footprint to the grid.  A column less than half inside the footprint
-    need not be filled for its bay to stay in the maximum volume: along a
-    wall the voxels can reach up to a voxel past the footprint (the envelope
-    of an earlier carving, voxelized again on another grid, does), and one
-    such column, empty above the lowest floors, would otherwise fail the
-    whole module.
+    Returns
+    -------
+    list of Floor
+        One for each of `levels`. A floor can have no built bays.
 
-    *ground* ((nx, ny, nz) bool, the cells below the terrain; None: no
-    terrain) lets a floor reach into sloped ground (decided 2026-10-28: a
-    building on a slope has partly buried floors): a cell below the ground counts as
-    filled and as inside the envelope, so a module is built when its part
-    above the ground stays in the maximum volume; a module wholly below the
-    ground over the floor's height is not built; and a module whose columns
-    reach the ground within the floor or just under it stands on the ground,
-    which supports it as a built bay below does.
+    Notes
+    -----
+    A bay is built on a floor if all these conditions hold:
+
+    1. Its columns are filled by the maximum volume over the whole height of the
+       floor. Columns less than half inside the footprint do not need to be
+       filled. Voxels can lie up to one voxel outside a facade, and one such
+       column would otherwise fail the whole bay.
+    2. Its share outside the envelope is at most `tolerance`. The sums go over
+       its columns:
+
+           share = sum of (column_share * height outside) / sum of (column_share
+           * height)
+
+    3. It has support, if `stacking` is "supported". The lowest floor is not
+       tested for this.
+    4. It is not in a part narrower than `min_dimension`.
+
+    Layers outside `counted_layers` are left out of all heights. With a terrain,
+    a floor can lie partly below the ground. Voxels of the ground then count as
+    filled and as part of the envelope. A bay completely below the ground is not
+    built. A bay with a column that reaches the ground stands on it and needs no
+    other support.
     """
     n_bays = int(bay.max()) + 1 if bay.size else 0
     column_share = np.ones(len(bay)) if column_share is None else np.asarray(column_share, dtype=np.float64)
@@ -996,6 +1559,7 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
     floors, below = [], None
     for zb, zt in levels:
         overlap = layer_overlaps(z_grid0, voxel_size, n_layers, zb, zt)
+        # Height of the floor without the layers that do not count.
         height = zt - zb - overlap[not_counted].sum()
         overlap[not_counted] = 0.0
         column_full = occ_cols @ overlap >= height - 1e-6
@@ -1008,6 +1572,7 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
             in_floor = ground_cols @ overlap
             buried = in_floor >= height - 1e-6
             keep &= np.bincount(bay, weights=(~buried).astype(np.float64), minlength=n_bays) > 0
+            # The layer below the one that holds the bottom of the floor.
             layer_under = int(np.floor((zb - z_grid0) / voxel_size + 1e-6)) - 1
             under = ground_cols[:, layer_under] > 0 if 0 <= layer_under < n_layers else np.zeros(len(bay), dtype=bool)
             on_ground = np.bincount(bay, weights=((in_floor > 1e-6) | under).astype(np.float64), minlength=n_bays) > 0
@@ -1020,16 +1585,13 @@ def build_floors(cells_ij, bay, occupancy, kept, z_grid0, voxel_size, levels,
     return floors
 
 
-
-# ----------------------------------------------------------------- trimming to FAR and coverage
-# The Develop workspace trims the full fill: whole stacks go while the footprint exceeds its
-# target, then the top built modules of the tallest stacks while the floor area exceeds the FAR target. A stack is a bay over
-# its floors; kept is (F, B) bool. The lowest stacks go first, so the floor area stays where the envelope is tall; the top module goes
-# first, so what is left still stands on built modules. Ties go by the keep side: "frontage" removes the bays deepest behind their facade first,
-# "interior" those nearest it; then the lower bay index.
-
 def _removal_order(depth, keep_side):
-    """(B,) rank of each bay among equals for removal: 0 goes first."""
+    """Return the rank for removal among stacks of the same height.
+
+    Rank 0 is removed first. With `keep_side` "frontage" it is the stack deepest
+    behind its facade, and with "interior" the one closest to it. If the depths
+    are equal too, it is the one with the lower index.
+    """
     key = -np.asarray(depth, dtype=np.float64) if keep_side == "frontage" else np.asarray(depth, dtype=np.float64)
     order = np.lexsort((np.arange(len(key)), key))
     rank = np.empty(len(key), dtype=np.int64)
@@ -1038,9 +1600,44 @@ def _removal_order(depth, keep_side):
 
 
 def footprint_for_allocation(kept, bay_area, bay_depth, floor_area_target, coverage_cap, allocation, keep_side):
-    """The footprint (m2) the allocation asks for: from the vertical footprint (allocation 0: the tallest stacks, taken tallest
-    first, until their floor area reaches *floor_area_target*) to the spread footprint (allocation 1: *coverage_cap*, or the
-    full fill's footprint without one), linearly, never above the coverage cap."""
+    """Return the footprint area that the setting `allocation` asks for.
+
+    The same floor area can stand on a small footprint with many floors or on a
+    large one with few. `allocation` chooses between the two extremes.
+
+    Parameters
+    ----------
+    kept : ndarray of bool, shape (F, B)
+        Bays that are built on each floor before anything is removed.
+    bay_area : array_like, shape (B,)
+        Area of each bay in m².
+    bay_depth : array_like, shape (B,)
+        Depth of each bay behind its facade.
+    floor_area_target : float or None
+        Floor area to reach, in m². If it is None, the largest footprint is
+        returned.
+    coverage_cap : float or None
+        Largest footprint that is allowed, in m². None for no limit.
+    allocation : float
+        From 0 for the smallest footprint to 1 for the largest.
+    keep_side : str
+        "frontage" or "interior" (see `trim_bays`).
+
+    Returns
+    -------
+    float
+        Footprint in m².
+
+    Notes
+    -----
+    The smallest footprint is that of the tallest stacks that together reach
+    `floor_area_target`. The largest is `coverage_cap`, but at most the
+    footprint of `kept`. Between them:
+
+        footprint = smallest + allocation * (largest - smallest)
+
+    The result is never above `coverage_cap`.
+    """
     heights = np.asarray(kept).sum(axis=0)
     area = np.asarray(bay_area, dtype=np.float64)
     built = heights > 0
@@ -1048,7 +1645,9 @@ def footprint_for_allocation(kept, bay_area, bay_depth, floor_area_target, cover
     spread = full if coverage_cap is None else min(float(coverage_cap), full)
     if floor_area_target is None:
         return spread
-    keep_rank = -_removal_order(bay_depth, keep_side)          # the bay removed last among equals is kept first
+    # Among stacks of the same height, the one that would be removed last is
+    # taken first.
+    keep_rank = -_removal_order(bay_depth, keep_side)
     vertical, held = 0.0, 0.0
     for b in np.lexsort((keep_rank, -heights)):
         if not built[b] or held >= floor_area_target - 1e-9:
@@ -1061,15 +1660,62 @@ def footprint_for_allocation(kept, bay_area, bay_depth, floor_area_target, cover
 
 
 def trim_bays(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side):
-    """*kept* ((F, B) bool) trimmed: whole stacks, the lowest first, while the footprint exceeds *footprint_target*; then the
-    top built module of the tallest stack while the floor area exceeds *floor_area_target*, ending at or under it. None for a
-    target: no trimming for it. Never adds a module."""
+    """Remove bays until the footprint and floor area are within their targets.
+
+    Parameters
+    ----------
+    kept : array_like of bool, shape (F, B)
+        Bays that are built on each floor.
+    bay_area : array_like, shape (B,)
+        Area of each bay in m².
+    bay_depth : array_like, shape (B,)
+        Depth of each bay behind its facade.
+    floor_area_target : float or None
+        Largest floor area in m². None for no limit.
+    footprint_target : float or None
+        Largest footprint in m². None for no limit.
+    keep_side : str
+        Decides between stacks of the same height. "frontage" keeps those close
+        to their facade, and "interior" those far behind it.
+
+    Returns
+    -------
+    ndarray of bool, shape (F, B)
+        Bays that are left. `kept` itself is not changed.
+
+    Notes
+    -----
+    First whole stacks are removed, the lowest ones first, until the footprint
+    is small enough. For the same footprint, a low stack holds less floor area
+    than a tall one, so this loses the least. Then the top bay of the tallest
+    stack is removed, again and again, until the floor area is small enough.
+    Every bay that is left still has the same bays below it.
+
+    Examples
+    --------
+    Two stacks of bays of 9 m² each have 3 floors and 1 floor. At most 27 m² of
+    floor area are allowed:
+
+    >>> kept = [[True, True], [True, False], [True, False]]
+    >>> left = trim_bays(kept, [9, 9], [0, 0], 27, None, "frontage")
+    >>> left.astype(int).tolist()
+    [[1, 1], [1, 0], [0, 0]]
+    """
     return trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side)[0]
 
 
 def trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_target, keep_side):
-    """``trim_bays``, and the (floor, bay) modules it removed in the order it removed them (a whole stack from its top down):
-    putting them back in the reverse order undoes the trimming step by step."""
+    """Remove bays as `trim_bays` does, and return their order too.
+
+    Returns
+    -------
+    kept : ndarray of bool, shape (F, B)
+        Bays that are left.
+    order : list of tuple
+        Floor and bay of each removed bay, in the order of removal. A whole
+        stack is listed from its top down. In the reverse order the bays can be
+        put back one by one.
+    """
     kept = np.array(kept, dtype=bool, copy=True)
     area = np.asarray(bay_area, dtype=np.float64)
     rank = _removal_order(bay_depth, keep_side)
@@ -1094,16 +1740,49 @@ def trim_with_order(kept, bay_area, bay_depth, floor_area_target, footprint_targ
 
 
 def grow_bays(kept, available, bay_area, bay_depth, floor_area_target, footprint_cap, keep_side):
-    """*kept* ((F, B) bool) grown with modules of *available* ((F, B) bool) until its floor area reaches *floor_area_target* (None:
-    as far as *available* allows). The module on top of the lowest stack goes first (a stack grows straight up, on the floor above
-    its top, while that floor is available); once no stack can grow, a new stack starts on its lowest available floor while the
-    footprint stays within *footprint_cap* (None: no cap), the tallest available column first. Ties go to the bay trimming would
-    remove last. Stops before a module that would pass the target by more than half its area. Never removes a module."""
+    """Add bays until the floor area reaches its target.
+
+    Parameters
+    ----------
+    kept : array_like of bool, shape (F, B)
+        Bays that are built on each floor.
+    available : array_like of bool, shape (F, B)
+        Bays that can be added.
+    bay_area : array_like, shape (B,)
+        Area of each bay in m².
+    bay_depth : array_like, shape (B,)
+        Depth of each bay behind its facade.
+    floor_area_target : float or None
+        Floor area to reach, in m². If it is None, all possible bays are added.
+    footprint_cap : float or None
+        Largest footprint in m². None for no limit.
+    keep_side : str
+        Decides between stacks with the same number of floors. The one that
+        `trim_bays` would remove first grows first.
+
+    Returns
+    -------
+    ndarray of bool, shape (F, B)
+        `kept` with the added bays. `kept` itself is not changed.
+
+    Notes
+    -----
+    The lowest stack grows first. It can grow only by the bay directly above its
+    top. If no stack can grow, a new one starts at the bay with the most
+    available floors, on the lowest of them. It can start only if the footprint
+    stays within `footprint_cap`.
+
+    The result can be above the target by at most half a bay. The function stops
+    at the first bay that would exceed this, even if a smaller bay would still
+    fit.
+    """
     kept = np.array(kept, dtype=bool, copy=True)
     available = np.asarray(available, dtype=bool)
     area = np.asarray(bay_area, dtype=np.float64)
     n_floors = kept.shape[0]
-    if n_floors == 0:               # no floor at all (a height limit under the ground floor): nothing to grow on
+    # There is no floor if the height limit is below the top of the ground
+    # floor.
+    if n_floors == 0:
         return kept
     keep_first = -_removal_order(bay_depth, keep_side)
     heights = kept.sum(axis=0)
@@ -1138,16 +1817,53 @@ def grow_bays(kept, available, bay_area, bay_depth, floor_area_target, footprint
 
 
 def floors_of_mask(floors, kept, cells_ij, bay, grid_shape):
-    """*floors* with the bays of *kept* ((F, B) bool) and their plates labelled, without dropping narrow parts (the modules a
-    form has outside the envelope, drawn as they are)."""
+    """Return floors with the bays of `kept` and number their plates again.
+
+    Parts that are too narrow are not dropped, so that any set of bays can be
+    drawn as it is.
+
+    Parameters
+    ----------
+    floors : list of Floor
+        Floors that give the heights, `outside_share` and `on_ground`.
+    kept : array_like of bool, shape (F, B)
+        Bays that are built on each floor.
+    cells_ij : ndarray of int, shape (N, 2)
+        Indices of the columns in the grid.
+    bay : ndarray of int, shape (N,)
+        Bay of each column.
+    grid_shape : tuple of int
+        Number of columns of the grid in x and y.
+
+    Returns
+    -------
+    list of Floor
+        Copies of `floors` with the new bays and plates.
+    """
     return [replace(floor, kept_bays=keep, plate=_label_plates(keep[bay], cells_ij, grid_shape))
             for floor, keep in zip(floors, np.asarray(kept, dtype=bool))]
 
 
 def floors_side_by_side(floors, groups):
-    """*floors* with the bays and plates of each group of *groups* (each a list of floors, one per floor of *floors*, on bays
-    no other group has): a plate stays within its group, so each group is drawn as it is alone, and no narrow parts are
-    dropped again (each group's own pass dropped them)."""
+    """Join the floors of several sites without joining their plates.
+
+    A site is a piece of land whose outline the user has drawn. Here each site
+    has its own limits for floor area, footprint and height.
+
+    Parameters
+    ----------
+    floors : list of Floor
+        Floors that give the heights, `outside_share` and `on_ground`.
+    groups : list of list of Floor
+        For each site its own floors, one for each of `floors`. Each bay belongs
+        to one site only.
+
+    Returns
+    -------
+    list of Floor
+        Floors with the bays of all sites. A plate never reaches over two sites,
+        even where they touch.
+    """
     out = []
     for n, floor in enumerate(floors):
         keep = np.zeros_like(floor.kept_bays)
@@ -1163,18 +1879,47 @@ def floors_side_by_side(floors, groups):
 
 
 def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, bay_columns, stacking="free"):
-    """*floors* (the full fill of ``build_floors``) with the bays of *kept* ((F, B) bool), decided floor by floor from the
-    lowest as ``build_floors`` does: with ``stacking == "supported"`` a bay stays only on a bay kept on the floor below or on
-    the ground, then the parts narrower than *side* columns are dropped and the plates labelled again.
+    """Return floors with fewer bays, checked again for support and width.
 
-    A floor whose bays come out as those of *floors* keeps its plates: the narrow parts of the full fill are dropped already,
-    and dropping them again could drop more (a bay dropped can leave its neighbour narrow)."""
+    Parameters
+    ----------
+    floors : list of Floor
+        Result of `build_floors`.
+    kept : array_like of bool, shape (F, B)
+        Bays that should stay on each floor.
+    cells_ij : ndarray of int, shape (N, 2)
+        Indices of the columns in the grid.
+    bay : ndarray of int, shape (N,)
+        Bay of each column.
+    grid_shape : tuple of int
+        Number of columns of the grid in x and y.
+    side : int
+        Smallest width of a part of a floor, in columns.
+    column_share : ndarray, shape (N,)
+        Share of each column inside the footprint.
+    bay_columns : ndarray, shape (B,)
+        Number of columns of each bay, from `bay_column_counts`.
+    stacking : str
+        "supported" or "free", as in `build_floors`.
+
+    Returns
+    -------
+    list of Floor
+        Floors with the bays that are left and their plates.
+
+    Notes
+    -----
+    Removing a bay can make a part of a floor too narrow, so that the bays
+    beside it are dropped too. The bays above them then have no support. Both
+    rules of `build_floors` are therefore applied again from the lowest floor
+    up.
+
+    A floor that keeps all its bays is not changed. Its narrow parts are dropped
+    already, and a second pass could drop more.
+    """
     out, below = [], None
     for floor, keep in zip(floors, np.asarray(kept, dtype=bool)):
         if stacking == "supported" and below is not None:
-            # The support rule of build_floors applied again: the narrow-part pass on the floor below can drop a bay that
-            # the full fill had (trimming took a neighbour that made its part wide enough), and the bay above it would then
-            # stand on nothing. A bay the ground supports needs nothing below.
             on_ground = floor.on_ground if floor.on_ground is not None else np.zeros_like(keep)
             keep = keep & (below | on_ground)
         if not np.array_equal(keep, floor.kept_bays):
@@ -1184,16 +1929,18 @@ def with_kept_bays(floors, kept, cells_ij, bay, grid_shape, side, column_share, 
         below = floor.kept_bays
     return out
 
-# ----------------------------------------------------------------- plate geometry
 def _squares(cells_ij, mask, voxel_size):
-    """Union of the masked columns' squares (they tile, so a coverage union)."""
+    """Return the union of the squares of the columns in `mask`."""
     i, j = cells_ij[mask, 0], cells_ij[mask, 1]
     vs = float(voxel_size)
     return shapely.coverage_union_all(shapely.box(i * vs, j * vs, (i + 1) * vs, (j + 1) * vs))
 
 
 def _near(cells_ij, mask, columns):
-    """Columns at most *columns* columns away (in i and in j) from a masked column."""
+    """Return the columns close to those in `mask`.
+
+    Close means at most `columns` away, in i and in j.
+    """
     from scipy.ndimage import binary_dilation
     ij = cells_ij - cells_ij.min(axis=0)
     grid = np.zeros(ij.max(axis=0) + 1, dtype=bool)
@@ -1203,12 +1950,17 @@ def _near(cells_ij, mask, columns):
 
 
 def _from_columns(cells_ij, in_plate, removed, voxel_size):
-    """The plate columns' squares grown by one and a half voxels (enough to
-    reach the facade after simplification), minus the squares of the
-    removed columns, simplified to half a voxel."""
+    """Return an outline that is drawn from the columns of a plate.
+
+    The squares of the columns are enlarged by one and a half voxels, so that
+    they reach the facade after the simplification. The squares of the columns
+    in `removed` are cut out, and the outline is simplified by up to half a
+    voxel.
+    """
     vs = float(voxel_size)
     shape = _squares(cells_ij, in_plate, vs).buffer(1.5 * vs, join_style="mitre")
-    removed = removed & _near(cells_ij, in_plate, 2)    # only these reach the grown squares
+    # Columns further away do not reach the enlarged squares.
+    removed = removed & _near(cells_ij, in_plate, 2)
     if removed.any():
         shape = shape.difference(_squares(cells_ij, removed, vs))
     return shape.simplify(vs / 2, preserve_topology=True)
@@ -1216,21 +1968,43 @@ def _from_columns(cells_ij, in_plate, removed, voxel_size):
 
 def plate_polygons(cells_ij, in_plate, removed, voxel_size, footprint, min_dimension=0.0,
                    bay=None, bay_shapes=None):
-    """Outline of one floor plate (local xy).
+    """Draw the outline of one plate.
 
-    With *bay_shapes* (from ``bay_polygons``, *bay* giving each column's
-    bay) the plate is the union of its bays' rectangles, so cuts lie on the
-    cut lines and ridges on the ridges; a bay without a shape (``bay_polygons`` gives nearly every bay one, see
-    ``_outlines_from_columns``) is drawn from its columns as below.  Without
-    them the whole plate is drawn from its columns: their squares grown by
-    one and a half voxels, minus the squares of the *removed* columns,
-    simplified to half a voxel, so cuts are straight to within half a voxel.
-    Gaps narrower than a voxel between the pieces are closed, the
-    rectangles of nearby bays not in the plate are cut out (so pieces drawn
-    from columns do not spill into them), and the result is clipped to the
-    exact *footprint*, which gives the facade edges.  Parts narrower than *min_dimension* everywhere (nothing left
-    after an inward offset of half of it) are dropped: voxel columns can
-    make a thin part look one voxel wider than it is.
+    Parameters
+    ----------
+    cells_ij : ndarray of int, shape (N, 2)
+        Indices of the columns in the grid.
+    in_plate : ndarray of bool, shape (N,)
+        Columns of the plate.
+    removed : ndarray of bool, shape (N,)
+        Columns that are not in the plate, such as those of bays that are not
+        built.
+    voxel_size : float
+        Side of a voxel.
+    footprint : Polygon or MultiPolygon
+        The footprint in local coordinates.
+    min_dimension : float
+        Pieces that are narrower than this everywhere are left out.
+    bay : ndarray of int, shape (N,), optional
+        Bay of each column. Needed with `bay_shapes`.
+    bay_shapes : list, optional
+        Outlines from `bay_polygons`. Without them, the plate is drawn from its
+        columns, and its edges are exact only to about half a voxel.
+
+    Returns
+    -------
+    list of Polygon
+        Pieces of the plate in local coordinates, with their holes. Pieces up to
+        the area of one column are left out.
+
+    Notes
+    -----
+    The plate is the union of the outlines of its bays, cut by the footprint.
+    Gaps narrower than a voxel between the bays are closed. The outlines of the
+    bays of the `removed` columns are cut out. The squares of these columns are
+    cut out only where the plate reaches beyond the outlines of its own bays.
+    The width is tested again here, because columns can make a narrow piece look
+    one voxel wider than it is.
     """
     vs = float(voxel_size)
     if bay_shapes is None:
@@ -1242,18 +2016,20 @@ def plate_polygons(cells_ij, in_plate, removed, voxel_size, footprint, min_dimen
         by_columns = in_plate & ~has_shape[bay]
         if by_columns.any():
             pieces.append(_from_columns(cells_ij, by_columns, removed, vs))
-        # Gaps narrower than a voxel closed by an outward then inward offset.  GEOS's inward mitre offset can drop
-        # whole parts of what it offsets, so the pieces themselves are kept as well; at a sharp corner it can leave a
-        # self-intersection, which a zero offset resolves.
+        # Close narrow gaps by an outward and an inward offset. The inward
+        # offset of GEOS, the library behind shapely, can drop whole pieces, so
+        # the original pieces are added again. At a sharp corner it can leave an
+        # outline that crosses itself, which an offset of 0 repairs.
         pieces = shapely.union_all(pieces)
         closed = pieces.buffer(vs / 2, join_style="mitre").buffer(-vs / 2, join_style="mitre")
         shape = shapely.union_all([pieces, closed if closed.is_valid else closed.buffer(0)])
         removed_near = removed & _near(cells_ij, in_plate, 2)
         if removed_near.any():
-            # Outside its rectangles the plate (pieces drawn from columns, gaps
-            # closed) stays off the squares of columns not in it.
+            # Where the plate reaches beyond the outlines of its bays, it must
+            # not cover the squares of other columns.
             beyond_rectangles = shapely.get_parts(shape.difference(rectangles))
-            # Rounding leaves lines and slivers along the rectangles' edges; they reach no square.
+            # Rounding leaves lines and slivers along the outlines of the bays.
+            # They have almost no area and are left out.
             beyond_rectangles = beyond_rectangles[shapely.area(beyond_rectangles) > 1e-9]
             i, j = cells_ij[removed_near, 0], cells_ij[removed_near, 1]
             squares = shapely.box(i * vs, j * vs, (i + 1) * vs, (j + 1) * vs)
@@ -1264,8 +2040,9 @@ def plate_polygons(cells_ij, in_plate, removed, voxel_size, footprint, min_dimen
         removed_rectangles = [bay_shapes[b] for b in nearby_removed if has_shape[b]]
         if removed_rectangles:
             shape = shape.difference(shapely.union_all(removed_rectangles))
-        # Simplified after clipping: a rectangle side that ends on the facade
-        # line would otherwise leave a vertex a rounding error away.
+        # The outline is simplified after the cut by the footprint. Otherwise a
+        # side that ends at a facade could leave two vertices a rounding error
+        # apart.
         shape = shape.intersection(footprint).simplify(1e-6)
     parts = [_without_spikes(p) for p in getattr(shape, "geoms", [shape]) if isinstance(p, Polygon) and p.area > vs * vs]
     if min_dimension > 0.0:
@@ -1274,9 +2051,13 @@ def plate_polygons(cells_ij, in_plate, removed, voxel_size, footprint, min_dimen
 
 
 def _without_spikes(polygon, max_angle_deg=0.5):
-    """*polygon* without the spikes and cracks of no width that boolean operations leave: a vertex where the outline
-    turns back on itself (an angle under *max_angle_deg*) is dropped, and so is a vertex a nanometre from the one
-    before it.  *polygon* itself when the result would not be valid."""
+    """Return the polygon without spikes and cracks that have no width.
+
+    Union and difference of polygons can leave them. A vertex is removed if the
+    outline turns back there with an angle below `max_angle_deg`, or if it lies
+    within a nanometre of a neighbour. If the result is not valid, the polygon
+    is returned as it was.
+    """
     limit = np.cos(np.radians(max_angle_deg))
 
     def ring_without_spikes(coords):
@@ -1287,7 +2068,8 @@ def _without_spikes(polygon, max_angle_deg=0.5):
             length_u, length_v = np.hypot(*u), np.hypot(*v)
             if length_u < 1e-9 or length_v < 1e-9 or u @ v > limit * length_u * length_v:
                 del points[k]
-                k = max(k - 1, 0)            # the vertex before may now turn back too
+                # The vertex before can now be a spike too.
+                k = max(k - 1, 0)
             else:
                 k += 1
         return points
@@ -1301,10 +2083,20 @@ def _without_spikes(polygon, max_angle_deg=0.5):
 
 
 def prism_mesh(polygon, zb, zt):
-    """Closed triangle mesh of *polygon* extruded from *zb* to *zt*.
+    """Return the closed mesh of a polygon between two heights.
 
-    Caps come from shapely's constrained Delaunay triangulation (no extra
-    triangulation dependency); walls follow every ring.
+    Parameters
+    ----------
+    polygon : Polygon
+        The outline, which can have holes.
+    zb, zt : float
+        Lower and upper height.
+
+    Returns
+    -------
+    trimesh.Trimesh
+        Mesh with its triangles facing outwards, in the plan coordinates of
+        `polygon`.
     """
     import trimesh
     polygon = orient(polygon, 1.0)
@@ -1315,14 +2107,19 @@ def prism_mesh(polygon, zb, zt):
         vertices.extend(triangle)
         faces.append([base, base + 1, base + 2])
 
+    # Shapely divides top and bottom into triangles. The function of trimesh
+    # that extrudes a polygon needs another package, which is not a dependency.
     for tri in shapely.constrained_delaunay_triangles(polygon).geoms:
         a, b, c = np.asarray(orient(tri, 1.0).exterior.coords)[:3]
-        add([(*a, zt), (*b, zt), (*c, zt)])      # top, counter-clockwise: normal up
-        add([(*a, zb), (*c, zb), (*b, zb)])      # bottom, reversed: normal down
+        # Counter-clockwise for the top, so that it faces up, and reversed for
+        # the bottom.
+        add([(*a, zt), (*b, zt), (*c, zt)])
+        add([(*a, zb), (*c, zb), (*b, zb)])
     for ring in [polygon.exterior, *polygon.interiors]:
         xy = np.asarray(ring.coords)
         for p, q in zip(xy[:-1], xy[1:]):
-            # Solid on the left of p -> q, so (p, q, q_top) faces outward.
+            # The building is on the left from p to q, so this order of the
+            # corners makes the wall face outwards.
             add([(*p, zb), (*q, zb), (*q, zt)])
             add([(*p, zb), (*q, zt), (*p, zt)])
     mesh = trimesh.Trimesh(np.asarray(vertices, dtype=np.float64), np.asarray(faces), process=True)

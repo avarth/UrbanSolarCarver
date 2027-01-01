@@ -1,12 +1,21 @@
-"""Massing stage: stacked floor plates from the carved envelope.
+"""Divide the carved envelope into floor plates and write them to files.
 
-Reads the thresholding manifest, builds floor plates that follow the
-maximum volume's footprint, which preprocessing saved as ``footprint.json``
-(``urbansolarcarver.geometry.floor_plates``), and writes them
-as ``plates.json`` (outlines in world coordinates) and ``plates.obj`` (one
-closed prism per plate), and as ``plates.<format>`` too when
-``final_mesh_format`` is not OBJ, with a manifest, diagnostics and the run
-report.
+This is the stage after thresholding. `plan_of` cuts the footprint into bays.
+`MassingPlan` in massing_plan.py decides which bays are built on each floor.
+`massing` draws the built bays as plates and writes the results. docs/massing.md
+describes the method and the output files.
+
+Conventions
+-----------
+Lengths are in metres and areas in m². Local coordinates are measured from the
+lower corner of the voxel grid. World coordinates are those of the model, and
+the output files use them.
+
+Background
+----------
+The Background of floor_plates.py explains maximum volume, envelope, column,
+footprint, facade, face, bay, plate and stack. That of massing_plan.py explains
+plot, site, rules, allocation, form, room, cut and received floors.
 """
 from __future__ import annotations
 
@@ -33,27 +42,45 @@ from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
 from .massing_plan import MassingPlan, bay_depths, short_of
 from ._util import ThresholdedGrid, _resolve_cfg, ensure_diag, load_thresholded_grid, write_json
 
-# Everything massing writes into its folder, besides manifest.json; every
-# mesh format is listed so that a change of final_mesh_format leaves no
-# plates of the earlier format behind.
+# Outputs of this stage besides manifest.json. `begin_stage` deletes them before
+# a run. All mesh formats are listed, so that plates in another format do not
+# stay when `final_mesh_format` changes.
 _MASSING_OUTPUTS = (
     "plates.json", "plates.obj", "plates.ply", "plates.stl", "plates.glb", "outside.obj", "room.obj", "received.obj",
     "standing.obj",
     "diagnostics/diagnostic.json",
 )
 
-# Share of occupied voxel columns allowed to lie more than one voxel outside
-# the mesh footprint before the footprint is taken as not matching the voxel
-# grid (another mesh, a shifted origin) and the voxel footprint is used.
+# Largest share of the columns that can lie more than one voxel outside the
+# footprint of the mesh. Above this, `_footprint` takes the footprint from the
+# voxels.
 FOOTPRINT_MISMATCH_SHARE = 0.05
 
 
 @dataclass(frozen=True)
 class MassingResult:
-    """Immutable record returned by :func:`massing`; path-like to ``plates.json``.
+    """Paths and floor areas of a massing run. As a path, it means plates.json.
 
-    ``mesh_path`` is ``plates.obj``; ``export_mesh_path`` is the plates in
-    ``final_mesh_format`` (``mesh_path`` itself for OBJ).
+    Attributes
+    ----------
+    out_dir : Path
+        Folder of the stage.
+    plates_path : Path
+        Path of plates.json.
+    mesh_path : Path
+        Path of plates.obj.
+    export_mesh_path : Path
+        Path of the plates in the format `final_mesh_format`. For OBJ it is
+        `mesh_path`.
+    floor_areas : list of float
+        Area of the drawn plates on each floor, in m².
+    total_floor_area : float
+        Sum of `floor_areas`.
+    n_plates : int
+        Number of drawn plates on all floors. A plate drawn in several pieces
+        counts once for each piece.
+    issues : tuple of Issue
+        Warnings of this stage.
     """
     out_dir: Path
     plates_path: Path
@@ -65,14 +92,28 @@ class MassingResult:
     issues: tuple[Issue, ...] = ()
 
     def __fspath__(self) -> str:
+        """Return the path of plates.json."""
         return str(self.plates_path)
 
 
 def _read_footprint(pre):
-    """The footprint polygons preprocessing saved (world xy); empty when it saved none.
+    """Return the footprint that preprocessing saved.
 
-    Raises StageChainError, naming preprocessing as the stage to re-run, when
-    the file is missing or cannot be read as a footprint.
+    Parameters
+    ----------
+    pre : object
+        Loaded preprocessing run, with its manifest.
+
+    Returns
+    -------
+    list of Polygon
+        Footprint in world coordinates. Empty if preprocessing found none.
+
+    Raises
+    ------
+    StageChainError
+        If the file is missing or damaged. The message names preprocessing as
+        the stage to run again.
     """
     path = pre.resolve(pre.manifest.footprint_path)
     if not path.is_file():
@@ -90,13 +131,20 @@ def _read_footprint(pre):
 
 
 def _write_plates_mesh(named_prisms, path: Path, mesh_format: str) -> None:
-    """Write the plates to *path* in *mesh_format*.
+    """Write plates to a mesh file.
 
-    OBJ and GLB keep one part per plate, named as in *named_prisms*; PLY and
-    STL have no named parts, so the plates are one mesh.  No plates give an
-    empty file of the format.  ``save_mesh`` and ``save_glb`` keep
-    georeferenced coordinates in PLY and GLB and report their rounding in
-    STL.
+    OBJ and GLB keep each plate as a part with its name. PLY and STL have no
+    named parts, so all plates form one mesh.
+
+    Parameters
+    ----------
+    named_prisms : list of tuple
+        Name and mesh of each plate. An empty list gives a file without
+        geometry.
+    path : Path
+        File to write.
+    mesh_format : str
+        "obj", "glb", "ply" or "stl".
     """
     import trimesh
     if not named_prisms:
@@ -116,13 +164,33 @@ def _write_plates_mesh(named_prisms, path: Path, mesh_format: str) -> None:
 
 
 def _footprint(world_polygons, origin, columns, voxel_size):
-    """Footprint polygons (local xy) and their source ("mesh" or "voxels").
+    """Return the footprint in local coordinates, and its source.
 
-    *world_polygons* is the plan projection of the maximum volume that
-    preprocessing saved, in world xy.  It is used only when it matches the
-    voxel grid: at most FOOTPRINT_MISMATCH_SHARE of the occupied columns may
-    have their centre more than one voxel outside it.  Otherwise (or when
-    preprocessing saved none) the voxel footprint is used, with a warning.
+    Parameters
+    ----------
+    world_polygons : list of Polygon
+        Footprint that preprocessing saved, in world coordinates.
+    origin : array_like
+        Origin of the voxel grid in world coordinates.
+    columns : ndarray of bool, shape (nx, ny)
+        Columns with a voxel of the maximum volume.
+    voxel_size : float
+        Side of a voxel.
+
+    Returns
+    -------
+    polygons : list of Polygon
+        The footprint.
+    source : str
+        "mesh" for the saved footprint, or "voxels" for one drawn from the
+        columns.
+
+    Notes
+    -----
+    The footprint is drawn from the columns if none was saved, or if the saved
+    one does not fit the voxels. It does not fit if more than
+    `FOOTPRINT_MISMATCH_SHARE` of the columns have their centre more than one
+    voxel outside it. Both cases are reported as an issue.
     """
     polygons = [shapely.affinity.translate(p, -origin[0], -origin[1]) for p in world_polygons]
     if not polygons:
@@ -148,15 +216,28 @@ def _footprint(world_polygons, origin, columns, voxel_size):
 
 
 def _straight_tolerance(polygons, origin, voxel_size):
-    """How far (m) the vertices of a facade may lie off the line from its first to its last vertex for it to count as
-    straight: 1 cm, or four float32 steps at the footprint's world coordinates when that is more (a mesh stored in
-    float32 far from the origin rounds them by that much), and at most half a voxel, below what the carving
-    resolves.  A real bend, such as 6 degrees over a few metres, stays a bend near the origin."""
+    """Return how far the vertices of a straight facade can lie off its line.
+
+    The result is in metres. `split_facades` uses it to tell straight facades
+    from curved ones.
+
+    Notes
+    -----
+    The tolerance is 1 cm, because the vertices of a mesh are not exactly on a
+    straight wall. Far from the origin, a mesh in float32 rounds its coordinates
+    to larger steps. The tolerance is then four of these steps, if that is more
+    than 1 cm. It is never more than half a voxel.
+    """
     world = shapely.get_coordinates(polygons) + np.asarray(origin, dtype=np.float64)[:2]
     return min(0.5 * voxel_size, max(0.01, 4.0 * float32_resolution(world)))
 
 
 def _warn_raised_parts(polygons, cells_ij, xy, occ, z0, origin_z, voxel_size):
+    """Report each part of the footprint that starts above the lowest point.
+
+    The floors of all parts are counted from the lowest point of the maximum
+    volume. They can therefore be at the wrong heights for such a part.
+    """
     part = mg.part_of_points(shapely.points(xy), polygons)
     lowest = occ.argmax(axis=2)[cells_ij[:, 0], cells_ij[:, 1]]
     for k in range(len(polygons)):
@@ -174,9 +255,25 @@ def _warn_raised_parts(polygons, cells_ij, xy, occ, z0, origin_z, voxel_size):
 
 
 def _ground_cells(chain, shape, device_name: str):
-    """The cells of the grid below the terrain the preprocessing run used ((nx, ny, nz) bool), as preprocessing removed them from
-    the maximum volume; None without a terrain.  A floor may reach into the ground (floor_plates.build_floors).  Traced on
-    *device_name*, the run's device: its kernels are loaded by the stages before, and another device's would be compiled first."""
+    """Return the voxels below the terrain, or None without a terrain.
+
+    Parameters
+    ----------
+    chain : ThresholdedGrid
+        Loaded results of the earlier stages.
+    shape : tuple of int
+        Number of voxels in x, y and z.
+    device_name : str
+        Device for the calculation. If the earlier stages used the same device
+        in the same process, its compiled functions are loaded already.
+
+    Returns
+    -------
+    ndarray of bool, shape (nx, ny, nz), or None
+        Voxels with their centre below the terrain, found as in preprocessing. A
+        floor can lie partly below the ground, so `build_floors` counts them as
+        filled.
+    """
     terrain_path = chain.pre.manifest.terrain_path
     if terrain_path is None:
         return None
@@ -189,7 +286,8 @@ def _ground_cells(chain, shape, device_name: str):
     terrain = load_mesh(str(path), fix_normals=False)
     origin = np.asarray(chain.origin, dtype=np.float64)
     resolution = shape[0]
-    # The heights in the grid's own frame: the terrain shifted by the grid origin, so float32 keeps its precision far from zero.
+    # The terrain is moved to local coordinates, because float32 is too coarse
+    # for the coordinates of a model far from its origin.
     heights = ground_heights(np.asarray(terrain.vertices, dtype=np.float64) - origin, terrain.faces, np.zeros(3), chain.voxel_size,
                              resolution, resolve_compute_device(device_name))
     return below_ground_cells(heights, np.zeros(3), chain.voxel_size, resolution)[:shape[0], :shape[1], :shape[2]]
@@ -197,63 +295,51 @@ def _ground_cells(chain, shape, device_name: str):
 
 def massing(threshold_manifest, cfg: Union[user_config, str, Path],
             out_dir: Union[str, Path]) -> MassingResult:
-    """Fourth stage: floor plates that follow the footprint, from the carved envelope.
+    """Divide the carved envelope into floor plates and write them to files.
 
-    Floors are ``ground_floor_height`` then ``floor_height`` tall, counted
-    from the lowest point of the maximum volume.  The footprint (the plan
-    projection of the maximum volume that preprocessing saved as
-    ``footprint.json``, not the mesh named in *cfg*) is split into faces, one per
-    facade, and each face into square modules of ``min_plate_dimension``, cut
-    along its facade and in depth behind it.  A module is built on a floor when it stays in
-    the maximum volume over the floor's full height, at most
-    ``plate_tolerance`` of its volume lies outside the carved envelope, and
-    (with ``plate_stacking: supported``) it is built on the floor below.
-    See :mod:`urbansolarcarver.geometry.floor_plates`.
+    Each floor is built from bays that follow the facades. First, all bays that
+    fit into the envelope below the height limit are built. If a floor area
+    ratio or a site coverage is set, bays are then removed until both are
+    respected.
 
     Parameters
     ----------
-    threshold_manifest : ThresholdingResult | str | Path
-        Thresholding result, or a path to its folder or manifest.json.
-    cfg : user_config | str | Path
-        Validated config or path to config file.
-    out_dir : str | Path
-        Output directory for this stage; created if it does not exist.
+    threshold_manifest : ThresholdingResult, str or Path
+        Result of the thresholding stage, or the path of its folder or manifest.
+    cfg : user_config, str or Path
+        Settings, or the path of the file with them.
+    out_dir : str or Path
+        Folder for the outputs. It is created if needed. The outputs of an
+        earlier run in it are deleted.
 
     Returns
     -------
     MassingResult
-
-    Persisted artifacts
-    -------------------
-    ``plates.json``
-        One entry per plate: floor, z bottom and top, outline and holes in
-        world coordinates, floor area, bay count and outside share; plus
-        floor areas per floor and in total.
-    ``plates.obj``
-        One closed mesh per plate, named ``floor_<n>_plate_<m>``; written
-        whatever the format chosen.
-    ``plates.<format>``
-        The same plates in ``final_mesh_format`` when it is not OBJ: one mesh
-        for PLY and STL, one named part per plate for GLB.
-    ``manifest.json``, ``diagnostics/diagnostic.json``, ``run_report.md``
-        The report goes to the parent folder when *out_dir* is named
-        ``massing``, otherwise into *out_dir*; it keeps an Export section
-        when the run's exporting folder was built from the same
-        thresholding run.  The outputs of an earlier run in *out_dir* are
-        deleted first and the manifest is written last.
+        Paths of the files, and the floor areas.
 
     Raises
     ------
     StageChainError
-        If a manifest cannot be read, preprocessing was re-run after the
-        thresholding run, or the mask, occupancy grid or footprint is missing
-        or damaged (a ValueError; the message names the stage to re-run).
+        If a result of an earlier stage is missing or damaged, or if
+        preprocessing was run again after thresholding. The message names the
+        stage to run again.
     ValueError
-        If a massing size is smaller than the preprocessing run's voxel size.
+        If `min_plate_dimension`, `ground_floor_height` or `floor_height` is
+        smaller than a voxel.
+    InputError
+        If the terrain file is missing or has no triangles.
+
+    Notes
+    -----
+    The footprint is the one that preprocessing saved. A change of the maximum
+    volume in `cfg` has no effect until preprocessing is run again.
+    docs/massing.md lists the output files. The run report is written to the
+    parent folder if `out_dir` is named "massing", and to `out_dir` otherwise.
     """
     with stage_context("massing") as context:
         conf = _resolve_cfg(cfg)
-        earlier = _earlier_comparison(Path(out_dir))      # read before begin_stage clears the folder
+        # Read first, because `begin_stage` deletes plates.json.
+        earlier = _earlier_comparison(Path(out_dir))
         out_path = begin_stage(out_dir, _MASSING_OUTPUTS)
         chain = load_thresholded_grid(threshold_manifest)
         return _run_massing(
@@ -262,8 +348,19 @@ def massing(threshold_manifest, cfg: Union[user_config, str, Path],
 
 
 def _earlier_comparison(out_dir: Path):
-    """(key, rows) of the five steps an earlier run in *out_dir* compared (development.by_allocation and the key of what they
-    were built from), or None without one."""
+    """Return the comparison of allocations that an earlier run saved.
+
+    Parameters
+    ----------
+    out_dir : Path
+        Folder of the stage.
+
+    Returns
+    -------
+    tuple or None
+        Key of the comparison (see `_comparison_key`) and its rows, one for each
+        of `ALLOCATION_STEPS`. None if plates.json has no complete comparison.
+    """
     try:
         development = json.loads((out_dir / "plates.json").read_text(encoding="utf-8"))["development"]
     except (OSError, ValueError, KeyError, TypeError):
@@ -272,26 +369,48 @@ def _earlier_comparison(out_dir: Path):
     return (key, rows) if isinstance(key, str) and isinstance(rows, list) and len(rows) == len(ALLOCATION_STEPS) else None
 
 
-# Raised when the figures of the development block change meaning, so a run does not reuse the steps an older version compared.
-# Written as development.figures_version since 2: a floor that draws no plate is no storey. 3: nor does it keep a site from
-# being named as empty. 4: what counts as short of FAR (counted_short_m2) is the engine's, with the 0.5 % the app allowed.
+# Version of the figures in the "development" block of plates.json. Raise it
+# when a figure changes its meaning. Otherwise a run could reuse rows of
+# `_earlier_comparison` that an older version calculated in another way.
 FIGURES_VERSION = 4
 
 
 def _comparison_key(settings: MassingSettings, thresholding_run_id: str) -> str:
-    """What the five steps compared depend on: the carving (its thresholding run) and every massing setting but the step itself and
-    the mesh format. Two runs with the same key give the same rows, so a run that changes only the step reuses them."""
+    """Return a text with all that a comparison of allocations depends on.
+
+    It holds `FIGURES_VERSION`, the thresholding run and all massing settings
+    except `allocation` and `final_mesh_format`. Two runs with the same key give
+    the same rows. If only the allocation changes, a run can therefore reuse the
+    rows of the run before.
+    """
     values = settings.model_dump(mode="json", exclude={"allocation", "final_mesh_format"})
     return json.dumps({"figures": FIGURES_VERSION, "thresholding": thresholding_run_id, "settings": values}, sort_keys=True)
 
 
-# The five steps of height or spread, from the tallest to the lowest
+# Values of the setting `allocation` that are compared, from tall stacks on a
+# small footprint to low ones on a large footprint.
 ALLOCATION_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0)
 
 
 def _step_figures(step, development):
-    """One row of development.by_allocation: what the rules build at *step* of height or spread, what it misses of FAR (``short_m2``;
-    with rules per site, what the sites that count as short miss) and what of that counts as short (``counted_short_m2``)."""
+    """Return one row of the comparison of allocations.
+
+    Parameters
+    ----------
+    step : float
+        Value of `allocation`.
+    development : dict
+        Figures of the form that is built with it, from `MassingPlan.planned`.
+
+    Returns
+    -------
+    dict
+        Figures of the row. `short_m2` is the floor area by which the form falls
+        short of its target, or None without a target. With rules per site, it
+        is the sum over the sites that count as short of their target.
+        `counted_short_m2` is the same area, or 0 if it is too small to count
+        (see `counted_short`). It is None if any plot has no target.
+    """
     sites = development["sites"]
     shorts = [short_of(development)] if not sites else [site["counted_short_m2"] for site in sites]
     shorts = [short for short in shorts if short is not None]
@@ -304,8 +423,34 @@ def _step_figures(step, development):
 
 
 def plan_of(settings: MassingSettings, chain: ThresholdedGrid, device: str = "auto"):
-    """The :class:`MassingPlan` of a loaded thresholding chain (its footprint cut into modules, its floor levels) for
-    *settings*, and the footprint's source ("mesh" or "voxels").  *device* is where the heights of a terrain are traced."""
+    """Cut the footprint into bays and prepare the calculation of the form.
+
+    Parameters
+    ----------
+    settings : MassingSettings
+        Settings of the stage.
+    chain : ThresholdedGrid
+        Loaded results of the earlier stages.
+    device : str
+        Device on which the terrain is traced.
+
+    Returns
+    -------
+    plan : MassingPlan
+        Bays and floor levels, from which a form can be built.
+    footprint_source : str
+        "mesh" or "voxels" (see `_footprint`).
+
+    Raises
+    ------
+    ValueError
+        If `min_plate_dimension`, `ground_floor_height` or `floor_height` is
+        smaller than a voxel.
+    StageChainError
+        If the footprint file is missing or damaged.
+    InputError
+        If the terrain file is missing or has no triangles.
+    """
     vs, origin = chain.voxel_size, chain.origin
     for name in ("min_plate_dimension", "ground_floor_height", "floor_height"):
         if getattr(settings, name) < vs - 1e-9:
@@ -319,26 +464,29 @@ def plan_of(settings: MassingSettings, chain: ThresholdedGrid, device: str = "au
     xy = (cells_ij + 0.5) * vs
     polygons, footprint_source = _footprint(_read_footprint(chain.pre), origin, columns, vs)
     facades, corners = mg.split_facades(polygons, straight_tolerance=_straight_tolerance(polygons, origin, vs))
-    # A facade shorter than two bays (a chamfer, a small step) would get a
-    # face of at most one bay; its columns go to the neighbouring facades.
+    # A facade shorter than two bays, such as a chamfer, would get a face of at
+    # most one bay. Its columns go to the facades beside it.
     faces = mg.assign_faces(xy, facades, corners, polygons, vs,
                             min_facade_length=2.0 * settings.min_plate_dimension)
     bay, bay_face = mg.cut_bays(faces, facades, polygons, settings.min_plate_dimension, vs)
     bay_shapes = mg.bay_polygons(xy, faces, bay, bay_face, facades, polygons,
                                  settings.min_plate_dimension, vs)
     footprint = shapely.union_all(polygons)
-    # A column along a facade not aligned with the grid counts by its share inside the footprint.
+    # A column that a facade passes through counts by its share inside the
+    # footprint.
     column_share = mg.column_shares_inside(cells_ij, vs, footprint)
     bay_columns = mg.bay_column_counts(bay, len(bay_face), column_share)
 
     layers = np.flatnonzero(occ.any(axis=(0, 1)))
     lowest_layer_bottom = origin[2] + layers.min() * vs
     ground = _ground_cells(chain, occ.shape, device)
-    if ground is None:      # with a terrain a part starts higher where the ground does, which the floors follow
+    # On a slope, a part can start higher because the ground does. This is no
+    # reason for a warning.
+    if ground is None:
         _warn_raised_parts(polygons, cells_ij, xy, occ, lowest_layer_bottom, origin[2], vs)
-    # Floors stand between the maximum volume's lowest and highest points,
-    # which the occupied voxel layers can overrun by up to one voxel at each
-    # end.
+    # The heights come from the mesh, because the highest voxel layer can reach
+    # up to one voxel above it. In runs of an older version, the lowest layer
+    # can also reach below it.
     z0, z_top = chain.pre.manifest.max_volume_lowest_z, chain.pre.manifest.max_volume_highest_z
     all_levels = mg.floor_levels(z0, z_top, settings.ground_floor_height, settings.floor_height)
     return MassingPlan(
@@ -350,13 +498,28 @@ def plan_of(settings: MassingSettings, chain: ThresholdedGrid, device: str = "au
 
 def _run_massing(settings: MassingSettings, options: RunOptions, upstream: ThresholdedGrid,
                  out_path: Path, context: RunContext, earlier=None) -> MassingResult:
-    """The computation of :func:`massing`, from its own settings only.
+    """Calculate the massing and write its files.
 
-    *upstream* is the loaded thresholding chain (manifests, mask, occupancy
-    grid).  *out_path* is the stage folder, already cleared by
-    :func:`begin_stage`.  *earlier* is the (key, rows) of the five steps the
-    run before compared (:func:`_earlier_comparison`), reused when only the
-    step changed since.
+    Parameters
+    ----------
+    settings : MassingSettings
+        Settings of the stage.
+    options : RunOptions
+        Settings that hold for all stages, such as the device.
+    upstream : ThresholdedGrid
+        Loaded results of the earlier stages.
+    out_path : Path
+        Folder of the stage. `begin_stage` has deleted the outputs of an earlier
+        run in it.
+    context : RunContext
+        Collects the issues, and stops the run if the user cancels it.
+    earlier : tuple, optional
+        Result of `_earlier_comparison`.
+
+    Returns
+    -------
+    MassingResult
+        Paths of the files, and the floor areas.
     """
     t0_wall, t0_cpu = time.perf_counter(), time.process_time()
     chain = upstream
@@ -366,10 +529,12 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
 
     floors, development, room, cut, site_runs = plan.planned(settings)
 
-    # Progress (the run's bar): the form, each other step of height or spread compared, the transfer, the files
+    # The progress is counted in parts: the form, each other allocation that is
+    # compared, the transfer and the files.
     compared = any(group["floor_area_target"] is not None or group["footprint_cap"] is not None
                    for group in development["sites"] or [development])
-    # The five steps an earlier run compared with the same carving and settings but the step: only the step built is new
+    # If nothing but the allocation has changed since the earlier run, its rows
+    # are still valid.
     compared_key = _comparison_key(settings, chain.thr.manifest.run_id)
     reused = earlier[1] if compared and earlier is not None and earlier[0] == compared_key else None
     other_steps = sum(abs(step - settings.allocation) >= 1e-9 for step in ALLOCATION_STEPS) if compared and reused is None else 0
@@ -384,7 +549,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
 
     part_done()
 
-    # The same rules with each of the five steps of height or spread: what each builds and what it misses
+    # Build the form with each allocation, to compare their figures.
     development["by_allocation"] = None
     development["compared_key"] = None
     if compared:
@@ -401,7 +566,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         development["by_allocation"] = by_allocation
         development["compared_key"] = compared_key
 
-    # Rules per site: what the sites short of FAR miss, moved onto the extra of the sites that receive (the most extra first)
+    # Floor area that some sites lack is built on sites with room.
     received = np.zeros_like(room)
     development["transfer"] = None
     if sites and settings.transfer_shortfall:
@@ -438,8 +603,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
                 count_this_floor += 1
         floor_areas.append(area_this_floor)
     total = float(sum(floor_areas))
-    # Each storey's floor area: the form's, the extra the envelope still holds within the rules, the floors the envelope cuts and,
-    # with a transfer, the floors received; storeys with none of them are left out
+    # Floor areas of each floor: built, room, cut and received. Floors with none
+    # of them are left out.
     extra_per_floor = plan.areas_per_floor(base, room) if room.any() else [0.0] * len(floors)
     cut_per_floor = plan.areas_per_floor(site_base, cut) if cut.any() else [0.0] * len(floors)
     received_per_floor = plan.areas_per_floor(base, received) if received.any() else [0.0] * len(floors)
@@ -449,8 +614,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         for n, floor in enumerate(floors)
         if floor_areas[n] + extra_per_floor[n] + cut_per_floor[n] + received_per_floor[n] > 0.0]
 
-    # The meshes first: plates.json, which clients read for the results, then
-    # appears only once the meshes beside it were written.
+    # plates.json is written after the meshes. A program that finds it can
+    # therefore read the meshes too.
     mesh_path = out_path / "plates.obj"
     _write_plates_mesh(meshes, mesh_path, "obj")
     if outside_meshes:
@@ -459,7 +624,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         _write_plates_mesh(room_meshes, out_path / "room.obj", "obj")
     if received_meshes:
         _write_plates_mesh(received_meshes, out_path / "received.obj", "obj")
-        _write_plates_mesh(meshes + received_meshes, out_path / "standing.obj", "obj")      # what a study of the massing traces
+        # The Simulate workspace uses this file for a study of the massing.
+        _write_plates_mesh(meshes + received_meshes, out_path / "standing.obj", "obj")
     export_mesh_path = out_path / f"plates.{settings.final_mesh_format}"
     if export_mesh_path != mesh_path:
         _write_plates_mesh(meshes, export_mesh_path, settings.final_mesh_format)
@@ -470,7 +636,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
         )
     plates_path = out_path / "plates.json"
     development["figures_version"] = FIGURES_VERSION
-    development["build_seconds"] = float(time.perf_counter() - t0_wall)      # the app warns when a build was slow
+    # The app shows a note if this was long.
+    development["build_seconds"] = float(time.perf_counter() - t0_wall)
     plates_path.write_text(json.dumps({"plates": plates, "floor_area_m2_per_floor": floor_areas,
                                        "total_floor_area_m2": total, "development": development}, indent=1),
                            encoding="utf-8")
@@ -479,8 +646,8 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     inside = sum(q["area_m2"] * (q["z_top"] - q["z_bottom"]) * (1.0 - q["outside_share"]) for q in plates)
     envelope = float(plan.kept.sum()) * vs ** 3
     write_json(ensure_diag(out_path), "diagnostic.json", {
-        # With rules per site the floors stand on every level (each site's own limit leaves its upper floors empty), whatever
-        # height limit of the whole plot is still stored
+        # With rules per site, each site has its own height limit. The floors
+        # therefore reach up to the top of the maximum volume.
         "floors": len(plan.all_levels if sites else plan.levels), "floors_built": int(sum(a > 0 for a in floor_areas)),
         "plates": len(plates), "floor_area_m2_per_floor": floor_areas,
         "total_floor_area_m2": total, "envelope_volume_m3": envelope,
@@ -493,7 +660,7 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     thr_run_id = chain.thr.manifest.run_id
     write_run_report("massing", out_path, chain.pre.folder, chain.thr.folder, thr_run_id)
 
-    # Manifest last (see begin_stage at the start).
+    # The manifest is written last, so that an interrupted run leaves none.
     commit_manifest(out_path, MassingManifest(
         run_id=new_run_id(), plates_path=stored_path(plates_path, out_path),
         mesh_path=stored_path(mesh_path, out_path),

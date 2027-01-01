@@ -1,8 +1,10 @@
 """Start NVIDIA Warp and define the functions that it compiles.
 
 Warp compiles marked Python functions for the graphics card (CUDA) or the
-processor (CPU). A compiled function that many threads run at once is called a
-kernel. Most kernels here follow rays through a voxel grid or a triangle mesh.
+processor (CPU). A kernel is a compiled function that many threads run at once.
+Each thread does the work for one item, such as one ray or one test point. One
+such run is called a launch. Most kernels here follow rays through a voxel grid
+or a triangle mesh.
 
 All of them are in this module, because Warp compiles the kernels of a module
 together. `warmup_kernels` can therefore prepare them in one step. They exist
@@ -63,19 +65,19 @@ them needs its own output array.
 
 Background
 ----------
-The Background of carving.py explains the terms of the project, such as context,
-sky patch, sub-ray and view cell. A test point lies on a test surface, whose
-sun, sky or view is protected. The maximum volume is everything that could be
-built on the site, before carving. It is stored as the occupied voxels of a
-grid.
+The Background of carving.py explains the terms of the project, such as maximum
+volume, context, sky patch, sub-ray and view cell. The maximum volume is stored
+as the occupied voxels of a grid. A test surface is here a flat surface whose
+sun, sky or view is protected or only measured, such as a facade. A test point
+is a point on it from which rays are traced.
 
-A test surface can be a facade of the maximum volume. The plane of the surface
-then passes through the outer voxels of its own building, which are called its
-skin. They would block every ray that starts there. A voxel therefore counts as
-an obstruction only if it lies completely in front of the plane. The one
-exception is an occupied skin voxel with no mass behind it. The building of the
-test surface is then in neither the maximum volume nor the context. The voxel
-belongs to something else, and blocks rays like a voxel in front of the plane.
+The skin is the layer of voxels that the plane of a test surface cuts. If the
+surface is a facade of the maximum volume, these are the outer voxels of its own
+building. They would block every ray that starts there. A skin voxel therefore
+blocks no ray if there is solid mass behind it. An occupied skin voxel with no
+mass behind it belongs to something else than the building of the test surface.
+It blocks rays, like an occupied voxel that lies completely in front of the
+plane.
 
 References
 ----------
@@ -327,9 +329,9 @@ if _warp_available:
         if d[2] < 0.0:
             s.step_z = -1
 
-        # If the absolute value of a component of the direction is not above
-        # this, the ray never reaches a voxel face perpendicular to that axis.
-        # The distance 1e30 stands for that.
+        # A component of the direction with an absolute value up to EPS counts
+        # as zero. The ray then reaches no voxel face perpendicular to that
+        # axis, and 1e30 stands for an infinite distance.
         EPS = 1.0e-20
 
         abs_dx = wp.abs(d[0])
@@ -518,9 +520,8 @@ if _warp_available:
                                   skin_rule: int, occupancy: wp.array(dtype=wp.uint8)) -> int:
         """Return 1 if a voxel is occupied skin with no mass behind it.
 
-        The voxel behind the skin voxel is then empty or outside the grid. The
-        skin voxel is therefore not part of the building of the test surface. It
-        blocks rays like a voxel in front of the plane.
+        No mass means that the voxel behind it is empty or outside the grid. The
+        Background of the module explains why such a skin voxel blocks rays.
 
         Parameters
         ----------
@@ -576,7 +577,7 @@ if _warp_available:
 
     @wp.func
     def _sub_ray_count(sub_side: int) -> int:
-        """Return the number of threads per ray.
+        """Return the number of sub-rays per ray.
 
         It is `sub_side` squared, or 1 if `sub_side` is 0 and the rays are not
         split.
@@ -882,9 +883,9 @@ if _warp_available:
         the same part of the sky from neighbouring points. They visit nearby
         voxels, which the graphics card then finds in its cache.
 
-        By Lambert's cosine law, a surface receives from a direction the share
-        cos θ of the radiation, where θ is the angle between the direction and
-        the normal.
+        By Lambert's cosine law, the irradiance from one direction is cos θ
+        times that on a surface perpendicular to the direction. θ is the angle
+        between the direction and the normal.
         """
         start = _RayStart()
         start.traced = 0
@@ -959,8 +960,8 @@ if _warp_available:
 
         Notes
         -----
-        Each ray adds this weight. If each ray is divided into N sub-rays, every
-        sub-ray adds it. Otherwise N is 1. cos θ is 1 if `incidence` is 0:
+        Each of the N sub-rays of a ray adds this weight. N is 1 for a ray that
+        is not divided, and cos θ is 1 if `incidence` is 0:
 
             w = patch weight / N * cos θ
         """
@@ -1092,9 +1093,9 @@ if _warp_available:
         ----------
         rays : _Rays
             `skin_occupancy` must be the solid mass before the carving, also if
-            `occupancy` is already carved. A facade voxel that is left in front
-            of carved mass is still part of the building of the test surface,
-            and must not block it.
+            `occupancy` is already carved. A skin voxel that is left in front of
+            carved mass is still part of the building of the test surface, and
+            must not block its rays.
         occupancy : (resolution**3,) array of uint8
             The grid to evaluate, nonzero where occupied.
         access : (2 * num_points,) array of float64
@@ -1138,10 +1139,11 @@ if _warp_available:
         cell_start: int,
         cell_count: int,
     ):
-        """Add the weight of each ray to the smallest bin that can block it.
+        """Add each ray's weight to the smallest bin among its blocking voxels.
 
-        A cutoff is a score, and the voxels that score higher are carved. A bin
-        holds the voxels that the same cutoffs carve. As the cutoff is lowered,
+        A cutoff is a limit on the score: the voxels with a higher score are
+        carved. A bin is a group of voxels that exactly the same cutoffs carve.
+        Bins are numbered from the lowest scores up. As the cutoff is lowered,
         more voxels are carved. The smallest bin of a ray belongs to the
         blocking voxel that is carved last. One pass over the rays therefore
         gives the open weight for every cutoff, which is the weight of the rays
@@ -1154,10 +1156,10 @@ if _warp_available:
         bin_count : int
             Number of bins.
         out : array of float64
-            Changed in place. It has `bin_count` + 1 entries for the histogram,
-            whose last entry is for rays that meet no occupied voxel. Then
-            follows the weight of these open rays per test point, and then per
-            sky patch.
+            Changed in place. The first `bin_count` entries are the weight of
+            the rays per smallest bin. The next entry is the weight of the rays
+            that no voxel blocks. Then follows the weight of these open rays per
+            test point, and then per sky patch.
         cell_start : int
             Index in `out` of the first entry per sky patch.
         cell_count : int
@@ -1269,10 +1271,10 @@ if _warp_available:
                         tolerance: float) -> int:
         """Return 1 if a ray crosses two opposite faces at one place, else 0.
 
-        This happens at the wall between two bodies that touch. The ray leaves
-        one body and enters the other, so it stays inside. A ray query finds
-        only one of the two faces. The result is also 1 at an edge where the ray
-        only touches a body. The ray then stays outside.
+        This happens where two bodies touch and their surfaces coincide. The ray
+        leaves one body and enters the other, so it stays inside. A ray query
+        finds only one of the two faces. The result is also 1 at an edge where
+        the ray only touches a body. The ray then stays outside.
 
         Parameters
         ----------
@@ -1343,7 +1345,7 @@ if _warp_available:
         votes: wp.array(dtype=wp.int32),
         surface: wp.array(dtype=wp.int32),
     ):
-        """Find the voxels inside a mesh, with one ray per column of the grid.
+        """Find the voxels inside a mesh, with one ray along each row of voxels.
 
         Uses the parity rule: a ray from outside a closed body is inside it
         after an odd number of crossings with its surface, and outside after an
@@ -1374,8 +1376,8 @@ if _warp_available:
         -----
         At most 256 crossings per ray are followed. Voxels after them get no
         vote from this ray. The launches for the three axes must run one after
-        another. Each thread then has its own column, and needs no atomic
-        operations.
+        another. Each thread then writes only to its own row of voxels, and
+        needs no atomic operations.
         """
         tid = wp.tid()
         i = tid // resolution
@@ -1418,7 +1420,7 @@ if _warp_available:
             if not q.result:
                 break
             t_hit = t_off + q.t
-            # The next query starts a little behind the crossing. A fixed
+            # The next query starts a little beyond the crossing. A fixed
             # distance would be lost in float32 beyond about 2000 voxels, and
             # the query would find the same crossing again. The distance
             # therefore grows with t_hit. At any t_hit, 1e-6 of it is at least 8
@@ -1572,8 +1574,7 @@ if _warp_available:
         normals : (P,) array of vec3
             Unit normal of each test point, pointing outwards.
         min_hit : float
-            With `origin_offset`, it keeps a test surface that lies on a face of
-            the context from being blocked by that face.
+            Crossings closer than this to the start of a ray are ignored.
         use_ray_lengths : int
             1 if each ray has its own length instead of `max_t`.
         ray_lengths : (R,) array of float
@@ -1630,13 +1631,14 @@ if _warp_available:
         use_mesh, use_ground, use_obstacles : int
             1 to test the mesh, the land and the far obstacles.
         ground_reach : (V,) array of float
-            Horizontal distance from the test point, in metres, at which the
-            view region of each view cell begins, such as the sea behind a
-            coast. Everything nearer counts as land. 0 if the region has no such
+            Horizontal distance in metres, per view cell, from the test point to
+            what its view region shows, such as the sea behind a coast.
+            Everything nearer counts as land. 0 if the region has no such
             distance.
         ground_level : (V,) array of float
-            Height of the view region, in the frame of `origins`. The land in
-            front of it is taken to be flat at this height.
+            Height of what the view region shows, such as the sea, in the frame
+            of `origins`. The land in front of it is taken to be flat at this
+            height.
         obstacle_cells, north_rad
             As `cells` and `north_rad` in `_behind_obstacle`.
         sub_side : int
@@ -1654,10 +1656,11 @@ if _warp_available:
 
         Notes
         -----
-        A sub-ray that points down reaches the height of the land after the
-        horizontal distance `drop` / tan(angle below the horizon). It is blocked
-        by land if this is less than `ground_reach`. If it starts at or below
-        that height, it is always blocked.
+        `drop` is the height of the start of a sub-ray above the land. A sub-ray
+        that points down reaches the land after the horizontal distance `drop` /
+        tan(angle below the horizon). It is blocked by land if this is less than
+        `ground_reach`. If it starts at or below the height of the land, it is
+        always blocked.
         """
         tid = wp.tid()
         sub = sub_side * sub_side
@@ -1874,8 +1877,9 @@ if _warp_available:
     ):
         """Add up the values of the directions that each test point can see.
 
-        A direction is a position of the sun or a part of the sky. It is seen if
-        the test surface faces it and nothing blocks the ray.
+        A direction points to a position of the sun, or to a part of the sky or
+        of a view. It is seen if the test surface faces it and nothing blocks
+        the ray.
 
         Parameters
         ----------
@@ -1885,8 +1889,10 @@ if _warp_available:
             direction tells whether a ray enters or leaves.
         clip_id, has_clip, clip_tolerance
             The same for the maximum volume, if `mesh_id` is an envelope or
-            massing made from it. That mesh then blocks only inside the maximum
-            volume, because its voxels or smoothed surface can reach beyond it.
+            massing made from it. The envelope is what the carving leaves of the
+            maximum volume. The massing is a model of the floors placed in the
+            envelope. Their meshes can reach beyond the maximum volume, because
+            of voxels or smoothing. They therefore block only inside it.
         blocking_id, has_blocking, blocking_tolerance
             The same for context and terrain, which block also outside the
             maximum volume. They can be open, because any crossing with them
