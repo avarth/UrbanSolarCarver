@@ -1,16 +1,15 @@
-"""
-UrbanSolarCarver: test point access evaluation
-==============================================
+"""Measure the sun or sky that reaches each test point past a building.
 
-How much sun or sky each test point still receives through an occupancy
-grid, uncarved or carved: :func:`test_point_access_evaluation` traces the
-rays of the mode's preprocessing (sky-patch rays with their patch weights
-and edge_taper point weights, or sun rays for time-based) until the first
-occupied voxel, and sums per test point the weight of the rays that reach
-none (accessible) and of the others (blocked).  Voxels count under the
-same front-face and skin rules as in scoring, so a point's own surface
-does not block it; on a carved grid, pass the max volume too, which the
-skin rule reads as it does in scoring.
+Makes the rays as preprocessing.py does, traces them through a voxel grid, and
+adds up the weights of the open and the blocked rays at each test point. Compare
+the results for the maximum volume and for the envelope to see what the carving
+gains.
+
+Only the building in the grid blocks rays here. The context, the terrain and far
+obstacles do not, unlike in preprocessing.py and performance_measure.py.
+
+The Background of carving.py explains test point, sub-ray, skin and the other
+terms.
 """
 from typing import NamedTuple
 
@@ -29,10 +28,21 @@ from ..rays.warp_kernels import require_dda_backend
 
 
 class PointAccessResult(NamedTuple):
-    """Return type of :func:`test_point_access_evaluation`."""
-    test_point_accessible_weight: np.ndarray   # (P,) float64 weight of each point's rays that reach no occupied voxel
-    test_point_blocked_weight: np.ndarray      # (P,) float64 weight of each point's rays that do
-    weight_unit: str                           # unit of both: the mode's patch weight unit, or h for time-based
+    """Weight of the open and of the blocked rays at each test point.
+
+    Attributes
+    ----------
+    test_point_accessible_weight : (P,) float64 array
+        Sum of the weights of the open rays: those that the building does not
+        block.
+    test_point_blocked_weight : (P,) float64 array
+        Sum of the weights of the blocked rays.
+    weight_unit : str
+        Unit of both sums: that of the mode's weights, or "h" for time-based.
+    """
+    test_point_accessible_weight: np.ndarray
+    test_point_blocked_weight: np.ndarray
+    weight_unit: str
 
 
 def test_point_access_evaluation(
@@ -49,52 +59,39 @@ def test_point_access_evaluation(
     device=None,
     ray_batch_size: int = 0,
 ) -> PointAccessResult:
-    """Accessible and blocked weight of every test point through *occupancy*.
+    """Return the weight of the open and the blocked rays at each test point.
 
-    The rays are those of preprocessing for ``settings.mode``:
-
-    * the weighted modes: one ray per sample point and Tregenza patch it
-      faces (or ``rays_per_patch`` jittered sub-rays, each with that share),
-      weighted by the mode's patch weight times the point's
-      *point_weights* entry (edge_taper); the weights are in the mode's
-      ``weight_unit`` (kWh/m² for irradiance and benefit, a share of the
-      sky that sums to 1 over the sphere for daylight and
-      radiative_cooling);
-    * time-based: one ray per sample point and sun position it faces over
-      the analysis period, each worth 1 / ``sun_steps_per_hour`` h, so the
-      weights are hours of sun; *point_weights* is ignored, as in
-      preprocessing.
-
-    A ray is blocked at the first occupied voxel it visits under the
-    front-face and skin rules of scoring.  For every point, accessible +
-    blocked is the total weight of its rays, and an empty grid leaves all
-    of it accessible.
+    P is the number of test points, and X, Y and Z are the voxels per axis.
 
     Parameters
     ----------
-    occupancy : torch.Tensor or np.ndarray, shape (X, Y, Z)
-        The grid to evaluate (nonzero = occupied): the max volume, or a
-        carved envelope on the same grid.
-    grid_origin, grid_extent, grid_resolution
-        The grid's minimum corner, cubic extent (m) and voxels per side, in
-        the frame of *sample_points*.
-    sample_points, sample_normals : np.ndarray, shape (P, 3)
-        Test points and their outward unit normals.
+    occupancy : (X, Y, Z) tensor or array
+        Building to evaluate, nonzero where occupied: the maximum volume, or an
+        envelope in the same grid.
+    grid_origin : sequence of 3 float
+        Lowest corner of the grid in metres, in the frame of `sample_points`.
+    grid_extent : float
+        Length of an edge of the grid in metres.
+    grid_resolution : int or tuple of 3 int
+        Voxels per axis. The three numbers must be equal.
+    sample_points, sample_normals : (P, 3) arrays
+        Test points and their normals, pointing outwards. A normal must have
+        length 1, which is not checked.
     settings : PreprocessingSettings
-        Settings of the preprocessing run (mode, weather, period, north,
-        ray length, mode parameters).
-    point_weights : np.ndarray, shape (P,), optional
-        edge_taper weight per point (weighted modes).
-    max_volume : torch.Tensor or np.ndarray, shape (X, Y, Z), optional
-        The uncarved max volume, which the skin rule reads as in scoring:
-        a test point's own facade voxel, kept in front of carved mass, then
-        still does not block it.  Default *occupancy*; pass it whenever
-        *occupancy* is a carved envelope.
+        Settings of the preprocessing run, such as the mode, the analysis period
+        and the ray length.
+    point_weights : (P,) array, optional
+        Weight of each test point, as from `edge_taper`. Not used by time-based.
+    max_volume : (X, Y, Z) tensor or array, optional
+        Needed if `occupancy` is an envelope. A skin voxel blocks no ray if
+        there is mass behind it in the maximum volume. If this mass is carved
+        and `max_volume` is missing, the voxel would block the rays of its own
+        test surface. None means `occupancy`.
     device : torch.device or str, optional
-        Device to trace on; default the device of a *occupancy* tensor, or
-        ``'auto'`` for an array.
-    ray_batch_size : int, default 0
-        Rays per batch (0 = automatic).
+        Device for the rays. None means that of `occupancy`. If that is an
+        array, `resolve_compute_device` chooses.
+    ray_batch_size : int
+        Rays per batch, or sub-rays if each ray is divided. 0 means automatic.
 
     Returns
     -------
@@ -103,8 +100,22 @@ def test_point_access_evaluation(
     Raises
     ------
     ValueError
-        For ``tilted_plane``, whose planes have no rays toward the sky, and
-        for ``view``, whose view kept :class:`~urbansolarcarver.envelope.view_measure.ViewMeasure` measures.
+        If the mode is tilted_plane, which has no rays to the sun or sky, or
+        view, which `ViewMeasure` measures. Also if the grid is not a cube.
+    WarpBackendUnavailableError
+        If Warp, the library that traces the rays, cannot run on the device.
+
+    Notes
+    -----
+    The weight of a ray is:
+
+        sky modes    patch weight * point weight, and for irradiance and benefit
+                     also * cosine of the angle to the surface normal
+        time-based   1 / sun_steps_per_hour, in hours
+
+    Sub-rays share the weight of their patch. Rays that the test surface does
+    not face are not counted. A voxel blocks a ray by the same rule as in the
+    scoring (see `surface_normals` in `trace_and_score_dda`).
     """
     mode = settings.mode
     if mode == "tilted_plane":
@@ -132,7 +143,8 @@ def test_point_access_evaluation(
         steps = settings.sun_steps_per_hour if mode == "time-based" else 1
         datetimes, hoys = sample_period(settings, steps_per_hour=steps)
 
-    if MODES[mode].score_kind == "violation_count":   # time-based
+    # Of the modes with rays, only time-based counts violations.
+    if MODES[mode].score_kind == "violation_count":
         rays = sun_ray_set(device, sample_points, sample_normals, settings, datetimes)
         if rays is None:
             return PointAccessResult(np.zeros(num_points), np.zeros(num_points), "h")
@@ -168,5 +180,6 @@ def test_point_access_evaluation(
     return PointAccessResult(access[:num_points], access[num_points:], unit)
 
 
-# Not a test: pytest would otherwise collect it wherever it is imported into a test module.
+# The name starts with "test_", so pytest would run this function as a test in
+# every test file that imports it.
 test_point_access_evaluation.__test__ = False

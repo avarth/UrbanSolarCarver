@@ -2,7 +2,7 @@
 
 - carving.py: trace the rays of the test points and score the voxels they cross.
 - scoring.py: the weights of the sky patches for each mode.
-- column_postprocessing.py: rules for whole columns of voxels, such as the slope
+- column_postprocessing.py: rules for the columns of voxels, such as the slope
   limit.
 - performance_measure.py: the sun or sky that a carving keeps, for modes with
   weights.

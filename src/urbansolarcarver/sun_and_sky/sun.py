@@ -1,22 +1,23 @@
-"""
-Sun direction vectors for UrbanSolarCarver.
+"""Directions of the sun, and the hours of an analysis period.
 
-``get_sun_vectors(epw_file, date_list, min_altitude, device, north_deg,
-time_basis, site)`` takes the site location from a typed ``SiteLocation``
-or, with none, from an EnergyPlus weather (EPW) file, computes the sun position for each Ladybug ``DateTime`` (local
-standard time; daylight saving time, one hour ahead, with
-``time_basis="daylight_saving"``; or true solar time with
-``time_basis="solar"``) with a Ladybug ``Sunpath``,
-drops positions at or below ``min_altitude`` degrees, and returns an
-(N, 3) float32 tensor of unit vectors pointing from the model toward the
-sun, in model coordinates.
+Ladybug computes the position of the sun from the location and the time.
 
-EPW files are read through the cached ``weather_file.read_weather_file``
-and Sunpath objects (``_initialize_sunpath``) are cached, so repeated
-calls, for example in the browser app's service, do not re-read or rebuild them.
+Conventions
+-----------
+A sun vector is a unit vector that points from the model towards the sun. Its
+coordinates are those of the model: +Z is up, and north lies `north_deg` degrees
+clockwise from +Y.
 
-``sample_period`` turns the analysis period of the preprocessing settings
-into the Ladybug ``DateTime`` list the sun positions are computed for.
+Background
+----------
+Standard time
+    The clock time of a time zone without daylight saving. The hours of a
+    weather file are in standard time.
+Daylight saving time
+    Standard time plus one hour.
+True solar time
+    Time counted from the position of the sun: it is 12:00 when the sun crosses
+    the meridian of the place, on every date.
 """
 
 from functools import lru_cache
@@ -36,21 +37,28 @@ MINUTES_PER_YEAR = 525600
 def _initialize_sunpath(
     latitude: float, longitude: float, time_zone: float, north_angle: float = 0.0
 ) -> Sunpath:
-    """
-    Create a Ladybug Sunpath for a location (cached per argument set).
+    """Return the Ladybug sun path of a location.
 
-    Args:
-      latitude, longitude: Site location in degrees.
-      time_zone: Offset from UTC in hours.
-      north_angle: Ladybug convention, degrees counterclockwise from the
-        +Y axis. The USC ``north_deg`` config value is clockwise, so
-        callers negate it before passing it here.
+    Each sun path is made once and then kept in memory.
 
-    Raises:
-      RuntimeError: If the Sunpath constructor fails.
+    Parameters
+    ----------
+    latitude, longitude : float
+        Location in degrees.
+    time_zone : float
+        Offset from UTC in hours.
+    north_angle : float
+        Direction of north in degrees, counterclockwise from +Y as in Ladybug.
+        The setting `north_deg` is clockwise, so the caller changes its sign.
 
-    Returns:
-      A Ladybug Sunpath object for sun position calculations.
+    Returns
+    -------
+    ladybug.sunpath.Sunpath
+
+    Raises
+    ------
+    RuntimeError
+        If Ladybug refuses the location.
     """
     try:
         sunpath_object = Sunpath(latitude, longitude, time_zone, north_angle=north_angle)
@@ -67,47 +75,48 @@ def get_sun_vectors(
     time_basis: str = "standard",
     site: SiteLocation | None = None,
 ) -> torch.Tensor:
+    """Return the unit vectors towards the sun at the given times.
+
+    Parameters
+    ----------
+    epw_file : str or None
+        Weather file, from which only the location is read. Can be None if
+        `site` is given.
+    date_list : sequence of ladybug DateTime
+        Dates and times of day, on the clock that `time_basis` names.
+    min_altitude : float
+        Altitude of the sun in degrees. Times at which the sun is at this
+        altitude or lower, or below the horizon, are left out.
+    device : torch.device
+        Device of the returned tensor.
+    north_deg : float
+        Direction of north in degrees, clockwise from +Y.
+    time_basis : {'standard', 'daylight_saving', 'solar'}
+        Meaning of the times (see Background). Daylight saving time applies to
+        every date, in winter too.
+    site : SiteLocation, optional
+        Location to use in place of that of the weather file.
+
+    Returns
+    -------
+    (N, 3) float32 torch.Tensor
+        One vector for each time that is kept. The times that are left out are
+        not reported. The tensor is empty if no time is kept.
+
+    Raises
+    ------
+    ValueError
+        If there is neither a site nor a weather file, if `date_list` is empty
+        or holds something else than DateTime, if `min_altitude` is not a finite
+        number, or if `time_basis` is unknown.
+    FileNotFoundError, IOError
+        If the weather file cannot be read, or if it is missing and there is no
+        `site`.
+    RuntimeError
+        If Ladybug cannot compute the position of the sun.
     """
-    Unit vectors toward the sun at the given times, for times when the sun
-    is above ``min_altitude``.
-
-    Args:
-      epw_file    : Path to the EPW weather file, or None with a *site*.
-                    Only a location (latitude, longitude, time zone) is
-                    taken from it, and the location is *site*'s when
-                    given, else the weather file's.
-      date_list   : Iterable of Ladybug DateTime objects, in the clock
-                    ``time_basis`` names.
-      min_altitude: Sun altitude in degrees; times with the sun at or
-                    below it are dropped.
-      device      : Torch device for the result.
-      north_deg   : Model north in degrees clockwise from the +Y axis
-                    (USC convention, same as the ``north_deg`` setting).  Sun
-                    vectors are returned in model coordinates.
-      time_basis  : "standard": the times are the EPW's local standard
-                    time. "daylight_saving": they are daylight saving time,
-                    standard time plus one hour, on every date. "solar":
-                    they are true solar time, in which the sun crosses the
-                    meridian at 12:00.
-      site        : A typed location that replaces the weather file's.
-
-    Returns:
-      A float32 torch.Tensor of shape (N, 3), N <= len(date_list), one
-      unit vector per kept time pointing from the model toward the sun.
-      Empty (0, 3) if no time is kept.
-
-    Raises:
-      ValueError: If there is neither a site nor a weather file, or
-        date_list is not iterable, is empty or holds
-        non-DateTime items, min_altitude is not a finite number, or
-        time_basis is not one of ``TIME_BASES``.
-      FileNotFoundError, IOError: If the EPW file is missing or unreadable.
-      RuntimeError: If the sun position calculation fails.
-    """
-    # Step 1: The location, typed or from the EPW
     location_info = ladybug_location(site, epw_file)
 
-    # Step 2: Validate the list of DateTime inputs
     if not hasattr(date_list, '__iter__'):
         raise ValueError("get_sun_vectors: date_list must be iterable")
     date_list = list(date_list)
@@ -135,12 +144,9 @@ def get_sun_vectors(
         )
     is_solar_time = time_basis == "solar"
     if time_basis == "daylight_saving":
-        # Clocks one hour ahead: 13:00 daylight saving time is 12:00 standard time.
+        # 13:00 daylight saving time is 12:00 standard time.
         date_list = [_one_hour_earlier(date_time) for date_time in date_list]
 
-    # Step 3: Initialize sunpath for this location.
-    # USC's north_deg is clockwise from +Y; Ladybug's north_angle is
-    # counterclockwise, so negate to convert.
     sunpath_calculator = _initialize_sunpath(
         location_info.latitude,
         location_info.longitude,
@@ -148,7 +154,6 @@ def get_sun_vectors(
         north_angle=-float(north_deg),
     )
 
-    # Step 4: Compute and filter sun vectors
     sun_vectors = []
     for date_time in date_list:
         try:
@@ -161,13 +166,10 @@ def get_sun_vectors(
                 f"get_sun_vectors: error computing sun for {date_time}: {err}"
             ) from err
 
-        # Keep only times when the sun is above the horizon and above
-        # min_altitude.  Near the horizon the sun's light crosses a long
-        # path through the atmosphere and adds little direct irradiance.
+        # Near the horizon, the light crosses a long path through the
+        # atmosphere. Little direct irradiance is left.
         if sun_data.is_during_day and sun_data.altitude > min_altitude:
-            # Ladybug's sun_vector points from the sun down to the surface;
-            # sun_vector_reversed points from the surface toward the sun,
-            # which is the ray direction used for obstruction testing.
+            # The `sun_vector` of Ladybug points from the sun to the ground.
             inverted_vector = sun_data.sun_vector_reversed
             if inverted_vector is not None:
                 sun_vectors.append(
@@ -185,22 +187,41 @@ def get_sun_vectors(
 
 
 def _one_hour_earlier(date_time: DateTime) -> DateTime:
-    """The Ladybug DateTime one hour before *date_time*; before 1 January 01:00 it wraps to 31 December."""
+    """Return the DateTime one hour earlier.
+
+    The first hour of 1 January gives the last hour of 31 December.
+    """
     year_minutes = MINUTES_PER_YEAR + (1440 if date_time.leap_year else 0)
     return DateTime.from_moy((date_time.moy - 60) % year_minutes, date_time.leap_year)
 
 
 def sample_period(settings: PreprocessingSettings, steps_per_hour: int = 1):
-    """
-    Build analysis datetimes and HOYs via Ladybug's AnalysisPeriod.
+    """Return the times and the hours of the year of an analysis period.
+
+    The period is a range of dates with a range of hours that is the same on
+    every day, such as 9:00 to 17:00 from 1 October to 31 March. It can run over
+    the new year.
+
+    If the first hour is later than the last, the hours run over midnight, such
+    as 22:00 to 2:00. The first and last date must then be different. With one
+    date for both, the period covers the whole year.
+
+    Parameters
+    ----------
+    settings : PreprocessingSettings
+        Gives the first and last month, day and hour. All are included.
+    steps_per_hour : int
+        Number of times per hour, at equal steps. Must be a divisor of 60. The
+        last hour gives only its first time, so 9 to 17 ends at 17:00. A period
+        with the hours 0 to 23 continues to the end of its last day.
 
     Returns
     -------
-    datetimes : list[datetime.datetime]
-        Start to end (inclusive) at ``1/steps_per_hour``-hour steps.
-    hoys : list[int]
-        Hour-of-year indices (0..8759, 0 = 1 January 00:00) of the period,
-        always hourly: they index EPW records, which are hourly.
+    datetimes : sequence of ladybug DateTime
+        Times at which the position of the sun is computed.
+    hoys : sequence of int
+        Hours of the year, where 0 is 1 January 00:00. Always one per hour,
+        because they select records of the weather file, which are hourly.
     """
     def _ap(timestep):
         return AnalysisPeriod(

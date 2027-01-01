@@ -1,13 +1,29 @@
-"""Mesh file input and output, and the preprocessing inputs.
+"""Read and write mesh files, and load the input meshes of preprocessing.
 
-``load_mesh`` reads a mesh file (PLY, OBJ, STL...) into a trimesh mesh (a GLB is
-turned from glTF's Y-up to USC's Z-up on the way in, see ``GLTF_TO_USC``);
-``save_mesh`` writes one, switching PLY to double-precision vertices when
-float32 would round georeferenced coordinates.  ``validate_inputs`` checks
-that the files a preprocessing run needs exist, and ``load_meshes`` loads
-the maximum volume and the test surfaces, reporting coordinates that a
-float32 file has rounded; ``load_optional_mesh`` loads the optional context
-and terrain meshes.
+Contents
+--------
+- `load_mesh` and `load_optional_mesh` read a file. `load_meshes` and
+  `load_view_targets` read the inputs of a run, and `validate_inputs` checks
+  that the files exist.
+- `save_mesh` and `save_glb` write files.
+
+Conventions
+-----------
+Lengths are in metres and +Z is up. GLB files have +Y up, as the glTF standard
+says, so their meshes are turned when they are read and written.
+
+Background
+----------
+The maximum volume, the test surfaces, the context, the terrain and the view
+targets are explained in the Background of carving.py. An issue is a message to
+the user about something noticed during a run (see `Issue` in run_context.py).
+
+A float32 number has about 7 digits. In national survey coordinates of several
+million metres, neighbouring float32 numbers lie up to 0.5 m apart. Binary STL
+files and GLB files store vertices as float32. PLY files can hold float32 or
+float64. The functions here avoid this rounding when they write PLY and GLB
+files. They report it when they write STL files and read PLY files. They do not
+report it when they read STL or GLB files.
 """
 
 import os
@@ -19,40 +35,43 @@ from ..settings.mode_registry import ALL_MODE_NAMES, MODES, MODES_NEEDING_EPW
 from ..run_context import report_issue
 from ..settings.stage_settings import PreprocessingSettings
 
-# glTF is Y-up by its specification (Blender and Rhino turn Z-up into Y-up on export); USC is Z-up. Reading a GLB turns
-# glTF (x, y, z) into USC (x, -z, y), writing one turns it back. Entries 0 and +-1 keep coordinates exact, and the
-# determinant +1 keeps face windings, so normals turn with the faces.
+# Turns the coordinates (x, y, z) of a GLB file into (x, -z, y). Blender and
+# Rhino turn them the other way when they export. The matrix is a rotation by
+# 90 degrees, so the triangles keep facing outwards.
 GLTF_TO_USC = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
 USC_TO_GLTF = GLTF_TO_USC.T
 
 def _ensure_dir(path: str) -> None:
-    """Create parent directory if it doesn’t exist."""
+    """Create the folder of a file if it does not exist."""
     parent = os.path.dirname(path)
     if parent and not os.path.isdir(parent):
         os.makedirs(parent, exist_ok=True)
 
 def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
-    """
-    Load a triangle mesh from file.
+    """Return the triangle mesh in a file.
 
-    trimesh's default processing on load removes NaN/inf vertices and merges
-    duplicate vertices; it does not fix winding or remove degenerate faces.
-    ``fix_normals`` is then called: it makes the face winding consistent
-    across connected faces, and for watertight meshes it also turns each
-    closed body that is stored inside out so its normals point outward.
-    With *fix_normals* False that step is left out (for meshes whose face
-    orientation nothing reads, such as context and terrain: it takes seconds
-    on large meshes).
+    Vertices at the same place are merged, unless the file gives them different
+    normals or texture coordinates. Vertices with coordinates that are not
+    finite are removed with their triangles. In a GLB file, nothing is merged or
+    removed. A closed solid whose vertices are not merged counts as open.
 
-    A GLB file is glTF, which is Y-up: its scene is turned to Z-up on reading
-    (``GLTF_TO_USC``), so the mesh is in USC's frame like any other format.
+    Parameters
+    ----------
+    path : str
+        File in a format that trimesh can read, such as PLY, OBJ, STL or GLB, or
+        a DXF file with faces.
+    fix_normals : bool
+        Make neighbouring triangles face the same way. If the whole mesh is
+        closed, the triangles of each separate body also face outwards. This
+        reverses the vertex order of some triangles and moves nothing. It takes
+        seconds on a large mesh.
 
     Raises
     ------
     InputError
-        If *path* is not a file, if trimesh cannot parse it, or if it has no
-        triangles (empty, or only points or curves).  Without the last check
-        the problem would only show up later as an empty voxel grid.
+        If the file is missing, cannot be read or has no triangles. A DXF file
+        with polylines but no faces raises the subclass `OutlinesNotFacesError`.
+        Some damage in a DXF file raises `ezdxf.DXFValueError` or IndexError.
     """
     mesh = _read_triangles(path, fix_normals)
     if mesh is None:
@@ -64,19 +83,13 @@ def load_mesh(path: str, fix_normals: bool = True) -> trimesh.Trimesh:
 
 
 def _read_triangles(path: str, fix_normals: bool = True):
-    """The triangle mesh in *path* (normals fixed as :func:`load_mesh` describes, unless *fix_normals* is False), or None
-    when it has no triangles.
-
-    A GLB scene is turned from glTF's Y-up to USC's Z-up as it is read.
-
-    Raises InputError if *path* is not a file or trimesh cannot parse it.
-    """
+    """Do the work of `load_mesh`, but return None if there are no triangles."""
     if not os.path.isfile(path):
         raise InputError(f"file not found: {path}")
     if os.path.getsize(path) == 0:
         return None
     if path.lower().endswith(".dxf"):
-        # trimesh reads DXF as curves only; the faces are read with ezdxf (outlines.dxf_faces)
+        # trimesh reads only the curves of a DXF file.
         from .outlines import dxf_faces
         mesh = dxf_faces(path)
         if mesh is None or len(mesh.faces) == 0:
@@ -87,8 +100,8 @@ def _read_triangles(path: str, fix_normals: bool = True):
     try:
         mesh = trimesh.load(path, force="mesh")
     except Exception as exc:
-        # trimesh's parsers fail with many unrelated exception types
-        # (IndexError, KeyError, struct.error...); callers get one.
+        # The parsers of trimesh raise many kinds of exceptions, such as
+        # IndexError and struct.error.
         raise InputError(
             f"could not read {path!r} as a mesh "
             f"({type(exc).__name__}: {exc})"
@@ -96,20 +109,38 @@ def _read_triangles(path: str, fix_normals: bool = True):
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
         return None
     if path.lower().endswith(".glb"):
-        mesh.apply_transform(GLTF_TO_USC)       # after trimesh has applied the node transforms
+        # trimesh has already moved each object to its place in the file.
+        mesh.apply_transform(GLTF_TO_USC)
     if fix_normals:
         mesh.fix_normals(multibody=mesh.is_watertight)
     return mesh
 
 
 def load_optional_mesh(path, name: str):
-    """Load an optional input mesh (context, terrain), or None when there is none.
+    """Return the mesh of an input that a run can do without, or None.
 
-    No path gives None. A file without triangles counts as absent: it is
-    reported as a ``<name>_empty`` issue and gives None, so the run behaves as
-    without it. A missing or unreadable file raises InputError. The faces are
-    kept as stored: neither the column rule nor the ray test reads their
-    orientation, and fixing it takes seconds on large meshes.
+    The triangles can face any way, because `fix_normals` is slow: 4.3 s in
+    place of 0.17 s for a context of 270,000 triangles. Preprocessing does not
+    read which way the context and the terrain face. Use `load_mesh` where it
+    matters.
+
+    Parameters
+    ----------
+    path : str or None
+        None means that there is no such input.
+    name : {'context', 'terrain', 'kept_volume'}
+        Used in the code and the text of the issue.
+
+    Returns
+    -------
+    trimesh.Trimesh or None
+        Also None if the file has no triangles. This is reported as the issue
+        `<name>_empty`, such as `context_empty`.
+
+    Raises
+    ------
+    InputError
+        If the file is missing or cannot be read.
     """
     if path is None:
         return None
@@ -118,17 +149,33 @@ def load_optional_mesh(path, name: str):
         report_issue(f"{name}_empty", f"{os.path.basename(path)}: the {name} file has no triangles; it is ignored.")
     return mesh
 
-FLOAT32_REL_SPACING = 2.0 ** -23  # float32 spacing relative to magnitude
+# Largest distance from a float32 number to the next, as a share of the number.
+FLOAT32_REL_SPACING = 2.0 ** -23
 
 
 def float32_resolution(coords) -> float:
-    """Spacing between adjacent float32 values at the largest |coordinate|."""
+    """Return the distance between float32 numbers at the largest coordinate.
+
+    Parameters
+    ----------
+    coords : array
+        Coordinates in metres.
+
+    Returns
+    -------
+    float
+        Upper limit of the distance in metres. The real distance can be down to
+        half of it. 0 if there are no coordinates.
+    """
     c = np.asarray(coords, dtype=np.float64)
     return float(np.abs(c).max()) * FLOAT32_REL_SPACING if c.size else 0.0
 
 
 def _export_ply_double(mesh: trimesh.Trimesh, path: str) -> None:
-    """Binary PLY with float64 vertices (trimesh's writer always emits float32)."""
+    """Write a binary PLY file with float64 vertices.
+
+    The writer of trimesh always stores vertices as float32.
+    """
     v = np.ascontiguousarray(mesh.vertices, dtype="<f8")
     f = np.asarray(mesh.faces, dtype="<i4")
     header = (
@@ -148,16 +195,19 @@ def _export_ply_double(mesh: trimesh.Trimesh, path: str) -> None:
 
 
 def save_mesh(mesh: trimesh.Trimesh, path: str) -> str:
-    """
-    Save a mesh to disk, creating the output directory if needed, and
-    return the absolute file path.
+    """Write a mesh to a file, and return its absolute path.
 
-    The format follows the file extension.  PLY is written with float64
-    vertices when float32 spacing at the largest coordinate exceeds 1 mm
-    (as with georeferenced coordinates), and GLB with its offset in the node
-    (``save_glb``); otherwise trimesh's exporter is used.  STL can only hold
-    float32 vertices, so a float32_coordinates issue is reported when that
-    rounds them by more than 1 mm.
+    The folder is created if needed.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+    path : str
+        The ending of the name sets the format. A PLY file gets float64 vertices
+        if `float32_resolution` is above 1 mm, which is so for coordinates above
+        about 8,400 m. An STL file gets float32 vertices, and the same limit
+        gives the issue `float32_coordinates`. A GLB file keeps large
+        coordinates by an offset (see `save_glb`).
     """
     _ensure_dir(path)
     extension = str(path).lower().rsplit(".", 1)[-1]
@@ -173,12 +223,21 @@ def save_mesh(mesh: trimesh.Trimesh, path: str) -> str:
 
 
 def save_glb(named_meshes, path: str) -> None:
-    """Write the (name, mesh) pairs as one GLB scene, one node each (a name of None lets trimesh name it).
+    """Write several meshes to one GLB file.
 
-    glTF is Y-up, so the meshes are written turned by USC_TO_GLTF. glTF stores vertices as float32, which rounds
-    georeferenced coordinates by up to half a metre; every mesh is therefore moved by the same whole-metre offset near
-    the scene's lowest corner (chosen in USC coordinates), and each node's translation, that offset turned to glTF
-    axes and a double in the file's JSON, moves it back, so readers place the vertices exactly.
+    Parameters
+    ----------
+    named_meshes : list of (str or None, trimesh.Trimesh)
+        Name and mesh of each object. trimesh chooses a name in place of None.
+    path : str
+
+    Notes
+    -----
+    glTF stores vertices as float32. The meshes are therefore moved close to the
+    origin. The offset is the same for all meshes, and a whole number of metres
+    along each axis. The file stores it as a translation of each object, in
+    float64. A program that opens the file adds it again, so the objects stand
+    at their real coordinates.
     """
     import trimesh.transformations as tf
     _ensure_dir(path)
@@ -194,7 +253,7 @@ def save_glb(named_meshes, path: str) -> None:
 
 
 def _report_float32_rounding(path: str, vertices) -> None:
-    """Report a float32_coordinates issue when writing *vertices* as float32 to *path* rounds them by more than 1 mm."""
+    """Report an issue if `float32_resolution` of the vertices is above 1 mm."""
     res = float32_resolution(vertices)
     if res > 1e-3:
         report_issue(
@@ -206,19 +265,20 @@ def _report_float32_rounding(path: str, vertices) -> None:
 
 
 def validate_inputs(settings: PreprocessingSettings):
-    """
-    Validate file paths and supported modes.
+    """Check that the input files of a run exist and that the mode is known.
+
+    The contents of the files are not checked.
 
     Raises
     ------
     InputError
-        If the max-volume or test-surface mesh is missing, a context or
-        terrain path is given and its file is missing, a view target's file
-        is missing (in the view mode), or the EPW file is missing for a mode
-        that needs one.
+        If a file is missing: the maximum volume, the test surfaces, a context
+        or terrain that the settings name, a view target in the view mode, or a
+        weather file that the mode needs. Time-based needs none, but if the
+        settings name one, it must exist. Whether there is a location without it
+        is not checked here.
     ValueError
-        If `settings.mode` is not one of:
-        {'time-based','irradiance','benefit','daylight','radiative_cooling','tilted_plane'}.
+        If `settings.mode` is unknown.
     """
     for filepath, name in [
         (settings.max_volume_path, 'max_volume'),
@@ -233,7 +293,7 @@ def validate_inputs(settings: PreprocessingSettings):
         for target in settings.view_targets or []:
             if not os.path.isfile(target.path):
                 raise InputError(f"view_targets: the file of target '{target.name}' is missing: {str(target.path)!r}")
-    # EPW is required for modes that use weather data, unless the mode reads only the sun positions and has no file to read.
+    # A mode that only needs the position of the sun can do without a file.
     if settings.mode in MODES_NEEDING_EPW and (settings.epw_path or not MODES[settings.mode].sun_position_only):
         if not settings.epw_path or not os.path.isfile(settings.epw_path):
             raise InputError(f"EPW file missing: {settings.epw_path!r}")
@@ -242,9 +302,13 @@ def validate_inputs(settings: PreprocessingSettings):
 
 
 def load_view_targets(settings: PreprocessingSettings) -> list:
-    """The meshes of the view targets, in the order of ``settings.view_targets``, read like a test surface file.
+    """Return the meshes of the view targets, in the order of the settings.
 
-    Raises InputError naming ``view_targets`` and the target when its file is missing, unreadable or has no faces.
+    Raises
+    ------
+    InputError
+        If a file is missing, cannot be read or has no triangles. The message
+        names the target.
     """
     meshes = []
     for target in settings.view_targets or []:
@@ -256,16 +320,24 @@ def load_view_targets(settings: PreprocessingSettings) -> list:
 
 
 def load_meshes(settings: PreprocessingSettings):
-    """
-    Load the maximum envelope mesh and the insolation sampling surface.
+    """Return the mesh of the maximum volume and that of the test surfaces.
 
-    Warns when a PLY file stores large (georeferenced) coordinates as float32,
-    because that rounding happened on disk and cannot be undone here.
+    If a PLY file stores float32 numbers that are too far apart for the voxels,
+    the issue `float32_coordinates` is reported. The rounding happened when the
+    file was written, so it cannot be undone here.
 
     Returns
     -------
     envelope_mesh : trimesh.Trimesh
+        The maximum volume. Despite the name, this is not the envelope, which is
+        what is left after the carving.
     insolation_mesh : trimesh.Trimesh
+        The test surfaces.
+
+    Raises
+    ------
+    InputError
+        If a file is missing, cannot be read or has no triangles.
     """
     envelope_mesh = load_mesh(settings.max_volume_path)
     insolation_mesh = load_mesh(settings.test_surface_path)
@@ -276,7 +348,7 @@ def load_meshes(settings: PreprocessingSettings):
 
 
 def _stores_float32_vertices(path: str) -> bool:
-    """True if *path* is a PLY file whose header declares float32 x coordinates."""
+    """Return whether a file is a PLY file with float32 vertices."""
     if not str(path).lower().endswith(".ply"):
         return False
     with open(path, "rb") as fh:
@@ -286,10 +358,18 @@ def _stores_float32_vertices(path: str) -> bool:
 
 
 def _warn_float32_input(path: str, mesh, voxel_size: float) -> None:
-    """Warn if the file's float32 vertices are rounded by more than 1 % of a voxel.
+    """Report a PLY file whose float32 numbers are too far apart for the voxels.
 
-    Large (georeferenced) coordinates stored as float32 lose precision when
-    the file is written, so the rounding cannot be recovered on load.
+    The limit for `float32_resolution` is 1 % of a voxel. Other formats are not
+    checked.
+
+    Parameters
+    ----------
+    path : str
+    mesh : trimesh.Trimesh
+        The mesh in the file.
+    voxel_size : float
+        In metres.
     """
     res = float32_resolution(mesh.vertices)
     if res > 0.01 * float(voxel_size) and _stores_float32_vertices(path):

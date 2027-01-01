@@ -1,14 +1,25 @@
-"""Closed outlines read from DXF and OBJ files, for sites imported in the app, and the faces of a DXF file, for mesh inputs.
+"""Read closed polylines and faces from DXF files, and polylines from OBJ files.
 
-An outline is a closed polyline: its vertices in metres, not repeated at the end, with a name (the DXF layer, the
-OBJ object or group). What a file holds besides closed polylines is counted and said, not dropped silently.
+A closed polyline can be the outline of a site or of a hole in it. Faces become
+a mesh, because trimesh reads only the curves of a DXF file. `save_dxf_faces`
+writes a mesh to a DXF file.
 
-DXF is read with ezdxf, which keeps elevations (trimesh's DXF reader drops them) and reads the drawing's units ($INSUNITS):
-millimetres, centimetres, inches and feet become metres, and a drawing without a unit is read as metres, as the meshes are. Entities in
-blocks are read with their block's transform. Arcs in a polyline (bulges) become straight segments no more than ARC_TOLERANCE off the arc.
+Conventions
+-----------
+Coordinates are returned in metres. A DXF file names its unit in the variable
+$INSUNITS. Without a unit, or with one that ezdxf cannot convert, it is read as
+metres. An OBJ file has no unit and is read as metres.
 
-OBJ is read here: ``v`` and ``l`` lines; a line element is closed when its last index repeats its first, as Rhino writes a closed
-polyline.
+Background
+----------
+Outline
+    A closed polyline with at least three vertices.
+Block
+    A group of objects that a DXF drawing can contain several times, each time
+    at another place, size and angle. Objects in blocks are read at their place
+    in the drawing.
+Arc
+    A curved part of a DXF polyline. It is replaced by straight segments.
 """
 from __future__ import annotations
 
@@ -20,10 +31,16 @@ import numpy as np
 
 from ..errors import InputError, OutlinesNotFacesError
 
-ARC_TOLERANCE = 0.05          # m: the most a straight segment of an arc may be off the arc
-_SAME_POINT = 1e-9            # m: an end point within this of the start closes the polyline
+# Largest distance between an arc and the segments that replace it, in the unit
+# of the drawing. If the radius is above about 180 units, the distance can reach
+# 0.03 % of the radius, because ezdxf first replaces the arc by another curve.
+ARC_TOLERANCE = 0.05
+# Part of the tolerance, in metres, within which the last vertex of a polyline
+# counts as lying on the first. `np.allclose` adds 0.00001 times the coordinate.
+# In survey coordinates this second part decides: 45 m at 4,500,000 m.
+_SAME_POINT = 1e-9
 
-# What a left-out DXF entity is called in the reason, in the plural
+# Names of DXF objects in the texts for the user, in the plural.
 _KIND_NAMES = {"LINE": "lines", "ARC": "arcs", "CIRCLE": "circles", "ELLIPSE": "ellipses", "SPLINE": "splines", "HATCH": "hatches",
                "TEXT": "texts", "MTEXT": "texts", "POINT": "points", "3DFACE": "faces", "MESH": "meshes", "DIMENSION": "dimensions",
                "SOLID": "solids", "3DSOLID": "solids", "INSERT": "blocks"}
@@ -31,23 +48,55 @@ _KIND_NAMES = {"LINE": "lines", "ARC": "arcs", "CIRCLE": "circles", "ELLIPSE": "
 
 @dataclass(frozen=True)
 class Outline:
-    """A closed polyline: its name ("" for none) and its vertices (x, y, z) in metres, not repeated at the end."""
+    """Closed polyline with a name.
+
+    Attributes
+    ----------
+    name : str
+        Layer in a DXF file, object or group in an OBJ file. If several outlines
+        of a file share a name, they are numbered. Empty if there is none.
+    points : tuple of (float, float, float)
+        Vertices in metres. The first one is not repeated at the end.
+    """
     name: str
     points: tuple[tuple[float, float, float], ...]
 
 
 @dataclass
 class OutlineFile:
-    """The closed outlines of a file, what was left out (one text per kind: "2 open polylines"), and the unit it was read in."""
+    """Closed polylines of a file, and what else the file contains.
+
+    Attributes
+    ----------
+    outlines : list of Outline
+    left_out : list of str
+        Text for the user about each kind of object that was not read, such as
+        "2 open polylines".
+    unit : str
+        Unit in which the file was read, such as "millimetres".
+    """
     outlines: list[Outline]
     left_out: list[str] = field(default_factory=list)
     unit: str = "metres"
 
 
 def read_outlines(path: str | Path) -> OutlineFile:
-    """The closed outlines of the DXF or OBJ file at *path*.
+    """Return the closed polylines of a DXF or OBJ file.
 
-    Raises InputError when the file cannot be read, is of another type, or has no closed polyline.
+    Parameters
+    ----------
+    path : str or Path
+
+    Returns
+    -------
+    OutlineFile
+
+    Raises
+    ------
+    InputError
+        If the file cannot be opened, is not a DXF or OBJ file, or has no closed
+        polyline. Some damage raises another error: `ezdxf.DXFValueError` or
+        IndexError for a DXF file, and ValueError or IndexError for an OBJ file.
     """
     path = Path(path)
     suffix = path.suffix.lower()
@@ -62,9 +111,15 @@ def read_outlines(path: str | Path) -> OutlineFile:
     return found
 
 
-# ---- DXF -------------------------------------------------------------------------------------------------------------------------
-
 def _read_dxf(path: Path):
+    """Return the drawing in a DXF file, repaired where ezdxf can do so.
+
+    Raises
+    ------
+    InputError
+        If the file cannot be opened or its structure is damaged. Other damage,
+        for example in the header, raises `ezdxf.DXFValueError` or IndexError.
+    """
     import ezdxf
     from ezdxf import recover
     try:
@@ -75,7 +130,7 @@ def _read_dxf(path: Path):
 
 
 def _dxf_scale(document) -> tuple[float, str]:
-    """The factor from the drawing's units to metres, and the units' name ("metres" for a drawing without a unit)."""
+    """Return the length of the drawing's unit in metres, and its name."""
     from ezdxf import units
     code = document.header.get("$INSUNITS", 0)
     if code in (0, units.M):
@@ -91,12 +146,17 @@ _UNIT_NAMES = {1: "inches", 2: "feet", 4: "millimetres", 5: "centimetres", 6: "m
 
 
 def _dxf_entities(document):
-    """The model space's entities, with those in blocks taken out of their blocks (transformed)."""
+    """Return the objects of the model space, with those inside blocks.
+
+    Dimensions, leaders and multilines are also divided into their parts, such
+    as lines and texts.
+    """
     from ezdxf import disassemble
     return disassemble.recursive_decompose(document.modelspace())
 
 
 def _dxf_outlines(path: Path) -> OutlineFile:
+    """Do the work of `read_outlines` for a DXF file."""
     from ezdxf import path as dxf_path
     document = _read_dxf(path)
     scale, unit = _dxf_scale(document)
@@ -120,9 +180,11 @@ def _dxf_outlines(path: Path) -> OutlineFile:
     return OutlineFile(_named(found), _left_out_texts(left_out), unit)
 
 
-# ---- OBJ -------------------------------------------------------------------------------------------------------------------------
-
 def _obj_outlines(path: Path) -> OutlineFile:
+    """Do the work of `read_outlines` for an OBJ file.
+
+    Reads the lines "v" (vertex), "l" (polyline), "o" (object) and "g" (group).
+    """
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as error:
@@ -158,16 +220,41 @@ def _obj_outlines(path: Path) -> OutlineFile:
 
 
 def _obj_index(part: str, count: int) -> int:
-    """The 0-based vertex index of an OBJ index ("3", "3/1", "-1")."""
+    """Return the vertex index, from 0, of an entry such as "3" or "3/1".
+
+    OBJ files count from 1. A negative number counts back from the last vertex.
+    Whether the vertex exists is not checked.
+
+    Parameters
+    ----------
+    part : str
+    count : int
+        Number of vertices read so far.
+    """
     index = int(part.split("/")[0])
     return index - 1 if index > 0 else count + index
 
 
-# ---- Shared ----------------------------------------------------------------------------------------------------------------------
-
 def _closed_ring(points: list[tuple[float, ...]], closed_flag: bool) -> list[tuple[float, float, float]] | None:
-    """The polyline's vertices without the repeated end point when it is closed (by its flag, or by ending on its start); None when
-    it is open or has fewer than three vertices."""
+    """Return the vertices of a polyline, or None if it is open.
+
+    Parameters
+    ----------
+    points : list of tuples
+        Vertices (x, y) or (x, y, z). A missing z becomes 0.
+    closed_flag : bool
+        True if a DXF file marks the polyline as closed, or if the last vertex
+        number of an OBJ polyline repeats the first. It also counts as closed if
+        its last vertex lies on the first, within the tolerance at
+        `_SAME_POINT`. In survey coordinates this is many metres, so a real
+        corner can be lost.
+
+    Returns
+    -------
+    list of (float, float, float), or None
+        Without the repeated last vertex. Also None if fewer than three vertices
+        are left.
+    """
     ring = [(float(point[0]), float(point[1]), float(point[2]) if len(point) > 2 else 0.0) for point in points]
     ends_on_start = len(ring) > 1 and np.allclose(ring[0], ring[-1], atol=_SAME_POINT)
     if ends_on_start:
@@ -178,7 +265,15 @@ def _closed_ring(points: list[tuple[float, ...]], closed_flag: bool) -> list[tup
 
 
 def _named(found: list[tuple[str, list[tuple[float, float, float]]]]) -> list[Outline]:
-    """The outlines, named after their layer or object; outlines that share a name are numbered ("Plots 1", "Plots 2")."""
+    """Return the outlines, with a number added to names that are repeated.
+
+    Two polylines on the layer "Plots" become "Plots 1" and "Plots 2".
+
+    Parameters
+    ----------
+    found : list of (str, list of points)
+        Name and vertices of each polyline.
+    """
     counts = Counter(name for name, _ in found)
     numbers: Counter[str] = Counter()
     outlines = []
@@ -196,7 +291,13 @@ _SINGULAR = {"hatches": "hatch", "meshes": "mesh", "ellipses": "ellipse", "other
 
 
 def _left_out_texts(left_out: Counter[str]) -> list[str]:
-    """One text per kind left out: "2 open polylines", "1 circle"."""
+    """Return one text per kind of object, such as "2 open polylines".
+
+    Parameters
+    ----------
+    left_out : Counter
+        Number of objects for each kind. The kinds are in the plural.
+    """
     texts = []
     for kind, count in left_out.items():
         shown = kind if count != 1 else _SINGULAR.get(kind, kind[:-1] if kind.endswith("s") else kind)
@@ -204,13 +305,29 @@ def _left_out_texts(left_out: Counter[str]) -> list[str]:
     return texts
 
 
-# ---- DXF faces, for mesh inputs -------------------------------------------------------------------------------------------------
-
 def dxf_faces(path: str | Path):
-    """The triangles of the DXF file at *path* (3DFACE, polyface and polygon-mesh POLYLINEs, MESH), in metres, as one trimesh; None
-    when it has none.
+    """Return the faces of a DXF file as one mesh, or None without any.
 
-    Raises InputError when it cannot be read, and OutlinesNotFacesError when it has polylines but no faces (outlines, not a mesh).
+    Reads 3DFACE, MESH, and the two kinds of POLYLINE that hold faces (polyface
+    and polygon mesh). A face with more than three corners is divided into
+    triangles that share its first corner. This is right only for convex faces.
+
+    Parameters
+    ----------
+    path : str or Path
+
+    Returns
+    -------
+    trimesh.Trimesh or None
+        In metres. None if the file has neither faces nor polylines.
+
+    Raises
+    ------
+    InputError
+        If the file cannot be read (see `_read_dxf`).
+    OutlinesNotFacesError
+        If the file has polylines but no faces. It is then probably a drawing of
+        outlines, and not a mesh.
     """
     import trimesh
     from ezdxf.render import MeshBuilder
@@ -254,7 +371,7 @@ def dxf_faces(path: str | Path):
 
 
 def save_dxf_faces(mesh, path: str | Path) -> None:
-    """Write the triangles of *mesh* to a new DXF file at *path*, as 3DFACEs in metres."""
+    """Write a mesh to a new DXF file, one 3DFACE per triangle, in metres."""
     import ezdxf
     document = ezdxf.new("R2010")
     document.header["$INSUNITS"] = ezdxf.units.M

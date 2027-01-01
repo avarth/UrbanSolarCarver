@@ -29,7 +29,8 @@ empty site.
 
 A sight line is a sub-ray to a view cell, or a ray to a sample on a view target.
 It is open if it lies in front of the test surface, and if neither the
-surroundings nor an occupied voxel blocks it. Voxels of the skin do not count.
+surroundings nor an occupied voxel blocks it. Voxels of the skin do not count,
+unless there is no mass behind them.
 
 The building is the set of occupied voxels, for example those that are kept
 after carving. The surroundings are the context, the terrain, the land in front

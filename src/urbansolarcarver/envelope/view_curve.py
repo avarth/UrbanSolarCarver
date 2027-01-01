@@ -1,23 +1,30 @@
-"""
-UrbanSolarCarver View Curve Module
+"""Compute the view and the volume that remain at many cutoffs.
 
-The view kept and the volume kept at every candidate cutoff of a per-voxel
-field, from one trace. Thresholding keeps a voxel when its value is at or
-below the cutoff, so a sight line is open exactly when the smallest value
-among the occupied voxels it crosses is above the cutoff.
-:func:`candidate_cutoffs` picks the cutoffs, :func:`bins_of` turns each
-occupied voxel's value into the number of candidates below it, and
-:meth:`ViewMeasure.open_curve` traces every sight line once and adds its
-weight to the bin of the smallest bin it crosses. A sight line whose
-smallest bin is ``b`` is open at ``candidates[j]`` exactly when
-``b >= j + 1``; :func:`view_kept_per_candidate` sums the histogram that way.
+The cutoff is the number that decides the carving: a voxel whose value is above
+it is carved. A higher cutoff therefore keeps more volume and blocks more of the
+view. A candidate is a cutoff that is tried. The functions here give the volume
+and the view at each candidate, and the view needs only one trace of the rays.
 
-Core Functions
---------------
-1. candidate_cutoffs(values, count) -> (K,) ascending cutoffs
-2. bins_of(values, occupied, candidates) -> int32 bin per voxel
-3. view_kept_per_candidate(histogram, open_empty_total) -> (K,)
-4. volume_kept_per_candidate(values, occupied, candidates) -> (K,)
+Conventions
+-----------
+K is the number of candidate cutoffs, in ascending order and numbered from 0.
+
+Background
+----------
+The value of a voxel is its score, after score smoothing and `carve_above`.
+Under `view_from_height` it is a height in metres. A voxel that must be kept has
+the value minus infinity, which is below every cutoff.
+
+The bin of a voxel is the number of the first candidate that keeps it. The bin
+is K if no candidate does. The building that candidate j leaves consists of the
+voxels with bins 0 to j.
+
+A sight line is a ray from a test point to a part of the view. A voxel on it can
+block it if it lies in front of the test surface. A skin voxel can block it only
+if there is no mass behind the voxel (see the Background of carving.py). At
+candidate j, such a voxel blocks the sight line if its bin is j or less. Only
+the smallest of these bins matters, so one trace gives the result for all
+candidates. `ViewMeasure.open_curve` does this trace.
 """
 
 from __future__ import annotations
@@ -26,11 +33,28 @@ import numpy as np
 
 
 def candidate_cutoffs(values: np.ndarray, count: int = 4096) -> np.ndarray:
-    """At most *count* ascending, distinct cutoffs at equal steps of rank over the finite *values* above 0.
+    """Return cutoffs that are spread evenly over the sorted values.
 
-    The first is the value just below the smallest of them, so it carves
-    every voxel that holds a score; the last is the largest, which carves
-    none. Empty when no value is above 0.
+    The values are sorted, and cutoffs are taken at equal distances in this
+    order. From one cutoff to the next, the number of carved voxels therefore
+    changes by about the same amount. The step is larger where many voxels have
+    the same value, and there are then fewer cutoffs.
+
+    Parameters
+    ----------
+    values : array
+        Values of the voxels. Only finite values above 0 are used.
+    count : int
+        Largest number of cutoffs. Must be at least 2.
+
+    Returns
+    -------
+    (K,) array
+        Cutoffs in ascending order, without repetitions. The first lies just
+        below the smallest value, so it carves every voxel with a value above 0.
+        The last is the largest finite value, which carves none of the voxels
+        used. If all values are equal, only the first is returned. The array is
+        empty if no finite value is above 0.
     """
     scores = np.asarray(values).ravel()
     scores = np.sort(scores[np.isfinite(scores) & (scores > 0)])
@@ -43,11 +67,22 @@ def candidate_cutoffs(values: np.ndarray, count: int = 4096) -> np.ndarray:
 
 
 def bins_of(values: np.ndarray, occupied: np.ndarray, candidates: np.ndarray) -> np.ndarray:
-    """Per voxel, int32 in the grid's shape: the number of *candidates* below its value where occupied.
+    """Return the bin of each voxel (see Background).
 
-    An occupied voxel gets 0 to ``len(candidates)`` (minus infinity gives
-    0); a free one gets ``len(candidates) + 1``, the bin count, which the
-    trace reads as nothing there.
+    Parameters
+    ----------
+    values : array
+        Values of the voxels. Minus infinity gives bin 0. Infinity gives bin K.
+    occupied : bool array of the same shape
+        Voxels that are part of the building.
+    candidates : (K,) array
+        Cutoffs in ascending order.
+
+    Returns
+    -------
+    int32 array of the same shape
+        Bins from 0 to K. An empty voxel gets K + 1, which blocks nothing in
+        `ViewMeasure.open_curve`.
     """
     values = np.asarray(values)
     bins = np.searchsorted(candidates, values, side="left").astype(np.int32)
@@ -55,18 +90,40 @@ def bins_of(values: np.ndarray, occupied: np.ndarray, candidates: np.ndarray) ->
 
 
 def view_kept_per_candidate(histogram: np.ndarray, open_empty_total: float) -> np.ndarray:
-    """Entry ``j``: the view kept at ``candidates[j]``, the weight of the bins above ``j`` over *open_empty_total*.
+    """Return the share of the view that is kept at each cutoff.
 
-    *histogram* is what :meth:`ViewMeasure.open_curve` returns, of length
-    ``len(candidates) + 2``; *open_empty_total* the summed open weight of
-    an empty site.
+    Parameters
+    ----------
+    histogram : (K + 2,) array
+        Weight of the sight lines for each smallest bin, from
+        `ViewMeasure.open_curve`. The last entry is for the sight lines that no
+        voxel blocks.
+    open_empty_total : float
+        Weight of all open sight lines on an empty site. Must not be 0.
+
+    Returns
+    -------
+    (K,) float64 array
+        Entry j is the sum of `histogram` after bin j, divided by
+        `open_empty_total`.
     """
     above = np.cumsum(np.asarray(histogram, dtype=np.float64)[::-1])[::-1]
     return above[1:-1] / float(open_empty_total)
 
 
 def volume_kept_per_candidate(values: np.ndarray, occupied: np.ndarray, candidates: np.ndarray) -> np.ndarray:
-    """The share of the occupied voxels whose value is at or below each candidate."""
+    """Return the share of the occupied voxels that each cutoff keeps.
+
+    Parameters
+    ----------
+    values, occupied, candidates
+        As in `bins_of`.
+
+    Returns
+    -------
+    (K,) float64 array
+        Shares from 0 to 1. All are 0 if no voxel is occupied.
+    """
     kept = np.sort(np.asarray(values)[np.asarray(occupied, dtype=bool)].ravel())
     if kept.size == 0:
         return np.zeros(len(candidates), dtype=np.float64)
