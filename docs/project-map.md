@@ -11,7 +11,7 @@ UrbanSolarCarver/
 ├── src/urbansolarcarver/   Core Python package (the engine, the API, the CLI and the browser UI's service)
 ├── app/                    Source of the browser UI front-end (React, three.js)
 ├── configs/                YAML config templates (one per mode, a reference and an archetype example)
-├── examples/               Example data, weather file, and Jupyter notebook tutorials
+├── examples/               Example data, weather file, and a Python script that runs the stages
 ├── tests/                  Pytest suite (see Testing)
 ├── docs/                   MkDocs documentation source
 │   └── publications/       The ReSBE 2026 paper (PDF, CC BY-NC-ND 4.0)

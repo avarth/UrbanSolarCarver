@@ -698,7 +698,6 @@ def main():
     if not args.no_ui:
         launcher = "start-urbansolarcarver.bat" if platform.system() == "Windows" else "./start-urbansolarcarver.sh"
         print(f"  Browser:   {launcher}  (or: usc ui)")
-    print(f"  Jupyter:   {vpy} -m jupyter notebook")
     print()
 
 
