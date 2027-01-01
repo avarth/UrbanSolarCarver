@@ -1,14 +1,23 @@
-"""Carve the view mode and measure the view it keeps.
+"""Carve for a view and measure the view that is kept.
 
-The user gives a cutoff, the share of the view to keep (``view_kept``) or a
-height from which every view stays open (``view_from_height``).
+The user gives a cutoff, the share of the view to keep (``view_kept``), or a
+height from which every test point keeps its whole view (``view_from_height``).
 
-The view is measured by tracing sight lines from the test points to the view
-regions or targets. The view kept is the weight of the open sight lines, as a
-share of the weight on an empty site. Shares are between 0 and 1.
+Sight lines go from the test points to the view regions or view targets. Each
+has a weight, and it is open if no voxel or obstacle blocks it. The sum of the
+weights of the open sight lines is called the open weight:
 
-Heights are in metres above the lowest test point. Open weights have the shape
-(regions, points), where a region can also be a view target.
+    view kept = open weight after carving / open weight on an empty site
+
+Heights are in metres above the lowest test point. Arrays of open weights have
+the shape (regions, points). In a run with view targets, the targets take the
+place of the regions. The Background of carving.py and that of thresholding.py
+explain the other terms.
+
+Preprocessing stores a view measure: the test points, the directions or samples
+to look at, the sight lines that are blocked whatever is built, and the open
+weights on an empty site. With it, any set of voxels can be measured without the
+meshes.
 """
 from __future__ import annotations
 
@@ -29,12 +38,13 @@ from ._threshold_shared import (
 )
 from ._util import percent_below
 
-# Tolerance for comparing shares of the view. The order of the additions varies,
-# which changes the last digits of a sum.
+# Tolerance for comparing shares of the view. The weights are added in varying
+# order, which changes the last digits of a sum.
 _VIEW_KEPT_TOLERANCE = 1e-9
-# Tolerance for treating the view of the counted test points as fully kept.
+# The counted test points are those from the height of `view_from_height` up. A
+# loss of their view below this share is not reported.
 _COUNTED_VIEW_TOLERANCE = 1e-6
-# Maximum number of points on the curve in the results.
+# Largest number of points of the curve in the run summary.
 _CURVE_POINTS = 64
 
 
@@ -46,11 +56,12 @@ class _Curve(NamedTuple):
     cutoffs : np.ndarray
         Cutoffs in ascending order.
     view_kept : np.ndarray
-        Share of the view kept at each cutoff. It never rises with the cutoff.
+        View kept at each cutoff. A higher cutoff never keeps more view.
     volume_kept : np.ndarray
-        Share of the received voxels kept at each cutoff.
+        Share of the received voxels that is kept at each cutoff. In a chain
+        this is not the share of the maximum volume.
     view_at_start : float
-        Share of the view kept when nothing is carved.
+        View kept if nothing is carved.
     """
     cutoffs: np.ndarray
     view_kept: np.ndarray
@@ -66,9 +77,11 @@ class _ViewBefore(NamedTuple):
     empty : np.ndarray
         Open weight on an empty site.
     start : np.ndarray
-        Open weight with every received voxel in place.
+        Open weight with all received voxels in place.
     curve : _Curve or None
-        None if the user gave a cutoff, or if there is nothing to choose from.
+        None if the user gave a cutoff, if no test point has a view on an empty
+        site, or if no voxel can be carved. Under ``view_kept`` also None if no
+        voxel that can be carved has a value above 0.
     """
     empty: np.ndarray
     start: np.ndarray
@@ -81,14 +94,14 @@ class _ViewBefore(NamedTuple):
 
     @property
     def share_at_start(self) -> float:
-        """Return the share of the view kept when nothing is carved."""
+        """Return the view kept if nothing is carved."""
         if self.curve is not None:
             return self.curve.view_at_start
         return float(self.start.sum()) / float(self.empty.sum())
 
 
 def carve_view(criterion: Criterion) -> Carving:
-    """Carve one criterion of the view mode.
+    """Carve for one criterion of the view mode.
 
     Parameters
     ----------
@@ -98,32 +111,33 @@ def carve_view(criterion: Criterion) -> Carving:
     Returns
     -------
     Carving
-        The result, with a ``view`` block for the run summary.
+        Its summary has a ``view`` block.
 
     Raises
     ------
     StageChainError
-        If the view measure of the preprocessing run is missing.
+        If the file `view_measure.npz` of the preprocessing run is missing.
     """
     return carve_measured(criterion, _load_measure(criterion.pre))
 
 
 def carve_measured(criterion: Criterion, measure: ViewMeasure) -> Carving:
-    """Carve one criterion and measure the view it keeps.
+    """Carve for one criterion and measure the view that it keeps.
 
-    Writes ``view_cells_open.npz`` if the measure has the view per cell.
+    Also writes `view_cells_open.npz`, if preprocessing stored the values on an
+    empty site for each view cell or sample.
 
     Parameters
     ----------
     criterion : Criterion
         Inputs of the run.
     measure : ViewMeasure
-        Measure that preprocessing stored.
+        View measure of the preprocessing run.
 
     Returns
     -------
     Carving
-        The result, with a ``view`` block for the run summary.
+        Its summary has a ``view`` block.
     """
     method = criterion.threshold.method
     if method == "cutoff":
@@ -156,27 +170,39 @@ def carve_measured(criterion: Criterion, measure: ViewMeasure) -> Carving:
 
 
 def _measure_before(criterion: Criterion, measure: ViewMeasure, progress) -> _ViewBefore:
-    """Measure the view before carving, and the curve of the two view rules.
+    """Measure the view before carving and, for the view rules, at many cutoffs.
 
     Parameters
     ----------
     criterion : Criterion
         Inputs of the run.
     measure : ViewMeasure
-        Measure that preprocessing stored.
+        View measure of the preprocessing run.
     progress : callable or None
-        Called with the share of the trace that is done.
+        Called with the share of the work that is done.
 
     Returns
     -------
     _ViewBefore
-        One trace gives both the view at the start and the curve.
+
+    Notes
+    -----
+    A voxel is carved if its value is above the cutoff. A sight line is
+    therefore open if all voxels that it crosses have values above the cutoff.
+    It is enough to know the smallest of these values. One trace finds it for
+    every sight line, and gives the view kept at all cutoffs.
+
+    The slope limit is left out, because it depends on the shape of the mask and
+    not on the values. If one is set, it carves more afterwards. The view kept
+    can then be larger than the share that the user asked for.
     """
     voxels, compared, device = criterion.voxels, criterion.masking.compared, criterion.options.device
     empty = measure.open_empty
     if empty is None:
-        # A file of an earlier version does not store the empty site. The extra
-        # trace is left out of the progress, which would otherwise restart.
+        # Files of earlier versions lack the open weight on an empty site. If
+        # there is a progress callback, this extra trace does not call it.
+        # Otherwise the progress bar would reach the end of this part too early
+        # and then stand still.
         silent = None if progress is None else (lambda share: None)
         empty = measure.open_weight(np.zeros(voxels.received.shape, dtype=np.uint8), device=device, progress=silent)
     total = float(empty.sum())
@@ -188,7 +214,7 @@ def _measure_before(criterion: Criterion, measure: ViewMeasure, progress) -> _Vi
         return _ViewBefore(empty, measure.open_weight(voxels.received, device=device, progress=progress), None)
 
     # A protected voxel is never carved, so it blocks its sight lines at every
-    # cutoff.
+    # cutoff. Minus infinity is below every cutoff.
     values = np.where(voxels.protected, np.float32(-np.inf), compared)
     histogram, start = measure.open_curve(
         bins_of(values, voxels.received, cutoffs), len(cutoffs) + 1, device=device, progress=progress)
@@ -206,21 +232,22 @@ def _measure_after(criterion: Criterion, measure: ViewMeasure, before: _ViewBefo
     criterion : Criterion
         Inputs of the run.
     measure : ViewMeasure
-        Measure that preprocessing stored.
+        View measure of the preprocessing run.
     before : _ViewBefore
         View before carving.
     mask : np.ndarray
         Final mask.
     progress : callable or None
-        Called with the share of the trace that is done.
+        Called with the share of the work that is done.
 
     Returns
     -------
     open_now : np.ndarray
-        Open weight after carving. If nothing was carved, the one before.
+        Open weight after carving. If nothing was carved, it is exactly that
+        before carving.
     open_of_cell : np.ndarray or None
-        Open weight per view cell. None if the measure does not have the values
-        on an empty site to compare with.
+        Open weight per view cell or sample. None if preprocessing did not store
+        these values for an empty site.
     """
     has_cells = measure.open_empty_of_cell is not None and measure.north_deg is not None
     carved = not np.array_equal(mask, criterion.voxels.received)
@@ -231,17 +258,18 @@ def _measure_after(criterion: Criterion, measure: ViewMeasure, before: _ViewBefo
 
 
 def _keep_share(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore) -> tuple[Carving, dict | None]:
-    """Carve as little as possible while keeping a share of the view.
+    """Carve the least that keeps the share of the view that the user asked for.
 
-    The share is the one the user asked for. If no cutoff keeps that share, the
-    largest share that a cutoff can keep replaces it.
+    The highest cutoff that keeps this share is taken from the curve. If no
+    cutoff keeps it, the highest one that keeps the most is taken and an issue
+    is reported. The slope limit, if set, then carves more.
 
     Parameters
     ----------
     criterion : Criterion
         Inputs of the run.
     measure : ViewMeasure
-        Measure that preprocessing stored.
+        View measure of the preprocessing run.
     before : _ViewBefore
         View before carving, with its curve.
 
@@ -274,7 +302,7 @@ def _keep_share(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore)
     if before.share_at_start >= target:
         cutoff, chosen = carves_none, None
     else:
-        # A higher cutoff carves less.
+        # The last of these cutoffs is the highest and carves the least.
         chosen = int(np.nonzero(curve.view_kept >= target)[0][-1])
         cutoff = float(curve.cutoffs[chosen])
     masks = masking.at(cutoff)
@@ -282,14 +310,18 @@ def _keep_share(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore)
     if curve is None:
         return Carving(cutoff, masks), None
     last = len(curve.cutoffs) - 1
-    # The points of this curve go from the smallest share to the largest, which
-    # is from the highest cutoff to the lowest.
+    # The view kept is the horizontal axis of this curve. It rises from the
+    # highest cutoff to the lowest, so the order is reversed.
     shown = _thinned(len(curve.cutoffs), last if chosen is None else chosen)[::-1]
     return Carving(cutoff, masks), _curve_block(criterion, "view_kept", curve.view_kept, curve, shown)
 
 
 def _keep_from_height(criterion: Criterion, measure: ViewMeasure, before: _ViewBefore) -> tuple[Carving, dict | None]:
-    """Carve every voxel that blocks a view from the requested height up.
+    """Carve every voxel that blocks a view of the test points from a height up.
+
+    The value of a voxel is the height of the highest test point that has a
+    sight line through it. The voxel is carved if this height is at or above the
+    one that the user asked for.
 
     The parameters and results are those of :func:`_keep_share`. The value
     reported in the carving is the height in metres.
@@ -317,10 +349,10 @@ def _keep_from_height(criterion: Criterion, measure: ViewMeasure, before: _ViewB
 
 
 def _curve_cutoffs(criterion: Criterion) -> np.ndarray:
-    """Return the cutoffs at which the curve of a rule is measured.
+    """Return the cutoffs at which the curve of a view rule is measured.
 
-    They are empty for a user-given cutoff. They are also empty for
-    ``view_kept`` if no voxel that the criterion may carve blocks a view.
+    The array is empty if the user gave a cutoff. Under ``view_kept`` it is also
+    empty if no voxel that can be carved has a value above 0.
     """
     method = criterion.threshold.method
     if method == "view_kept":
@@ -331,16 +363,17 @@ def _curve_cutoffs(criterion: Criterion) -> np.ndarray:
 
 
 def _cutoff_below(height):
-    """Return the cutoff that keeps only the voxels below a height.
+    """Return the cutoff that keeps only the voxels with a lower height.
 
-    A voxel is kept if its value is at or below the cutoff, so the cutoff is the
-    largest float32 below the height.
+    A voxel at the cutoff is kept, so the cutoff must be below `height` itself.
+    It is the next smaller float32 number, because the heights are stored as
+    float32.
     """
     return np.nextafter(np.asarray(height).astype(np.float32), np.float32(-np.inf))
 
 
 def _curve_block(criterion: Criterion, against: str, values: np.ndarray, curve: _Curve, shown: np.ndarray) -> dict:
-    """Return the curve for the run summary.
+    """Return the curve in the form of the run summary.
 
     Parameters
     ----------
@@ -354,6 +387,10 @@ def _curve_block(criterion: Criterion, against: str, values: np.ndarray, curve: 
         View and volume kept at each cutoff.
     shown : np.ndarray
         Indices of the cutoffs to include, in the order of the points.
+
+    Returns
+    -------
+    dict
     """
     return {
         "against": against,
@@ -365,14 +402,14 @@ def _curve_block(criterion: Criterion, against: str, values: np.ndarray, curve: 
 
 
 def _curve_heights(top_m: float | None, chosen_m: float) -> np.ndarray:
-    """Pick the heights to plot on the ``view_from_height`` curve.
+    """Return the heights at which the ``view_from_height`` curve is measured.
 
     Parameters
     ----------
     top_m : float or None
         Height of the highest test point above the lowest one.
     chosen_m : float
-        Height the user asked for. Always included.
+        Height that the user asked for. It is always included.
 
     Returns
     -------
@@ -418,9 +455,9 @@ def _warn_of_no_view(measure: ViewMeasure) -> None:
 def _warn_of_share(before: _ViewBefore, reached: bool, masks: Masks, voxels: Voxels) -> None:
     """Report an issue if ``view_kept`` carves nothing or everything.
 
-    Carving everything is checked on the final mask, after ``carve_above`` and
-    the slope limit. If the share was not reached, carving nothing is not
-    reported a second time.
+    Carving nothing is tested before the slope limit, and carving everything on
+    the final mask (see `warn_of_cutoff`). If the share was not reached, another
+    issue says so, and carving nothing is not reported too.
     """
     if carves_nothing(masks.by_cutoff, voxels):
         if reached:
@@ -430,8 +467,8 @@ def _warn_of_share(before: _ViewBefore, reached: bool, masks: Masks, voxels: Vox
                 f"{100 * float(before.start.sum()) / float(before.empty.sum()):.0f}% of the view is kept.",
                 rule="view_kept")
     elif carves_everything(masks.final, voxels):
-        # The two calls must stay apart. tools/write_app_test_service_data.py
-        # reads the values of each case from the source.
+        # Keep two separate calls. tools/write_app_test_service_data.py reads
+        # the values of each case from this source code.
         if masks.final.any():
             report_issue(
                 "everything_carved",
@@ -448,8 +485,8 @@ def _warn_of_share(before: _ViewBefore, reached: bool, masks: Masks, voxels: Vox
 def _warn_of_height(height: float, masks: Masks, voxels: Voxels) -> None:
     """Report an issue if ``view_from_height`` carves nothing or everything.
 
-    Carving everything is checked on the final mask, after ``carve_above`` and
-    the slope limit.
+    Carving nothing is tested before the slope limit, and carving everything on
+    the final mask (see `warn_of_cutoff`).
     """
     if carves_nothing(masks.by_cutoff, voxels):
         beside_kept_volume = bool(voxels.protected.any())
@@ -491,15 +528,15 @@ def _warn_of_lost_view(height: float, kept: float | None) -> None:
 
 
 def _percent_short_of_all(share: float) -> str:
-    """Format a share below 1 as a percentage that never rounds up to 100.
+    """Write a share below 1 as a percentage that does not round up to 100.
 
-    Uses one decimal, or more if needed.
+    It has one decimal, or more if needed.
     """
     return percent_below(share, 100.0)
 
 
 def _load_measure(pre: LoadedManifest) -> ViewMeasure:
-    """Load the view measure of a preprocessing run.
+    """Load the view measure that preprocessing stored.
 
     Raises
     ------
@@ -516,7 +553,11 @@ def _load_measure(pre: LoadedManifest) -> ViewMeasure:
 
 
 def load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
-    """Load the view heights of a preprocessing run, reshaped to its grid.
+    """Load the height of the highest test point that looks through each voxel.
+
+    The heights are in metres above the lowest test point, in the shape of the
+    grid. Cells without a sight line have `carving.VIEW_HEIGHT_NONE`, which is
+    negative.
 
     Raises
     ------
@@ -540,20 +581,23 @@ def load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
 
 
 def _save_view_cells(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:
-    """Save how much of the view is open in each view cell.
+    """Save how much of the view is open in each direction or on each target.
 
-    Every entry has its open weight on an empty site and after carving. The file
-    also stores a ``kind``:
+    The file has one entry per view cell, or per sample on the view targets.
+    Each has its open weight on an empty site (`open_empty`) and after carving
+    (`open_now`), added over all test points. The array `kind` says what the
+    other arrays are:
 
-    - ``"cells"``: azimuth and altitude range of each cell in degrees, its
-      region, and the north angle.
-    - ``"targets"``: position, normal, drawing quad (world coordinates) and
-      target of each sample, for runs that look at view targets.
+    - ``"cells"``: lowest and highest azimuth and altitude of each cell, its
+      region, and the setting `north_deg`. Azimuths run clockwise from the y
+      axis of the model. All angles are in degrees.
+    - ``"targets"``: position, normal and target of each sample, and the four
+      corners of a square for drawing it. They are in coordinates of the model.
 
     Parameters
     ----------
     path : Path
-        Output ``.npz`` file.
+        The ``.npz`` file to write.
     measure : ViewMeasure
         View measure of the preprocessing run.
     open_now : np.ndarray

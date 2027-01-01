@@ -1,16 +1,23 @@
 """Load, mask and summarise the voxels of a thresholding run.
 
-Every carving mode uses these functions. A rule that belongs to only some modes
-has its own module.
+All modes use these functions. What only some modes need is in
+`_threshold_performance.py` and `_threshold_view.py`. The Background of
+thresholding.py explains the terms, such as criterion, cutoff and kept volume.
 
-`load_scores` and `load_voxels` read the files of earlier runs. `Masking` turns
-a cutoff into a mask. `run_summary` builds the diagnostics. `Criterion` holds
-the inputs of a run and `Carving` holds its result.
+Contents
+--------
+- `load_scores` and `load_voxels` read the files of earlier runs.
+- `apply_score_smoothing` reduces noise in the scores.
+- `Masking` turns a cutoff into a mask.
+- `carve_at_cutoff` carves at a number that the user gave.
+- `run_summary` collects the figures for `diagnostic.json`.
+- `Criterion` holds the inputs of a run, and `Carving` holds its result.
 
-Conventions: grid arrays have shape (X, Y, Z), and Z points up. Lengths are in
-metres and angles in degrees. A cell is any position in the grid. A voxel is a
-cell occupied by the maximum volume. In a mask, True means that the voxel is
-kept.
+Conventions
+-----------
+Grids have the shape (X, Y, Z), and Z points up. Lengths are in metres and
+angles in degrees. A cell is any position in the grid. A voxel is a cell that
+the maximum volume occupies. In a mask, True means that the voxel is kept.
 """
 from __future__ import annotations
 
@@ -53,16 +60,16 @@ class Voxels:
     Attributes
     ----------
     maximum : np.ndarray
-        Occupied voxels of the maximum volume.
+        Voxels of the maximum volume.
     received : np.ndarray
-        Voxels left by the previous criterion. Same as `maximum` for the first
-        one.
+        Voxels that the previous criterion kept. Same as `maximum` for the first
+        criterion.
     protected : np.ndarray
-        Received voxels inside the kept volume. These are never carved.
+        Received voxels inside the kept volume. They are never carved.
     decide : np.ndarray
-        Received voxels that this criterion may carve.
+        The other received voxels. Only these can be carved.
     has_kept_volume : bool
-        Whether the user supplied a kept volume.
+        Whether the user gave a kept volume that has triangles.
     """
     maximum: np.ndarray
     received: np.ndarray
@@ -77,7 +84,7 @@ class Voxels:
 
     @property
     def nothing_to_decide(self) -> bool:
-        """Return whether there is no voxel that this criterion may carve."""
+        """Return whether there is no voxel that can be carved."""
         return not self.decide.any()
 
 
@@ -85,15 +92,15 @@ def load_voxels(pre: LoadedManifest, previous: LoadedManifest | None, settings: 
                 options: RunOptions) -> Voxels:
     """Load the voxels that one criterion works on.
 
-    Reports an issue if there is no voxel to carve.
+    Reports an issue if no voxel can be carved.
 
     Parameters
     ----------
     pre : LoadedManifest
-        Preprocessing run of this criterion.
+        Manifest of the preprocessing run of this criterion.
     previous : LoadedManifest or None
-        Thresholding run of the previous criterion. None for the first
-        criterion.
+        Manifest of the thresholding of the previous criterion. None for the
+        first criterion.
     settings : ThresholdingSettings
         Supplies the path of the kept volume.
     options : RunOptions
@@ -102,13 +109,14 @@ def load_voxels(pre: LoadedManifest, previous: LoadedManifest | None, settings: 
     Returns
     -------
     Voxels
-        The voxel masks of the criterion.
 
     Raises
     ------
     StageChainError
-        If a file of an earlier run is missing, or if the previous criterion
-        used a different grid.
+        If a file of an earlier run is missing, if the previous criterion used
+        another grid, or if there is a kept volume and the grid is not a cube.
+    InputError
+        If the file of the kept volume is missing or cannot be read.
     """
     maximum = received = load_occupancy(pre)
     if previous is not None:
@@ -184,7 +192,8 @@ def _cells_of_kept_volume(path, origin, voxel_size: float, grid_shape, device_na
     voxel_size : float
         Voxel size in metres.
     grid_shape : tuple of int
-        Shape of the grid. The three sizes must be equal.
+        Shape of the grid. The three sizes must be equal, because the voxelizer
+        takes one number for all axes.
     device_name : str
         Device that voxelizes the mesh.
 
@@ -213,8 +222,10 @@ def _cells_of_kept_volume(path, origin, voxel_size: float, grid_shape, device_na
     resolution = int(grid_shape[0])
     if tuple(grid_shape) != (resolution,) * 3:
         raise StageChainError(f"thresholding: a kept volume needs a cubic grid, not {tuple(grid_shape)}")
-    # Each body is voxelized on its own. The parity rule would count the overlap
-    # of two bodies as outside.
+    # Each connected part of the mesh is voxelized on its own. The voxelizer
+    # follows a ray through the mesh and counts the faces that it crosses. A
+    # cell is inside after an odd number of faces. Where two parts overlap, the
+    # number would be even, and the overlap would count as outside.
     device = resolve_compute_device(device_name)
     inside = np.zeros((resolution,) * 3, dtype=bool)
     for body in mesh.split(only_watertight=False):
@@ -248,7 +259,7 @@ def load_scores(pre: LoadedManifest) -> np.ndarray:
     Parameters
     ----------
     pre : LoadedManifest
-        Preprocessing run.
+        Manifest of the preprocessing run.
 
     Returns
     -------
@@ -258,7 +269,10 @@ def load_scores(pre: LoadedManifest) -> np.ndarray:
     Raises
     ------
     StageChainError
-        If the file is missing or does not match the shape of the grid.
+        If the file is missing, or if it holds a 3D array in another shape than
+        the grid.
+    ValueError
+        If it holds a flat array of another length than the grid.
     """
     path, grid_shape = pre.resolve(pre.manifest.scores_path), tuple(pre.manifest.shape)
     if not path.is_file():
@@ -275,51 +289,55 @@ def load_scores(pre: LoadedManifest) -> np.ndarray:
             f"{grid_shape} recorded in {pre.manifest_path}; the scores file and "
             f"manifest are from different runs. Re-run preprocessing."
         )
-    # NaN <= cutoff is False, so a NaN score is always carved. The user must be
-    # told, and preprocessing may have run in another process.
+    # A comparison with NaN is always False, so a voxel with the score NaN is
+    # carved at every cutoff on the scores, unless it is in the kept volume. The
+    # user must be told. Preprocessing reports it too, but possibly in an
+    # earlier session.
     warn_score_anomalies(raw, context="thresholding")
     return raw
 
 
 def apply_score_smoothing(raw, kind, voxel_size, score_smoothing, occ):
-    """Smooth weighted scores with a Gaussian blur.
+    """Smooth the scores with a Gaussian blur.
 
-    Smoothing reduces noise that depends on the voxel size, so the carved mesh
-    is cleaner. Ray counts are returned unchanged. Reports an issue if the
-    radius is clipped.
+    The scores contain noise that depends on the voxel size. Smoothing reduces
+    the noise, so that the carved surface is cleaner. The scores of sun hours
+    and the angle rule are returned unchanged.
 
     Parameters
     ----------
     raw : np.ndarray
         One score per cell.
     kind : str
-        ``"weighted_sum"`` or ``"violation_count"`` (ray counts).
+        ``"violation_count"`` for sun hours and the angle rule,
+        ``"weighted_sum"`` for the other modes.
     voxel_size : float
         Voxel size in metres.
     score_smoothing : float or None
         Radius in metres. None means 1.1 times the voxel size, and 0 turns
-        smoothing off. The radius is clipped to between 0.5 and 8 voxels.
+        smoothing off. A radius outside 0.5 to 8 voxels is clipped and reported.
+        Above about 2 voxels, features become visibly rounded.
     occ : np.ndarray
-        Boolean grid of the occupied voxels.
+        Boolean grid of the voxels that take part.
 
     Returns
     -------
     scores : np.ndarray
-        Smoothed scores, with 0 in empty cells. If smoothing is off, `raw`
+        Smoothed scores, with 0 in all other cells. If smoothing is off, `raw`
         itself.
     smoothing : Smoothing
         The smoothing that was applied.
 
     Notes
     -----
-    The blur is a normalized convolution over the occupied voxels:
+    Each score becomes a weighted mean of the scores around it. The weights
+    follow a normal distribution, and its standard deviation is the radius. Only
+    the voxels in `occ` count:
 
         smoothed = blur(raw * occ) / blur(occ)
 
-    The standard deviation of the blur equals the radius. Empty cells are left
-    out because they also have scores, from rays that cross a street or
-    courtyard. A plain blur would mix those scores into the voxels of the
-    facade.
+    Empty cells have scores too, from rays that cross a street or courtyard. A
+    plain blur would mix those scores into the voxels of the facade.
 
     A NaN or infinite score counts as 0 for its neighbours and keeps its own
     value.
@@ -369,29 +387,32 @@ class Masks(NamedTuple):
 
     @property
     def taken_by_carve_above(self) -> int:
+        """Return how many more voxels ``carve_above`` carves."""
         return int(self.by_cutoff.sum()) - int(self.before_slope.sum())
 
     @property
     def taken_by_slope_limit(self) -> int:
+        """Return how many more voxels the slope limit carves."""
         return int(self.before_slope.sum()) - int(self.final.sum())
 
 
 @dataclass(frozen=True)
 class Masking:
-    """Turns a cutoff into a mask.
+    """Values of the voxels and the rules that turn a cutoff into a mask.
 
     Build it with :meth:`of`, then call :meth:`at` for each cutoff.
 
     Attributes
     ----------
     voxels : Voxels
-        Voxels the masks are built from.
+        Voxels of the criterion.
     values : np.ndarray
-        Value compared with the cutoff in each voxel: its score, or its height
-        under ``view_from_height``.
+        Value of each cell: its score, or a height in metres under
+        ``view_from_height``.
     removed_above : np.ndarray or None
-        Values to use in place of `values` when ``carve_above`` is on, else
-        None.
+        Values that include the effect of ``carve_above`` (see
+        `carve_above_scores`). None if ``carve_above`` is off or if no voxel can
+        be carved.
     max_slope_deg : float or None
         Slope limit in degrees, or None for no limit.
     """
@@ -420,19 +441,18 @@ class Masking:
         """
         removed_above = None
         if effective["carve_above"] and not voxels.nothing_to_decide:
-            # A protected voxel is never carved, so it must not remove the
-            # voxels above it.
+            # A protected voxel is never carved, so it must not cause the
+            # carving of the voxels above it. Minus infinity is below every
+            # cutoff.
             starts_a_run = np.where(voxels.protected, np.float32(-np.inf), values) if voxels.protected.any() else values
             removed_above = carve_above_scores(starts_a_run, voxels.received, effective["carve_above_min_consecutive"])
         return cls(voxels, values, removed_above, effective["max_slope_deg"])
 
     @property
     def compared(self) -> np.ndarray:
-        """Return the values that are compared with the cutoff.
+        """Return the values that are compared with the cutoff, as float32.
 
-        They include the effect of ``carve_above``. They do not include the
-        slope limit, which depends on the shape of the mask and not on the
-        values.
+        They include the effect of ``carve_above``, but not of the slope limit.
         """
         return (self.values if self.removed_above is None else self.removed_above).astype(np.float32, copy=False)
 
@@ -441,6 +461,9 @@ class Masking:
 
         A voxel is kept if its value is at or below the cutoff. Protected voxels
         are always kept.
+
+        The slope limit acts after the cutoff, because it depends on the shape
+        of the mask and not on the values.
         """
         received, protected = self.voxels.received, self.voxels.protected
         if self.voxels.nothing_to_decide:
@@ -491,24 +514,26 @@ class Criterion:
 
 @dataclass(frozen=True)
 class Carving:
-    """Result of carving one criterion.
+    """Result of carving for one criterion.
 
     Attributes
     ----------
     value : float
-        Threshold value to report.
+        Threshold value to report: the cutoff, or the height in metres under
+        ``view_from_height``.
     masks : Masks
         Masks at the chosen cutoff.
     value_unit : str or None
-        Unit of `value`. None means the score unit of the mode.
+        Unit of `value`. None means the unit of the scores.
     summary : dict
         Extra entries for the run summary.
     performance : float or None
-        Share of the performance that is kept, if it was measured.
+        Performance after carving, between 0 and 1. None if it was not measured.
     volume : float or None
-        Share of the maximum volume that is kept, if performance was measured.
+        Voxels kept as a share of the maximum volume. It is calculated together
+        with the performance, and is None without it.
     view_cells_open_path : Path or None
-        File with the open view per cell, written by the view mode only.
+        Path of `view_cells_open.npz`. View mode only.
     """
     value: float
     masks: Masks
@@ -520,12 +545,12 @@ class Carving:
 
 
 def carves_nothing(mask: np.ndarray, voxels: Voxels) -> bool:
-    """Return whether a mask keeps every voxel that the criterion may carve."""
+    """Return whether a mask keeps every voxel that can be carved."""
     return (mask & voxels.decide).sum() == voxels.decide.sum()
 
 
 def carves_everything(mask: np.ndarray, voxels: Voxels) -> bool:
-    """Return whether a mask keeps no voxel that the criterion may carve."""
+    """Return whether a mask keeps no voxel that can be carved."""
     return not (mask & voxels.decide).any()
 
 
@@ -546,12 +571,14 @@ def carve_at_cutoff(criterion: Criterion) -> Carving:
 def warn_of_cutoff(cutoff: float, masks: Masks, criterion: Criterion) -> None:
     """Report an issue if the user's cutoff carves nothing or everything.
 
-    Carving everything is checked on the final mask, after ``carve_above`` and
-    the slope limit.
+    Carving nothing is tested before the slope limit, which can carve even if
+    the cutoff carves nothing. Carving everything is tested on the final mask,
+    because the rules for columns can remove what the cutoff left.
     """
     voxels = criterion.voxels
     if carves_nothing(masks.by_cutoff, voxels):
-        # Without a score above 0, no cutoff would carve.
+        # A cutoff is never negative, so it cannot carve a voxel with the score
+        # 0.
         no_scores = not (criterion.masking.compared[voxels.decide] > 0.0).any()
         reason = "No voxel has a score above 0." if no_scores else f"Threshold value {cutoff:.4g} may be too high."
         report_issue(
@@ -569,11 +596,14 @@ def warn_of_cutoff(cutoff: float, masks: Masks, criterion: Criterion) -> None:
 
 
 def run_summary(criterion: Criterion, scores: np.ndarray, smoothing: Smoothing, carving: Carving) -> dict:
-    """Return the diagnostics summary of a run, without its timings.
+    """Return the figures of a run for `diagnostic.json`, without its timings.
 
-    Score statistics cover only the voxels that the criterion received. Empty
-    cells also have scores, from rays that cross streets and courtyards. They
-    typically hold 60 to 80 % of the total score.
+    The statistics of the scores cover only the voxels that the criterion
+    received. Empty cells of streets and courtyards also have scores, because
+    rays cross them. They typically hold 60 to 80 % of the total score.
+
+    Under ``view_from_height``, `threshold_value` is a height in metres. The
+    statistics, the shares and `score_unit` still refer to the scores.
 
     Parameters
     ----------
@@ -589,7 +619,6 @@ def run_summary(criterion: Criterion, scores: np.ndarray, smoothing: Smoothing, 
     Returns
     -------
     dict
-        The content of ``diagnostic.json``.
     """
     voxels, masks, pre_manifest = criterion.voxels, carving.masks, criterion.pre.manifest
     received, mask, effective = voxels.received, masks.final, criterion.effective
@@ -600,7 +629,8 @@ def run_summary(criterion: Criterion, scores: np.ndarray, smoothing: Smoothing, 
         "threshold_value": carving.value,
         "voxels_grid": int(np.prod(received.shape)),
         "voxels_occupied": occupied,
-        # The volumes in the performance block are shares of this count.
+        # In the performance block, `volume` and `slope_limit_volume` are shares
+        # of this number.
         "voxels_max_volume": int(voxels.maximum.sum()),
         "voxels_kept": kept,
         "voxels_removed": occupied - kept,
@@ -627,7 +657,7 @@ def run_summary(criterion: Criterion, scores: np.ndarray, smoothing: Smoothing, 
 
 
 def _kept_volume_block(criterion: Criterion, scores: np.ndarray, mask: np.ndarray) -> dict:
-    """Return the summary of the kept volume and of the voxels around it."""
+    """Return the figures of the kept volume and the other voxels."""
     voxels, voxel_m3 = criterion.voxels, float(criterion.pre.manifest.voxel_size) ** 3
     return {
         "path": criterion.settings.kept_volume_path,
@@ -643,9 +673,12 @@ def _kept_volume_block(criterion: Criterion, scores: np.ndarray, mask: np.ndarra
 
 
 def _score_shares(criterion: Criterion, scores: np.ndarray, masks: Masks) -> dict:
-    """Return how much of the total score was carved away.
+    """Return the scores of the carved voxels as shares and per test point.
 
-    The dictionary is empty if preprocessing stored no patch weights.
+    The shares refer to the sum of the scores of all received voxels. That sum
+    per test point and the sum of the patch weights are given too. The
+    dictionary is empty if preprocessing stored no patch weights, as for sun
+    hours and the angle rule.
     """
     pre, received = criterion.pre, criterion.voxels.received
     path = pre.manifest.patch_weights_path
