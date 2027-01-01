@@ -34,6 +34,16 @@ The decomposed workflow lets you re-run thresholding with different parameters w
 
 Relative paths inside `config.yaml` are resolved against the YAML file's folder; the `out_dir` arguments above are relative to the current directory.
 
+### A complete example
+
+`examples/run_from_python.py` runs on the example files of the repository, without the app:
+
+```bash
+python examples/run_from_python.py --out outputs
+```
+
+It keeps the daylight of the neighbours' windows, carves again from the same scores with more daylight to keep, then adds a second criterion for the sun on their roofs and fills the result with floors. Copy it as the start of your own script, or give it to an AI assistant together with the [configuration reference](configuration.md) and the [API reference](../api/index.md).
+
 ## CLI
 
 ```bash
@@ -48,18 +58,6 @@ urbansolarcarver preprocessing -c config.yaml -o voxel_size=0.5 -o mode=irradian
 # View all config options
 urbansolarcarver schema
 ```
-
-## Jupyter Notebooks
-
-Tutorial notebooks are in `examples/`:
-
-1. **Quick start**: basic pipeline walkthrough
-2. **Solar envelope**: time-based solar envelope
-3. **Tilted plane & daylight**: geometric and CIE overcast envelopes
-4. **Advanced**: chaining modes (annual irradiance on roofs, then daylight on windows)
-5. **Benefit with simulated weights**: hour weighting from a building simulation (ISO 13790 5R1C)
-
-![Jupyter notebook example](../assets/jupyter_snapshot.png)
 
 ## Input Requirements
 

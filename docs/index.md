@@ -11,7 +11,7 @@ USC works by subtraction: it starts from a theoretical maximum volume, casts ray
 - **6 carving modes** covering solar access, passive heating, daylighting, and radiative cooling
 - **3-stage pipeline** (preprocessing, thresholding, exporting); each stage can be re-run on its own
 - **GPU-accelerated** ray tracing via NVIDIA Warp (DDA kernel), with CPU fallback
-- **Python API**, **CLI**, and **Jupyter notebooks**
+- **Python API** and **CLI**
 
 ## Pipeline
 
@@ -34,7 +34,7 @@ Each stage reads the previous stage's manifest, so you can re-run thresholding w
 
 - **Getting Started**
     - [Installation](getting-started/installation.md): setup via `install/setup_env.py` or manual install
-    - [Quick Start](getting-started/quick-start.md): Python API, CLI, and notebook tutorials
+    - [Quick Start](getting-started/quick-start.md): Python API and CLI
     - [Configuration](getting-started/configuration.md): YAML config reference with per-mode examples
 - **[Carving Modes](modes.md)**: the 7 analysis modes (tilted_plane, time-based, irradiance, benefit, daylight, radiative_cooling, view)
 - **[Simulated Weights](simulated-weights.md)**: the building-simulation engine behind benefit mode's simulated weights

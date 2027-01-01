@@ -1,41 +1,27 @@
-"""
-UrbanSolarCarver: test-surface sampling
+"""Place the test points on the test surfaces.
 
-Samples the test surfaces into the points and normals that rays start
-from, and the analysis-mesh quads that show one face per sample point.
-Used by preprocessing.
+A test surface is a connected part of the mesh, whose triangles share edges. It
+must be flat, because all its points get the same normal. Four walls that share
+their corner edges are one part, which is not flat and gets no points. Each flat
+surface gets a square grid of points, and more points along its edges where the
+grid leaves gaps.
 
-Pipeline entry point
---------------------
-sample_surface(insolation_mesh, settings)
-    discretize_surface_with_normals with the preprocessing settings; raises
-    when no sample points are produced.
+Contents
+--------
+- Sampling: `sample_surface` takes the settings of a run and calls
+  `discretize_surface_with_normals`. This samples each flat surface with
+  `sample_planar_surface`, and records the others in `SkippedSurfaces`.
+- Flatness: `skip_reasons` says which surfaces cannot be sampled, and why.
+- Display: `AnalysisMesh` holds one square per test point.
 
-Public API
-----------
-sample_planar_surface(mesh, sample_step=1.0, include_boundary=True, edge_taper=0.0)
-    Sample one planar connected component on a regular grid. Returns points,
-    normals, analysis-mesh quads (vertices + faces), and edge-taper weights.
-
-discretize_surface_with_normals(mesh, sample_step=1.0, coplanarity_tol_deg=5.0,
-                                edge_taper=0.0)
-    Split the mesh into connected components, sample each planar one, and
-    return points, normals, an AnalysisMesh, weights, and taper statistics.
-
-AnalysisMesh
-    Quad mesh with one face per sample point; serialised to analysis_mesh.json.
-
-Internal helpers
-----------------
-plane_frame(surface_normal)
-    Orthonormal in-plane basis for planar sampling.
-
-_mesh_boundary_loops(mesh), _sample_boundary_edges(polygon, ...)
-    Boundary extraction and extra samples along boundary edges.
-
-Data types and units
---------------------
-- Points and normals: np.ndarray, shape (N, 3), world units.
+Conventions
+-----------
+Lengths are in metres. Shapes are given with N for test points, S for surfaces
+and T for triangles. The coordinates u and v lie in the plane of a surface. Its
+normal points to the side from which the corners of its triangles run
+counter-clockwise. Rays leave the surface only on this side. Exceptions are
+the view of a standing person, and the angle rule on surfaces that face partly
+downwards.
 """
 
 from dataclasses import dataclass, field
@@ -54,39 +40,43 @@ from ..settings.stage_settings import PreprocessingSettings
 
 @dataclass
 class SkippedSurfaces:
-    """What the sampling left out: how many surfaces it saw, and for each one skipped the reason ("degenerate", "non-planar" or
-    "no samples") and its triangles ((T, 3, 3) array)."""
+    """Test surfaces that got no test points.
+
+    Attributes
+    ----------
+    surface_count : int
+        Number of all surfaces of the mesh, with those that were sampled.
+    surfaces : list of dict
+        One for each surface without test points. `reason` is "degenerate",
+        "non-planar" (see `_flatness_of_surfaces`) or "no samples". The last is
+        a safeguard, because any other surface gets at least one point.
+        `triangles` is a (T, 3, 3) array of corners.
+    """
     surface_count: int = 0
     surfaces: list = field(default_factory=list)
 
 
 def sample_surface(insolation_mesh, settings: PreprocessingSettings, skipped_surfaces: "SkippedSurfaces | None" = None):
-    """
-    Sample quasi-planar patches to produce point/normal sets for carving.
+    """Place test points on the test surfaces of a run.
 
     Parameters
     ----------
     insolation_mesh : trimesh.Trimesh
-        Test surfaces; each connected component should be one flat panel.
+        The test surfaces. Each connected part must be flat.
     settings : PreprocessingSettings
-        Supplies ``grid_step`` (sample spacing) and ``edge_taper``.
+        Gives `grid_step` and `edge_taper`.
+    skipped_surfaces : SkippedSurfaces, optional
+        Changed in place: gets the surfaces without test points.
 
     Returns
     -------
-    sample_points : np.ndarray (N, 3), float32
-    sample_normals : np.ndarray (N, 3), float32
-    analysis_mesh : AnalysisMesh or None
-        The analysis mesh whose face centroids are the sample points.
-    sample_weights : np.ndarray (N,)
-        Edge-taper design weights in [0, 1] (all ones when
-        ``settings.edge_taper`` is 0).
-    taper_stats : list of dict
-        Per-component taper statistics (empty when edge_taper is 0).
+    sample_points, sample_normals, analysis_mesh, sample_weights, taper_stats
+        As from `discretize_surface_with_normals`.
 
     Raises
     ------
     InputError
-        If no points are sampled from the insolation surface.
+        If no surface gets a test point.
     """
     sample_points, sample_normals, analysis_mesh, sample_weights, taper_stats = (
         discretize_surface_with_normals(
@@ -110,42 +100,36 @@ def sample_surface(insolation_mesh, settings: PreprocessingSettings, skipped_sur
 
 
 def plane_frame(surface_normal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Return two orthonormal vectors spanning the plane orthogonal to `surface_normal`.
+    """Return two perpendicular unit vectors in the plane with a given normal.
 
     Parameters
     ----------
-    surface_normal : (3,) array_like
-        Plane normal (need not be unit length).
+    surface_normal : (3,) array
+        Can have any length above 1e-12.
 
     Returns
     -------
-    axis_u, axis_v : (3,) np.ndarray
-        Unit vectors with cross(axis_u, axis_v) equal to the unit normal, so
-        (axis_u, axis_v, normal) is a right-handed frame.
+    axis_u, axis_v : (3,) arrays
+        cross(axis_u, axis_v) is the unit normal.
 
     Raises
     ------
     ValueError
-        If `surface_normal` has near-zero length.
+        If the normal is shorter than 1e-12.
 
     Notes
     -----
-    - The normal is normalized internally.
-    - The reference axis is X, or Y when the normal is within about 26 deg of
-      X, so the cross product never degenerates.
-    - The result depends only on the normal, so panels with the same normal
-      get the same frame (up to the sign of axis_u when the normal is negated).
-    - Used by `sample_planar_surface` to build a local 2D sampling frame.
+    The axes depend only on the normal. With the opposite normal, `axis_u`
+    changes its sign. The grid lines of parallel surfaces therefore run in the
+    same directions.
     """
     norm_len = np.linalg.norm(surface_normal)
     if norm_len < 1e-12:
         raise ValueError("plane_frame: surface_normal has near-zero length")
     plane_normal = surface_normal / norm_len
-    # Choose a reference vector not parallel to the normal.
-    # 0.9 threshold: if the normal is nearly aligned with X (|cos| > 0.9,
-    # i.e. < ~26 deg from the X axis), use Y as the reference axis instead
-    # to avoid near-parallel cross-product degeneracy.
+    # axis_u is perpendicular to the normal and to a fixed axis, usually X. The
+    # cross product of almost parallel vectors is inaccurate. The fixed axis is
+    # therefore Y if the normal is within 26 degrees of X.
     if abs(plane_normal[0]) < 0.9:
         ref_axis = np.array([1.0, 0.0, 0.0])
     else:
@@ -163,37 +147,42 @@ def _sample_boundary_edges(
     min_dist_fraction: float = 0.5,
     inset_fraction: float = 0.3,
 ) -> np.ndarray:
-    """Generate sample points along polygon boundary edges to fill grid gaps.
+    """Return points along the edges of a surface, where its grid leaves gaps.
 
-    Walks each boundary ring (exterior + holes) at intervals of at most
-    *sample_step*, moves each candidate inward by ``inset_fraction *
-    sample_step`` (or less, for thin polygons), and keeps only candidates
-    farther than ``min_dist_fraction * sample_step`` from every interior
-    grid point and from every other kept candidate.
+    Points are placed around the outline and around each hole, at steps of at
+    most `sample_step`, and moved into the surface. The steps do not restart at
+    corners, so an edge shorter than a step can get no point. Points too close
+    to another point are left out.
 
     Parameters
     ----------
-    polygon : shapely Polygon
-        Footprint in the local 2D frame.
+    polygon : shapely.Polygon
+        The surface with its holes, in u and v.
     sample_step : float
-        Grid spacing in world units.
-    interior_pts_2d : (M, 2) np.ndarray
-        Grid points already selected inside the polygon.
-    min_dist_fraction, inset_fraction : float
-        Minimum spacing and inward offset, as fractions of sample_step.
+        Spacing of the grid.
+    interior_pts_2d : (M, 2) array
+        The grid points on the surface.
+    min_dist_fraction : float
+        Smallest distance to a grid point or another point along the edges, as a
+        share of `sample_step`.
+    inset_fraction : float
+        Distance by which a point is moved into the surface, as a share of
+        `sample_step`. It is smaller where the surface is too narrow.
 
-    Returns an (K, 2) array of accepted edge points in the polygon's local 2D
-    coordinate frame, or an empty (0, 2) array if none qualify.
+    Returns
+    -------
+    (K, 2) array
+        In u and v. K can be 0.
     """
     inset = inset_fraction * sample_step
     min_dist = min_dist_fraction * sample_step
-    # Tiny buffer so points near (but not exactly on) the boundary pass
-    # Shapely's strict-interior containment test.
+    # contains_xy does not count points on the edge of a polygon. The slightly
+    # larger polygon makes it count them.
     test_poly = polygon.buffer(sample_step * 1e-3)
     candidates = []
 
-    # Exterior counter-clockwise, holes clockwise: the polygon's interior is
-    # then on the left of the direction of travel along every ring.
+    # With the outline counter-clockwise and the holes clockwise, the surface is
+    # always to the left of the direction of travel.
     polygon = orient(polygon, sign=1.0)
     for ring in [polygon.exterior, *polygon.interiors]:
         coords = np.asarray(ring.coords)
@@ -202,7 +191,6 @@ def _sample_boundary_edges(
         if length < 1e-12:
             continue
 
-        # Walk along ring at sample_step intervals
         n_samples = max(1, int(np.ceil(length / sample_step)))
         distances = np.linspace(0, length, n_samples, endpoint=False)
 
@@ -210,7 +198,8 @@ def _sample_boundary_edges(
             pt = line.interpolate(d)
             px, py = pt.x, pt.y
 
-            # Compute local edge tangent from nearby interpolation
+            # The direction of the edge at this place, from a second point
+            # slightly further along it.
             d2 = min(d + sample_step * 0.01, length)
             pt2 = line.interpolate(d2)
             tx, ty = pt2.x - px, pt2.y - py
@@ -220,10 +209,10 @@ def _sample_boundary_edges(
             tx /= tlen
             ty /= tlen
 
-            nx, ny = -ty, tx  # inward: left of the tangent
+            nx, ny = -ty, tx  # to the left
 
-            # Try progressively smaller insets: in thin polygons the full
-            # inset can land outside the boundary.
+            # In a narrow surface, the full distance can lead out on the other
+            # side.
             placed = False
             for frac in (1.0, 0.5, 0.1):
                 cx = px + nx * inset * frac
@@ -233,7 +222,6 @@ def _sample_boundary_edges(
                     placed = True
                     break
             if not placed:
-                # Fall back to the raw boundary point
                 if contains_xy(test_poly, px, py):
                     candidates.append((px, py))
 
@@ -242,20 +230,20 @@ def _sample_boundary_edges(
 
     candidates = np.array(candidates, dtype=np.float64)
 
-    # Deduplicate against interior grid points
     if interior_pts_2d.size > 0:
         tree = cKDTree(interior_pts_2d)
         dists, _ = tree.query(candidates)
         candidates = candidates[dists > min_dist]
 
-    # Deduplicate among edge candidates themselves
+    # A point is also left out if the earlier point close to it is left out
+    # itself.
     if len(candidates) > 1:
         edge_tree = cKDTree(candidates)
         pairs = edge_tree.query_pairs(r=min_dist)
         if pairs:
             remove = set()
             for i, j in pairs:
-                remove.add(max(i, j))  # keep lower index
+                remove.add(max(i, j))
             keep = np.array(sorted(set(range(len(candidates))) - remove))
             candidates = candidates[keep]
 
@@ -263,23 +251,21 @@ def _sample_boundary_edges(
 
 
 def _mesh_boundary_loops(mesh: trimesh.Trimesh) -> "list[list[int]]":
-    """Extract the mesh's boundary loops as ordered vertex-index rings.
+    """Return the outline and the holes of a surface as lists of vertex numbers.
 
-    Interior edges are shared by 2 faces; boundary edges belong to only
-    one.  The boundary edges are chained into loops by a greedy walk over
-    their adjacency graph, removing each edge as it is visited so each
-    loop is extracted once.  A closed loop ends with its start vertex
-    repeated.  A walk that stops before returning to its start (an open
-    chain) is still returned if it has more than 2 entries; shorter walks
-    are discarded.
+    The outline and the holes consist of the edges that belong to one triangle
+    only. Each list ends with the vertex with which it begins. If triangles
+    overlap, so that an edge belongs to three or more of them, the search can
+    fail with a KeyError.
     """
-    faces = mesh.faces                      # (F, 3)
+    faces = mesh.faces
     all_edges = np.vstack([
         faces[:, [0, 1]],
         faces[:, [1, 2]],
         faces[:, [2, 0]]
-    ])                                      # (3F, 2)
-    all_edges = np.sort(all_edges, axis=1)  # make edges undirected
+    ])
+    # Two triangles that share an edge can name its vertices in opposite order.
+    all_edges = np.sort(all_edges, axis=1)
     unique_edges, edge_counts = np.unique(
         all_edges, axis=0, return_counts=True
     )
@@ -320,70 +306,63 @@ def sample_planar_surface(
     include_boundary: bool = True,
     edge_taper: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """
-    Sample points on a regular grid over one planar submesh.
+    """Place test points on one flat surface.
+
+    The points are the nodes of a square grid that lie on the surface, and extra
+    points along its edges (see `_sample_boundary_edges`).
 
     Parameters
     ----------
     mesh : trimesh.Trimesh
-        Single planar connected component (convex or not, with or without holes).
+        One flat, connected surface, which can have holes. Whether it is flat is
+        not checked.
     sample_step : float, default 1.0
-        Spacing of the sampling grid in world units.
+        Spacing of the grid.
     include_boundary : bool, default True
-        If True, keep grid points that fall on the polygon boundary; otherwise
-        drop them.  Extra points seeded along the boundary edges
-        (`_sample_boundary_edges`) are added in both cases.
+        Whether to keep grid points that lie exactly on an edge. The extra
+        points are added in both cases.
     edge_taper : float, default 0.0
-        Design-constraint taper distance (world units).  When > 0, each
-        sample gets a weight ramping linearly from 0 at the component
-        outline (exterior and holes) to 1 at ``edge_taper`` from it.
+        Distance from the edges at which a point gets its full weight. Points
+        nearer to an edge count less, so that they do not clear the mass right
+        beside the surface. With 0, all weights are 1.
 
     Returns
     -------
-    points : (N, 3) float64 np.ndarray
-        Sample locations in world coordinates.
-    normals : (N, 3) np.ndarray
-        Unit normal, the same for every point, oriented to agree with the
-        area-weighted normal of the mesh faces.
-    quad_verts : (4N, 3) float64 np.ndarray
-        Corner positions of one analysis-mesh quad per sample point.
-    quad_faces : (N, 4) int32 np.ndarray
-        Vertex indices of each quad (indices into `quad_verts`).
-    weights : (N,) float32 np.ndarray
-        Edge-taper design weights in [0, 1]; all ones when edge_taper == 0.
+    points : (N, 3) float64 array
+    normals : (N, 3) float64 array
+        The same unit vector for each point.
+    quad_verts : (4N, 3) float64 array
+        Corners of the squares of `AnalysisMesh`.
+    quad_faces : (N, 4) int32 array
+        Indices of the corners of each square.
+    weights : (N,) float32 array
 
     Notes
     -----
-    - Builds a local 2D grid in the plane (see `plane_frame`) and rasterizes the
-      polygon footprint to select in-polygon grid sites.
-    - If no grid site falls inside the polygon, one point guaranteed to lie
-      inside it (Shapely's ``representative_point``) is used as the single
-      sample.
-    - Used by `discretize_surface_with_normals` for planar-only sampling.
+    At the distance d from the nearest edge, of the outline or of a hole, the
+    weight is min(d / edge_taper, 1).
+
+    The grid is placed so that the origin of the coordinates, projected onto the
+    plane of the surface, would be one of its nodes. The grids of neighbouring
+    surfaces in one plane therefore continue each other. With a separate start
+    for each surface, the spacing of the points would change at the joints. On a
+    coarse grid, this gives bands in the results.
     """
-    # 1) Compute centroid and best-fit plane normal via principal component
-    #    analysis (PCA).  The eigenvector of the vertex covariance matrix
-    #    with the smallest eigenvalue is the direction of least variance,
-    #    i.e. the normal of the plane that best fits the vertices.
-    vertices = mesh.vertices                # (N, 3)
-    centroid = vertices.mean(axis=0)        # (3,)
+    # The normal of the plane that fits the vertices best is the direction in
+    # which they vary least. This is the eigenvector of their covariance matrix
+    # with the smallest eigenvalue (principal component analysis).
+    vertices = mesh.vertices
+    centroid = vertices.mean(axis=0)
     cov_mat = np.cov((vertices - centroid).T)
     evals, evecs = np.linalg.eigh(cov_mat)
     plane_normal = evecs[:, np.argmin(evals)]
 
-    # 2) Build a local 2D orthonormal frame (u, v) lying in the plane.
-    #    All subsequent sampling happens in this 2D coordinate system.
     axis_u, axis_v = plane_frame(plane_normal)
 
-    # 3) Extract the mesh's boundary loops (ordered vertex-index rings).
     boundary_loops = _mesh_boundary_loops(mesh)
 
-    # 4) Project loops into the local 2D frame and identify exterior/interior.
-    #    Each 3D vertex is projected to (u, v) by dotting with the plane
-    #    basis vectors.  The loop enclosing the largest area is the exterior
-    #    boundary; all others become holes.  Shapely takes holes from the
-    #    `holes` argument regardless of ring direction, so reversing them
-    #    has no effect on the result.
+    # The list that encloses the largest area is the outline, and the others are
+    # holes.
     loops_2d = [
         (vertices[loop_idx] - centroid) @ np.vstack([axis_u, axis_v]).T
         for loop_idx in boundary_loops
@@ -396,19 +375,15 @@ def sample_planar_surface(
     ]
     planar_polygon = Polygon(exterior_loop, holes=[ring[::-1] for ring in interior_loops])
 
-    # 5) Generate a regular 2D sampling grid over the polygon's bounding box.
-    #    The grid is aligned to the world origin projected into this face's
-    #    local 2D frame.  Because plane_frame() returns the same (u, v) axes
-    #    for all faces sharing the same normal, coplanar submeshes get grids
-    #    on the same world-space lattice, which avoids phase-shift banding
-    #    between adjacent panels at coarse grid steps.
+    # The start of the grid follows from the origin of the coordinates, see the
+    # Notes.
     xmin, ymin, xmax, ymax = planar_polygon.bounds
-    world_ref_u = -np.dot(centroid, axis_u)  # world origin (0,0,0) in local u
-    world_ref_v = -np.dot(centroid, axis_v)  # world origin (0,0,0) in local v
-    # A lattice line that falls on the polygon's edge (e.g. every facade's
-    # ground edge when the frame origin is at ground level) gives a remainder
-    # of ~0 or ~sample_step depending on rounding noise; snap both to exactly
-    # 0 so the edge row is treated the same way on every run and position.
+    world_ref_u = -np.dot(centroid, axis_u)
+    world_ref_v = -np.dot(centroid, axis_v)
+    # _phase gives the distance from the lower edge of the surface to the first
+    # grid line. If a grid line lies on the edge, rounding can give a distance
+    # just above 0 or just below sample_step. Both are set to 0, so that the
+    # edge always gets its row of points.
     tol = sample_step * 1e-6
 
     def _phase(ref, lo):
@@ -416,43 +391,37 @@ def sample_planar_surface(
         return 0.0 if (r < tol or r > sample_step - tol) else r
     x0 = xmin + _phase(world_ref_u, xmin)
     y0 = ymin + _phase(world_ref_v, ymin)
-    # The upper bound includes a lattice line lying on the far edge, as the
-    # phase snap does for the near edge, so both edges are treated alike.
+    # tol keeps a grid line that lies on the opposite edge.
     grid_x = np.arange(x0, xmax + tol, sample_step)
     grid_y = np.arange(y0, ymax + tol, sample_step)
     grid_X, grid_Y = np.meshgrid(grid_x, grid_y)
 
-    # 6) Optionally inflate the polygon by a tiny epsilon so that points
-    #    lying exactly on the boundary are included (Shapely's contains_xy
-    #    is a strict-interior test).
+    # contains_xy does not count points on the edge of a polygon. The slightly
+    # larger polygon makes it count them.
     if include_boundary:
         buffer_epsilon = sample_step * 1e-3
         test_polygon = planar_polygon.buffer(buffer_epsilon)
     else:
         test_polygon = planar_polygon
 
-    # 7) Rasterize: keep only grid points that fall inside the polygon.
     inside_mask = contains_xy(test_polygon, grid_X.ravel(), grid_Y.ravel()).reshape(grid_X.shape)
-    points_2d = np.vstack((grid_X[inside_mask], grid_Y[inside_mask])).T  # (M, 2)
+    points_2d = np.vstack((grid_X[inside_mask], grid_Y[inside_mask])).T
 
-    # 8) Edge seeding: fill gaps along polygon boundary where the grid
-    #    doesn't reach close enough to the edges.
     edge_pts = _sample_boundary_edges(planar_polygon, sample_step, points_2d)
     if edge_pts.size > 0:
         points_2d = np.vstack([points_2d, edge_pts]) if points_2d.size > 0 else edge_pts
 
-    # Fall back to one sample when the grid is too coarse to produce any
-    # points inside the polygon.  representative_point lies inside the
-    # polygon even when it is non-convex (the centroid may not).
+    # This point always lies inside the polygon. The centroid may not, for
+    # example in an L shape.
     if len(points_2d) == 0 and planar_polygon.area > 0:
         rep = planar_polygon.representative_point()
         points_2d = np.array([[rep.x, rep.y]])
 
-    # Edge-taper design weights: exact 2D distance from each sample to the
-    # component outline (exterior ring and holes), ramped linearly over
-    # `edge_taper`.  The polygon is the welded component boundary, so
-    # internal seams of exploded-but-coincident panels do not count as
-    # edges (trimesh merges duplicate vertices at load).
+    # Flat panels that join in one plane and share vertices are one surface, so
+    # the joints between them are not edges. Trimesh merges vertices at the same
+    # place when it loads a file. It does not merge them from GLB files, or if
+    # their normals or texture coordinates differ. The panels are then separate
+    # surfaces, and their joints are edges.
     if edge_taper > 0.0 and len(points_2d) > 0:
         import shapely
         dists = shapely.distance(
@@ -464,46 +433,38 @@ def sample_planar_surface(
     else:
         point_weights = np.ones(len(points_2d), dtype=np.float32)
 
-    # 9) Lift the 2D samples back to 3D world coordinates (inverse of the
-    #    projection): p = centroid + u * axis_u + v * axis_v.
     points_3d = (
         centroid
         + points_2d[:, 0:1] * axis_u
         + points_2d[:, 1:2] * axis_v
-    )  # (M, 3)
+    )
 
-    # 10) Assign normals.  The PCA normal may point either way; flip it
-    #     to agree with the area-weighted face normal (a single face may
-    #     have zero area and a zero normal).  Also flip
-    #     axis_v so cross(axis_u, axis_v) stays equal to the normal; the
-    #     quads built below then wind counter-clockwise around it, which
-    #     viewers such as Plotly and Rhino use for front-face lighting.
-    #     The v coordinates flip with it, so the quads stay centred on the
-    #     points lifted above (without, each quad was mirrored through the
-    #     centroid onto another point's place).
+    # The eigenvector can point to either side of the surface, so it is turned
+    # to the side of the triangles. Their normals are added up, because one
+    # triangle can have no area and no normal. axis_v is turned too, so that the
+    # corners of the squares run counter-clockwise around the normal, as viewers
+    # expect. The v coordinates then need the opposite sign. Otherwise the
+    # squares would be mirrored, away from their points.
     face_normal = (mesh.face_normals * mesh.area_faces[:, None]).sum(axis=0)
     if np.dot(face_normal, plane_normal) < 0:
         plane_normal = -plane_normal
-        axis_v = -axis_v  # flip one axis so cross(u,v) matches new normal
+        axis_v = -axis_v
         points_2d = points_2d * np.array([1.0, -1.0])
-    point_normals = np.tile(plane_normal, (len(points_3d), 1))  # (M, 3)
+    point_normals = np.tile(plane_normal, (len(points_3d), 1))
 
-    # 11) Build analysis-mesh quad data.  Each sample point becomes a
-    #     square quad centred on it, with corners at ±sample_step/2 along
-    #     the plane's (u, v) axes.  Quads do not share vertices (4 per
-    #     quad), and quads of edge-seeded points may overlap their neighbours.
+    # Each square has four corners of its own, also where squares meet.
     n_pts = len(points_2d)
     if n_pts > 0:
         hs = sample_step / 2.0
-        offsets = np.array([[-hs, -hs], [hs, -hs], [hs, hs], [-hs, hs]])  # (4, 2)
-        quad_verts_2d = points_2d[:, None, :] + offsets[None, :, :]         # (N, 4, 2)
-        quad_verts_2d = quad_verts_2d.reshape(-1, 2)                        # (4N, 2)
+        offsets = np.array([[-hs, -hs], [hs, -hs], [hs, hs], [-hs, hs]])
+        quad_verts_2d = points_2d[:, None, :] + offsets[None, :, :]
+        quad_verts_2d = quad_verts_2d.reshape(-1, 2)
         quad_verts_3d = (
             centroid
             + quad_verts_2d[:, 0:1] * axis_u
             + quad_verts_2d[:, 1:2] * axis_v
-        ).astype(np.float64)                                                # (4N, 3)
-        quad_faces = np.arange(4 * n_pts, dtype=np.int32).reshape(n_pts, 4) # (N, 4)
+        ).astype(np.float64)
+        quad_faces = np.arange(4 * n_pts, dtype=np.int32).reshape(n_pts, 4)
     else:
         quad_verts_3d = np.empty((0, 3), dtype=np.float64)
         quad_faces = np.empty((0, 4), dtype=np.int32)
@@ -511,53 +472,73 @@ def sample_planar_surface(
     return points_3d, point_normals, quad_verts_3d, quad_faces, point_weights
 
 class AnalysisMesh:
-    """One quad per sample point: the patch of test surface each point stands for.
+    """Squares that show the values of the test points, one per point.
 
-    Written to ``analysis_mesh.json`` by preprocessing, for visualising
-    sampling density or per-point results.
+    Each square has the test point at its centre and `grid_step` as its side.
+    Squares near an edge can overlap others and reach beyond the surface.
 
     Attributes
     ----------
-    vertices : (V, 3) float64 array of quad corners
-    faces : (N, 4) int32 array of quad vertex indices, one quad per sample point
-    face_normals : (N, 3) float32 array of outward unit normals, or None
+    vertices : (4N, 3) float64 array
+        Corners of the squares.
+    faces : (N, 4) int32 array
+        Indices of the corners of each square.
     """
-    __slots__ = ("vertices", "faces", "face_normals")
+    __slots__ = ("vertices", "faces")
 
-    def __init__(self, vertices: np.ndarray, faces: np.ndarray,
-                 face_normals: np.ndarray | None = None):
+    def __init__(self, vertices: np.ndarray, faces: np.ndarray):
         self.vertices = vertices
         self.faces = faces
-        self.face_normals = face_normals
-
-    def to_dict(self) -> dict:
-        """Serialise to a plain dict (vertices + faces as nested lists)."""
-        out = {
-            "type": "AnalysisMesh",
-            "vertices": self.vertices.tolist(),
-            "faces": self.faces.tolist(),
-        }
-        if self.face_normals is not None:
-            out["face_normals"] = self.face_normals.tolist()
-        return out
 
 
-# A face whose normal is off the panel's counts against the panel only when it leaves the panel's plane by more than this. Modelling
-# tools leave sliver triangles a few micrometres high on flat faces, and rounding makes their normals noise.
+# In metres. A triangle turned away from its surface counts only if a corner is
+# further than this from the plane of the surface. Modelling tools leave
+# triangles a few micrometres high on flat faces, and rounding makes their
+# normals unreliable.
 _OFF_PLANE_TOLERANCE_M = 1e-4
 
 
 def _flatness_of_surfaces(triangles: np.ndarray, surface_of_face: np.ndarray, surface_count: int,
                           coplanarity_tol_deg: float = 5.0) -> tuple[list[str | None], np.ndarray]:
-    """Per surface, why the sampling leaves it out, "degenerate" or "non-planar", or None, and its unit area-weighted mean normal
-    ((S, 3), zero for a degenerate one). *triangles* is (T, 3, 3); *surface_of_face* gives each triangle's surface (a connected
-    component), numbered from 0, every surface having at least one triangle.
+    """Return why surfaces cannot be sampled, and their mean normals.
 
-    Only faces with real area count (more than 1e-12 of the surface's largest): a zero-area sliver has no normal and must not
-    disqualify the panel. A surface whose area-weighted normal sum is under 1e-12 long is degenerate. Faces more than
-    coplanarity_tol_deg from the mean normal make it non-planar only when one of their corners leaves the plane through the
-    area-weighted centre by more than _OFF_PLANE_TOLERANCE_M, so a sliver a few micrometres high on a flat face does not count.
-    Worked out for all surfaces at once: a CAD export has tens of thousands."""
+    All surfaces are checked in one pass, because a CAD model can have tens of
+    thousands.
+
+    Parameters
+    ----------
+    triangles : (T, 3, 3) array
+        Corners of the triangles.
+    surface_of_face : (T,) int array
+        Number of the surface of each triangle, from 0. Each surface must have
+        at least one triangle.
+    surface_count : int
+    coplanarity_tol_deg : float, default 5.0
+        Angle in degrees by which a triangle can be turned from the mean normal.
+
+    Returns
+    -------
+    reasons : list of str or None
+        "degenerate", "non-planar", or None if the surface can be sampled.
+    mean_normals : (S, 3) array
+        Unit vectors, or zero for a degenerate surface.
+
+    Notes
+    -----
+    The mean normal is the direction of the sum of all normals, each multiplied
+    by the area of its triangle. If the sum is shorter than 1e-12 m², the
+    surface is degenerate. It then has no area, or its normals cancel. They
+    cancel in a closed box, or in four walls around a block. Rounding can leave
+    a longer sum, and the reason is then "non-planar".
+
+    A surface is non-planar if a triangle is turned by more than
+    `coplanarity_tol_deg` and also has a corner further than
+    `_OFF_PLANE_TOLERANCE_M` from the plane. The plane goes through the centroid
+    of the surface. A slightly curved surface can therefore pass.
+
+    Triangles with less than 1e-12 of the area of the largest are ignored,
+    because they have no reliable normal.
+    """
     triangles = np.asarray(triangles, dtype=float)
     surface_of_face = np.asarray(surface_of_face, dtype=np.int64)
     order = np.argsort(surface_of_face, kind="stable")
@@ -585,16 +566,22 @@ def _flatness_of_surfaces(triangles: np.ndarray, surface_of_face: np.ndarray, su
 
 
 def _flatness(triangles: np.ndarray, coplanarity_tol_deg: float = 5.0) -> tuple[str | None, np.ndarray | None]:
-    """_flatness_of_surfaces for one surface: its reason and its unit mean normal (None when degenerate)."""
+    """Return the reason and the mean normal of one surface.
+
+    They are as in `_flatness_of_surfaces`, but the normal is None if the
+    surface is degenerate.
+    """
     reasons, mean = _flatness_of_surfaces(triangles, np.zeros(len(triangles), dtype=np.int64), 1, coplanarity_tol_deg)
     return reasons[0], (None if reasons[0] == "degenerate" else mean[0])
 
 
 def skip_reasons(triangles: np.ndarray, surface_of_face: np.ndarray, surface_count: int,
                  coplanarity_tol_deg: float = 5.0) -> list[str | None]:
-    """Per surface of a test surface file, why a run would leave it out before sampling it: "degenerate" (no area), "non-planar",
-    or None; the sampling's own rule (_flatness_of_surfaces). "no samples" depends on the grid step and is known only when
-    sampling. Inspect calls this."""
+    """Return why a run would leave out surfaces before it samples them.
+
+    The parameters and the reasons are those of `_flatness_of_surfaces`. The
+    reason "no samples" is known only after the sampling, so it is not given.
+    """
     return _flatness_of_surfaces(triangles, surface_of_face, surface_count, coplanarity_tol_deg)[0]
 
 
@@ -605,53 +592,48 @@ def discretize_surface_with_normals(
     edge_taper: float = 0.0,
     skipped_surfaces: "SkippedSurfaces | None" = None,
 ) -> tuple[np.ndarray, np.ndarray, "AnalysisMesh | None", np.ndarray, list]:
-    """
-    Sample the nearly planar connected components of a mesh and return
-    point/normal pairs.
+    """Place test points on every flat surface of a mesh.
 
-    Each connected component whose faces all lie within
-    `coplanarity_tol_deg` of the component's area-weighted mean normal, or
-    stay within 0.1 mm of its plane, is sampled with
-    ``sample_planar_surface``; other components are skipped
-    with a UserWarning.  The quad analysis mesh has one face per sample
-    point, suitable for per-face colouring.
+    Surfaces that cannot be sampled are left out, and reported with the issue
+    `test_surface_components_skipped`.
 
     Parameters
     ----------
     mesh : trimesh.Trimesh
-        Input triangle mesh (test surface).
-    sample_step : float
-        Sampling grid spacing in world units.
+        The surfaces. Each connected part is one surface.
+    sample_step : float, default 1.0
+        Spacing of the grid of test points.
     coplanarity_tol_deg : float, default 5.0
-        Maximum face-normal deviation (degrees) to consider a component planar.
+        See `_flatness_of_surfaces`.
     edge_taper : float, default 0.0
-        Design-constraint taper distance (meters): sample weights ramp
-        from 0 at each component's outline to 1 at ``edge_taper`` inward.
-        Distances are measured in the component's plane, which the
-        coplanarity check guarantees exists.
-    skipped_surfaces : SkippedSurfaces or None
-        Filled with the surfaces seen and the ones skipped, when given.
+        Distance from the edges at which a point gets its full weight. With 0,
+        all weights are 1.
+    skipped_surfaces : SkippedSurfaces, optional
+        Changed in place: gets the surfaces without test points.
 
     Returns
     -------
-    points : (N, 3) float32 np.ndarray
-        Sample points (centroids of the analysis-mesh quads).
-    normals : (N, 3) float32 np.ndarray
-        Outward-facing normals at each sample point.
+    points : (N, 3) float32 array
+    normals : (N, 3) float32 array
+        Unit vectors.
     analysis_mesh : AnalysisMesh or None
-        Combined quad analysis mesh, or None if no points were sampled.
-    weights : (N,) float32 np.ndarray
-        Edge-taper design weights in [0, 1]; all ones when edge_taper == 0.
+        None if there are no points.
+    weights : (N,) float32 array
+        From 0 to 1, see `sample_planar_surface`.
     taper_stats : list of dict
-        Per-component taper statistics (empty when edge_taper == 0).
-        Components that never reach full weight (narrower than ~2× the
-        taper) also emit a UserWarning, so the user knows that geometry
-        is partly or wholly excluded from the protected program.
+        One per sampled surface: its number (`component`), the number of points,
+        and the mean and largest weight. `near_zero_fraction` is the share of
+        points with a weight below 0.1. Empty if `edge_taper` is 0.
+
+    Notes
+    -----
+    A surface narrower than about twice `edge_taper` has no point with full
+    weight. The issue `edge_taper_excluded_component` reports it, because the
+    surface is then protected only in part. It is reported for sun hours and the
+    angle rule too, although they ignore the weights.
     """
-    # repair=False: trimesh's default submesh repair fills small (3-4
-    # vertex) boundary loops, which destroys real openings: a plate with
-    # a rectangular hole comes back closed, its boundary loops vanish, and
-    # the component is rejected.  Sampling needs the true open boundary.
+    # By default, trimesh closes openings with 3 or 4 corners. A test surface
+    # would lose its real holes.
     submeshes = mesh.split(only_watertight=False, repair=False)
     all_points, all_normals, all_weights = [], [], []
     all_quad_verts, all_quad_faces = [], []
@@ -667,13 +649,11 @@ def discretize_surface_with_normals(
     if skipped_surfaces is not None:
         skipped_surfaces.surface_count = len(submeshes)
     for component_index, submesh in enumerate(submeshes):
-        # 1) Planarity check (_flatness)
         reason, mean_normal = _flatness(np.asarray(submesh.triangles), coplanarity_tol_deg)
         if reason is not None:
             skip(reason, component_index, submesh)
             continue
 
-        # 2) Sample this planar sheet
         pts3d, nrm3d, qv, qf, wts = sample_planar_surface(
             submesh, sample_step, edge_taper=edge_taper
         )
@@ -682,9 +662,6 @@ def discretize_surface_with_normals(
             skip("no samples", component_index, submesh)
             continue
 
-        # 2b) Record taper statistics.  A component that never reaches
-        # full weight is narrower than ~2× edge_taper and is partially or
-        # wholly excluded from the protected program, so warn about it.
         if edge_taper > 0.0:
             max_w = float(wts.max())
             taper_stats.append({
@@ -704,8 +681,6 @@ def discretize_surface_with_normals(
                     f"program.",
                 )
 
-        # 3) Orient normals to agree with the component's area-weighted
-        #    mean face normal (the quad winding from step 2 is not changed).
         if np.dot(mean_normal, nrm3d[0]) < 0:
             nrm3d = -nrm3d
 
@@ -713,7 +688,6 @@ def discretize_surface_with_normals(
         all_normals.append(nrm3d)
         all_weights.append(wts)
 
-        # 4) Accumulate quad mesh data (offset face indices)
         if qf.size > 0:
             all_quad_verts.append(qv)
             all_quad_faces.append(qf + vertex_offset)
@@ -741,13 +715,11 @@ def discretize_surface_with_normals(
     normals = np.vstack(all_normals).astype(np.float32)
     weights = np.concatenate(all_weights).astype(np.float32)
 
-    # 5) Build the analysis mesh as plain numpy arrays (no Ladybug objects).
     analysis_mesh = None
     if all_quad_verts:
         analysis_mesh = AnalysisMesh(
             np.vstack(all_quad_verts),
             np.vstack(all_quad_faces),
-            normals,  # one normal per face, since there is one face per point
         )
 
     return points, normals, analysis_mesh, weights, taper_stats

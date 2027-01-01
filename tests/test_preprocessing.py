@@ -93,6 +93,19 @@ def test_a_test_surface_smaller_than_the_sample_spacing_is_sampled_once(tmp_path
     assert point[2] == pytest.approx(-6.0)
 
 
+def test_a_run_writes_no_analysis_mesh_and_deletes_an_old_one(tmp_path):
+    """Nothing reads analysis_mesh.json, which took up to 83 MB per run. Earlier versions wrote it."""
+    import trimesh
+    from urbansolarcarver import preprocessing
+    square = trimesh.Trimesh([[-3, -3, -6], [3, -3, -6], [3, 3, -6], [-3, 3, -6]], [[0, 1, 2], [0, 2, 3]], process=False)
+    old_copy = tmp_path / "out" / "analysis_mesh.json"
+    old_copy.parent.mkdir()
+    old_copy.write_text("{}")
+    preprocessing(_cube_and_test_surface_config(tmp_path, square), tmp_path / "out")
+    assert not old_copy.exists()
+    assert "analysis_mesh" not in (tmp_path / "out" / "diagnostics" / "diagnostic.json").read_text()
+
+
 def test_manifest_written_by_preprocessing(tmp_path, tmp_mesh_files):
     """The manifest a real run writes validates against the schema, points at
     files that exist, and matches the arrays it describes."""

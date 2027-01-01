@@ -6,7 +6,7 @@
 
 Each holds only what the setup and the app need on its system, in one folder, UrbanSolarCarver/: the package with the built app
 and the example projects (src/), pyproject.toml, install/, the setup and start scripts of that system, and the README, licence,
-citation and changelog. The developer files (the app's sources, tests, docs, notebooks) stay in the release's source
+citation and changelog. The developer files (the app's sources, tests, docs, examples) stay in the release's source
 zip, which Zenodo archives. Both are made by ``git archive`` from the tag, so they hold the committed files of that release, with
 the line endings .gitattributes gives them (CRLF for the .bat files, LF for the .sh files). The Linux one is a tar.gz because a tar
 keeps the scripts executable, which a zip extracted on Linux often does not. The installation guide links to

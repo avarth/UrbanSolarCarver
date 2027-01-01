@@ -52,7 +52,7 @@ Beyond the oracle comparison, the engine is checked for **steady-state energy-ba
 
 The attribution is checked on the same scenarios: winter hours have a high benefit and no harm, summer afternoons a high harm and a benefit near 0, a winter noon keeps a high benefit (the lag credit), and a heavier mass class gives flatter weights over the day. The hook into benefit mode is checked in `tests/test_modes.py` and `tests/test_pipeline.py`: a schedule of all ones gives the plain irradiance weights, a schedule of the balance-point rule's ones and zeros gives the simple weights exactly, and `include_harm` gives clip(benefit − harm, 0). The script that captured the oracle data is `tests/data/capture_oracle_5r1c.py` (its paths to the oracle are machine-specific).
 
-On the demo site (a CUDA workstation, RTX 3060), the simulated weights move about 9 % of the sky's weight relative to the simple rule: less to the east-morning sky, more to the south-west afternoon, the sign of thermal lag. With `include_harm` the shift reaches 20 to 30 % and gathers in the low southern sky. Tutorial 5 (`examples/5_benefit_5r1c.ipynb`) reproduces the comparison.
+On the site `examples/test_inputs/full_blocks` (a CUDA workstation, RTX 3060), the simulated weights move about 9 % of the sky's weight relative to the simple rule: less to the east-morning sky, more to the south-west afternoon, the sign of thermal lag. With `include_harm` the shift reaches 20 to 30 % and gathers in the low southern sky. To see the comparison for your own site, run benefit mode over the full year with `simulated_weights_path` and `diagnostic_plots: true`. The run then draws how the share of each sky patch moved (an average patch holds 1/145, about 0.7 %), and writes the totals as `sky_patch_comparison_stats` in `diagnostics/diagnostic.json`.
 
 ## The model in detail
 
@@ -320,5 +320,4 @@ Every artifact records its full provenance (`meta`: method, EPW, the complete ex
 ## See also
 
 - [Carving Modes: benefit](modes.md#simulated-weights) for the user-level workflow
-- Tutorial 5 (`examples/5_benefit_5r1c.ipynb`) for an end-to-end walkthrough
 - [API reference](api/simulated-weights.md) for `generate_simulated_weights()`, `ZoneParams`, and the artifact I/O

@@ -1,9 +1,66 @@
-"""Preprocessing stage: score every voxel of the maximum volume by what it blocks.
+"""Score each voxel of the maximum volume by the sun, sky or view it blocks.
 
-Voxelizes the maximum volume, samples the test surfaces into points with outward normals, traces rays from them
-(toward the sky patches, the sun positions or the tilted planes, depending on the mode) through the voxel grid, and
-writes each voxel's score to ``scores.npy`` with the grid, the footprint, the sample points, the manifest and the
-diagnostics. Thresholding reads these files.
+This is the first stage of a run. It divides the maximum volume into voxels,
+places test points on the test surfaces, and traces rays from them. The next
+stage, thresholding, decides from the files written here which voxels to carve.
+Thresholding does not need the meshes of this stage, so it can run again with
+another threshold without new scores.
+
+Contents
+--------
+- `preprocessing` checks the input, clears the folder and calls
+  `_run_preprocessing`, which does the work. `PreprocessingResult` says where
+  the files are.
+- `_remove_context_voxels` takes away what cannot be built.
+- `_seen_from` gives the points from which a view is seen.
+- `_compute_raw_scores_and_ray_drop` calls the carver of the mode.
+- The functions that begin with `_warn_` or `_check_` test the input.
+
+Conventions
+-----------
+Lengths are in metres and z points up. The calculation uses a local frame, whose
+origin is the lowest corner of the box around the maximum volume. The grid is
+usually larger than this box, so its own lowest corner can have negative
+coordinates. "Coordinates of the model" are those of the input files. Grids are
+cubes with res voxels per side. P stands for test points, and V for sky patches,
+view cells or samples on view targets. The Background of carving.py explains
+these terms, and others such as context and skin.
+
+Sun hours is the mode `time-based`, and the angle rule is `tilted_plane`. The
+angle rule removes everything above a plane that rises from the test surfaces at
+a given angle. Its rays mark this plane and do not lead to the sun. A sight line
+is a ray of the view mode. It goes from a test point, or from the eyes of a
+person above it, to a view region or a view target.
+
+Files
+-----
+All coordinates are those of the model, except in `view_measure.npz` and
+`performance_measure.npz`, which use the local frame. `manifest.json` gives the
+grid, the unit of the scores, and the paths that later stages need.
+
+- `scores.npy`: (res**3,) float32, the score of each voxel, in the order of
+  `voxel_grid.npy` read as a flat array. Empty voxels have scores too.
+- `voxel_grid.npy`: (res, res, res) uint8, 1 for the voxels of the maximum
+  volume that remain without context and ground.
+- `footprint.json`: outline of the maximum volume seen from above, without the
+  columns that the context takes. Empty if it could not be computed.
+- `test_points.npy`, `test_normals.npy`: (P, 3) arrays. The points lie on the
+  test surfaces, also if the view is that of a standing person.
+- `skipped_surfaces.json`: the test surfaces without test points. Written only
+  if there are any.
+- `patch_weights.npy`: (V,) array, the weight of each sky patch, view cell or
+  sample. Not written for sun hours and the angle rule.
+- `view_measure.npz`: what thresholding needs to find the view that is kept.
+  View mode only.
+- `view_heights.npy`: (res**3,) float32, the height of the highest test point
+  with a sight line through the voxel, above the lowest test point. It is
+  `carving.VIEW_HEIGHT_NONE` if there is no such line. View mode only.
+- `performance_measure.npz`: what thresholding needs to find the
+  performance, the share of sun or sky that the test surfaces keep.
+  Daylight, irradiance, benefit and radiative cooling only, and only with
+  `performance_readout`.
+- `diagnostics/`: numbers, timings and settings of the run, and plots if
+  `diagnostic_plots` is on.
 """
 from __future__ import annotations
 import json, logging, time
@@ -43,7 +100,8 @@ from ..envelope.view_targets import MAX_TARGET_SAMPLES, TARGET_END_OFFSET_M, tar
 
 log = logging.getLogger(__name__)
 
-# Everything preprocessing writes into its folder, besides manifest.json.
+# begin_stage deletes these files of an earlier run. A new output must be added
+# here. analysis_mesh.json is no longer written, but old folders can hold one.
 _PREPROCESSING_OUTPUTS = (
     "scores.npy", "voxel_grid.npy", "patch_weights.npy", "test_points.npy",
     "test_normals.npy", "analysis_mesh.json", "footprint.json", "skipped_surfaces.json", "view_measure.npz",
@@ -55,14 +113,26 @@ _PREPROCESSING_OUTPUTS = (
 
 @dataclass(frozen=True)
 class PreprocessingResult:
-    """Immutable record returned by :func:`preprocessing`.
+    """Paths and properties of a finished preprocessing.
 
-    Carries paths to persisted artifacts and grid metadata so that downstream
-    stages (thresholding, exporting) can locate them without re-computation.
-    ``volume_path`` is the ``scores.npy`` file. The ``manifest_path``
-    property points to the JSON manifest that the next stage reads; the
-    object also implements ``__fspath__`` (returning that manifest path) so
-    it can be passed directly as a path-like to :func:`thresholding`.
+    It can be given to `thresholding` in place of the path of the manifest.
+
+    Attributes
+    ----------
+    out_dir : Path
+        Folder of the stage.
+    volume_path : Path
+        Path of `scores.npy`.
+    volume_shape : tuple of int
+        Voxels of the grid along x, y and z.
+    dtype : str
+        Data type of the scores.
+    run_id : str
+        Identifier of this run. It is new in every run.
+    device_info : str
+        Description of the graphics card or processor.
+    issues : tuple of Issue
+        What was reported during the stage.
     """
     out_dir: Path
     volume_path: Path
@@ -73,21 +143,29 @@ class PreprocessingResult:
     issues: tuple[Issue, ...] = ()
     @property
     def manifest_path(self) -> Path:
+       """Return the path of the manifest, which the next stage reads."""
        return self.out_dir / "manifest.json"
     def __fspath__(self) -> str:
         return str(self.manifest_path)
 
 def _check_radiative_cooling_surface(norms: np.ndarray) -> None:
-    """Raise InputError unless the test surfaces face mostly upward.
+    """Raise InputError if the test surfaces do not face upwards.
 
-    The radiative_cooling view-factor weighting (cos θ / π) is only valid for
-    surfaces facing the sky, so reject test surfaces whose mean normal is
-    more than about 45° from vertical.
+    The weights of the radiative cooling mode are for a horizontal surface. They
+    contain the cosine between the direction of a patch and the zenith.
+
+    Parameters
+    ----------
+    norms : (P, 3) array
+        Unit normals of the test points. Their mean is tested, so single
+        surfaces can be steeper.
     """
     mean_normal = norms.mean(axis=0)
     mean_normal /= (np.linalg.norm(mean_normal) + 1e-12)
     z_component = float(mean_normal[2])
-    if z_component < 0.7:  # cos(45.6°) = 0.7
+    # 0.7 is the cosine of 45.6 degrees. The source of this limit is not
+    # documented.
+    if z_component < 0.7:
         raise InputError(
             f"radiative_cooling mode requires a horizontal, upward-facing test surface "
             f"(mean normal Z-component = {z_component:.2f}, expected > 0.7). "
@@ -97,14 +175,16 @@ def _check_radiative_cooling_surface(norms: np.ndarray) -> None:
 
 
 def _max_volume_footprint(max_volume_mesh) -> list:
-    """The plan projection of the max volume (world xy), for massing.
+    """Return the outline of the maximum volume seen from above, as polygons.
 
-    Returns an empty list, and reports ``footprint_unreadable``, when the
-    projection fails or covers no area; massing then uses the voxel footprint.
+    The polygons are in x and y of the model. If they cannot be computed, the
+    list is empty and the issue `footprint_unreadable` is reported. The massing,
+    a later stage that fills the carved volume with floors, then uses the
+    outline of the voxels.
     """
     try:
         polygons = floor_plates.footprint_polygons(max_volume_mesh, (0.0, 0.0))
-    except Exception as exc:  # a broken mesh must not fail the scoring run
+    except Exception as exc:  # only the massing needs the outline
         log.warning("preprocessing: could not project the maximum volume: %s", exc)
         polygons = []
     if not polygons:
@@ -117,11 +197,21 @@ def _max_volume_footprint(max_volume_mesh) -> list:
 
 
 def _warn_regions_below_the_horizon_without_ground(regions, terrain_blocks_nothing: bool = False) -> None:
-    """Report ``view_below_horizon_without_ground`` for each region that goes below the horizon with no "starts at".
+    """Report view regions below the horizon for which no land is known.
 
-    Called only when no terrain blocks the sight lines (the run has none,
-    or *terrain_blocks_nothing*: ``context_blocks_rays`` is off): such a
-    region then has nothing to tell its land from what lies beyond it.
+    A sight line below the horizon ends on land or on what lies behind it, such
+    as the sea. Only the terrain, or the distance at which the region starts,
+    tells which. If neither is given, a sight line that ends on nearby ground
+    counts as a view of the region. Call this function only if no terrain blocks
+    the sight lines.
+
+    Parameters
+    ----------
+    regions : list
+        View regions of the settings.
+    terrain_blocks_nothing : bool, default False
+        Whether there is a terrain but `context_blocks_rays` is off. This
+        changes only what the issue says.
     """
     no_ground = ("the terrain blocks no sight line (context_blocks_rays is off)" if terrain_blocks_nothing
                  else "the run has no terrain")
@@ -136,7 +226,11 @@ def _warn_regions_below_the_horizon_without_ground(regions, terrain_blocks_nothi
 
 
 def _warn_coarsened_targets(names: list, samples) -> None:
-    """Report ``view_targets_coarsened`` when the targets were sampled more coarsely than one voxel apart."""
+    """Report if the samples on the targets are further apart than one voxel.
+
+    `target_samples` increases their distance if there would be more than
+    `MAX_TARGET_SAMPLES`.
+    """
     if samples.spacing == samples.spacing_wanted:
         return
     report_issue(
@@ -148,11 +242,25 @@ def _warn_coarsened_targets(names: list, samples) -> None:
 
 
 def _warn_targets_in_max_volume(names: list, samples, voxel_grid, origin, voxel_size: float) -> None:
-    """Report ``view_target_in_max_volume`` for each target with a sample in an occupied voxel of *voxel_grid*.
+    """Report each view target that has samples in voxels of the maximum volume.
 
-    Each sample is looked up ``TARGET_END_OFFSET_M`` behind its face (against its normal), so a face lying on a voxel
-    face is read on its back side: a face picked from a context body is read inside the body, where the max volume
-    has no voxel left.
+    Parameters
+    ----------
+    names : list of str
+        Names of the targets.
+    samples : TargetSamples
+    voxel_grid : (res, res, res) tensor or array
+        Nonzero where the maximum volume is.
+    origin : (3,) array
+        Lowest corner of the grid.
+    voxel_size : float
+
+    Notes
+    -----
+    The voxel is looked up 1 cm behind each sample, against its normal. This
+    matters for a face that lies exactly between two voxels, such as the wall of
+    an existing building. The voxel behind it belongs to that building, where
+    the maximum volume has no voxels left.
     """
     occupied = voxel_grid.cpu().numpy() != 0 if hasattr(voxel_grid, "cpu") else np.asarray(voxel_grid) != 0
     probes = samples.points - samples.normals * TARGET_END_OFFSET_M
@@ -170,7 +278,17 @@ def _warn_targets_in_max_volume(names: list, samples, voxel_grid, origin, voxel_
 
 
 def _warn_unseen_targets(names: list, samples, open_empty_of_sample: np.ndarray) -> None:
-    """Report ``view_target_unseen`` for each target none of whose samples a test point sees on an empty site."""
+    """Report each view target that no test point sees on an empty site.
+
+    Parameters
+    ----------
+    names : list of str
+        Names of the targets.
+    samples : TargetSamples
+    open_empty_of_sample : array
+        Weight of the sight lines to each sample that nothing blocks when the
+        maximum volume is empty.
+    """
     for target, name in enumerate(names):
         mine = samples.target_of_sample == target
         if not float(np.asarray(open_empty_of_sample)[mine].sum()) > 0.0:
@@ -183,24 +301,47 @@ def _warn_unseen_targets(names: list, samples, open_empty_of_sample: np.ndarray)
 
 def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, context_mesh, terrain_mesh,
                            device):
-    """The max volume's occupancy without the context columns and the voxels below the ground.
+    """Take away the voxels of the maximum volume where nothing can be built.
 
-    *context_mesh* and *terrain_mesh* (either may be None) are in the local
-    frame of *origin*.  Returns ``(voxel_grid, solid, removed_columns,
-    report)``: the reduced grid (a new uint8 tensor on the device of
-    *voxel_grid*); the solid mass the skin rule reads (the same, plus every
-    cell inside the context and below the ground: both are solid); the
-    (R, R) bool columns context took; and the voxel part of
-    ``summary["context"]``.
+    These are the voxels below the ground, and all columns in which the context
+    has a voxel. The columns are taken away over their full height, because
+    nothing is built on top of an existing building or under a tree crown.
 
-    Raises InputError, naming the context or the terrain, when nothing of
-    the max volume is left.
+    Parameters
+    ----------
+    voxel_grid : (res, res, res) tensor
+        Nonzero where the maximum volume is.
+    origin : (3,) array
+        Lowest corner of the grid in the local frame.
+    resolution : int
+        Voxels per side of the grid.
+    voxel_size : float
+    context_mesh, terrain_mesh : trimesh.Trimesh or None
+        In the local frame.
+    device : torch.device
+
+    Returns
+    -------
+    occupancy : (res, res, res) uint8 tensor
+        A new grid with the voxels that remain.
+    solid : (res, res, res) uint8 tensor
+        These voxels together with the context and the ground. The carvers need
+        it to correct the skin.
+    removed_columns : (res, res) bool array
+        True for the columns that the context takes.
+    report : dict
+        Numbers for the section `context` of the diagnostics.
+
+    Raises
+    ------
+    InputError
+        If no voxel remains.
     """
     import torch
     occupancy = (voxel_grid.cpu().numpy() != 0).astype(np.uint8)
     filled_before = int(occupancy.sum())
     removed_columns = np.zeros(occupancy.shape[:2], dtype=bool)
-    solid_outside = np.zeros(occupancy.shape, dtype=bool)     # context and ground cells
+    solid_outside = np.zeros(occupancy.shape, dtype=bool)
     by_context = below_ground = 0
     closed = None
     if context_mesh is not None:
@@ -246,8 +387,10 @@ def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, co
             removed_columns, report)
 
 
-# The voxel part of ``summary["context"]`` for a run without context or terrain whose rays were still tested (the
-# ground rule of the view regions).
+# Section `context` of the diagnostics for a run without context and terrain, if
+# a view region starts at a distance. An example is a sea that begins 400 m
+# away. A sight line that comes down to the level of the region before this
+# distance ends on land, so it does not count. This needs no terrain mesh.
 _NO_CONTEXT_REPORT = {
     "context_used": False,
     "terrain_used": False,
@@ -259,17 +402,45 @@ _NO_CONTEXT_REPORT = {
 
 
 def _protects_hidden_views(settings: PreprocessingSettings) -> bool:
-    """Whether the context hides no sight line of this run: a view criterion with ``protect_hidden_views`` on."""
+    """Return whether the setting `protect_hidden_views` applies to this run.
+
+    The context, such as existing buildings, then blocks no sight lines. The run
+    therefore also protects the views that it hides today. The terrain still
+    blocks sight lines, unless `context_blocks_rays` is off.
+    """
     return settings.mode == "view" and bool(settings.protect_hidden_views)
 
 
 def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
-    """Where the sight lines of a view criterion start: ``(points, normals, point weights)``, and the points left out.
+    """Return the points from which a view is seen.
 
-    From the surface (a facade or window) the test points as they are, with a warning when some lie on surfaces that suit a
-    standing person (``standing_max_slope_deg``).  Standing, the eyes ``person_height_m`` above each point with a zero normal,
-    which stands for looking every way (``warp_kernels._faces_away``); a point on a steeper surface gets weight 0, so it sends no
-    sight line, and is reported.  With every surface steeper the criterion protects nothing, which is a warning too.
+    For `viewpoint` "surface", such as a window, these are the test points. For
+    "standing", they are the eyes of people who stand on the test surfaces.
+
+    Parameters
+    ----------
+    settings : PreprocessingSettings
+    points, normals : (P, 3) arrays
+        Test points and their unit normals.
+    point_weights : (P,) array or None
+
+    Returns
+    -------
+    points : (P, 3) array
+        For a person, `person_height_m` above the test points.
+    normals : (P, 3) array
+        For a person zero, which stands for looking in every direction.
+    point_weights : (P,) array or None
+        For a person, 0 where the surface is steeper than
+        `standing_max_slope_deg`. No sight line starts there.
+    left_out : int
+        Number of points that are too steep to stand on.
+
+    Notes
+    -----
+    Two cases are reported as issues: points too steep for a person, and level
+    surfaces that are used like a window. A level surface sees nothing below the
+    horizon, because only what lies in front of a surface counts.
     """
     steep = slopes_of(normals) > settings.standing_max_slope_deg
     limit_deg = f"{settings.standing_max_slope_deg:g}"
@@ -305,7 +476,7 @@ def _seen_from(settings: PreprocessingSettings, points, normals, point_weights):
 
 
 def _ray_drop_report(ray_drop) -> dict:
-    """The ray part of ``summary["context"]``; zeros for a mode that traces no rays against the context."""
+    """Return the numbers of blocked rays, or zeros for None."""
     if ray_drop is None:
         return {"rays_total": 0, "rays_dropped": 0, "weight_dropped_share": 0.0, "test_points_fully_blocked": 0}
     return {
@@ -317,7 +488,7 @@ def _ray_drop_report(ray_drop) -> dict:
 
 
 def _obstacles_report(ray_drop) -> dict:
-    """``summary["sky_obstacles"]``: the rays and the ray weight the band obstacles took."""
+    """Return the numbers of rays that far obstacles block."""
     return {
         "rays_total": int(ray_drop.rays_total),
         "rays_dropped": int(ray_drop.rays_behind_obstacles),
@@ -329,50 +500,79 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
                                      settings: PreprocessingSettings, options: RunOptions,
                                      point_weights=None, blocking_mesh=None, skin_occupancy=None,
                                      view_cells=None, obstacles=None, view_targets=None, target_blocking_mesh=None):
-    """Run the carver for ``settings.mode`` and return the per-voxel scores.
+    """Return the score of each voxel for the mode of the run.
+
+    A score adds up the rays that a voxel would block. It is multiplied by the
+    area that a test point stands for, except for the angle rule.
 
     Parameters
     ----------
-    point_weights : np.ndarray (N,) | None
-        Per-sample-point design weights (edge_taper); weighted modes only.
-    view_cells : view_regions.ViewCells | None
-        The cells of the view regions; the view mode only.
-    view_targets : view_targets.TargetSamples | None
-        The samples on the view targets, in place of *view_cells*; the view
-        mode only.
-    target_blocking_mesh : context_geometry.BlockingMesh | None
-        The view targets, which block their own target rays; only with
-        *view_targets*.
-    blocking_mesh : context_geometry.BlockingMesh | None
-        Context and terrain: the ray carvers drop the rays that hit it;
-        ``tilted_plane`` does not read it.
-    obstacles : sky_obstacles.ObstacleTable | None
-        The band obstacles: the sun and sky rays behind one are dropped. The
-        view mode and ``tilted_plane`` are never given one.
-    skin_occupancy : torch.Tensor | None
-        The solid mass every carver's skin rule reads (max volume, context,
-        ground); None: the max volume.
+    voxel_grid : (res, res, res) tensor
+        Nonzero where the maximum volume is.
+    origin : (3,) array
+        Lowest corner of the grid in the local frame.
+    extent : float
+        Side of the grid.
+    resolution : int
+        Voxels per side of the grid.
+    pts, norms : (P, 3) arrays
+        Start and normal of the rays, see `_seen_from` for a view.
+    settings : PreprocessingSettings
+    options : RunOptions
+        Gives `ray_batch_size`.
+    point_weights : (P,) array or None
+        Weight of each test point. Sun hours and the angle rule ignore it.
+    blocking_mesh : BlockingMesh or None
+        Context and terrain that block rays. The angle rule ignores it.
+    skin_occupancy : (res, res, res) tensor or None
+        All solid mass before the carving: the maximum volume, the context and
+        the ground. None means the maximum volume.
+    view_cells : ViewCells or None
+        Directions of the view regions.
+    obstacles : ObstacleTable or None
+        Far obstacles. Must be None in the view mode.
+    view_targets : TargetSamples or None
+        Samples on the view targets, instead of `view_cells`.
+    target_blocking_mesh : BlockingMesh or None
+        The view targets, because a target can hide its own back or another
+        target.
 
     Returns
     -------
-    raw_scores : np.ndarray, float32, shape (X*Y*Z,)
-        Flat scores in the grid's C order, in ``MODES[mode].score_unit``:
-        time-based in m²·h, the weighted modes in patch-weight units times
-        m² (kWh for irradiance and benefit, m² of fully hidden sky for
-        daylight and radiative_cooling).
-    scores_kind : {"violation_count", "weighted_sum"}
-    patch_weights : np.ndarray | torch.Tensor | None
-        Per-sky-patch weights, or per view cell (weighted modes only).
-    ray_drop : context_geometry.RayDrop | None
-        What the obstacles, the context and the terrain dropped, and in the
-        view mode the ground before a region starts; None when no ray was
-        tested (no *obstacles* or *blocking_mesh*, and in the view mode no
-        region with a start) and for ``tilted_plane``.
-    view_traces : tuple | None
-        The view mode only: the carver's ``view_parts``, ``view_skip_bits``
-        and ``view_sub_rays``, which the view measure needs, and its
-        ``view_heights``; None otherwise.  With *view_targets* the parts are
-        sample ranges and the skip masks have one entry per ray.
+    raw_scores : (res**3,) float32 array
+        In the `score_unit` of the mode, see the Notes.
+    scores_kind : str
+        How the scores were found: "violation_count" by counting rays, for sun
+        hours and the angle rule, "weighted_sum" by adding up ray weights, for
+        the other modes.
+    patch_weights : (V,) array, tensor or None
+        Weight of each sky patch, view cell or sample. None for a
+        "violation_count".
+    ray_drop : RayDrop or None
+        What the surroundings block. None if there was nothing to test against.
+    view_traces : tuple or None
+        The fields `view_parts`, `view_skip_bits`, `view_sub_rays` and
+        `view_heights` of `SkyPatchCarvingResult`. View mode only.
+
+    Notes
+    -----
+    With n the number of rays that a voxel would block, a = `grid_step`**2 and s
+    = `sun_steps_per_hour`:
+
+        sun hours      score = n * a / s                      in m²·h
+        angle rule     score = n                              in rays
+        other modes    score = a * (sum of the ray weights)   in kWh or m²
+
+    The unit is kWh for irradiance and benefit, and m² for daylight, radiative
+    cooling and view. For the angle rule, a voxel also gets the count of any
+    voxel below it, if that is larger, because everything above the plane is
+    removed. A score in m² is an equivalent area: 1 m² stands for 1 m² of test
+    surface that loses the whole sky, or the whole view. In the daylight mode, 1
+    m² of facade can lose only about 0.5 m², because it sees about half the sky.
+
+    Every test point counts as `grid_step`² of surface, also the extra points
+    along the edges. Together they count as more than the real area, and scores
+    therefore rise with `grid_step`.
     """
     mode = settings.mode
     spec = MODES.get(mode)
@@ -386,15 +586,13 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
     else:
         datetimes, hoys = [], []
 
-    # Without context or terrain the carvers are called exactly as before.
     solid = {} if skin_occupancy is None else {"skin_occupancy": skin_occupancy}
     with_context = {**solid, **({} if blocking_mesh is None else {"blocking_mesh": blocking_mesh})}
     if obstacles is not None:
         with_context["obstacles"] = obstacles
 
-    # Route by the registry's score_kind so that a new violation-count mode
-    # without a carver raises here instead of falling through to the
-    # weighted sky-patch carver.
+    # A new mode that counts rays needs its own carver here. Without one it must
+    # raise an error, because the carver further below gives weighted scores.
     if spec.score_kind == "violation_count":
         ray_drop = None
         if mode == "time-based":
@@ -405,11 +603,8 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
                 datetimes, return_counts=True, ray_batch_size=options.ray_batch_size, **with_context,
             )
             ray_drop = drop[0] if drop else None
-            # Each count is one (sample point, sun position) ray the voxel
-            # blocks. A sample point stands for ~grid_step² of protected
-            # surface and a sun position for 1/sun_steps_per_hour h, so the
-            # score is shaded area x duration (m²·h): a numeric threshold
-            # then means the same at any sampling density.
+            # Each ray stands for grid_step² of the test surface and for one
+            # time step of the sun.
             counts = counts * (float(settings.grid_step) ** 2 / float(settings.sun_steps_per_hour))
         elif mode == "tilted_plane":
             _carved, _ro, _rd, counts = carve_with_planes(
@@ -423,7 +618,6 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
             )
         return counts.astype(np.float32), spec.score_kind, None, ray_drop, None
 
-    # weighted_sum: all sky-patch modes and the view mode share one carver.
     if view_cells is not None:
         with_context["view_cells"] = view_cells
     if view_targets is not None:
@@ -434,15 +628,11 @@ def _compute_raw_scores_and_ray_drop(voxel_grid, origin, extent, resolution, pts
         voxel_grid, origin, extent, resolution, pts, norms, settings, hoys,
         point_weights=point_weights, ray_batch_size=options.ray_batch_size, **with_context,
     )
-    # Each blocked ray adds its patch weight (times its point's edge_taper
-    # weight) per m² of protected surface; a sample point stands for
-    # ~grid_step² of it, as in time-based above. The score is then the
-    # weighted quantity the voxel blocks (kWh, or m² of fully hidden sky),
-    # which does not change with the sample spacing.
+    # Each test point stands for grid_step² of the test surface.
     sample_area = float(settings.grid_step) ** 2
     raw_scores = np.asarray(carve_out.raw_voxel_scores, dtype=np.float32) * np.float32(sample_area)
-    # The view mode tests its sub-rays also with the ground rule alone (a region with a start and no blocking mesh), and
-    # its target rays against the targets themselves.
+    # If a view region starts at a distance, the land in front of it can block
+    # sight lines without a mesh, see _NO_CONTEXT_REPORT.
     tested = blocking_mesh is not None or view_cells is not None or view_targets is not None or obstacles is not None
     view_traces = None if view_cells is None and view_targets is None else (
         carve_out.view_parts, carve_out.view_skip_bits, carve_out.view_sub_rays, carve_out.view_heights)
@@ -454,137 +644,77 @@ def preprocessing(
     cfg: Union[user_config, str, Path],
     out_dir: Union[str, Path]
 ) -> PreprocessingResult:
-    """First stage of the 3-stage envelope pipeline: per-voxel obstruction scoring.
+    """Score each voxel of the maximum volume by the sun, sky or view it blocks.
 
-    Converts a maximum-volume mesh and a set of insolation test surfaces into
-    a 3-D scalar field where each voxel carries a score indicating how much it
-    blocks sun or sky from the test surfaces.  The steps are:
-
-    1. Voxelization: the maximum-volume mesh is rasterized into a cubic
-       occupancy grid with edge length ``cfg.voxel_size``.  This and the
-       next two steps run in a local frame whose origin is the max volume's
-       minimum corner; persisted coordinates are shifted back to world space.
-    2. Surface sampling: the test surfaces are point-sampled (spacing
-       ``cfg.grid_step``), giving test points with outward normals.  The
-       test surface PLY file may contain several disjoint mesh components
-       (e.g. separate facade panels, a ground plane and a courtyard, or a
-       PV array).  All components are sampled and their ray contributions
-       added into a single score grid.
-    3. Ray casting: for every test point, rays are cast through the voxel
-       grid according to the configured mode.  Each voxel that blocks a ray
-       accumulates a weight that depends on the mode:
-
-       * ``time-based``: sun-position rays for the configured analysis period;
-         a voxel's score is the protected-surface area it shades times the
-         duration, in m²·h (each sample point stands for ~grid_step² m²).
-       * ``tilted_plane``: one ray per sample point at the plane angle; a
-         non-zero score means the voxel lies on or above at least one plane.
-       * sky-patch modes (``irradiance``, ``benefit``, ``daylight``,
-         ``radiative_cooling``): rays go toward the sky patches, each
-         patch carrying a mode-specific weight; a voxel's score is the sum
-         of the weights of the rays it blocks times the area each sample
-         point stands for (grid_step²): the solar energy it blocks in kWh
-         (irradiance, benefit), or the sky it hides in m² of fully hidden
-         sky (daylight, radiative_cooling; their weights sum to 1).
-
-    With the optional context (``cfg.context_path``) and terrain
-    (``cfg.terrain_path``) meshes, step 1 also removes every voxel column the
-    context overlaps and the voxels below the ground, and in the ray-based
-    modes step 3 drops every ray that hits the context or the terrain before
-    scoring (unless ``cfg.context_blocks_rays`` is off; a view run with
-    ``cfg.protect_hidden_views`` on drops only the rays that hit the terrain).
-    ``tilted_plane`` loses the voxels only.
+    First stage of a run. The maximum volume becomes a grid of voxels. Rays go
+    from test points on the test surfaces to the sun, the sky or the view, and
+    each voxel adds up the rays that it would block.
 
     Parameters
     ----------
-    cfg : user_config | str | Path
-        A validated ``user_config`` instance, or a filesystem path to a YAML /
-        JSON configuration file that will be loaded and validated.
-    out_dir : str | Path
-        Output directory for this stage; created if it does not exist.
-        Artifacts are written directly into it, diagnostics into its
-        ``diagnostics/`` subfolder.
+    cfg : user_config, str or Path
+        The settings, or the path of a YAML or JSON file with them.
+    out_dir : str or Path
+        Folder for the files, created if needed. The files of an earlier run in
+        it are deleted first.
 
     Returns
     -------
     PreprocessingResult
-        Frozen dataclass with paths and metadata for the completed stage.
 
     Raises
     ------
     InputError
-        If the mesh or required EPW file is missing, the voxel grid is empty,
-        the context or the terrain leaves nothing of it, no test-surface
-        points are sampled, or, in radiative_cooling mode, the test surfaces
-        do not face up.
+        If a mesh or weather file is missing, or if the maximum volume, the test
+        surfaces or a view target have no triangles. A context or terrain
+        without triangles is only reported as an issue. Also if nothing of the
+        maximum volume remains beside the context and above the terrain, if no
+        test surface gets a test point, or if the test surfaces do not face
+        upwards in the radiative cooling mode.
+    FileNotFoundError
+        If the settings file does not exist.
     ConfigError
-        If the grid is too large (more than
-        ``grid_planning.MAX_GRID_VOXELS``, 500,000,000, checked before it is
-        allocated).
+        If the settings in the file are not valid, or if the grid would have
+        more than `grid_planning.MAX_GRID_VOXELS` voxels.
 
-    Persisted artifacts
-    -------------------
-    ``scores.npy``
-        Flat ``float32`` array of length X*Y*Z (C order of the voxel grid)
-        with raw obstruction scores; thresholding reshapes it.
-    ``voxel_grid.npy``
-        Occupancy grid (uint8, 1 = inside the max volume, without the voxels
-        context and terrain removed) so downstream stages can skip
-        re-voxelization.
-    ``footprint.json``
-        The max volume's plan projection in world xy (``{"polygons": [{"exterior":
-        [[x, y], ...], "holes": [...]}, ...]}``), without the columns context
-        took, which massing reads instead of the input mesh.  An empty list when the projection failed; massing then
-        uses the voxel footprint.
-    ``test_points.npy``, ``test_normals.npy``, ``analysis_mesh.json``
-        Sample points (world coordinates), their normals, and the analysis
-        mesh, for diagnostics and display.
-    ``patch_weights.npy``
-        Per-sky-patch weights (sky-patch modes), or per view cell (view mode).
-    ``view_measure.npz``
-        The view mode only: the view cells (or the target samples and the
-        local frame's world position), the test points and the grid in
-        the local frame, and the parts the carver traced with their skip
-        masks (``view_measure.ViewMeasure``), so thresholding can measure
-        the view kept without a mesh.
-    ``view_heights.npy``
-        The view mode only: flat ``float32`` like ``scores.npy``, per voxel
-        the height above the lowest test point of the highest one whose
-        sight line crosses it, -1.0 where none does
-        (``carving.VIEW_HEIGHT_NONE``).
-    ``performance_measure.npz``
-        daylight, irradiance, benefit and radiative_cooling, with
-        ``cfg.performance_readout``: the test points and the grid in the
-        local frame, the check metric's value per sky patch, the rays that
-        the context, the terrain and the band obstacles block (also with
-        ``context_blocks_rays`` off) and what reaches each test point on an empty site
-        (``performance_measure.PerformanceMeasure``), so thresholding can
-        measure the performance without a mesh.
-    ``manifest.json``
-        Machine-readable manifest (``PreprocessingManifest``) recording a
-        random ``run_id`` (new on every run), grid shape, world origin, voxel
-        size, mode, score kind and score unit, and file paths relative to the
-        manifest's folder.  Written last, so a failed run leaves no manifest.
-    ``diagnostics/``
-        ``diagnostic.json`` (summary statistics and wall/CPU timings),
-        ``config_snapshot.json``, and, with ``cfg.diagnostic_plots``, the
-        score histogram and sky-patch weight plots.
+    Notes
+    -----
+    The steps are:
+
+    1. The maximum volume is divided into voxels. Voxels where nothing can be
+       built are taken away (see `_remove_context_voxels`).
+    2. Test points are placed on the test surfaces, `grid_step` apart. The file
+       can hold several surfaces, such as facades and a square. Their rays add
+       to the same scores.
+    3. Rays that the surroundings block are left out, because their sun or view
+       is lost whatever is built. The setting `context_blocks_rays` turns this
+       off for the context and the terrain. In the view mode,
+       `protect_hidden_views` turns it off for the context alone. The angle rule
+       leaves out no rays.
+    4. The other rays are traced through the voxels and give the scores (see
+       `_compute_raw_scores_and_ray_drop`).
+
+    The module docstring describes the files. The manifest is written last, so a
+    folder without a manifest holds an unfinished run.
     """
     with stage_context("preprocessing") as context:
         conf = _resolve_cfg(cfg)
         settings = PreprocessingSettings.from_config(conf)
         options = RunOptions.from_config(conf)
-        validate_inputs(settings)  # fail fast on missing mesh/EPW files
-        # A run that fails midway must not leave the previous manifest pointing
-        # at half-overwritten arrays: the manifest is written last.
+        validate_inputs(settings)
+        # This deletes the manifest of an earlier run. A run that fails then
+        # leaves no manifest that points to a mixture of old and new files.
         out_path = begin_stage(out_dir, _PREPROCESSING_OUTPUTS)
-        # The snapshot holds the whole config, which the stage itself does not read.
+        # All settings are saved, also those of other stages.
         dump_config_snapshot(conf, ensure_diag(out_path))
         return _run_preprocessing(settings, options, out_path, context)
 
 
 def _to_local(mesh, frame: np.ndarray):
-    """A copy of *mesh* shifted into the local frame as the max volume is (rounded to 1 µm); None stays None."""
+    """Return a copy of a mesh in the local frame, or None for None.
+
+    The coordinates are rounded to 1 µm. `_run_preprocessing` gives the reason.
+    """
     if mesh is None:
         return None
     mesh = mesh.copy()
@@ -594,9 +724,17 @@ def _to_local(mesh, frame: np.ndarray):
 
 def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out_path: Path,
                        context: RunContext) -> PreprocessingResult:
-    """The computation of :func:`preprocessing`, from its own settings only.
+    """Do the work of `preprocessing`, with the settings of this stage only.
 
-    *out_path* is the stage folder, already cleared by :func:`begin_stage`.
+    Parameters
+    ----------
+    settings : PreprocessingSettings
+    options : RunOptions
+        Device, size of the ray batches and diagnostics.
+    out_path : Path
+        Folder of the stage, already cleared by `begin_stage`.
+    context : RunContext
+        Collects the issues.
     """
     _t0_wall = time.perf_counter()
     _t0_cpu = time.process_time()
@@ -609,51 +747,44 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     _mark("config_and_device")
 
     mesh_env, mesh_insol = load_meshes(settings)
-    # Work in a local frame anchored at the max volume's min corner.  Rays,
-    # voxelization and sampling run in float32; georeferenced coordinates
-    # (UTM northings ~4.5e6 m) leave float32 a resolution of ~0.5 m.  Every
-    # persisted coordinate is shifted back to world space below.
-    # Local coordinates are rounded to 1 µm: subtracting a large frame leaves
-    # ~1e-9 m of rounding noise, enough to flip sampling decisions for points
-    # that lie exactly on panel edges, so the same scene placed elsewhere
-    # would sample (and carve) slightly differently.
+    # The rays, the voxels and the test points use float32. With coordinates of
+    # a map grid, such as 4,500,000 m to the north, float32 has steps of 0.5 m.
+    # The local frame avoids this. The coordinates are rounded to 1 µm, because
+    # the subtraction leaves errors of about 1e-9 m. Such an error can decide
+    # whether a point on the edge of a surface counts. The same scene at another
+    # place would then give a slightly different result.
     frame = np.asarray(mesh_env.bounds[0], dtype=np.float64)
-    max_volume_highest_z = float(mesh_env.bounds[1][2])     # world z, for massing
-    footprint = _max_volume_footprint(mesh_env)   # world xy, before the shift
+    max_volume_highest_z = float(mesh_env.bounds[1][2])  # for the massing
+    footprint = _max_volume_footprint(mesh_env)  # before the shift
     mesh_env = mesh_env.copy()
     mesh_env.vertices = np.round(mesh_env.vertices - frame, 6)
     mesh_insol = mesh_insol.copy()
     mesh_insol.vertices = np.round(mesh_insol.vertices - frame, 6)
-    # The optional context and terrain, in the same local frame.
     context_mesh, terrain_mesh = (_to_local(load_optional_mesh(path, name), frame) for path, name in (
         (settings.context_path, "context"), (settings.terrain_path, "terrain")))
-    # The view targets, in the same local frame; refused by name when a file has no faces.
     target_names = [target.name for target in settings.view_targets or []] if settings.mode == "view" else []
     target_meshes = [_to_local(mesh, frame) for mesh in load_view_targets(settings)] if target_names else []
     _mark("load_meshes")
 
-    # voxelize checks the grid size against grid_planning.MAX_GRID_VOXELS
-    # before allocating anything.
     voxel_grid, origin, extent, resolution = voxelize(mesh_env, settings, device=resolved_device)
     context_report, removed_columns, blocking_mesh, solid = None, None, None, None
     if context_mesh is not None or terrain_mesh is not None:
         voxel_grid, solid, removed_columns, context_report = _remove_context_voxels(
             voxel_grid, origin, resolution, settings.voxel_size, context_mesh, terrain_mesh, resolved_device)
-        # The angle rule traces no rays to the sky; with context_blocks_rays off the rays are not tested. A view
-        # criterion that protects hidden views tests its rays against the terrain only.
+        # The rays of the angle rule only mark a plane, so nothing blocks them.
         if settings.mode != "tilted_plane" and settings.context_blocks_rays:
             blocking_mesh = build_blocking_mesh(
                 [terrain_mesh] if _protects_hidden_views(settings) else [context_mesh, terrain_mesh], resolved_device)
-    # A view criterion's targets hide their own back: they block its target rays always, also with protect_hidden_views
-    # or context_blocks_rays off. They take no space: the voxels and the skin mass above do not read them.
+    # The targets always block sight lines, whatever the settings say about the
+    # context. They take no voxels away.
     target_blocking_mesh = build_blocking_mesh(target_meshes, resolved_device) if target_meshes else None
-    # Band obstacles block sun and sky, with or without context. A sight line and the angle rule are never blocked by them.
+    # Views and the angle rule ignore far obstacles.
     obstacles = None
     if settings.mode not in ("view", "tilted_plane"):
         obstacles = obstacle_table(settings.sky_obstacles, settings.north_deg, resolved_device)
     _mark("voxelize")
     skipped_surfaces = SkippedSurfaces()
-    pts, norms, analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
+    pts, norms, _analysis_mesh, sample_weights, taper_stats = sample_surface(mesh_insol, settings, skipped_surfaces)
     _mark("sample_surface")
     if pts.shape[0] == 0:
         raise InputError(
@@ -666,9 +797,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     if mode == "radiative_cooling":
         _check_radiative_cooling_surface(norms)
 
-    # edge_taper weights each sample point's contribution to the scores. The
-    # violation-count modes count rays without weights, so there it is
-    # ignored with a warning.
+    # Sun hours and the angle rule count rays, without weights.
     point_weights = None
     if settings.edge_taper > 0.0:
         if MODES[mode].score_kind == "violation_count":
@@ -681,19 +810,21 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         else:
             point_weights = sample_weights
 
-    # A view criterion's sight lines start at its viewpoint; the test points written stay on the surfaces.
+    # The points on the surfaces are kept, because the files give these and not
+    # the eyes of a person.
     surface_points, surface_normals, points_left_out = pts, norms, 0
     if mode == "view":
         pts, norms, point_weights, points_left_out = _seen_from(settings, pts, norms, point_weights)
 
     view_cells, run_cells, view_targets = None, None, None
     if mode == "view" and target_meshes:
-        # Samples about one voxel apart on the targets, the ends of the sight lines.
         view_targets = target_samples(target_meshes, spacing=float(settings.voxel_size), seed=0)
         _warn_coarsened_targets(target_names, view_targets)
         _warn_targets_in_max_volume(target_names, view_targets, voxel_grid, origin, float(extent) / int(resolution))
     elif mode == "view":
-        # The view regions' cells, sized from the run's voxels and its farthest grid corner.
+        # If the user gives no level for a view region, it is the lowest point
+        # of the terrain. Without a terrain it is the lowest point of the
+        # maximum volume, which is 0 in the local frame.
         default_level = float(terrain_mesh.bounds[0][2]) if terrain_mesh is not None else 0.0
         run_cells = cells_of_run(settings, pts, origin, extent, frame_z=float(frame[2]), default_level=default_level)
         view_cells = run_cells.cells
@@ -750,21 +881,22 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     scores_path = out_path / "scores.npy"
     np.save(scores_path, raw_scores, allow_pickle=False)
 
-    # The view measure stays in the local frame: thresholding traces it on this grid without a mesh.
     view_measure_path, view_heights_path, view_points_top_m, view_points_lowest_z = None, None, None, None
     if view_traces is not None:
         view_parts, view_skip_bits, view_sub_rays, view_heights = view_traces
-        # Per voxel, the height above the lowest test point of the highest one whose sight line crosses it.
         view_heights_path = out_path / "view_heights.npy"
         np.save(view_heights_path, np.asarray(view_heights, dtype=np.float32), allow_pickle=False)
-        # The highest test point whose view counts: one left out for a standing person protects nothing at any height.
+        # Points with weight 0 do not count for the highest point, such as those
+        # too steep for a person to stand on. The lowest is taken from all
+        # points, as in view_heights.npy.
         counted = np.ones(len(pts), dtype=bool) if point_weights is None else np.asarray(point_weights) > 0
         view_points_top_m = float(pts[counted if counted.any() else slice(None), 2].max() - pts[:, 2].min())
-        # The lowest test point in the model's coordinates: the datum of the heights, which the app names where a height is set.
+        # The user can choose from which height above the lowest test point a
+        # view counts. The app shows the elevation of that point beside this
+        # setting.
         view_points_lowest_z = float(surface_points[:, 2].min() + frame[2])
     if view_cells is not None or view_targets is not None:
         view_measure_path = out_path / "view_measure.npz"
-        # The mass the skin rule read: the max volume plus context and ground when the run has them.
         skin_mass = voxel_grid if solid is None else solid
         skin_mass = skin_mass.cpu().numpy() if hasattr(skin_mass, "cpu") else np.asarray(skin_mass)
         measure = ViewMeasure(
@@ -775,24 +907,22 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             ray_length=float(settings.ray_length), rays_per_patch=int(settings.rays_per_patch),
             origin=np.asarray(origin, dtype=np.float64), extent=float(extent), resolution=int(resolution),
             skin_bits=np.packbits(skin_mass.reshape(-1) != 0), north_deg=float(settings.north_deg),
-            # The samples stay in the local frame with the rest; its world position turns them back for drawing.
+            # Added to local coordinates, this gives those of the model.
             frame=np.asarray(frame, dtype=np.float64) if view_targets is not None else None,
         )
-        # The view an empty site leaves depends on preprocessing only: measured once here, per test point and per
-        # view cell (or target sample), read by every thresholding.
+        # The view on an empty site does not depend on the threshold. It is
+        # found once here, and every thresholding reads it.
         measure.open_empty, measure.open_empty_of_cell = measure.open_by_cell(
             np.zeros((int(resolution),) * 3, dtype=np.uint8), device=resolved_device)
         measure.save(view_measure_path)
         if view_targets is not None:
             _warn_unseen_targets(target_names, view_targets, measure.open_empty_of_cell)
 
-    # Back to world coordinates for everything persisted.
     world_origin = np.asarray(origin, dtype=np.float64) + frame
     if removed_columns is not None and removed_columns.any():
-        # Massing must not put plates in the columns context took.
+        # The massing must not place floors where the context is.
         footprint = subtract_columns(footprint, removed_columns, world_origin, float(settings.voxel_size))
 
-    # Persist patch weights for downstream performance reporting
     if patch_weights is not None:
         pw_path = out_path / "patch_weights.npy"
         pw_np = patch_weights.cpu().numpy() if hasattr(patch_weights, 'cpu') else np.asarray(patch_weights)
@@ -801,9 +931,10 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         pw_path = None
         pw_np = None
 
-    # The performance measure, in the local frame like the view measure: every test point, with the obstacles and the solid
-    # mass the scores were made with. The context and the terrain always block its rays, as they do in the check
-    # (solar_check): through scoring's mesh, or one built here when context_blocks_rays is off and scoring has none.
+    # The context and the terrain always block the rays of the performance
+    # measure. It can then be compared with `solar_check`, which simulates the
+    # sun and sky at the test points. If the scoring uses no blocking mesh,
+    # because context_blocks_rays is off, one is made here.
     performance_measure_path = None
     if settings.performance_readout and has_performance_measure(mode):
         performance_measure_path = out_path / "performance_measure.npz"
@@ -816,27 +947,15 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             resolution=resolution, device=resolved_device,
         ).save(performance_measure_path)
 
-    # Persist test points and normals for diagnostics and GH visualization
     test_points_path = out_path / "test_points.npy"
     test_normals_path = out_path / "test_normals.npy"
     np.save(test_points_path, surface_points.astype(np.float64) + frame, allow_pickle=False)
     np.save(test_normals_path, surface_normals, allow_pickle=False)
 
-    # Persist voxel grid so thresholding and exporting can reuse it without
-    # re-voxelizing
     import torch
     voxel_grid_path = out_path / "voxel_grid.npy"
     np.save(voxel_grid_path, voxel_grid.cpu().numpy() if isinstance(voxel_grid, torch.Tensor) else voxel_grid, allow_pickle=False)
 
-    # Persist analysis mesh for downstream visualization and diagnostics
-    if analysis_mesh is not None:
-        analysis_mesh.vertices = analysis_mesh.vertices + frame
-        analysis_mesh_path = out_path / "analysis_mesh.json"
-        analysis_mesh_path.write_text(
-            json.dumps(analysis_mesh.to_dict()), encoding="utf-8"
-        )
-    else:
-        analysis_mesh_path = None
     footprint_path = out_path / "footprint.json"
     footprint_path.write_text(json.dumps(floor_plates.footprint_to_dict(footprint)), encoding="utf-8")
     skipped_surfaces_path = None
@@ -874,9 +993,6 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         terrain_path=settings.terrain_path,
     )
 
-    # Per-stage diagnostics: the stage builds the summary and the writer puts
-    # it (and the plots) on disk. The public preprocessing function writes
-    # the config snapshot.
     diag_dir = ensure_diag(out_path)
     rs = np.asarray(raw_scores)
     summary = {
@@ -891,15 +1007,14 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         "voxels_filled": int(voxel_grid.sum().item() if hasattr(voxel_grid, 'sum') else np.sum(voxel_grid)),
         "test_surface_points": int(pts.shape[0]),
         "test_points_path": str(test_points_path),
-        "analysis_mesh_path": str(analysis_mesh_path) if analysis_mesh_path else None,
         "test_normals_path": str(test_normals_path),
         "scores_path": str(scores_path),
         "score_stats": score_statistics(rs, detailed=options.diagnostics),
     }
-    # In the view mode a region with a start drops the rays that land before it starts, with or without context.
+    # True if land in front of a view region can block sight lines.
     ground_rule_used = view_cells is not None and bool(np.any(view_cells.starts_at_m > 0.0))
-    # The Context section reports the rays tested against the context, the terrain or the ground rule; a run whose only
-    # tested rays met band obstacles has none.
+    # Without a blocking mesh and view regions, only far obstacles or the view
+    # targets block rays. The sections `sky_obstacles` and `view` report these.
     context_ray_drop = ray_drop if blocking_mesh is not None or view_cells is not None else None
     if context_report is not None:
         summary["context"] = {**context_report, "context_blocks_rays": bool(settings.context_blocks_rays),
@@ -911,7 +1026,6 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     if "context" in summary and mode == "view":
         summary["context"]["ground_rule_used"] = ground_rule_used
     if settings.edge_taper > 0.0:
-        # Taper transparency: record what the design constraint excluded.
         sw = np.asarray(sample_weights)
         summary["edge_taper"] = {
             "meters": float(settings.edge_taper),
@@ -925,14 +1039,16 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "regions": [region.name for region in settings.view_regions],
             "cells": int(len(view_cells.weights)),
             "cell_deg": round(float(np.degrees(view_cells.cells[0, 3] - view_cells.cells[0, 2])), 6),
-            # Per region, the level of its ground rule in model coordinates; None for a region without a start.
+            # Level of each region, as a height in the coordinates of the model.
+            # None if the region has no distance at which it starts.
             "levels": [None if region.starts_at_m is None
                        else float(region.level_m if region.level_m is not None else default_level + frame[2])
                        for region in settings.view_regions],
             "protect_hidden_views": bool(settings.protect_hidden_views),
-            # The highest test point above the lowest, in metres: the range of the height field.
+            # Highest test point above the lowest, the range of
+            # view_heights.npy.
             "points_top_m": view_points_top_m,
-            # The z of the lowest test point in the model's coordinates, from which those heights are measured.
+            # Height of the lowest test point in the coordinates of the model.
             "points_lowest_z": view_points_lowest_z,
         }
         if run_cells.cell_deg != run_cells.cell_deg_wanted:
@@ -943,8 +1059,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "samples": int(len(view_targets.points)),
             "spacing": float(view_targets.spacing),
             "protect_hidden_views": bool(settings.protect_hidden_views),
-            # The rays to the samples; of them those the context and the terrain blocked (as in "context", which a run
-            # without context and terrain does not have), and of the rest those the targets themselves blocked.
+            # The targets are tested only for rays that context and terrain do
+            # not block, so no ray is counted twice.
             "rays_total": int(ray_drop.rays_total) if ray_drop is not None else 0,
             "rays_dropped_by_context": int(ray_drop.rays_dropped) if ray_drop is not None else 0,
             "weight_dropped_by_context_share": float(ray_drop.weight_dropped_share) if ray_drop is not None else 0.0,
@@ -964,7 +1080,6 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     if settings.mode == "radiative_cooling" and settings.min_sky_elevation_deg > 0.0:
         summary["min_sky_elevation_deg"] = float(settings.min_sky_elevation_deg)
     if settings.mode == "benefit" and settings.simulated_weights_path:
-        # Provenance: which physics-derived schedule weighted this carve.
         from ..typical_room.simulated_weights import read_simulated_weights
         _b, _h, u_meta = read_simulated_weights(settings.simulated_weights_path)
         summary["simulated_weights"] = {
@@ -976,12 +1091,9 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     summary["device"] = device_info
     _mark("build_summary")
     weight_unit, score_unit = MODES[mode].weight_unit, MODES[mode].score_unit
-    # Plots are drawn by the writer after this point, so the timings below
-    # cover the computation; the step label is kept for readers of the report.
+    # The plots are drawn later, so the timings do not include them.
     _mark("diagnostic_plots_done")
-    # One diagnostic file per stage. Step timings are cumulative (seconds
-    # since the stage started); subtract consecutive entries to get the
-    # duration of each step.
+    # Each time counts from the start of the stage, not from the step before.
     summary["timings"] = {
         "wall_seconds": float(time.perf_counter() - _t0_wall),
         "cpu_seconds": float(time.process_time() - _t0_cpu),
@@ -991,7 +1103,7 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
         summary, diag_dir, settings, options,
         PreprocessingPlotInputs(raw_scores=rs, patch_weights=pw_np, weight_unit=weight_unit, score_unit=score_unit),
     )
-    # Manifest last (see begin_stage at the start).
+    # A manifest means that the stage is finished, so it is written last.
     commit_manifest(out_path, pm)
 
     return PreprocessingResult(

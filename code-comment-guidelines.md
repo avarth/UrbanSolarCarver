@@ -236,7 +236,7 @@ Ask this question first: could a person use or change this code wrongly without 
 | Method shared by several functions | Background section of the module docstring |
 | Derivation, comparison of methods, validation, figures, history | Documentation page, such as `docs/methods/declination.md` |
 | Short usage example | `Examples` section of the function docstring |
-| Full workflow, or anything that needs data files or a graphics card | `examples/` folder or a notebook |
+| Full workflow, or anything that needs data files or a graphics card | `examples/` folder |
 | Proof that the result is correct | `tests/` folder |
 
 Write each explanation in one place and point to it from the others. Two copies will drift apart.
