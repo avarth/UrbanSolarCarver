@@ -1,48 +1,44 @@
-"""
-UrbanSolarCarver: context and terrain on the maximum volume's lattice
+"""Remove the voxels and rays that are lost to the context or the terrain.
 
-Context (existing buildings, large trees) and terrain are optional meshes that
-stay whatever is built on the site. Preprocessing uses them in two ways:
+The maximum volume loses the columns in which the context stands, and the voxels
+below the terrain. Rays that the context or the terrain blocks are left out,
+because this sun, sky or view is lost whatever is built.
 
-- the voxels: context removes every voxel column of the maximum volume it
-  overlaps (a voxel overlaps when its centre lies inside the context), and
-  terrain removes the voxels whose centre lies below the ground;
-- the rays: a ray from a test point that hits context or terrain is dropped
-  before scoring (the blocking mesh, below).
+Contents
+--------
+- `context_occupancy` and `remove_context_columns` remove the columns of the
+  maximum volume that the context occupies. `subtract_columns` removes them from
+  the footprint.
+- `ground_heights`, `below_ground_cells` and `remove_below_ground` remove the
+  voxels below the terrain. `surface_below` gives the height of a surface at any
+  place in plan.
+- `build_blocking_mesh`, `drop_blocked_rays` and `drop_blocked_sky_sub_rays`
+  find the rays that are blocked. `RayDrop` counts them, and `sub_ray_drop`
+  builds it from sums per test point.
 
-Band obstacles (sky_obstacles.py) drop rays by direction alone, before the
-mesh test: :func:`drop_blocked_rays` and the sub-ray test take their table,
-and the RayDrop counts what they took apart from what the context and
-terrain took of the rest.
+Conventions
+-----------
+Lengths are in metres. Coordinates are in the frame of the voxel grid, unless a
+function says that they are those of the model ("world"). R is the number of
+voxels along each axis of the grid, or the number of rays. P is the number of
+test points.
 
-All coordinates are in the run's local frame (the one the max volume was
-voxelized in).
-
-Public API
+Background
 ----------
-context_occupancy(vertices, faces, grid_origin, voxel_size, resolution, device)
-    Cells of the grid whose centre lies inside the context.
-remove_context_columns(occupancy, inside) -> ColumnRemoval
-    The column rule.
-ground_heights(vertices, faces, grid_origin, voxel_size, resolution, device)
-    Ground height per column where the terrain crosses its centre line.
-surface_below(vertices, faces, places, device)
-    The height and the triangle of the terrain at any plan position.
-remove_below_ground(occupancy, heights, grid_origin, voxel_size)
-    Clear the voxels whose centre lies below the ground.
-below_ground_cells(heights, grid_origin, voxel_size, resolution)
-    The cells whose centre lies below the ground.
-build_blocking_mesh(meshes, device) -> BlockingMesh | None
-    One Warp BVH of the context and terrain, for
-    :func:`ray_tracing.mesh_blocks_rays`.
-drop_blocked_rays(blocking, origins, directions, point_ids, surface_normals, max_t, ray_weights, obstacles)
-    The rays to keep and what the drop removed (RayDrop).
-drop_blocked_sky_sub_rays(blocking, origins, patch_ids, point_ids, surface_normals, sub_rays, ...)
-    The same for the jittered sky sub-rays: a skip mask per sub-ray and the RayDrop.
-sub_ray_drop(rays_of_point, blocked_of_point, weight_of_point, blocked_weight_of_point, ...) -> RayDrop
-    The RayDrop of sky sub-rays from their sums per test point, over one or more parts.
-subtract_columns(polygons, removed_columns, grid_origin_world, voxel_size)
-    The max volume's footprint without the removed columns, for massing.
+Context
+    The existing buildings and large trees that will remain, as a mesh.
+Terrain
+    The surface of the ground, as a mesh. The mesh need not be closed.
+Column
+    All voxels above one square of the grid.
+Far obstacle
+    An obstacle that is too distant for the context mesh, such as a mountain,
+    given as the range of directions that it covers. It blocks the sun and sky
+    in these directions, but no view. sky_obstacles.py calls it a sky obstacle,
+    and the messages to the user call it a band obstacle.
+
+The Background of carving.py explains maximum volume, test point, sub-ray, view
+region and view target.
 """
 from __future__ import annotations
 
@@ -67,7 +63,11 @@ if _warp_available:
 
 def _warp_mesh(vertices: np.ndarray, faces: np.ndarray, device_str: str,
                bvh_constructor: str | None = None) -> "wp.Mesh":
-    """A Warp BVH mesh of the triangles (float32 points, int32 indices)."""
+    """Return a mesh for Warp, the library that traces the rays.
+
+    `bvh_constructor` chooses how Warp builds its search tree (BVH). It is
+    ignored if the installed version of Warp does not have this option.
+    """
     arrays = dict(
         points=wp.array(np.ascontiguousarray(vertices, dtype=np.float32), dtype=wp.vec3, device=device_str),
         indices=wp.array(np.ascontiguousarray(faces, dtype=np.int32).ravel(), dtype=wp.int32, device=device_str),
@@ -75,28 +75,49 @@ def _warp_mesh(vertices: np.ndarray, faces: np.ndarray, device_str: str,
     if bvh_constructor is not None:
         try:
             return wp.Mesh(**arrays, bvh_constructor=bvh_constructor)
-        except TypeError:   # a Warp without the option
+        except TypeError:
             pass
     return wp.Mesh(**arrays)
 
 
-# How far (in voxels) a voxel centre must lie inside the context, or below the ground, to count: a face through voxel
-# centres (whole-metre models on a whole-metre lattice, a party wall, flat ground) then takes no voxel by rounding.
+# Distance in voxels. A voxel centre this close to a surface counts as outside
+# the context, or as above the ground. In models with whole metres, walls and
+# flat ground often pass exactly through voxel centres. Rounding would otherwise
+# decide on which side they are.
 CENTRE_MARGIN = 1e-3
 
 
 def _bodies_meeting_grid(vertices: np.ndarray, faces: np.ndarray, grid_min: np.ndarray, grid_max: np.ndarray) -> np.ndarray:
-    """The vertices (merged) and the faces of the connected bodies of the mesh whose bounds meet the grid's box.
+    """Return the bodies of a mesh that can reach into the grid.
 
-    Only the context inside the grid matters for the voxels. A closed body
-    outside the grid cannot change the parity inside it, but an open one, or
-    many bodies along a grid line (each parity ray follows at most 256
-    crossings), would.
+    A body is a group of triangles connected by shared edges. It is kept if its
+    bounding box meets that of the grid.
+
+    Parameters
+    ----------
+    vertices, faces : ndarray
+        The mesh.
+    grid_min, grid_max : ndarray, shape (3,)
+        Lower and upper corner of the grid.
+
+    Returns
+    -------
+    vertices : ndarray
+        Vertices of the mesh, with equal ones merged.
+    faces : ndarray
+        Triangles of the bodies that are kept.
+
+    Notes
+    -----
+    `voxelize_solid_warp` counts where lines cross the surface of the whole
+    mesh, up to 256 crossings on each line. An open body outside the grid, or
+    many bodies on one line, could therefore give a wrong result inside the
+    grid.
     """
     mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
     mesh.merge_vertices()
     labels = trimesh.graph.connected_component_labels(mesh.face_adjacency, node_count=len(mesh.faces))
-    corners = mesh.vertices[mesh.faces]                 # (F, 3, 3)
+    corners = mesh.vertices[mesh.faces]
     count = int(labels.max()) + 1 if len(labels) else 0
     body_min = np.full((count, 3), np.inf)
     body_max = np.full((count, 3), -np.inf)
@@ -108,16 +129,32 @@ def _bodies_meeting_grid(vertices: np.ndarray, faces: np.ndarray, grid_min: np.n
 
 def context_occupancy(vertices: np.ndarray, faces: np.ndarray, grid_origin: np.ndarray, voxel_size: float,
                       resolution: int, device) -> np.ndarray:
-    """The (R, R, R) bool cells of the grid whose centre lies inside the context mesh.
+    """Return the voxels with their centre inside a closed mesh.
 
-    The parity voxelizer runs with the centre-inside rule only (no surface
-    through the voxel, and a centre on a face is outside), so a context face
-    shared with the max volume (a party wall) takes no voxel of the site.
-    Only the context's bodies whose bounds meet the grid are voxelized, and
-    their rays start and end at those bodies' bounds, so a context far larger
-    than the grid is classified correctly inside it whatever lies far away.
-    An open body meeting the grid gives an incomplete or excessive result
-    there (the caller warns).
+    Parameters
+    ----------
+    vertices, faces : ndarray
+        The mesh, for example the context. It can be much larger than the grid.
+    grid_origin : ndarray, shape (3,)
+        Lower corner of the grid.
+    voxel_size : float
+        Side of a voxel.
+    resolution : int
+        Number of voxels along each axis.
+    device : torch.device
+        Device for the calculation.
+
+    Returns
+    -------
+    ndarray of bool, shape (R, R, R)
+        True if the centre is inside. An open body that reaches into the grid
+        gives a wrong result there.
+
+    Notes
+    -----
+    A centre on the surface counts as outside. A neighbouring building that
+    touches the maximum volume, as at a party wall, therefore removes no voxel
+    along this wall.
     """
     require_dda_backend(device)
     grid_min = np.asarray(grid_origin, dtype=np.float64)
@@ -133,12 +170,10 @@ def context_occupancy(vertices: np.ndarray, faces: np.ndarray, grid_origin: np.n
 
 def _without_centres_on_the_surface(inside: np.ndarray, vertices: np.ndarray, faces: np.ndarray, grid_min: np.ndarray,
                                     voxel_size: float, device) -> np.ndarray:
-    """*inside* without the cells whose centre lies within CENTRE_MARGIN voxels of the mesh surface.
+    """Return `inside` without the voxels whose centre is on the surface.
 
-    A centre on a face is outside: the parity rays that run in the face's
-    plane (a party wall on voxel centres) decide it by rounding otherwise.
-    Only the cells on the boundary of the inside region can lie on the
-    surface, so only those are queried.
+    On the surface means within `CENTRE_MARGIN` voxels of it. Only voxels at the
+    edge of the inside region can lie there, so only these are tested.
     """
     shell = inside & ~ndi.binary_erosion(inside)
     cells = np.argwhere(shell)
@@ -161,17 +196,40 @@ def _without_centres_on_the_surface(inside: np.ndarray, vertices: np.ndarray, fa
 
 @dataclass(frozen=True)
 class ColumnRemoval:
-    """The max volume's occupancy after the column rule."""
-    occupancy: np.ndarray        # uint8 (R, R, R)
-    removed_columns: np.ndarray  # bool (R, R): columns that lost all their voxels to context
+    """Maximum volume without the columns that the context occupies.
+
+    Attributes
+    ----------
+    occupancy : ndarray of uint8, shape (R, R, R)
+        Voxels that are left.
+    removed_columns : ndarray of bool, shape (R, R)
+        Columns of the maximum volume that were removed.
+    voxels_removed : int
+        Number of voxels that were removed.
+    """
+    occupancy: np.ndarray
+    removed_columns: np.ndarray
     voxels_removed: int
 
 
 def remove_context_columns(occupancy: np.ndarray, inside: np.ndarray) -> ColumnRemoval:
-    """Remove every column (i, j) of the max volume that holds a context cell anywhere in the grid, over its full height.
+    """Remove the columns of the maximum volume in which the context stands.
 
-    Nothing is built above, below or beside kept context within its columns:
-    not on top of a kept building, nor under a tree crown.
+    A column is removed over its full height, even if the context fills only one
+    voxel of it. Nothing is therefore built on top of an existing building or
+    below the crown of a tree.
+
+    Parameters
+    ----------
+    occupancy : ndarray, shape (R, R, R)
+        Voxels of the maximum volume.
+    inside : ndarray of bool, shape (R, R, R)
+        Voxels of the context, from `context_occupancy`.
+
+    Returns
+    -------
+    ColumnRemoval
+        What is left, and what was removed.
     """
     occupied = np.asarray(occupancy) != 0
     removed_columns = np.asarray(inside, dtype=bool).any(axis=2) & occupied.any(axis=2)
@@ -184,11 +242,29 @@ def remove_context_columns(occupancy: np.ndarray, inside: np.ndarray) -> ColumnR
 
 def ground_heights(vertices: np.ndarray, faces: np.ndarray, grid_origin: np.ndarray, voxel_size: float,
                    resolution: int, device) -> np.ndarray:
-    """The (R, R) float64 ground height (local z) of each grid column, NaN where the terrain does not cross it.
+    """Return the height of the terrain in each column of the grid.
 
-    The height is where the terrain crosses the column's vertical centre line,
-    the highest crossing if there are several (an overhang). One downward ray
-    per column from above the terrain's top; an open sheet works.
+    It is the height where the terrain meets the vertical line through the
+    centre of the column. If it meets the line more than once, as at an
+    overhang, the highest point counts.
+
+    Parameters
+    ----------
+    vertices, faces : ndarray
+        The terrain.
+    grid_origin : ndarray, shape (3,)
+        Lower corner of the grid.
+    voxel_size : float
+        Side of a voxel.
+    resolution : int
+        Number of voxels along each axis.
+    device : torch.device
+        Device for the calculation.
+
+    Returns
+    -------
+    ndarray of float64, shape (R, R)
+        Heights in the frame of the grid. NaN where there is no terrain.
     """
     require_dda_backend(device)
     device_str = warp_device_name(device)
@@ -206,13 +282,33 @@ def ground_heights(vertices: np.ndarray, faces: np.ndarray, grid_origin: np.ndar
 
 
 def surface_below(vertices: np.ndarray, faces: np.ndarray, places: np.ndarray, device) -> tuple[np.ndarray, np.ndarray]:
-    """The float64 height of the surface at each plan position of *places* ((P, 2)) and the triangle there: the highest one if
-    there are several.  NaN and -1 where the surface does not lie.  The rays are traced from the middle of *places*, so float32
-    keeps its precision in survey coordinates."""
+    """Return the height of a surface at given places in plan.
+
+    If the surface has several heights at a place, the highest one counts.
+
+    Parameters
+    ----------
+    vertices, faces : ndarray
+        The surface.
+    places : ndarray, shape (P, 2)
+        Places in plan, in the coordinates of `vertices`. P is here the number
+        of places.
+    device : torch.device
+        Device for the calculation.
+
+    Returns
+    -------
+    heights : ndarray of float64, shape (P,)
+        Heights, or NaN where there is no surface.
+    triangles : ndarray of int32, shape (P,)
+        Index of the triangle at each place, or -1.
+    """
     require_dda_backend(device)
     device_str = warp_device_name(device)
     vertices, places = np.asarray(vertices, dtype=np.float64), np.asarray(places, dtype=np.float64).reshape(-1, 2)
     top, bottom = float(vertices[:, 2].max()), float(vertices[:, 2].min())
+    # Coordinates are measured from the middle of the places, because float32 is
+    # too coarse for those of a model far from its origin.
     frame = np.array([*((places.min(axis=0) + places.max(axis=0)) / 2.0), bottom])
     mesh = _warp_mesh(vertices - frame, faces, device_str)
     start_z = top - bottom + 1.0
@@ -226,9 +322,24 @@ def surface_below(vertices: np.ndarray, faces: np.ndarray, places: np.ndarray, d
 
 
 def below_ground_cells(heights: np.ndarray, grid_origin: np.ndarray, voxel_size: float, resolution: int) -> np.ndarray:
-    """The (R, R, R) bool cells whose centre z lies below their column's ground height (none in NaN columns).
+    """Return the voxels with their centre below the ground.
 
-    A centre within CENTRE_MARGIN voxels of the ground counts as above it.
+    Parameters
+    ----------
+    heights : ndarray, shape (R, R)
+        Result of `ground_heights`. A column with NaN has no voxel below the
+        ground.
+    grid_origin : ndarray, shape (3,)
+        Lower corner of the grid.
+    voxel_size : float
+        Side of a voxel.
+    resolution : int
+        Number of voxels along each axis.
+
+    Returns
+    -------
+    ndarray of bool, shape (R, R, R)
+        True if the centre is more than `CENTRE_MARGIN` voxels below the ground.
     """
     centres_z = float(grid_origin[2]) + (np.arange(resolution) + 0.5) * float(voxel_size)
     with np.errstate(invalid="ignore"):
@@ -237,13 +348,23 @@ def below_ground_cells(heights: np.ndarray, grid_origin: np.ndarray, voxel_size:
 
 def remove_below_ground(occupancy: np.ndarray, heights: np.ndarray, grid_origin: np.ndarray,
                         voxel_size: float) -> tuple[np.ndarray, int]:
-    """Clear the voxels whose centre z lies below their column's ground height (NaN columns keep all theirs).
+    """Remove the voxels of the maximum volume that are below the ground.
 
-    A centre within CENTRE_MARGIN voxels of the ground (the height is read in
-    float32) counts as above it.
+    The rest of each column stays, so it can be built on above the ground.
 
-    Returns the new uint8 occupancy and the number of voxels removed. The
-    column rule does not apply: the column stays buildable above the ground.
+    Parameters
+    ----------
+    occupancy : ndarray, shape (R, R, R)
+        Voxels of the maximum volume.
+    heights, grid_origin, voxel_size
+        As in `below_ground_cells`.
+
+    Returns
+    -------
+    occupancy : ndarray of uint8, shape (R, R, R)
+        Voxels that are left.
+    voxels_removed : int
+        Number of voxels that were removed.
     """
     occupied = np.asarray(occupancy) != 0
     below = below_ground_cells(heights, grid_origin, voxel_size, occupied.shape[2])
@@ -253,17 +374,37 @@ def remove_below_ground(occupancy: np.ndarray, heights: np.ndarray, grid_origin:
 
 @dataclass
 class BlockingMesh:
-    """The context and terrain as one Warp BVH, in the run's local frame."""
+    """Mesh that blocks rays, in the form that Warp needs.
+
+    Attributes
+    ----------
+    mesh : wp.Mesh
+        The triangles with their search tree.
+    device : str
+        Device that holds the mesh, as Warp names it.
+    triangle_count : int
+        Number of triangles.
+    """
     mesh: "wp.Mesh"
     device: str
     triangle_count: int
 
 
 def build_blocking_mesh(meshes: list[trimesh.Trimesh], device) -> BlockingMesh | None:
-    """One BVH of *meshes* (already in the local frame) for the ray test; None when there are none.
+    """Join meshes into one that blocks rays.
 
-    A surface-area-heuristic BVH is used where the Warp version offers it
-    (faster to trace for large meshes such as terrain).
+    Parameters
+    ----------
+    meshes : list of trimesh.Trimesh
+        For example context and terrain, in the frame of the grid. None and
+        empty meshes are ignored.
+    device : torch.device
+        Device for the rays.
+
+    Returns
+    -------
+    BlockingMesh or None
+        None if no mesh is left.
     """
     meshes = [mesh for mesh in meshes if mesh is not None and len(mesh.faces)]
     if not meshes:
@@ -271,31 +412,42 @@ def build_blocking_mesh(meshes: list[trimesh.Trimesh], device) -> BlockingMesh |
     require_dda_backend(device)
     device_str = warp_device_name(device)
     combined = meshes[0] if len(meshes) == 1 else trimesh.util.concatenate(meshes)
+    # "sah" (surface area heuristic) gives a tree that is faster to trace for
+    # large meshes such as a terrain.
     mesh = _warp_mesh(combined.vertices, combined.faces, device_str, bvh_constructor="sah")
     return BlockingMesh(mesh=mesh, device=device_str, triangle_count=int(len(combined.faces)))
 
 
 @dataclass(frozen=True)
 class RayDrop:
-    """What the band obstacles, the context and the terrain removed of the rays, before scoring.
+    """Number and weight of the rays that are blocked before scoring.
 
-    The totals count every ray the test surfaces face. The obstacles take
-    their rays first; *rays_dropped* and *weight_dropped* count only what the
-    context, the terrain and the ground rule of the view regions blocked of
-    the rays the obstacles left. A test point is fully blocked when it had
-    rays and lost every one of them to either.
+    Only rays in front of their test surface are counted. Each blocked ray is
+    counted once. The weight of a ray depends on the mode. It can be the solar
+    energy from its direction, for example. Without weights, each ray counts as
+    1.
 
-    For the target rays of a view criterion (no obstacles), *rays_dropped*
-    and *weight_dropped* count what the context and terrain blocked, and
-    *rays_blocked_by_targets* and *weight_blocked_by_targets* what the
-    criterion's own targets blocked of the rest (a target hiding its own
-    back); a test point is fully blocked when it lost every ray to either.
+    Attributes
+    ----------
+    rays_total, weight_total : int, float
+        All rays.
+    rays_dropped, weight_dropped : int, float
+        Rays that the context or the terrain blocks, without those behind far
+        obstacles. This includes rays that come down on land before a view
+        region that begins at a distance, such as the sea behind a coast.
+    test_points_fully_blocked : int
+        Test points that had rays and lost all of them.
+    rays_behind_obstacles, weight_behind_obstacles : int, float
+        Rays that a far obstacle blocks, even if the context blocks them too.
+    rays_blocked_by_targets, weight_blocked_by_targets : int, float
+        Rays to a view target that only a target blocks, for example the front
+        of a monument for a ray to its back.
     """
     rays_total: int
     rays_dropped: int
-    weight_total: float              # in the mode's weight unit (one per ray for time-based)
+    weight_total: float
     weight_dropped: float
-    test_points_fully_blocked: int   # test points that had rays and lost all of them
+    test_points_fully_blocked: int
     rays_behind_obstacles: int = 0
     weight_behind_obstacles: float = 0.0
     rays_blocked_by_targets: int = 0
@@ -303,14 +455,17 @@ class RayDrop:
 
     @property
     def weight_dropped_share(self) -> float:
+        """Return `weight_dropped` as a share of `weight_total`."""
         return self.weight_dropped / self.weight_total if self.weight_total > 0 else 0.0
 
     @property
     def weight_behind_obstacles_share(self) -> float:
+        """Return the share of the weight behind far obstacles."""
         return self.weight_behind_obstacles / self.weight_total if self.weight_total > 0 else 0.0
 
     @property
     def weight_blocked_by_targets_share(self) -> float:
+        """Return the share of the weight blocked only by targets."""
         return self.weight_blocked_by_targets / self.weight_total if self.weight_total > 0 else 0.0
 
 
@@ -318,12 +473,32 @@ def drop_blocked_rays(blocking: "BlockingMesh | None", origins: torch.Tensor, di
                       point_ids: torch.Tensor, surface_normals: torch.Tensor, max_t: float,
                       ray_weights: "torch.Tensor | None" = None,
                       obstacles: "ObstacleTable | None" = None) -> tuple[torch.Tensor, RayDrop]:
-    """The (R,) bool mask of rays to keep, and the RayDrop.
+    """Find the rays that context, terrain and far obstacles leave open.
 
-    A ray whose direction lies behind one of *obstacles* is dropped first;
-    the blocking mesh then tests only the rays the obstacles left, and drops
-    those that hit it. At least one of *blocking* and *obstacles* is given.
-    *ray_weights* (R,) is each ray's weight; None counts each ray as 1.
+    At least one of `blocking` and `obstacles` must be given.
+
+    Parameters
+    ----------
+    blocking : BlockingMesh or None
+        Context and terrain.
+    origins, directions, point_ids, surface_normals, max_t
+        Rays and test points, as in `mesh_blocks_rays`.
+    ray_weights : (R,) tensor, optional
+        Weight of each ray. By default each ray counts as 1.
+    obstacles : ObstacleTable, optional
+        Far obstacles. Rays behind them are not tested against the mesh.
+
+    Returns
+    -------
+    keep : (R,) bool tensor
+        True for the rays that are open.
+    drop : RayDrop
+        Number and weight of the blocked rays.
+
+    Raises
+    ------
+    ValueError
+        If both `blocking` and `obstacles` are None.
     """
     from .ray_tracing import mesh_blocks_rays
     if blocking is None and obstacles is None:
@@ -359,14 +534,25 @@ def drop_blocked_sky_sub_rays(blocking: BlockingMesh, origins: torch.Tensor, pat
                               point_ids: torch.Tensor, surface_normals: torch.Tensor, sub_rays, patch_weights,
                               max_t: float, point_weights: "torch.Tensor | None" = None, incidence: bool = False,
                               ground=None) -> tuple[torch.Tensor, RayDrop]:
-    """:func:`drop_blocked_rays` for sky sub-rays: the uint8 skip mask (one entry per sub-ray) and the RayDrop.
+    """Find the sub-rays to the sky that the context and terrain block.
 
-    A sub-ray is skipped when the mesh blocks it or the surface does not face
-    it; the RayDrop counts only the sub-rays the surfaces face, each with
-    its share of its patch weight (times its point's *point_weights*, and
-    with *incidence* times cos θ to its point's normal).  *ground* goes to
-    :func:`ray_tracing.mesh_blocks_sky_sub_rays`: a sub-ray that lands
-    before its region starts is skipped and counted as blocked.
+    Parameters
+    ----------
+    blocking : BlockingMesh
+        Context and terrain.
+    origins, patch_ids, point_ids, surface_normals, sub_rays, patch_weights,
+    max_t
+        As in `mesh_blocks_sky_sub_rays`.
+    point_weights, incidence, ground
+        As in `mesh_blocks_sky_sub_rays`.
+
+    Returns
+    -------
+    skip : uint8 tensor
+        One value per sub-ray. It is not 0 if the sub-ray is blocked or lies
+        behind the test surface.
+    drop : RayDrop
+        Number and weight of the blocked sub-rays.
     """
     from .ray_tracing import mesh_blocks_sky_sub_rays
     b = mesh_blocks_sky_sub_rays(blocking, origins, patch_ids, point_ids, surface_normals, sub_rays,
@@ -379,14 +565,25 @@ def drop_blocked_sky_sub_rays(blocking: BlockingMesh, origins: torch.Tensor, pat
 def sub_ray_drop(rays_of_point: torch.Tensor, blocked_of_point: torch.Tensor, weight_of_point: torch.Tensor,
                  blocked_weight_of_point: torch.Tensor, obstacle_of_point: "torch.Tensor | None" = None,
                  obstacle_weight_of_point: "torch.Tensor | None" = None) -> RayDrop:
-    """The RayDrop of sky sub-rays from their counts and weights per test point.
+    """Return the `RayDrop` of all test points, from sums per test point.
 
-    *blocked_of_point* and *blocked_weight_of_point* hold every blocked
-    sub-ray, those behind band obstacles included; *obstacle_of_point* and
-    *obstacle_weight_of_point* hold the share of the obstacles, which the
-    RayDrop counts apart (None: no obstacle). Sums over several parts of the
-    rays give the RayDrop of them all: a test point is fully blocked when
-    every sub-ray it faces in every part is blocked.
+    If the rays are traced in several parts, add the sums of all parts first. A
+    test point is fully blocked only if it loses its rays in every part.
+
+    Parameters
+    ----------
+    rays_of_point, weight_of_point : (P,) tensors
+        Number and weight of the sub-rays in front of each test surface.
+    blocked_of_point, blocked_weight_of_point : (P,) tensors
+        Number and weight of all blocked sub-rays, including those behind far
+        obstacles.
+    obstacle_of_point, obstacle_weight_of_point : (P,) tensors, optional
+        Number and weight of the sub-rays behind far obstacles.
+
+    Returns
+    -------
+    RayDrop
+        Totals over all test points.
     """
     fully_blocked = int(((rays_of_point > 0) & (blocked_of_point == rays_of_point)).sum())
     rays_blocked = int(blocked_of_point.sum())
@@ -396,8 +593,8 @@ def sub_ray_drop(rays_of_point: torch.Tensor, blocked_of_point: torch.Tensor, we
         rays_behind = int(obstacle_of_point.sum())
         weight_behind = float(obstacle_weight_of_point.sum())
     rays_dropped = rays_blocked - rays_behind
-    # The kernel adds an obstacle's sub-ray to both sums through separate atomics, in a different order on a GPU,
-    # so the difference can fall a few ulp below zero; the context's weight is then 0.
+    # The two sums are added up in a different order on a GPU. Rounding can
+    # therefore make their difference slightly negative.
     weight_dropped = 0.0 if rays_dropped == 0 else max(0.0, weight_blocked - weight_behind)
     return RayDrop(rays_total=int(rays_of_point.sum()), rays_dropped=rays_dropped,
                    weight_total=float(weight_of_point.sum()), weight_dropped=weight_dropped,
@@ -407,10 +604,26 @@ def sub_ray_drop(rays_of_point: torch.Tensor, blocked_of_point: torch.Tensor, we
 
 def subtract_columns(polygons: list[Polygon], removed_columns: np.ndarray, grid_origin_world: np.ndarray,
                      voxel_size: float) -> list[Polygon]:
-    """The footprint *polygons* (world xy) minus the plan squares of the removed columns.
+    """Remove the squares of columns from the footprint.
 
-    Massing builds plates inside the footprint, so they never stand in a
-    column that context took. Returns the polygons of what is left.
+    Massing builds only inside the footprint. Without this step, plates could
+    stand in columns that the context occupies.
+
+    Parameters
+    ----------
+    polygons : list of Polygon
+        Footprint in world coordinates.
+    removed_columns : ndarray of bool, shape (R, R)
+        Columns to remove, from `remove_context_columns`.
+    grid_origin_world : ndarray
+        Origin of the grid in world coordinates.
+    voxel_size : float
+        Side of a voxel.
+
+    Returns
+    -------
+    list of Polygon
+        What is left of the footprint.
     """
     cells = np.argwhere(np.asarray(removed_columns, dtype=bool))
     if not len(cells) or not polygons:

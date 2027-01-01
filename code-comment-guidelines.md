@@ -120,6 +120,8 @@ These rules borrow from ASD-STE100, a standard for clear technical English used 
 - Put the condition before the result: "If the file is empty, the function returns None."
 - Name the thing. Avoid "this" or "it" when the reader could pick the wrong object.
 - Say only what a thing can have or do. A normal is a vector and has no sides, so write "in front of the surface" and not "on the outward side of its normal".
+- Define a term by what it is: first the kind of thing, then what sets it apart. Write "A facade is an outer wall, drawn in plan as a line" and not "A facade is a stretch of the outline between two corners". Do not begin with where the code stores it or how it is used, and do not explain it by what it is not.
+- Use a word of architecture or building physics in its usual meaning. If a name in the code means something else, say so at its definition and report the name to the user.
 - Give numbers with units. Write "waits 30 seconds" and not "waits a while".
 - Spell out an abbreviation at first use in the file, unless every reader of the project knows it.
 - Remove words that add no fact: "simply", "just", "obviously", "robust", "powerful", "seamless", "note that".
@@ -344,6 +346,9 @@ The reader lists each place where a person would ask "what do you mean by that?"
 - A project term is not explained in the file or in a named place.
 - A rule or limit has no reason. "A part never spans two regions" needs "because the view is measured for each region separately". If the reason is not known, section 3 applies.
 - A word such as "it", "this" or "them" can mean two things.
+- A definition does not say what the thing is, or would surprise someone who knows the subject.
+
+If a sentence is unclear, write it again from the start. Do not add a second sentence that corrects it.
 
 Explain a term once, in the module docstring or at the parameter it belongs to. Check every corrected sentence against the code again.
 
