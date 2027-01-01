@@ -1,10 +1,13 @@
-"""What each carving mode is: its inputs, its kind of score, its units and the settings it reads.
+"""List the carving modes, with their inputs, units and settings.
 
-Config validation, score-kind routing, CLI parameter filtering and diagnostics read these facts from here. The sets derived from
-``MODES`` below it follow a new entry by themselves.
+A carving mode is a way to score voxels for removal, such as by the hours of sun
+or the amount of sky that they block. `MODES` has one entry per mode, and the
+sets below it follow from these entries. "The schema" is the class `UserConfig`
+in pydantic_schemas.py, which checks the settings.
 
-An entry here is not enough to add a mode. Its weights or its carving function, its performance measure, its study in Simulate and
-its place in the app are written elsewhere: docs/adding-settings-and-modes.md lists every place, and which of them no test checks.
+A new mode needs more than an entry here, for example its weights and its study
+in Simulate. docs/adding-settings-and-modes.md lists all places, and those that
+no test checks.
 """
 from __future__ import annotations
 
@@ -15,49 +18,50 @@ from typing import Dict, FrozenSet, Literal, Mapping, Optional, Set
 
 @dataclass(frozen=True)
 class ModeSpec:
-    """Metadata for a single carving mode.
+    """Facts about one carving mode.
+
+    The Background of envelope/carving.py explains the terms weight and score.
 
     Attributes
     ----------
     name : str
-        Mode name as written in the config.
+        Value of the setting `mode`.
     needs_epw : bool
-        The mode reads an EPW weather file.
+        Whether the mode reads a weather file. See also `sun_position_only`.
     needs_period : bool
-        The mode uses the analysis period (start/end month, day, hour).
-    score_kind : {"weighted_sum", "violation_count"}
-        "weighted_sum": voxel scores are sums of sky-patch weights, each
-        times the area its sample point stands for (grid_step²).
-        "violation_count": voxel scores come from ray hit counts
-        (time-based rescales them to m²·h).
+        Whether the mode uses the analysis period.
+    score_kind : {'weighted_sum', 'violation_count'}
+        Whether a score is calculated from the sum of ray weights or from the
+        number of rays. The Notes of `_compute_raw_scores_and_ray_drop` in
+        preprocessing.py give the formulas.
     weight_unit : str
-        Unit of the sky-patch weights, for their plots and the run summary.
+        Unit of the weight of a sky patch, as shown to users.
     score_unit : str
-        Unit of a voxel's score, and so of a numeric threshold: the score
-        histograms, the run summary and the browser UI show it.  Written
-        into the preprocessing manifest, so a reader can tell scores of an
-        earlier scale from today's.
+        Unit of a score, and so of a cutoff. It is also written into the
+        manifest of preprocessing, because scores in old results can have
+        another unit.
     extra_params : frozenset of str
-        Mode-specific config fields this mode reads.  Config validation
-        warns when a mode-specific field of another mode is set, and the
-        CLI ``schema`` command filters parameters by mode with it.
+        Settings that this mode reads and some other modes do not. The schema
+        warns about a setting that the chosen mode does not read.
     experimental : bool
-        Config validation warns that the mode is experimental.
+        Whether the schema warns that the mode is experimental.
     description : str
-        One-paragraph summary of the mode (``GET /modes`` of the service).
-    starting_values : mapping of str to object
-        Values that differ from the schema defaults and fill a new config
-        for this mode (``configs/config_<mode>.yaml`` carries the same
-        values).  Empty when the schema defaults already fit.
+        Description of the mode for users.
+    starting_values : Mapping
+        Settings of a new config of this mode that differ from the defaults of
+        the schema. The example file of the mode in the folder configs has the
+        same values. Only the view mode differs: one of its two files has
+        another view region, and the other has a view target.
     incidence : bool
-        Each sky-patch ray counts its weight times cos θ, the cosine
-        between the ray and its test surface's normal.  The patch weights
-        of these modes are radiation per m² facing the patch, so the
-        cosine makes a ray's weight the radiation its surface receives
-        from that direction.
+        Whether the weight of a ray is multiplied by cos θ, with θ the angle
+        between the ray and the normal of the test surface. This is needed if
+        the weights are radiation in kWh/m² on a surface that faces the sky
+        patch. The product is the radiation on the test surface itself. For
+        daylight, the weights are shares of the sky, and only the performance
+        (see performance_measure.py) contains cos θ.
     sun_position_only : bool
-        The mode reads only the location from the weather file (the sun
-        positions), so a typed location serves in its place.
+        Whether the mode takes only the location from the weather file, to find
+        the positions of the sun. A typed location can then replace the file.
     """
 
     name: str
@@ -74,7 +78,7 @@ class ModeSpec:
     sun_position_only: bool = False
 
     def __post_init__(self):
-        # A read-only copy: the registry is shared by every caller.
+        # A read-only copy, because all callers share the registry.
         object.__setattr__(self, "starting_values", MappingProxyType(dict(self.starting_values)))
 
 
@@ -85,12 +89,12 @@ _PERIOD_FIELDS = frozenset({
 
 _EPW_AND_PERIOD = frozenset({"epw_path"}) | _PERIOD_FIELDS
 
-# Read by every mode that traces rays toward the Tregenza sky patches.
+# Setting of all modes with weighted scores.
 _SKY_PATCH_RAYS = frozenset({"rays_per_patch"})
 
 
 def _period_values(start_month, start_day, start_hour, end_month, end_day, end_hour):
-    """The six analysis-period fields as a starting-values mapping."""
+    """Return the six settings of an analysis period by name."""
     return {
         "start_month": start_month, "start_day": start_day, "start_hour": start_hour,
         "end_month": end_month, "end_day": end_day, "end_hour": end_hour,
@@ -216,7 +220,8 @@ MODES: Dict[str, ModeSpec] = {
             "weather data needed. Requires view_regions or view_targets, one "
             "kind per criterion."
         ),
-        # The south quarter of the horizon, 10 degrees high: the engine needs at least one region.
+        # The mode needs at least one view region or view target. This region is
+        # the south quarter of the horizon, 10 degrees high.
         starting_values={"view_regions": [
             {"name": "Region 1", "outline": [[135.0, 0.0], [225.0, 0.0], [225.0, 10.0], [135.0, 10.0]]}]},
     ),
@@ -224,21 +229,22 @@ MODES: Dict[str, ModeSpec] = {
 
 
 def mode_spec(name) -> Optional[ModeSpec]:
-    """The ModeSpec of the mode *name*; None when *name* is not the name of a mode, whatever its type (settings the schema has not
-    checked yet may hold anything)."""
+    """Return the facts about a mode, or None if there is no such mode.
+
+    `name` can be of any type, because some callers use it before the schema has
+    checked the settings.
+    """
     return MODES.get(name) if isinstance(name, str) else None
 
 
-# ---- Sets derived from MODES ----
 ALL_MODE_NAMES: Set[str] = set(MODES)
 EXPERIMENTAL_MODES: Set[str] = {k for k, v in MODES.items() if v.experimental}
 MODES_NEEDING_EPW: Set[str] = {k for k, v in MODES.items() if v.needs_epw}
 MODES_NEEDING_PERIOD: Set[str] = {k for k, v in MODES.items() if v.needs_period}
 
 
-# ---- The names the app gives modes and carving rules ----
-# The names the app shows for the modes (app/src/mode_tiles.json, which a test compares with this table): a criterion that the user
-# did not name is named after them, and the run report gives them beside the engine's keys.
+# Names of the modes in the app. app/src/mode_tiles.json has them too, and a
+# test compares the two.
 MODE_LABELS: Dict[str, str] = {
     "tilted_plane": "Angle rule",
     "time-based": "Sun hours",
@@ -248,8 +254,9 @@ MODE_LABELS: Dict[str, str] = {
     "view": "Views",
     "radiative_cooling": "Night cooling",
 }
-# The app's names for the carving rules (threshold.method): the view rules as its Carving rule control gives them, and for the
-# performance to keep the name of the setting's field
+# Names of the carving rules in the run report, by threshold method. They are
+# those of the app, except that the app says "Cutoff" for the fixed cutoff. No
+# test compares them.
 RULE_LABELS: Dict[str, str] = {
     "performance_kept": "Performance to keep",
     "cutoff": "Fixed cutoff",
@@ -259,14 +266,20 @@ RULE_LABELS: Dict[str, str] = {
 
 
 def labelled(key: object, labels: Dict[str, str]) -> str:
-    """*key* by the app's name for it and, after it, the engine's key: "Solar energy (`irradiance`)"; the key alone when the app has
-    no name for it. The run report gives modes and rules this way, for the app's user and for a reader of config.yaml."""
+    """Return the name in the app and the key in the config, for run reports.
+
+    An example is "Solar energy (`irradiance`)". If `labels` has no name for the
+    key, only the key is returned.
+    """
     name = labels.get(str(key))
     return str(key) if name is None else f"{name} (`{key}`)"
 
 
 def rule_label(method: object, mode: object = None) -> str:
-    """A carving rule as labelled() gives it; a fixed cutoff of Sun hours by the name its control has there."""
+    """Return the name of a carving rule in the form of `labelled`.
+
+    For Sun hours, the app has another name for the fixed cutoff.
+    """
     if str(method) == "cutoff" and str(mode) == "time-based":
         return f"Shade allowed per voxel (`{method}`)"
     return labelled(method, RULE_LABELS)

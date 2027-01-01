@@ -1,14 +1,12 @@
-"""
-The site's location: where on Earth the sun is computed.
+"""Location for which the sun and the sky are calculated.
 
-A ``SiteLocation`` is a latitude, a longitude and a time zone typed in
-the settings. When a project has one, every sun and sky computation uses
-it in place of the location written in the weather file; the weather
-file then gives only the weather. With no site, the location is the
-weather file's, as it always was.
+The user can type a latitude, a longitude and a time zone for the site. They
+then replace the location in the weather file, which gives only the weather.
+Without them, the location is that of the weather file.
 
-This module and the errors it raises use only the standard library, so the service can import it
-without torch. Ladybug is imported inside ``ladybug_location``.
+The module can be imported without torch and Ladybug, so that the local web
+service can use it without them. `ladybug_location` imports Ladybug when it is
+called.
 """
 
 import math
@@ -22,9 +20,19 @@ EARTH_RADIUS_KM = 6371.0
 
 @dataclass(frozen=True)
 class SiteLocation:
-    """A typed location: latitude [°, north positive], longitude [°, east positive], time zone [hours from UTC, standard time].
+    """Location that the user typed for the site.
 
-    Frozen, so it is hashable and can be part of a cache key.
+    The values of an object cannot be changed. Results that are kept in memory
+    can therefore be stored under their location and found again.
+
+    Attributes
+    ----------
+    latitude : float
+        Degrees, positive to the north.
+    longitude : float
+        Degrees, positive to the east.
+    time_zone : float
+        Hours ahead of UTC, in standard time.
     """
 
     latitude: float
@@ -33,17 +41,24 @@ class SiteLocation:
 
 
 def site_of(settings) -> SiteLocation | None:
-    """The site typed in *settings* (any object with ``latitude``, ``longitude`` and ``time_zone``), or None when they are None."""
+    """Return the location in the settings, or None if it is not complete.
+
+    `settings` is any object with the attributes `latitude`, `longitude` and
+    `time_zone`.
+    """
     if settings.latitude is None or settings.longitude is None or settings.time_zone is None:
         return None
     return SiteLocation(settings.latitude, settings.longitude, settings.time_zone)
 
 
 def check_location_settings(latitude, longitude, time_zone) -> None:
-    """Refuse a partly typed location or a time zone that is not a whole number of quarter hours.
+    """Check that a typed location is complete and its time zone is possible.
 
-    Raises:
-      ValueError: With the message a settings validator shows.
+    Raises
+    ------
+    SettingsCheckError
+        If only one or two of the three values are given, or if the time zone is
+        not a multiple of 0.25 hours. The ranges are not checked.
     """
     given = [value is not None for value in (latitude, longitude, time_zone)]
     if any(given) and not all(given):
@@ -54,13 +69,23 @@ def check_location_settings(latitude, longitude, time_zone) -> None:
 
 
 def check_sky_matrix_time_zone(time_zone, what: str) -> None:
-    """Refuse a time zone above 12 where a sky matrix is built (*what* names the mode or metric).
+    """Refuse a time zone above 12 for a calculation that uses Radiance.
 
-    Radiance's gendaymtx takes a meridian up to 180 degrees (UTC+12) and
-    stops with "Bad time zone" beyond it, after the rays are traced.
+    `gendaymtx`, the program of Radiance that calculates the sky, accepts
+    meridians up to 180 degrees, which is 12 hours. Above that it stops with
+    "Bad time zone", but only when the run has already started.
 
-    Raises:
-      ValueError: With the message a settings validator shows.
+    Parameters
+    ----------
+    time_zone : float or None
+        Hours ahead of UTC.
+    what : str
+        Name of the mode or metric for the message.
+
+    Raises
+    ------
+    SettingsCheckError
+        If the time zone is above 12. Values below -12 are not checked.
     """
     if time_zone is not None and time_zone > 12:
         raise SettingsCheckError(
@@ -69,14 +94,22 @@ def check_sky_matrix_time_zone(time_zone, what: str) -> None:
 
 
 def ladybug_location(site: SiteLocation | None, epw_path: str | None):
-    """The Ladybug Location that every sun and sky computation uses.
+    """Return the location for the sun and the sky as a Ladybug `Location`.
 
-    With a *site*: city "Site" and the site's latitude, longitude and time
-    zone, at the elevation of the weather file at *epw_path* when that is
-    a file, else 0. With no site: the weather file's own location.
+    Parameters
+    ----------
+    site : SiteLocation or None
+        Typed location. None takes the location of the weather file.
+    epw_path : str or None
+        Weather file. With a typed location, only its elevation is used. The
+        elevation is 0 if there is no such file.
 
-    Raises:
-      ValueError: If there is no site and no weather file.
+    Raises
+    ------
+    ValueError
+        If there is no typed location and no path of a weather file.
+    FileNotFoundError
+        If there is no typed location and the weather file does not exist.
     """
     from ladybug.location import Location
 
@@ -99,7 +132,11 @@ def ladybug_location(site: SiteLocation | None, epw_path: str | None):
 
 
 def solar_irradiance_wea_at(epw_path: str, site: SiteLocation | None):
-    """The weather file's hourly radiation as a Ladybug Wea, placed at *site* when given, else at the file's own location."""
+    """Return the hourly radiation of a weather file as a Ladybug `Wea`.
+
+    Its location is `site`, or that of the file if `site` is None. The radiation
+    is that of the file in both cases.
+    """
     from urbansolarcarver.settings.weather_file import read_weather_file
 
     location = ladybug_location(site, epw_path) if site is not None else None
@@ -107,7 +144,20 @@ def solar_irradiance_wea_at(epw_path: str, site: SiteLocation | None):
 
 
 def distance_km(latitude_a: float, longitude_a: float, latitude_b: float, longitude_b: float) -> float:
-    """The great-circle distance [km] between two points [°], on a sphere of radius 6,371.0 km (haversine)."""
+    """Return the distance between two points on the Earth in km.
+
+    The coordinates are in degrees.
+
+    Notes
+    -----
+    The distance is the shortest one along the surface of a sphere with the
+    radius R = 6,371 km. With latitudes φ and longitudes λ, the haversine
+    formula is:
+
+        h        = sin²((φ_b - φ_a) / 2)
+                   + cos φ_a * cos φ_b * sin²((λ_b - λ_a) / 2)
+        distance = 2 * R * arcsin(sqrt(h))
+    """
     phi_a = math.radians(latitude_a)
     phi_b = math.radians(latitude_b)
     delta_phi = phi_b - phi_a

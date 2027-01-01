@@ -1,10 +1,8 @@
-"""Voxel grid planning: grid size from the mesh bounds, before any allocation.
+"""Calculate the size and position of the voxel grid from the bounds of a mesh.
 
-``plan_voxel_grid`` computes the cubic grid that
-:func:`urbansolarcarver.rays.voxelization.voxelize_mesh` builds, from the bounding box
-alone, and ``check_voxel_grid_budget`` rejects a grid that is too large to
-score.  Both are pure and need only numpy, so a client can validate a
-request without importing torch or Warp.
+This needs no memory for the grid itself, so a grid that is too large can be
+refused before it is built. The module must not import torch or Warp, because
+the local web service checks the voxel size without them. Lengths are in metres.
 """
 from __future__ import annotations
 
@@ -14,20 +12,33 @@ import numpy as np
 
 from ..errors import ConfigError, ConfigFieldError
 
-# Largest grid preprocessing accepts.  The Warp voxelizer alone holds 8 bytes
-# per voxel on the device (two int32 counters), and scoring adds a float32
-# score per voxel, so 500 million voxels is about 4 GB before scoring starts.
+# Largest number of voxels in a grid. To find the voxels inside a mesh,
+# voxelization.py needs 8 bytes per voxel in the memory of the graphics card or,
+# without one, of the computer. For this number of voxels that is 4 GB. The
+# scores add 4 bytes per voxel.
 MAX_GRID_VOXELS = 500_000_000
 
 
-# A side longer than whole voxels by less than this share of a voxel counts as whole voxels (rounding of the coordinates).
+# A side may exceed a whole number of voxels by this share of a voxel without
+# getting one more. This allows for the rounding of coordinates.
 WHOLE_VOXEL_TOLERANCE = 1e-4
 
 
 @dataclass(frozen=True)
 class VoxelGridPlan:
-    """The cubic voxel grid built for a mesh: *resolution* voxels per side
-    of *voxel_size* meters, with its minimum corner at *origin*."""
+    """Size and position of a cubic voxel grid.
+
+    Attributes
+    ----------
+    resolution : int
+        Number of voxels along each side.
+    voxel_size : float
+        Length of the side of a voxel.
+    origin : (3,) float64 array
+        Corner of the grid with the smallest x, y and z.
+    extent : float
+        Length of the side of the grid.
+    """
     resolution: int
     voxel_size: float
     origin: np.ndarray
@@ -35,19 +46,45 @@ class VoxelGridPlan:
 
     @property
     def total_voxels(self) -> int:
+        """Return the number of voxels in the grid."""
         return self.resolution ** 3
 
 
 def plan_voxel_grid(bounds, voxel_size: float, margin_frac: float) -> VoxelGridPlan:
-    """Plan the grid for a mesh with axis-aligned *bounds* ``[min, max]``.
+    """Calculate the cubic voxel grid around a mesh.
 
-    The grid is cubic: its side is the longest side of the bounding box plus
-    *margin_frac* of it on each side, each rounded up to whole voxels.  The
-    lower corner of the bounding box lies on a voxel corner, so a model whose
-    sides are whole voxels fills whole voxels; along each axis the box is in
-    the middle of the grid, to within a voxel.
+    Parameters
+    ----------
+    bounds : (2, 3) array_like
+        Smallest and largest coordinates of the mesh.
+    voxel_size : float
+        Length of the side of a voxel. Must be above 0.
+    margin_frac : float
+        Empty margin on each side, as a share of the longest side of the mesh.
+        Must not be negative.
 
-    Raises ValueError if voxel_size <= 0 or margin_frac < 0.
+    Returns
+    -------
+    VoxelGridPlan
+
+    Raises
+    ------
+    ValueError
+        If `voxel_size` or `margin_frac` is outside its range.
+
+    Notes
+    -----
+    With s the longest side of the bounding box of the mesh:
+
+        side       = ceil(s / voxel_size)
+        margin     = ceil(s * margin_frac / voxel_size)
+        resolution = side + 2 * margin
+
+    Both divisions are rounded up, except for an excess below
+    `WHOLE_VOXEL_TOLERANCE`. The lowest corner of the bounding box lies on a
+    corner of a voxel. If its sides are whole numbers of voxels, the box
+    therefore fills whole voxels. Along every axis the mesh is in the middle of
+    the grid, to within one voxel.
     """
     if voxel_size <= 0 or margin_frac < 0:
         raise ValueError("plan_voxel_grid: invalid voxel_size or margin_frac")
@@ -63,8 +100,13 @@ def plan_voxel_grid(bounds, voxel_size: float, margin_frac: float) -> VoxelGridP
 
 
 def check_voxel_grid_budget(plan: VoxelGridPlan) -> None:
-    """Raise ConfigError (field ``voxel_size``) if *plan* has more than
-    MAX_GRID_VOXELS voxels."""
+    """Refuse a grid with more than `MAX_GRID_VOXELS` voxels.
+
+    Raises
+    ------
+    ConfigError
+        If the grid is too large. The error names the setting `voxel_size`.
+    """
     if plan.total_voxels > MAX_GRID_VOXELS:
         message = (
             f"The voxel grid would have {plan.resolution}^3 = {plan.total_voxels:,} "
@@ -76,19 +118,31 @@ def check_voxel_grid_budget(plan: VoxelGridPlan) -> None:
 
 
 def estimate_grid_memory(voxel_size: float, bounds, margin_frac: float = 0.01) -> dict:
-    """Estimate voxel grid dimensions and memory without running the full pipeline.
+    """Estimate the size of the voxel grid of a maximum volume and its memory.
 
-    Plans the grid with :func:`plan_voxel_grid`, the same function
-    :func:`~urbansolarcarver.rays.voxelization.voxelize_mesh` uses, for a maximum
-    volume with axis-aligned *bounds* ``[min, max]``.  The caller reads the mesh
-    with :func:`urbansolarcarver.geometry.io.load_mesh`, as preprocessing does (a DXF's
-    faces in metres, a GLB turned to Z-up); this module needs only numpy.
+    Parameters
+    ----------
+    voxel_size : float
+        Length of the side of a voxel.
+    bounds : (2, 3) array_like
+        Smallest and largest coordinates of the maximum volume, in metres and
+        with z up. `load_mesh` converts DXF and GLB files to this form. It reads
+        other files as they are.
+    margin_frac : float, default 0.01
+        See `plan_voxel_grid`.
 
-    Returns dict with keys: grid_dims, total_voxels, memory_mb, warning.
+    Returns
+    -------
+    dict
+        `grid_dims`, the number of voxels along x, y and z. `total_voxels`,
+        their number. `memory_mb`, the memory for the score of each voxel and a
+        mark whether it is occupied, in units of 1024² bytes. A run needs more
+        (see `MAX_GRID_VOXELS`). `warning`, a text for the user if the grid is
+        refused or has more than 50 million voxels, otherwise None.
     """
     plan = plan_voxel_grid(bounds, voxel_size, margin_frac)
     resolution, total = plan.resolution, plan.total_voxels
-    # 4 bytes (float32 score) + 1 byte (uint8 occupancy) per voxel
+    # A float32 score and a uint8 occupancy for each voxel.
     mem_mb = total * 5 / (1024**2)
     warning = None
     try:
