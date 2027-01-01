@@ -1861,6 +1861,18 @@ def terrain_points(terrain, disc, spacing: float, frame, device=None) -> CheckPo
     return CheckPoints(np.column_stack([places, heights]), normals, quads)
 
 
+def _outward_context(path):
+    """Return the mesh of a context file with its faces pointing outwards.
+
+    Also makes the neighbouring triangles of an open body face the same way,
+    which `load_optional_mesh` does not do.
+    """
+    from ..geometry.io import load_mesh, turn_solids_outwards
+    mesh = load_mesh(path, fix_normals=True)
+    turn_solids_outwards(mesh)
+    return mesh
+
+
 def study_surfaces(test_surface_path, surfaces_from, max_volume, *, context_path=None, disc=None, spacing: float = 0.5):
     """Return the surfaces that a study samples, joined into one mesh.
 
@@ -1902,7 +1914,7 @@ def study_surfaces(test_surface_path, surfaces_from, max_volume, *, context_path
             paths = _paths_of(context_path)
             if not paths:
                 raise InputError("The study samples the context, but there is no context file.")
-            meshes += [flat_pieces(without_downward_faces(load_mesh(path, fix_normals=True))) for path in paths]
+            meshes += [flat_pieces(without_downward_faces(_outward_context(path))) for path in paths]
         elif source == "ground":
             if disc is None:
                 raise InputError("The study samples the ground around the site, but it was given no ground disc.")
@@ -2026,14 +2038,11 @@ def simulate_study(
         view_extra = {"below_horizon_open": settings.metric in ("view_band", "view_sphere") and terrain is None}
     if neighbors is not None and (test_surfaces is not None or on_terrain) and settings.view_from != "building":
         # Only a surface that faces up can be ground under a neighbour. To test
-        # this, all faces of the neighbours must point outwards. Turning them
-        # takes seconds for a large file, so it is done only if it is needed.
-        # The mesh that blocks is used as it is. The direction of its faces
-        # matters only if it lies within its tolerance in front of a test
-        # surface (see `evaluate_test_points`).
+        # this, the faces of the neighbours must point outwards. Reading them in
+        # this way takes seconds for a large file, so it is done only if it is
+        # needed.
         if on_terrain or (test_surfaces.face_normals[:, 2] > UPWARD_NORMAL_Z).any():
-            from ..geometry.io import load_mesh
-            cases["context"] = join_blocking([load_mesh(path, fix_normals=True) for path in _paths_of(context_path)])[0]
+            cases["context"] = join_blocking([_outward_context(path) for path in _paths_of(context_path)])[0]
         if settings.view_from == "surfaces" and "context" not in settings.surfaces_from:
             cases["without_context"] = [] if terrain is None else [terrain]
     digest = settings_digest(settings)

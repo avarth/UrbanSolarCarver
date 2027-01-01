@@ -30,8 +30,8 @@ def role_meshes(project_json: ProjectJson, role: str, file_meshes: list[trimesh.
 def load_stored_meshes(project_folder: Path, role: str, file_names: list[str]) -> dict[str, trimesh.Trimesh]:
     """The meshes of recorded files by file name, in name order, or ProjectError when one cannot be read.
 
-    Context and terrain keep their faces as stored (nothing reads their orientation; fixing it is slow on large
-    meshes)."""
+    Context and terrain keep their faces as stored. `load_optional_mesh` turns their closed bodies outwards when a run
+    or a study reads the joined file."""
     meshes = {}
     for file_name in sorted(file_names):
         try:

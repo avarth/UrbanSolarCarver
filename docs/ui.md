@@ -157,7 +157,7 @@ Two sites **overlap** when their areas share more than a line and neither lies i
 
 **Import** in the Sites box (or a file dropped on it) reads the closed polylines of a DXF or OBJ file; each becomes a site, added after those there and checked by the same rule as a drawn one.
 
-- DXF: `LWPOLYLINE` and 2D and 3D `POLYLINE`, in blocks too, in the drawing's units as above. A polyline is closed by its closed flag or by ending on its start. Arcs in a polyline become straight segments no more than 5 cm off the arc. A site is named after its layer; several on one layer are numbered ("Plots 1", "Plots 2").
+- DXF: `LWPOLYLINE` and 2D and 3D `POLYLINE`, in blocks too, in the drawing's units as above. A polyline is closed by its closed flag or by ending within 1 mm of its start. Arcs in a polyline become straight segments no more than 5 cm off the arc (0.03 % of the radius, for radii above about 180 m). A site is named after its layer; several on one layer are numbered ("Plots 1", "Plots 2").
 - OBJ: polylines (`l` lines), closed when the last index repeats the first, as Rhino writes them; named after their object or group.
 - **Nesting.** An outline wholly inside another becomes a hole of the smallest outline around it; an outline inside a hole is a site again (an island in a courtyard), and so on: an outline inside an even number of others is a site, inside an odd number a hole. An outline that shares an area with an earlier outline of the file, or with a site already in the project, is left out ("B: it overlaps A"). Holes of one outline that touch each other are left out ("the holes of Block: hole 1 and hole 2 touch or cross"), and the outline stays a site without them.
 - **Elevations are relative.** Each vertex takes its height above the lowest vertex of all outlines in the file, from the level a drawn site starts at: the lowest vertex of the sites there, or for the first sites the lowest level of the surroundings and terrain, else 0. A flat outline lands flat on that level; a 3D outline keeps its slope; outlines of one file keep their levels relative to each other; elevations in survey coordinates do not move the model. x and y are taken as they are.
@@ -744,7 +744,7 @@ A file whose content changed is built into the joined files that use it, in plac
 - The maximum volume, the context or the terrain: the role's joined file. Every stage and every study is out of date.
 - The weather file: every stage is out of date, and so are the studies whose metric reads it.
 
-A notice over the steps (and at the top of the Studies panel in Simulate) names each changed file, until you press **OK**. The 3D view loads its meshes again. A joined file that comes out the same (a file saved again with the same surfaces) changes nothing and gives no notice; for the context and the terrain, whose orientation nothing reads, a face turned the other way is the same face. While a run of the project is going, the app waits for it to end before it looks.
+A notice over the steps (and at the top of the Studies panel in Simulate) names each changed file, until you press **OK**. The 3D view loads its meshes again. A joined file that comes out the same (a file saved again with the same surfaces) changes nothing and gives no notice. While a run of the project is going, the app waits for it to end before it looks.
 
 A file of a project made before this check has no record. The first look builds its joined files and compares them with those the runs used, so a file replaced earlier is caught too. A weather file without a record is taken as it is.
 

@@ -259,6 +259,20 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Importing sites: an open polyline in survey coordinates stays open.** At coordinates of millions of metres, a polyline whose
+  ends were up to about 45 m apart was read as closed and lost its last corner. The ends must now be within 1 mm. Arcs are followed
+  to 5 cm in every drawing unit: a drawing in millimetres got about 30 times too many corners, and one in kilometres too few. OBJ
+  files may have comments and continued lines.
+- **DXF files in US survey feet are converted**, for imported sites and for all mesh inputs. They were read as metres.
+- **Damaged DXF and OBJ files give a message that names the file**, and for an OBJ the line, where some of them ended in an
+  internal error or used a wrong vertex. A corner of a site without a number is refused, where it was left out with its neighbour.
+- **Simulate: a context solid whose faces point inwards.** A test surface up to 5 cm inside its wall, as when it is drawn on the
+  wall, got no sun or sky at all, and a study on the faces of the surroundings could sample their inside. Closed bodies of the
+  context, the terrain and the kept volume are now turned outwards when they are read, except where two bodies share an edge.
+- **A kept volume from a file that stores the corners once per face** (most GLB files, and OBJ and PLY files with normals) was
+  reported as not closed and kept nothing. It is now read like any other.
+- **Two closed solids of the context that touch along an edge** are no longer reported as not closed.
+- **Rounded coordinates in a binary STL file are reported in a run**, as for a PLY file.
 - **Test surfaces: overlapping triangles no longer stop a run, and a closed box is no longer said to have no area.** A flat
   surface whose triangles lie on each other could stop the run with a `KeyError`. It is now left out and reported as a surface
   with overlapping triangles, in Inspect before a run and under **Skipped test surfaces** after it. A panel that the file holds

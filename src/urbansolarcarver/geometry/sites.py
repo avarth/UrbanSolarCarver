@@ -163,9 +163,10 @@ def check_site(site: Site) -> list[str]:
         touch itself, at least 1 m² without its holes, holes that fit, and a top
         above its highest corner.
     """
-    points = outline_points(site)
-    if not np.all(np.isfinite(points)) or not all(np.all(np.isfinite(hole)) for hole in hole_points(site)):
+    # Before `ring_points`, which would leave out a corner that is not a number.
+    if not all(np.all(np.isfinite(np.asarray(ring, dtype=np.float64))) for ring in (site.points, *site.holes)):
         return ["a vertex has no number for a coordinate"]
+    points = outline_points(site)
     if len(points) < 3:
         return ["an outline needs at least 3 vertices"]
     reasons = []

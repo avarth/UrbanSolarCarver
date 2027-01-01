@@ -158,3 +158,11 @@ def test_two_holes_apart_are_accepted_and_holes_round_trip_through_a_dict():
     assert site_from_dict(site_to_dict(site)) == site
     assert "holes" not in site_to_dict(Site("plain", SQUARE, 20))
     assert site_from_dict({"name": "old", "points": [list(p) for p in SQUARE], "height": 20}).holes == ()
+
+
+@pytest.mark.parametrize("bad", [(float("nan"), 0.0, 0.0), (20.0, float("nan"), 0.0), (20.0, 0.0, float("nan")), (float("inf"), 0.0, 0.0)])
+def test_a_corner_without_a_number_is_refused_in_an_outline_and_in_a_hole(bad):
+    outline = [(0, 0, 0), (20, 0, 0), (20, 20, 0), (0, 20, 0), (-5, 10, 0)]
+    hole = [(5, 5, 0), (10, 5, 0), (10, 10, 0), (5, 10, 0), (4, 7, 0)]
+    for points, holes in (([outline[0], bad, *outline[2:]], ()), (outline, ([hole[0], bad, *hole[2:]],))):
+        assert check_site(Site("A", tuple(points), 10.0, tuple(tuple(h) for h in holes))) == ["a vertex has no number for a coordinate"]

@@ -7,8 +7,8 @@ writes a mesh to a DXF file.
 Conventions
 -----------
 Coordinates are returned in metres. A DXF file names its unit in the variable
-$INSUNITS. Without a unit, or with one that ezdxf cannot convert, it is read as
-metres. An OBJ file has no unit and is read as metres.
+$INSUNITS. Without a known unit it is read as metres. An OBJ file has no unit
+and is read as metres.
 
 Background
 ----------
@@ -23,7 +23,9 @@ Arc
 """
 from __future__ import annotations
 
+import math
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,14 +33,17 @@ import numpy as np
 
 from ..errors import InputError, OutlinesNotFacesError
 
-# Largest distance between an arc and the segments that replace it, in the unit
-# of the drawing. If the radius is above about 180 units, the distance can reach
-# 0.03 % of the radius, because ezdxf first replaces the arc by another curve.
+# Largest distance in metres between an arc and the segments that replace it. If
+# the radius is above about 180 m, the distance can reach 0.03 % of the radius,
+# because ezdxf first replaces the arc by another curve.
 ARC_TOLERANCE = 0.05
-# Part of the tolerance, in metres, within which the last vertex of a polyline
-# counts as lying on the first. `np.allclose` adds 0.00001 times the coordinate.
-# In survey coordinates this second part decides: 45 m at 4,500,000 m.
-_SAME_POINT = 1e-9
+# Smallest value of this tolerance in the unit of the drawing. Without it, a
+# drawing in a unit far above a mile, which can only be a mistake, would get so
+# many segments that the memory runs out.
+_MIN_ARC_TOLERANCE = 1e-5
+# A polyline is closed if its ends are at most this far apart, in metres. They
+# can differ a little because the file rounds the coordinates.
+_SAME_POINT = 1e-3
 
 # Names of DXF objects in the texts for the user, in the plural.
 _KIND_NAMES = {"LINE": "lines", "ARC": "arcs", "CIRCLE": "circles", "ELLIPSE": "ellipses", "SPLINE": "splines", "HATCH": "hatches",
@@ -94,14 +99,20 @@ def read_outlines(path: str | Path) -> OutlineFile:
     Raises
     ------
     InputError
-        If the file cannot be opened, is not a DXF or OBJ file, or has no closed
-        polyline. Some damage raises another error: `ezdxf.DXFValueError` or
-        IndexError for a DXF file, and ValueError or IndexError for an OBJ file.
+        If the file cannot be read, is not a DXF or OBJ file, or has no closed
+        polyline.
     """
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".dxf":
-        found = _dxf_outlines(path)
+        try:
+            found = _dxf_outlines(path)
+        except InputError:
+            raise
+        except Exception as error:
+            # A damaged file makes ezdxf raise many kinds of exceptions, such as
+            # DXFValueError, KeyError and AssertionError.
+            raise InputError(f"{path.name} could not be read as a DXF file ({type(error).__name__}: {error}).") from error
     elif suffix == ".obj":
         found = _obj_outlines(path)
     else:
@@ -117,8 +128,8 @@ def _read_dxf(path: Path):
     Raises
     ------
     InputError
-        If the file cannot be opened or its structure is damaged. Other damage,
-        for example in the header, raises `ezdxf.DXFValueError` or IndexError.
+        If the file cannot be opened or its structure is damaged. Other damage
+        raises other exceptions, here or later while the drawing is read.
     """
     import ezdxf
     from ezdxf import recover
@@ -130,9 +141,14 @@ def _read_dxf(path: Path):
 
 
 def _dxf_scale(document) -> tuple[float, str]:
-    """Return the length of the drawing's unit in metres, and its name."""
+    """Return the length of the drawing's unit in metres, and its name.
+
+    A drawing without a unit is read as metres.
+    """
     from ezdxf import units
     code = document.header.get("$INSUNITS", 0)
+    if code in _MORE_UNITS:
+        return _MORE_UNITS[code]
     if code in (0, units.M):
         return 1.0, "metres"
     try:
@@ -143,6 +159,10 @@ def _dxf_scale(document) -> tuple[float, str]:
 
 
 _UNIT_NAMES = {1: "inches", 2: "feet", 4: "millimetres", 5: "centimetres", 6: "metres", 14: "decimetres"}
+# Units that a DXF file can have and that ezdxf does not convert. The US survey
+# foot is 1200/3937 m.
+_MORE_UNITS = {8: (2.54e-8, "microinches"), 9: (2.54e-5, "mils"), 21: (1200 / 3937, "US survey feet"),
+               22: (100 / 3937, "US survey inches"), 23: (3600 / 3937, "US survey yards"), 24: (5280 * 1200 / 3937, "US survey miles")}
 
 
 def _dxf_entities(document):
@@ -171,7 +191,8 @@ def _dxf_outlines(path: Path) -> OutlineFile:
             left_out[_KIND_NAMES.get(kind, "other entities")] += 1
             continue
         closed_flag = entity.closed if kind == "LWPOLYLINE" else entity.is_closed
-        points = [tuple(float(value) * scale for value in vertex) for vertex in dxf_path.make_path(entity).flattening(ARC_TOLERANCE)]
+        vertices = dxf_path.make_path(entity).flattening(max(ARC_TOLERANCE / scale, _MIN_ARC_TOLERANCE))
+        points = [tuple(float(value) * scale for value in vertex) for vertex in vertices]
         ring = _closed_ring(points, closed_flag)
         if ring is None:
             left_out["open polylines"] += 1
@@ -184,9 +205,15 @@ def _obj_outlines(path: Path) -> OutlineFile:
     """Do the work of `read_outlines` for an OBJ file.
 
     Reads the lines "v" (vertex), "l" (polyline), "o" (object) and "g" (group).
+
+    Raises
+    ------
+    InputError
+        If the file cannot be opened, or if a "v" or "l" line is damaged. The
+        message names the line.
     """
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError as error:
         raise InputError(f"{path.name} could not be read ({error}).") from error
     vertices: list[tuple[float, float, float]] = []
@@ -194,19 +221,31 @@ def _obj_outlines(path: Path) -> OutlineFile:
     left_out: Counter[str] = Counter()
     name = ""
     has_faces = False
-    for line in text.splitlines():
+    for number, line in _obj_lines(text):
         parts = line.split()
         if not parts:
             continue
         key = parts[0]
-        if key == "v" and len(parts) >= 4:
-            vertices.append((float(parts[1]), float(parts[2]), float(parts[3])))
+        if key in ("v", "l"):
+            parts = line.partition("#")[0].split()
+        if key == "v":
+            try:
+                x, y, z = (float(part) for part in parts[1:4])
+            except ValueError as error:
+                raise InputError(f"{path.name}: the vertex in line {number} needs three numbers.") from error
+            vertices.append((x, y, z))
         elif key in ("o", "g"):
             name = " ".join(parts[1:])
         elif key == "f":
             has_faces = True
         elif key == "l":
-            indices = [_obj_index(part, len(vertices)) for part in parts[1:]]
+            try:
+                indices = [_obj_index(part, len(vertices)) for part in parts[1:]]
+            except ValueError as error:
+                raise InputError(f"{path.name}: the polyline in line {number} needs whole numbers.") from error
+            except IndexError as error:
+                raise InputError(f"{path.name}: the polyline in line {number} names a vertex that the file does not have "
+                                 "before it.") from error
             closed = len(indices) > 3 and indices[0] == indices[-1]
             ring = _closed_ring([vertices[index] for index in indices], closed)
             if ring is None:
@@ -219,20 +258,49 @@ def _obj_outlines(path: Path) -> OutlineFile:
     return OutlineFile(_named(found), texts)
 
 
+def _obj_lines(text: str) -> Iterator[tuple[int, str]]:
+    r"""Yield the lines of an OBJ file, each with its number, from 1.
+
+    A vertex, polyline or face that ends with \ goes on in the next line. The
+    lines are joined and keep the number of the first.
+    """
+    start, joined = 1, ""
+    for number, line in enumerate(text.split("\n"), start=1):
+        line = line.rstrip()
+        if not joined:
+            start = number
+        if line.endswith("\\") and (joined or line.lstrip().startswith(("v ", "l ", "f "))):
+            joined += line[:-1] + " "
+            continue
+        yield start, joined + line
+        joined = ""
+    if joined:
+        yield start, joined
+
+
 def _obj_index(part: str, count: int) -> int:
     """Return the vertex index, from 0, of an entry such as "3" or "3/1".
 
     OBJ files count from 1. A negative number counts back from the last vertex.
-    Whether the vertex exists is not checked.
 
     Parameters
     ----------
     part : str
     count : int
         Number of vertices read so far.
+
+    Raises
+    ------
+    ValueError
+        If the entry is not a whole number.
+    IndexError
+        If there is no such vertex.
     """
-    index = int(part.split("/")[0])
-    return index - 1 if index > 0 else count + index
+    number = int(part.split("/")[0])
+    index = number - 1 if number > 0 else count + number
+    if number == 0 or not 0 <= index < count:
+        raise IndexError(f"no vertex {number} among {count}")
+    return index
 
 
 def _closed_ring(points: list[tuple[float, ...]], closed_flag: bool) -> list[tuple[float, float, float]] | None:
@@ -244,10 +312,8 @@ def _closed_ring(points: list[tuple[float, ...]], closed_flag: bool) -> list[tup
         Vertices (x, y) or (x, y, z). A missing z becomes 0.
     closed_flag : bool
         True if a DXF file marks the polyline as closed, or if the last vertex
-        number of an OBJ polyline repeats the first. It also counts as closed if
-        its last vertex lies on the first, within the tolerance at
-        `_SAME_POINT`. In survey coordinates this is many metres, so a real
-        corner can be lost.
+        number of an OBJ polyline repeats the first. A polyline without this
+        mark also counts as closed if its last vertex lies on the first.
 
     Returns
     -------
@@ -256,7 +322,7 @@ def _closed_ring(points: list[tuple[float, ...]], closed_flag: bool) -> list[tup
         are left.
     """
     ring = [(float(point[0]), float(point[1]), float(point[2]) if len(point) > 2 else 0.0) for point in points]
-    ends_on_start = len(ring) > 1 and np.allclose(ring[0], ring[-1], atol=_SAME_POINT)
+    ends_on_start = len(ring) > 1 and math.dist(ring[0], ring[-1]) <= _SAME_POINT
     if ends_on_start:
         ring = ring[:-1]
     if not (closed_flag or ends_on_start) or len(ring) < 3:
@@ -324,7 +390,8 @@ def dxf_faces(path: str | Path):
     Raises
     ------
     InputError
-        If the file cannot be read (see `_read_dxf`).
+        If the file cannot be read. Other exceptions are possible too, as in
+        `_read_dxf`. `load_mesh` turns them into InputError.
     OutlinesNotFacesError
         If the file has polylines but no faces. It is then probably a drawing of
         outlines, and not a mesh.

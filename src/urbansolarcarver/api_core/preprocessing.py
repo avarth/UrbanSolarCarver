@@ -93,7 +93,7 @@ from ..rays.context_geometry import (
     below_ground_cells, build_blocking_mesh, context_occupancy, ground_heights, remove_below_ground,
     remove_context_columns, subtract_columns,
 )
-from ..geometry.io import load_meshes, load_optional_mesh, load_view_targets, validate_inputs
+from ..geometry.io import is_closed, load_meshes, load_optional_mesh, load_view_targets, validate_inputs
 from ..sun_and_sky.sun import sample_period
 from ..rays.voxelization import voxelize
 from ..geometry.surface_sampling import SkippedSurfaces, sample_surface
@@ -351,7 +351,7 @@ def _remove_context_voxels(voxel_grid, origin, resolution, voxel_size: float, co
     by_context = below_ground = 0
     closed = None
     if context_mesh is not None:
-        closed = bool(context_mesh.is_watertight)
+        closed = is_closed(context_mesh)
         if not closed:
             report_issue(
                 "context_not_closed",

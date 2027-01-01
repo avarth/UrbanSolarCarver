@@ -1,10 +1,13 @@
 """Mesh loading and saving (io.py)."""
+import warnings
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import trimesh
 
 from urbansolarcarver.errors import InputError
-from urbansolarcarver.geometry.io import USC_TO_GLTF, load_mesh, save_mesh
+from urbansolarcarver.geometry.io import USC_TO_GLTF, load_mesh, load_meshes, load_optional_mesh, save_mesh
 
 
 def test_missing_file_is_an_input_error(tmp_path):
@@ -45,6 +48,29 @@ def test_two_closed_bodies_one_inverted(tmp_path):
     save_mesh(trimesh.util.concatenate([a, b]), str(path))
     loaded = load_mesh(str(path))
     assert all(body.volume > 0 for body in loaded.split(only_watertight=True))
+
+
+def _write_with_a_normal_per_face(mesh, path):
+    """Write a mesh as CAD programs do for flat shading: each face has corners of its own, with the normal of the face."""
+    flat = trimesh.Trimesh(mesh.triangles.reshape(-1, 3), np.arange(3 * len(mesh.faces)).reshape(-1, 3),
+                           vertex_normals=np.repeat(mesh.face_normals, 3, axis=0), process=False)
+    option = "vertex_normal" if path.suffix == ".ply" else "include_normals"
+    flat.export(str(path), **{option: True})
+
+
+@pytest.mark.parametrize("name", ["box.glb", "box.obj", "box.ply"])
+def test_a_kept_volume_with_a_normal_per_face_is_closed_and_faces_outward(tmp_path, name):
+    box = trimesh.creation.box(extents=(2, 2, 2))
+    box.invert()
+    _write_with_a_normal_per_face(box, tmp_path / name)
+    loaded = load_optional_mesh(str(tmp_path / name), "kept_volume")
+    assert loaded.is_watertight and loaded.volume == pytest.approx(8)
+
+
+@pytest.mark.parametrize("name", ["box.glb", "box.obj", "box.ply"])
+def test_the_panels_of_a_box_stay_separate_test_surfaces(tmp_path, name):
+    _write_with_a_normal_per_face(trimesh.creation.box(extents=(2, 2, 2)), tmp_path / name)
+    assert len(load_mesh(str(tmp_path / name)).vertices) > 8
 
 
 def test_open_surface_keeps_its_side(tmp_path):
@@ -120,7 +146,6 @@ def test_save_glb_stores_y_up_coordinates(tmp_path):
 
 @pytest.mark.parametrize("name", ["box.stl", "box.glb", "box.ply"])
 def test_only_stl_warns_that_georeferenced_coordinates_are_rounded_to_float32(tmp_path, name):
-    import warnings
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         save_mesh(_georeferenced_box(), str(tmp_path / name))
@@ -130,8 +155,18 @@ def test_only_stl_warns_that_georeferenced_coordinates_are_rounded_to_float32(tm
 
 
 def test_stl_near_the_origin_does_not_warn(tmp_path):
-    import warnings
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         save_mesh(trimesh.creation.box(extents=(30.0, 12.0, 20.0)), str(tmp_path / "box.stl"))
     assert not [w for w in caught if "float32" in str(w.message)]
+
+
+@pytest.mark.parametrize("file_type, reported", [("stl", True), ("stl_ascii", False)])
+def test_a_run_reports_rounded_coordinates_in_a_binary_stl(tmp_path, file_type, reported):
+    path = tmp_path / "box.stl"
+    _georeferenced_box().export(str(path), file_type=file_type)
+    settings = SimpleNamespace(max_volume_path=str(path), test_surface_path=str(path), voxel_size=1.0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        load_meshes(settings)
+    assert any("float32" in str(item.message) for item in caught) == reported
