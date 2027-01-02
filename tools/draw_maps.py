@@ -1,20 +1,29 @@
-"""Draw the import maps of the Python package and of the app, as SVG files to open in a browser.
+"""Draw maps of the imports in the Python package and in the app.
 
-    python tools/draw_maps.py              # the two maps below
-    python tools/draw_maps.py --modules    # also every Python module and its imports (pydeps; dense)
+An import is the use of one file by another. The maps show whether the parts of
+the program depend on each other only in the planned direction.
 
-Writes into build/maps/ (ignored by git, so the pictures never go stale in the repository):
+    python tools/draw_maps.py              # the first two maps
+    python tools/draw_maps.py --modules    # all three maps
 
-- ``python_layers.svg``: the layers written in pyproject.toml ([tool.importlinter]), each box naming its modules, and
-  how many imports go from one layer down to another. An import that goes up a layer (a listed exception) is red.
-- ``app_folders.svg``: the app's folders (and its top-level files), and how many imports go from one to another,
-  test files left out. Two folders that import each other are joined in red: neither can be read or changed alone.
-- ``python_modules.svg`` (with ``--modules``): every module of the package and which imports which, grouped by
-  sub-package.
+They are SVG files in build/maps/, which git ignores:
 
-The rules are in pyproject.toml and app/.dependency-cruiser.cjs; docs/project-map.md explains them. Needs Graphviz
-(``winget install Graphviz.Graphviz``), the dev extra (grimp, pydeps) and the app's node modules (``npm install`` in
-app/).
+python_layers.svg
+    Layers of the Python package and the number of imports between them. A
+    layer is a group of modules that must not import from the layers above it.
+    Imports that go up are red. They must be listed as exceptions. Imports
+    within a layer are not shown.
+app_folders.svg
+    Folders and single files in app/src and the number of imports between them.
+    Tests are left out. Two folders that import each other are joined in red.
+python_modules.svg
+    All modules of the Python package and their imports.
+
+The layers are set in pyproject.toml and the rules for the app in
+app/.dependency-cruiser.cjs. docs/project-map.md explains both.
+
+The script needs the program Graphviz, the Python packages for developers
+(`pip install -e .[dev]`), and the packages of the app (`npm install` in app/).
 """
 import argparse
 import json
@@ -30,29 +39,52 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "maps"
 APP = ROOT / "app"
 PACKAGE = "urbansolarcarver"
-# Where winget puts Graphviz; used when dot is not on PATH (a new install reaches PATH only in new terminals).
+# Folder of Graphviz if winget installed it. Terminals that were open during the
+# installation do not have it on PATH.
 GRAPHVIZ_BIN = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Graphviz" / "bin"
-# App files the folder map leaves out: tests, their helpers, styles and data.
+# Files that are not in the map of the app: tests and their helpers, styles and
+# data.
 APP_LEFT_OUT = re.compile(r"[.]test[.]|_for_test|[.]css$|[.]json$")
 RED = "#c0392b"
 
 
 def _dot() -> str:
+    """Return the path of dot, the program of Graphviz that draws a graph.
+
+    Its folder is added to PATH, because pydeps calls dot by its name.
+
+    Raises
+    ------
+    SystemExit
+        If Graphviz is not installed.
+    """
     found = shutil.which("dot") or shutil.which("dot", path=str(GRAPHVIZ_BIN))
     if found is None:
         sys.exit("Graphviz's dot was not found: install it with `winget install Graphviz.Graphviz`.")
-    os.environ["PATH"] = str(Path(found).parent) + os.pathsep + os.environ["PATH"]   # pydeps calls dot by name
+    os.environ["PATH"] = str(Path(found).parent) + os.pathsep + os.environ["PATH"]
     return found
 
 
 def _render(dot: str, source: str, target: Path) -> Path:
+    """Draw a graph to the SVG file `target` and return its path."""
     subprocess.run([dot, "-Tsvg", "-o", str(target)], input=source, check=True, text=True)
     return target
 
 
 def _count_graph(name: str, boxes: dict, counts: Counter, red: set) -> str:
-    """A dot graph: a box per key of *boxes* (its value the label), an edge per pair of *counts* labelled with the
-    number of imports; the pairs in *red* are drawn red and do not shape the layout."""
+    """Return a graph with numbers on its arrows, in the language of Graphviz.
+
+    Parameters
+    ----------
+    name : str
+        Name of the graph.
+    boxes : dict
+        Label of each box by its key.
+    counts : Counter
+        Number of imports by pair of keys (from, to).
+    red : set
+        Pairs to draw in red. They do not influence the positions of the boxes.
+    """
     lines = [f"digraph {name} {{", '  rankdir=TB; node [shape=box, style="rounded,filled", fillcolor="#f4f4f0",'
              ' fontname="Helvetica", fontsize=11]; edge [color="#888888", fontname="Helvetica", fontsize=10];']
     keys = {key: f"n{index}" for index, key in enumerate(boxes)}
@@ -65,8 +97,12 @@ def _count_graph(name: str, boxes: dict, counts: Counter, red: set) -> str:
 
 
 def _layers() -> tuple[list[list[str]], list[str]]:
-    """The layers of the layers contract in pyproject.toml (top first, each a list of module tails) and its ignored
-    imports."""
+    """Return the layers in pyproject.toml and the imports that are exceptions.
+
+    They are read from the first contract of the type "layers", which must be
+    that of the whole package. The highest layer comes first. Each layer is a
+    list of module names, without the name of the package.
+    """
     import tomllib
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["importlinter"]
     contract = next(c for c in config["contracts"] if c["type"] == "layers")
@@ -75,7 +111,7 @@ def _layers() -> tuple[list[list[str]], list[str]]:
 
 
 def _layer_source() -> str:
-    """The Python layer map (see the module docstring)."""
+    """Return the graph of the layers, in the language of Graphviz."""
     import grimp
     sys.path.insert(0, str(ROOT / "src"))
     graph = grimp.build_graph(PACKAGE)
@@ -98,15 +134,23 @@ def _layer_source() -> str:
 
 
 def _app_source() -> str:
-    """The app folder map (see the module docstring), from dependency-cruiser's list of imports."""
+    """Return the graph of the folders of the app, in the language of Graphviz.
+
+    Raises
+    ------
+    SystemExit
+        If Node.js or dependency-cruiser, which lists the imports, is missing.
+    """
     node, cruiser = shutil.which("node"), APP / "node_modules" / "dependency-cruiser" / "bin" / "dependency-cruiser.mjs"
     if node is None or not cruiser.exists():
         sys.exit("node or dependency-cruiser was not found: install Node.js and run `npm install` in app/.")
-    # node itself, not npx: on Windows npx is a .cmd file, and cmd.exe would read the | and ^ of patterns.
+    # The program is started with node and not with npx. On Windows npx is a
+    # .cmd file, which subprocess does not find under the name npx.
     found = json.loads(subprocess.run([node, str(cruiser), "src", "--config", ".dependency-cruiser.cjs", "--output-type",
                                        "json"], cwd=APP, capture_output=True, text=True, encoding="utf-8").stdout)
 
     def box(path: str):
+        """Return the box of a file, or None if the file is left out."""
         if not path.startswith("src/") or APP_LEFT_OUT.search(path):
             return None
         parts = path.split("/")
@@ -125,6 +169,7 @@ def _app_source() -> str:
 
 
 def _python_modules() -> Path:
+    """Draw the map of all modules and return its path."""
     target = OUT / "python_modules.svg"
     subprocess.run([sys.executable, "-m", "pydeps", str(ROOT / "src" / PACKAGE), "--only", PACKAGE, "--cluster",
                     "--rankdir", "BT", "--noshow", "-T", "svg", "-o", str(target)], check=True, cwd=ROOT)
@@ -132,6 +177,7 @@ def _python_modules() -> Path:
 
 
 def main() -> None:
+    """Draw the maps."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--modules", action="store_true", help="also draw every Python module (pydeps)")
     arguments = parser.parse_args()

@@ -1,27 +1,32 @@
-"""Write the city list and the world outline the app's Location section uses, from Natural Earth data.
+"""Write the city list and the world map for the location of a project.
 
-The app finds a city by name and shows a world map to point at, with no network and no geocoding. Both read two
-files kept in the package, which this script writes:
+With these two files, the app finds a city by its name and shows a map without
+the internet. They are cities.json and world_outline.json in
+src/urbansolarcarver/location_data. location_data.py in local_web_service reads
+them and describes their format.
 
-    src/urbansolarcarver/location_data/cities.json
-    src/urbansolarcarver/location_data/world_outline.json
-
-Run it only to renew the data. It needs two files of Natural Earth (public domain, naturalearthdata.com), as GeoJSON from
-https://github.com/nvkelso/natural-earth-vector/tree/master/geojson, in one folder:
+Run the script only to renew the data. It downloads nothing. It needs a folder
+with two files of Natural Earth, which are in the public domain:
 
     ne_10m_populated_places.geojson
     ne_50m_admin_0_countries.geojson
 
-    .venv/Scripts/python.exe tools/write_location_data.py <folder with the two files>
+They are at github.com/nvkelso/natural-earth-vector, in the folder geojson.
 
-The script downloads nothing. The formats it writes are described in
-``urbansolarcarver/local_web_service/location_data.py``, which reads them.
+    .venv/Scripts/python.exe tools/write_location_data.py <folder>
 
-A city's time zone is written as hours from UTC in standard time, worked out here from the place's IANA zone
-(``zoneinfo``), so the app needs no time zone database. Natural Earth gives no zone for about one place in six. Such a
-place gets the standard time of its country when every place of the country with a zone has the same one, or that of
-its three nearest places with a zone in the country when they agree and the nearest is within 300 km. A place that
-gets none is left out: a wrong time zone filled in without a word is worse than a missing city.
+Notes
+-----
+The time zone of a city is given in hours from UTC, in standard time. About one
+place in six has no time zone in the source. It is then taken from other places
+of the country:
+
+1. If all places with a time zone have the same one, it is used.
+2. Otherwise the three nearest places with a time zone are compared. If they
+   have the same one and the nearest is at most 300 km away, it is used.
+
+If neither applies, the place is left out. A missing city is better than one
+with a wrong time zone, which the user would not notice.
 """
 
 import json
@@ -35,22 +40,34 @@ from zoneinfo import ZoneInfo
 REPOSITORY = Path(__file__).resolve().parent.parent
 DATA_FOLDER = REPOSITORY / "src" / "urbansolarcarver" / "location_data"
 
-# Places that are not towns: left out of the list.
+# Kinds of places that are not towns. They are left out of the list.
 CLASSES_LEFT_OUT = {"Scientific station", "Meteorological Station", "Historic place"}
-# A place without a zone takes its neighbours' when the nearest of them is no farther than this.
+# Largest distance to the nearest of the three places from which a time zone is
+# taken. The other two can be farther away.
 NEIGHBOUR_LIMIT_KM = 300.0
-# The outline is simplified so that no point of it moves by more than this (degrees; about 2 km).
+# Largest distance of a left-out point from the straight line through the kept
+# points before and after it. In north-south direction, it is about 2 km.
 OUTLINE_TOLERANCE_DEG = 0.02
-# A ring (an island, mostly) smaller than this across is left out (degrees).
+# Smallest size of a closed line, such as the coast of an island. The size is
+# the diagonal of the rectangle around it, in degrees.
 SMALLEST_RING_DEG = 0.08
 EARTH_RADIUS_KM = 6371.0
 
 
 def standard_time_hours(zone_name: str) -> float:
-    """The zone's offset from UTC in standard time: the smaller of its offsets on 1 January and 1 July.
+    """Return the hours from UTC of a time zone in standard time.
 
-    Daylight saving moves the clock forward, so the smaller of the two is standard time in both hemispheres. The
-    ``dst()`` of ``zoneinfo`` is not used: Ireland's winter time is written there as a negative daylight saving.
+    Parameters
+    ----------
+    zone_name : str
+        Name in the IANA database, such as "Europe/Athens".
+
+    Notes
+    -----
+    Daylight saving time moves the clock forward. Standard time is therefore the
+    smaller of the differences on 1 January and 1 July, in both hemispheres. The
+    function `dst` of zoneinfo is not used, because it treats the winter time of
+    Ireland as a negative daylight saving time.
     """
     zone = ZoneInfo(zone_name)
     offsets = [datetime(2026, month, 1, 12, tzinfo=zone).utcoffset().total_seconds() / 3600.0 for month in (1, 7)]
@@ -58,7 +75,21 @@ def standard_time_hours(zone_name: str) -> float:
 
 
 def distance_km(latitude_a, longitude_a, latitude_b, longitude_b) -> float:
-    """Great-circle distance between two points given in degrees."""
+    """Return the distance between two points along the surface of the Earth.
+
+    Latitudes and longitudes are in degrees.
+
+    Notes
+    -----
+    This is the haversine formula for a sphere of radius R:
+
+        h = sin(dphi / 2)^2
+            + cos(phi_a) * cos(phi_b) * sin(dlambda / 2)^2
+        distance = 2 * R * asin(sqrt(h))
+
+    Here phi is the latitude, and dphi and dlambda are the differences in
+    latitude and longitude.
+    """
     phi_a, phi_b = math.radians(latitude_a), math.radians(latitude_b)
     half_dphi = (phi_b - phi_a) / 2.0
     half_dlambda = math.radians(longitude_b - longitude_a) / 2.0
@@ -67,10 +98,18 @@ def distance_km(latitude_a, longitude_a, latitude_b, longitude_b) -> float:
 
 
 def other_names(properties: dict) -> list[str]:
-    """The names a place is also searched by: its ASCII, English and alternative names, without repeats of its name."""
+    """Return the other names by which a place can be found.
+
+    Parameters
+    ----------
+    properties : dict
+        Properties of the place in the file of Natural Earth.
+    """
     name = properties["NAME"]
-    # MEGANAME is not read: its accented letters are damaged in the source ("Athnnai"). A piece of NAMEALT cut short by the
-    # same damage ("S" for São Paulo) is dropped by its length.
+    # Some names in the source have damaged letters. The field MEGANAME is
+    # therefore not read: it has "Athnnai" for Athens. In NAMEALT, damaged names
+    # are cut short, such as "S" for São Paulo. Names of fewer than 3 letters in
+    # this field are therefore left out.
     candidates = [properties.get("NAMEASCII"), properties.get("NAME_EN")]
     candidates += [piece for piece in (properties.get("NAMEALT") or "").split("|") if len(piece.strip()) >= 3]
     seen = {name.casefold()}
@@ -84,7 +123,20 @@ def other_names(properties: dict) -> list[str]:
 
 
 def cities_from(places_file: Path) -> tuple[list[list], dict]:
-    """The rows of cities.json, largest city first, and the counts of how each place got its time zone."""
+    """Return the cities and how each of them got its time zone.
+
+    Returns
+    -------
+    rows : list of list
+        Entries of cities.json, with the largest city first.
+    counts : dict of str to int
+        Number of places by source of the time zone.
+
+    Raises
+    ------
+    SystemExit
+        If a time zone is not a whole number of quarter hours.
+    """
     features = json.loads(places_file.read_text(encoding="utf-8"))["features"]
     places = []
     for feature in features:
@@ -95,7 +147,7 @@ def cities_from(places_file: Path) -> tuple[list[list], dict]:
         zone_name = properties.get("TIMEZONE")
         places.append({
             "name": properties["NAME"], "country": properties.get("ADM0NAME") or "", "country_code": properties.get("ADM0_A3"),
-            "latitude": latitude, "longitude": longitude, "population": max(0, int(properties.get("POP_MAX") or 0)),      # -99 in the source: not known
+            "latitude": latitude, "longitude": longitude, "population": max(0, int(properties.get("POP_MAX") or 0)),  # -99 means unknown
             "other_names": other_names(properties),
             "time_zone": standard_time_hours(zone_name) if zone_name else None,
         })
@@ -140,7 +192,23 @@ def cities_from(places_file: Path) -> tuple[list[list], dict]:
 
 
 def simplified(ring: list[list[float]], tolerance: float) -> list[list[float]]:
-    """*ring* with the points left out that lie within *tolerance* of the line through their kept neighbours (Douglas-Peucker)."""
+    """Return a line with fewer points, by the Douglas-Peucker algorithm.
+
+    Parameters
+    ----------
+    ring : list of [longitude, latitude]
+        Points of the line. The first and the last are always kept.
+    tolerance : float
+        Largest distance of a point that is left out, in degrees.
+
+    Notes
+    -----
+    The algorithm joins the first and the last point by a straight line. If the
+    point farthest from it is at most `tolerance` away, all points between the
+    two ends are left out. Otherwise this point is kept, and both parts are
+    treated in the same way. In a closed line, the two ends are the same point.
+    The distance to that point is then used.
+    """
     if len(ring) < 3:
         return ring
     keep = [False] * len(ring)
@@ -165,7 +233,10 @@ def simplified(ring: list[list[float]], tolerance: float) -> list[list[float]]:
 
 
 def outline_from(countries_file: Path) -> list[list[float]]:
-    """The rings of world_outline.json: each a flat list of longitude, latitude, longitude, latitude, ..."""
+    """Return the closed lines of world_outline.json.
+
+    Each is a list of longitude, latitude, longitude, latitude and so on.
+    """
     features = json.loads(countries_file.read_text(encoding="utf-8"))["features"]
     rings = []
     for feature in features:
@@ -188,7 +259,10 @@ def outline_from(countries_file: Path) -> list[list[float]]:
 
 
 def write_json(path: Path, data) -> None:
-    """Write *data* compactly, one city or one ring a line, so a renewal shows in a diff as changed lines."""
+    """Write data to a JSON file with one city or closed line per line of text.
+
+    git then shows which cities have changed.
+    """
     lines = []
     for key, value in data.items():
         if isinstance(value, list):
@@ -200,6 +274,7 @@ def write_json(path: Path, data) -> None:
 
 
 def main() -> None:
+    """Write the two files and print how many cities and points they have."""
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     folder = Path(sys.argv[1])

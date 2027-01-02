@@ -1,18 +1,27 @@
-"""Write what the local service gives the app when it starts, for the app tests to import.
+"""Write the replies of the local service that the app tests read.
+
+The app tests run without the service. They read its replies from
+service_data_for_test.json in app/src/api_client, which this script writes:
 
     python tools/write_app_test_service_data.py
 
-The app asks the service for the settings schema (GET /api/schema), the modes (GET /api/modes) and the names of the settings
-that belong to a criterion (GET /api/criterion-keys), and the settings form reads its bounds, defaults and descriptions from
-them. The app tests run without the service, so they read these replies from app/src/api_client/service_data_for_test.json,
-which this script writes by calling the functions of those routes (no server is started).
+Run it after a change of a setting, a mode, `CRITERION_KEYS`, a call of
+`report_issue` or an error code of `SettingsCheckError`, and commit the file.
+tests/test_local_web_api_types.py fails if the file is out of date.
 
-The file also lists every call of report_issue in the package with the names of its values, so that the app test of the warnings
-(issue_text.test.ts) fails when a warning is added, or loses a value the app's sentence needs; and the codes a check of a config
-gives (SettingsCheckError), for the app test of the errors of the settings (engine_errors.test.ts).
+The file contains:
 
-Run it after changing UserConfig, a mode, CRITERION_KEYS, a call of report_issue or the code of a check, and commit the file;
-tests/test_local_web_api_types.py fails while the file is out of date.
+schema, modes, criterion_keys
+    The replies of the routes in `ROUTES`: the settings with their limits and
+    defaults, the carving modes, and the settings that belong to a criterion.
+    The script calls the functions of the routes and starts no server.
+issues
+    Each warning of the package with the names of its values. An app test fails
+    if the app has no text for a warning, unless the test lists it as one
+    without a text. It also fails if a value is missing that the text needs.
+setting_error_codes
+    The codes of the errors in settings (`SettingsCheckError`). An app test
+    compares them with the errors that the app knows.
 """
 import ast
 import json
@@ -26,13 +35,16 @@ from urbansolarcarver.local_web_service.server import create_app
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "urbansolarcarver"
 SERVICE_DATA_FILE = ROOT / "app" / "src" / "api_client" / "service_data_for_test.json"
-# The key of each reply in the file and the route that gives it.
+# Route of each reply by its key in the file.
 ROUTES = {"schema": "/api/schema", "modes": "/api/modes", "criterion_keys": "/api/criterion-keys"}
 
 
 def _api_routes(routes, prefix: str = ""):
-    """The (full path, route) of every API route. FastAPI before 0.140 lists an included router's routes in the app with their
-    prefix; later versions list the included router, whose routes carry the path without it."""
+    """Yield the full path and the route of each function of the service.
+
+    FastAPI from 0.140 lists the routers of an app in place of their routes. The
+    paths of these routes do not contain the prefix of the router.
+    """
     for route in routes:
         if isinstance(route, APIRoute):
             yield prefix + route.path, route
@@ -41,7 +53,16 @@ def _api_routes(routes, prefix: str = ""):
 
 
 def _written_code(argument: ast.expr) -> str:
-    """The code a report_issue or SettingsCheckError call is written with: its text, with "<name>" for the part filled in at run time."""
+    """Return the code of a warning or error as it is written in a call.
+
+    A part that is filled in when the program runs is returned as its expression
+    in angle brackets, such as <name>.
+
+    Raises
+    ------
+    ValueError
+        If the code is not written as a text in the call.
+    """
     if isinstance(argument, ast.Constant):
         return argument.value
     if isinstance(argument, ast.JoinedStr):
@@ -50,8 +71,14 @@ def _written_code(argument: ast.expr) -> str:
 
 
 def reported_issues() -> list[dict]:
-    """Every call of report_issue in the package, without repeats: its code and its values, each with the text or the truth value
-    written in the call, or None for one worked out at run time."""
+    """Return every call of `report_issue` in the package, without repetitions.
+
+    Returns
+    -------
+    list of dict
+        Each has the `code` of the warning and its `values` by name. A value is
+        None if it is calculated when the program runs.
+    """
     found = []
     for path in sorted(PACKAGE.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -65,7 +92,7 @@ def reported_issues() -> list[dict]:
 
 
 def setting_error_codes() -> list[str]:
-    """The codes with which the package raises SettingsCheckError: its third argument, or ``code=``."""
+    """Return the codes with which the package raises `SettingsCheckError`."""
     codes = set()
     for path in sorted(PACKAGE.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -76,7 +103,7 @@ def setting_error_codes() -> list[str]:
 
 
 def service_data() -> dict:
-    """The replies of the routes in ROUTES, as the service sends them (JSON values), the package's issues and its setting errors."""
+    """Return the content of the file (see the module docstring)."""
     app = create_app(Path("."), "x", 0)
     endpoints = {path: route.endpoint for path, route in _api_routes(app.routes)}
     return {**{key: jsonable_encoder(endpoints[path]()) for key, path in ROUTES.items()}, "issues": reported_issues(),
@@ -84,11 +111,12 @@ def service_data() -> dict:
 
 
 def service_data_text() -> str:
-    """The text of SERVICE_DATA_FILE as this script writes it."""
+    """Return the text of `SERVICE_DATA_FILE` as this script writes it."""
     return json.dumps(service_data(), indent=2, ensure_ascii=False) + "\n"
 
 
 def main() -> None:
+    """Write the file."""
     SERVICE_DATA_FILE.write_text(service_data_text(), encoding="utf-8", newline="\n")
     print(f"Wrote {SERVICE_DATA_FILE.relative_to(ROOT)}")
 

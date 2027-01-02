@@ -1,22 +1,37 @@
-"""Write install/requirements-lock.txt: the exact versions of this environment that the project needs.
+"""Write the package versions of this environment to the lockfiles.
 
-    .venv/Scripts/python.exe tools/write_lockfile.py
+A lockfile fixes the version of each package, so that every installation has
+the versions with which the tests passed. Run the script after a package was
+upgraded here and the tests have passed:
 
-Run it after upgrading a package here and passing the tests. It starts from pyproject.toml (the dependencies and the dev and ui
-extras) and follows what each installed package requires, so packages this environment holds for other reasons stay out. Those
-requirements are read for this platform: the file is a pip constraints file (``-c``), so a package another platform needs and
-this one does not is simply not pinned. ``install/setup_env.py`` installs from it unless given ``--latest``.
+    .venv/Scripts/python.exe tools/write_lockfile.py [--hashes]
 
-    .venv/Scripts/python.exe tools/write_lockfile.py --hashes
+It writes requirements-lock.txt in install/. The file lists the packages that
+pyproject.toml requires, with its extras dev and ui, and all packages that
+these require in turn. An extra is an optional group of requirements. Other
+packages in the environment are left out.
 
-also writes install/requirements-lock-hashed.txt: the same pins as a pip requirements file (``-r``) with the SHA-256 of every file of
-each release on PyPI, and for torch those of its Windows and Linux x86_64 files on both wheel indexes the installer can choose (the
-one in ``# torch-wheels:`` and cpu). ``setup_env.py --self-contained`` installs from it with ``--require-hashes``.
+With --hashes, it also writes files with the SHA-256 hash of each download.
+setup-urbansolarcarver.bat and .sh install from these files. Use the option
+after every upgrade, or they keep the old versions. It needs the internet and
+the program uv on PATH:
 
-On Linux the CUDA build of torch needs packages the Windows one does not (the nvidia-*-cu12 libraries, cuda-toolkit and triton).
-``--hashes`` also writes them, with their hashes, to install/requirements-linux-<build>-hashed.txt (the locked build and setup_env.NEW_GPU_WHEELS), which the Linux setup adds when it
-installs the CUDA build. Their versions come from ``uv pip compile`` for Linux, constrained by requirements-lock.txt, so uv must be on
-PATH for ``--hashes``.
+requirements-lock-hashed.txt
+    The same versions, with the hashes of all their files on PyPI. For PyTorch,
+    these are the files for Windows and Linux of three builds: the locked one,
+    `setup_env.NEW_GPU_WHEELS` and the one for the processor.
+requirements-linux-<build>-hashed.txt
+    The packages that a CUDA build of PyTorch needs only on Linux, such as
+    NVIDIA's libraries. There is one file for each of the two CUDA builds.
+
+Notes
+-----
+The two files requirements-lock*.txt are made for the system and the Python
+version on which the script runs. A package that only another system or Python
+version needs is missing in them. With requirements-lock.txt, pip then chooses
+its version. With the hashed lockfile, pip stops, because it accepts only
+packages with a hash. This does not concern the packages in the files
+requirements-linux-<build>-hashed.txt.
 """
 import argparse
 import importlib.util
@@ -43,23 +58,49 @@ HASHED_LOCKFILE = ROOT / "install" / "requirements-lock-hashed.txt"
 _setup_spec = importlib.util.spec_from_file_location("setup_env", ROOT / "install" / "setup_env.py")
 setup_env = importlib.util.module_from_spec(_setup_spec)
 _setup_spec.loader.exec_module(setup_env)
-TORCH_PLATFORMS = ("-win_amd64.", "-manylinux_2_28_x86_64.")   # the platforms the setup scripts install on
+# Parts of the names of PyTorch's files for Windows and Linux on 64-bit Intel
+# and AMD processors. The setup scripts run only on these.
+TORCH_PLATFORMS = ("-win_amd64.", "-manylinux_2_28_x86_64.")
 TORCH_WHEEL_PAGE = "https://download.pytorch.org/whl/{build}/torch/"
 EXTRAS = ("dev", "ui")
 
 
 def project_requirements() -> list[str]:
+    """Return the requirements of the project and of its `EXTRAS`."""
     with open(ROOT / "pyproject.toml", "rb") as file:
         project = tomllib.load(file)["project"]
     return project["dependencies"] + [text for extra in EXTRAS for text in project["optional-dependencies"][extra]]
 
 
 def is_active(requirement: Requirement, extras: tuple[str, ...]) -> bool:
+    """Return whether a requirement applies on this system.
+
+    A requirement can have a condition, such as the operating system or an
+    extra. `extras` are the extras that were requested for the package.
+    """
     return requirement.marker is None or any(requirement.marker.evaluate({"extra": extra}) for extra in (*extras, ""))
 
 
 def installed_versions(requirements: list[str]) -> dict[str, str]:
-    """Each required package and what it requires, by name, with its installed version without a +local part."""
+    """Return the installed version of each package that is needed.
+
+    These are the required packages and all packages that they need in turn.
+
+    Parameters
+    ----------
+    requirements : list of str
+        Requirements to start with, as in pyproject.toml.
+
+    Returns
+    -------
+    dict of str to str
+        Version by package name. An ending such as +cu126 is left out.
+
+    Raises
+    ------
+    SystemExit
+        If a package is not installed.
+    """
     versions: dict[str, str] = {}
     visited = set()
 
@@ -84,12 +125,18 @@ def installed_versions(requirements: list[str]) -> dict[str, str]:
 
 
 def torch_wheels() -> str:
-    """The wheel index of the installed torch, such as cu121 or cpu, from its +local part."""
+    """Return the build of the installed PyTorch, such as "cu126" or "cpu".
+
+    It is read from the ending of the version, such as +cu126. Without an ending
+    for CUDA, the result is "cpu". This is wrong for a CUDA build from PyPI,
+    because its version has no ending.
+    """
     local = distribution("torch").version.partition("+")[2]
     return local if re.fullmatch(r"cu\d+", local) else "cpu"
 
 
 def lockfile_text(versions: dict[str, str], wheels: str) -> str:
+    """Return the text of requirements-lock.txt."""
     python = ".".join(platform.python_version_tuple())
     header = [
         "# The versions the tests last passed on. Written by tools/write_lockfile.py; do not edit by hand.",
@@ -100,7 +147,15 @@ def lockfile_text(versions: dict[str, str], wheels: str) -> str:
 
 
 def pypi_hashes(name: str, version: str) -> list[str]:
-    """The SHA-256 of every file PyPI holds for *name* *version*."""
+    """Return the SHA-256 hashes of all files of a package version on PyPI.
+
+    Raises
+    ------
+    urllib.error.HTTPError
+        If PyPI does not have this version.
+    SystemExit
+        If the version has no files.
+    """
     with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=60) as response:
         release = json.load(response)
     hashes = sorted({file["digests"]["sha256"] for file in release["urls"]})
@@ -110,7 +165,14 @@ def pypi_hashes(name: str, version: str) -> list[str]:
 
 
 def torch_hashes(version: str, build: str) -> list[str]:
-    """The SHA-256 of every Windows and Linux x86_64 file of torch *version*+*build* on PyTorch's *build* wheel index."""
+    """Return the SHA-256 hashes of one build of PyTorch for Windows and Linux.
+
+    Raises
+    ------
+    SystemExit
+        If the download page of the build has no file for one of the two
+        systems.
+    """
     with urllib.request.urlopen(TORCH_WHEEL_PAGE.format(build=build), timeout=60) as response:
         page = response.read().decode("utf-8").replace("%2B", "+")
     prefix = f"torch-{version}+{build}-"
@@ -123,7 +185,29 @@ def torch_hashes(version: str, build: str) -> list[str]:
 
 
 def linux_cuda_versions(versions: dict[str, str], wheels: str) -> dict[str, str]:
-    """The packages the Linux CUDA build of torch needs beyond *versions*, by name, with the version uv resolves for them."""
+    """Return the extra packages that a CUDA build of PyTorch needs on Linux.
+
+    The program uv works out the requirements for Linux on any system.
+
+    Parameters
+    ----------
+    versions : dict of str to str
+        Locked versions by package name. uv must keep them.
+    wheels : str
+        Build of PyTorch, such as "cu126".
+
+    Returns
+    -------
+    dict of str to str
+        Version by package name, without the packages in `versions`.
+
+    Raises
+    ------
+    SystemExit
+        If uv is not installed.
+    subprocess.CalledProcessError
+        If uv fails, for example because no versions fit together.
+    """
     uv = shutil.which("uv")
     if uv is None:
         sys.exit("--hashes needs uv on PATH to find the packages of torch's Linux CUDA build")
@@ -142,7 +226,10 @@ def linux_cuda_versions(versions: dict[str, str], wheels: str) -> dict[str, str]
 
 
 def linux_cuda_lockfile_text(versions: dict[str, str], wheels: str, hashes_of: Callable[[str, str], list[str]]) -> str:
-    """*versions* as a pip requirements file with every file's hash, for the Linux setup's CUDA build of torch."""
+    """Return the text of the lockfile with the extra packages for Linux.
+
+    `hashes_of` returns the hashes of a package from its name and version.
+    """
     header = [
         f"# The packages the Linux {wheels} build of torch needs beyond requirements-lock-hashed.txt, with the SHA-256 of every file.",
         "# Written by tools/write_lockfile.py --hashes; do not edit by hand. setup_env.py --self-contained adds it on Linux",
@@ -156,7 +243,19 @@ def linux_cuda_lockfile_text(versions: dict[str, str], wheels: str, hashes_of: C
 
 def hashed_lockfile_text(versions: dict[str, str], wheels: str, hashes_of: Callable[[str, str], list[str]],
                          torch_hashes_of: Callable[[str, str], list[str]]) -> str:
-    """The pins of *versions* as a pip requirements file with every file's hash, torch with both builds' hashes."""
+    """Return the text of requirements-lock-hashed.txt.
+
+    Parameters
+    ----------
+    versions : dict of str to str
+        Version by package name.
+    wheels : str
+        Build of the installed PyTorch.
+    hashes_of : callable
+        Returns the hashes of a package from its name and version.
+    torch_hashes_of : callable
+        Returns the hashes of PyTorch from its version and build.
+    """
     builds = [wheels] if wheels == "cpu" else [wheels, setup_env.NEW_GPU_WHEELS, "cpu"]
     header = [
         "# The versions of requirements-lock.txt with the SHA-256 of every file pip may download for them.",
@@ -177,6 +276,7 @@ def hashed_lockfile_text(versions: dict[str, str], wheels: str, hashes_of: Calla
 
 
 def main() -> None:
+    """Write the lockfiles."""
     parser = argparse.ArgumentParser(description="Write requirements-lock.txt from this environment.")
     parser.add_argument("--hashes", action="store_true",
                         help=f"also write {HASHED_LOCKFILE.name} (asks PyPI and PyTorch's wheel indexes)")

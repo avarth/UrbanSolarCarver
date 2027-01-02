@@ -1,16 +1,25 @@
-"""Build the app downloads of a release: build/UrbanSolarCarver-windows.zip and build/UrbanSolarCarver-linux.tar.gz.
+"""Build the downloads of the app for a release.
 
-    .venv/Scripts/python.exe tools/build_app_zip.py            # from the tag of the version in pyproject.toml (v0.12.0)
-    .venv/Scripts/python.exe tools/build_app_zip.py --ref v0.12.0
-    gh release upload v0.12.0 build/UrbanSolarCarver-windows.zip build/UrbanSolarCarver-linux.tar.gz
+    .venv/Scripts/python.exe tools/build_app_zip.py [--ref v0.12.0]
+    gh release upload v0.12.0 build/UrbanSolarCarver-windows.zip
+    gh release upload v0.12.0 build/UrbanSolarCarver-linux.tar.gz
 
-Each holds only what the setup and the app need on its system, in one folder, UrbanSolarCarver/: the package with the built app
-and the example projects (src/), pyproject.toml, install/, the setup and start scripts of that system, and the README, licence,
-citation and changelog. The developer files (the app's sources, tests, docs, examples) stay in the release's source
-zip, which Zenodo archives. Both are made by ``git archive`` from the tag, so they hold the committed files of that release, with
-the line endings .gitattributes gives them (CRLF for the .bat files, LF for the .sh files). The Linux one is a tar.gz because a tar
-keeps the scripts executable, which a zip extracted on Linux often does not. The installation guide links to
-releases/latest/download/<name>, so every release needs both files under these names.
+Without --ref, the files are built from the tag of the version in
+pyproject.toml. Between two releases this version has no tag, and the script
+stops. The installation guide links to both files by name in the latest
+release. Every release therefore needs both, with the same names.
+
+A download contains only what the setup and the app need on one system: the
+package with the built app and the example projects, the setup and start
+scripts, and files such as the licence. The sources of the app, the tests and
+the docs are in "Source code (zip)", which GitHub adds to each release and
+Zenodo archives.
+
+Notes
+-----
+`git archive` takes the files from the tag, so changes that are not committed
+are left out. The Linux download is a tar file because it keeps the permission
+to run the scripts. This permission is often lost if a zip is unpacked on Linux.
 """
 import argparse
 import re
@@ -23,12 +32,19 @@ ZIP_NAME = "UrbanSolarCarver-windows.zip"
 LINUX_ARCHIVE_NAME = "UrbanSolarCarver-linux.tar.gz"
 FOLDER_IN_ZIP = "UrbanSolarCarver"
 COMMON_PATHS = ("src", "install", "pyproject.toml", "README.md", "LICENSE", "CITATION.cff", "CHANGELOG.md")
-APP_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.bat", "start-urbansolarcarver.bat")   # the Windows zip
+APP_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.bat", "start-urbansolarcarver.bat")
 LINUX_PATHS = (*COMMON_PATHS, "setup-urbansolarcarver.sh", "start-urbansolarcarver.sh")
 
 
 def tag_of(version: str, last_release: str) -> str:
-    """The tag of a released *version*: "v0.12.0"; SystemExit for a version between two releases, which has no tag."""
+    """Return the tag of a released version, such as "v0.12.0".
+
+    Raises
+    ------
+    SystemExit
+        If `version` is not the last release. A version between two releases has
+        no tag.
+    """
     if version != last_release:
         raise SystemExit(f"pyproject.toml is at {version}, and {version} is not a release: name the tag to build from, "
                          f"--ref v{last_release}")
@@ -36,17 +52,19 @@ def tag_of(version: str, last_release: str) -> str:
 
 
 def last_release() -> str:
-    """The version of the last release, which CITATION.cff names."""
+    """Return the version of the last release, from CITATION.cff."""
     citation = (REPOSITORY / "CITATION.cff").read_text(encoding="utf-8")
     return re.search(r'^version:\s*"([^"]+)"', citation, re.MULTILINE).group(1)
 
 
 def pyproject_version() -> str:
+    """Return the version in pyproject.toml."""
     with open(REPOSITORY / "pyproject.toml", "rb") as file:
         return tomllib.load(file)["project"]["version"]
 
 
 def _archive(ref: str, output: Path, archive_format: str, paths: tuple[str, ...]) -> Path:
+    """Write files of the commit `ref` to an archive and return its path."""
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "archive", f"--format={archive_format}", f"--prefix={FOLDER_IN_ZIP}/", f"--output={output}", ref, *paths],
                    cwd=REPOSITORY, check=True)
@@ -54,16 +72,30 @@ def _archive(ref: str, output: Path, archive_format: str, paths: tuple[str, ...]
 
 
 def build_app_zip(ref: str, output: Path) -> Path:
-    """Writes the Windows zip of *ref* (a tag, a branch or a commit) to *output*; CalledProcessError when git cannot archive it."""
+    """Write the download for Windows and return its path.
+
+    Parameters
+    ----------
+    ref : str
+        Tag, branch or commit from which the files are taken.
+    output : Path
+        File to write.
+
+    Raises
+    ------
+    subprocess.CalledProcessError
+        If git fails, for example because `ref` does not exist.
+    """
     return _archive(ref, output, "zip", APP_PATHS)
 
 
 def build_linux_archive(ref: str, output: Path) -> Path:
-    """Writes the Linux tar.gz of *ref* to *output*; CalledProcessError when git cannot archive it."""
+    """Write the download for Linux (see `build_app_zip`)."""
     return _archive(ref, output, "tar.gz", LINUX_PATHS)
 
 
 def main() -> None:
+    """Build both downloads."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ref", help="the tag, branch or commit to build from (default: the tag of the pyproject.toml version)")
     parser.add_argument("--output-folder", type=Path, default=REPOSITORY / "build")

@@ -1,8 +1,11 @@
-"""Print where the repository stands, asking GitHub rather than the local origin/* refs, which can be stale.
+"""Print the state of the repository compared with GitHub.
 
     .venv/Scripts/python.exe tools/repo_state.py
 
-Reads only: ``git ls-remote`` fetches nothing and changes nothing. A commit on GitHub that was never fetched is reported as such.
+The script asks GitHub itself. The branches origin/* in this folder can be out
+of date, because they show GitHub at the last fetch. The script fetches and
+changes nothing. A commit that is on GitHub but not in this folder is shown as
+"not fetched".
 """
 import re
 import subprocess
@@ -12,24 +15,42 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def git(*arguments: str) -> str:
-    """The output of a git command, empty when it fails."""
+    """Return the output of a git command, or "" if it fails.
+
+    Raises
+    ------
+    subprocess.TimeoutExpired
+        If the command takes more than 30 seconds.
+    """
     done = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30)
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def short(commit: str) -> str:
+    """Return the first 7 characters of a commit hash."""
     return commit[:7]
 
 
 def known_here(commit: str) -> bool:
+    """Return whether a commit is in this folder."""
     return bool(git("cat-file", "-t", commit))
 
 
 def commits_between(older: str, newer: str, *paths: str) -> int:
+    """Return the number of commits that are in `newer` and not in `older`.
+
+    With `paths`, only commits that change one of them count. The result is also
+    0 if one of the two is not in this folder.
+    """
     return int(git("rev-list", "--count", f"{older}..{newer}", *(("--", *paths) if paths else ())) or 0)
 
 
 def main_against_github(main: str, on_github: str) -> str:
+    """Return a line that compares the branch main with that on GitHub.
+
+    `main` and `on_github` are the last commits of the two. `on_github` is "" if
+    GitHub has no such branch.
+    """
     if not on_github:
         return f"main {short(main)}; GitHub has no main"
     if not known_here(on_github):
@@ -41,6 +62,13 @@ def main_against_github(main: str, on_github: str) -> str:
 
 
 def docs_site(gh_pages: str) -> str:
+    """Return a line about the version of the online documentation.
+
+    MkDocs publishes the documentation on the branch gh-pages. The message of
+    its last commit names the commit of main from which the pages were made.
+    `gh_pages` is the last commit of this branch on GitHub, or "" if there is
+    none.
+    """
     if not gh_pages:
         return "docs site: no gh-pages branch on GitHub"
     if not known_here(gh_pages):
@@ -54,6 +82,7 @@ def docs_site(gh_pages: str) -> str:
 
 
 def main() -> None:
+    """Print the state."""
     changed = len(git("status", "--porcelain").splitlines())
     print(f"on {git('branch', '--show-current') or 'a detached HEAD'} at {short(git('rev-parse', 'HEAD'))}, {changed} files changed")
 

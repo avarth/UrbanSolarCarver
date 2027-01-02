@@ -1,43 +1,49 @@
 #!/usr/bin/env python3
-"""
-UrbanSolarCarver: Environment Setup
-===================================
+"""Install Urban Solar Carver with its packages in an environment of its own.
 
-One-command bootstrap: creates a virtual environment, detects your GPU,
-installs the correct PyTorch build, and installs UrbanSolarCarver with
-all dependencies, at the versions the tests last passed on.
+The environment is a folder with a separate Python and its packages. The script
+finds the NVIDIA graphics card and installs the PyTorch build that fits it. The
+versions of all packages are those of requirements-lock.txt, with which the
+tests last passed. Without an NVIDIA card, calculations run on the processor.
 
-Usage
+The script uses only the standard library of Python, because it runs before any
+package is installed.
+
+It needs Python 3.12 to 3.14, or a newer one with --latest:
+
+    python install/setup_env.py [options]
+
+Option --help lists the options. Two of them change how the setup works:
+
+--latest
+    Install the newest versions that pyproject.toml allows. They are not
+    tested. This is for a Python or a graphics card that the locked versions do
+    not support, or to try an upgrade (see CONTRIBUTING.md). It needs a new
+    environment, for example with --venv-dir. In an existing one, pip keeps the
+    installed versions that pyproject.toml allows.
+--self-contained
+    Keep the environment and all caches in the folder of the repository, and
+    check every download. The package is not installed but runs from `src`.
+    setup-urbansolarcarver.bat and .sh use this option. Of the other options,
+    only --cpu and --dry-run work with it.
+
+Notes
 -----
-    python install/setup_env.py                   # auto-detect GPU, install everything
-    python install/setup_env.py --cpu             # force CPU-only (no CUDA)
-    python install/setup_env.py --dry-run         # show what would be installed
-    python install/setup_env.py --no-ui           # leave out the browser UI (the ui extra)
-    python install/setup_env.py --venv-dir PATH   # put the virtual environment at PATH
-    python install/setup_env.py --latest          # the newest versions pyproject.toml allows, not tested
+Without --self-contained, the steps are:
 
-Requirements
-------------
-- Python >= 3.12 (system or conda); 3.12 to 3.14 for the locked versions, newer with --latest
-- NVIDIA GPU + driver (optional, for CUDA acceleration)
+1. Ask the graphics driver which CUDA version it supports.
+2. Make the environment in `.venv`. If this path is too long for Windows, use
+   ~/.usc-venv.
+3. Upgrade pip and install PyTorch.
+4. Install the other dependencies and the package. The package stays in this
+   folder and runs from it, so the folder must not be moved or deleted. On
+   Linux, PyTorch also needs NVIDIA's libraries and triton. Their versions are
+   not fixed by requirements-lock.txt.
+5. Check the installation and compile the Warp kernels.
 
-What this script does
----------------------
-1. Creates  .venv/  in the repo if it doesn't exist (on Windows, falls back to
-   ~/.usc-venv when the repo path is too deep for the 260-character path limit)
-2. Reads the CUDA version supported by the driver from  nvidia-smi
-3. Takes the torch version and wheel index in requirements-lock.txt
-4. Upgrades pip and installs that PyTorch
-5. Installs UrbanSolarCarver in editable mode with its dependencies, including
-   warp-lang and the ui extra for  usc ui  (pip install -c requirements-lock.txt
-   -e .[dev,ui]; with --no-ui: .[dev])
-6. Verifies that torch, warp and urbansolarcarver import
-7. Precompiles the Warp kernels so the first run does not pay the compile time
-
-With --latest, step 3 instead asks the PyTorch wheel indexes the driver can run
-which torch they offer and picks the newest, and step 5 takes the newest versions
-pyproject.toml allows. Use it for a Python or a GPU too new for the locked versions,
-or to try an upgrade (see CONTRIBUTING.md).
+CUDA is NVIDIA's platform for calculations on graphics cards. PyTorch publishes
+a separate build for each CUDA version, such as cu126 for CUDA 12.6, and one
+for the processor. Each build has its own download page, called an index.
 """
 
 from __future__ import annotations
@@ -51,35 +57,46 @@ import subprocess
 import sys
 from pathlib import Path
 
-# ── Constants ──────────────────────────────────────────────────────────
 
 VENV_DIR = ".venv"
-REPOSITORY = Path(__file__).resolve().parents[1]  # this file is in install/; the venv and the package are the repository's
+REPOSITORY = Path(__file__).resolve().parents[1]
 LOCKFILE = Path(__file__).resolve().parent / "requirements-lock.txt"
-HASHED_LOCKFILE = LOCKFILE.with_name("requirements-lock-hashed.txt")  # tools/write_lockfile.py --hashes
-# The torch build for GPUs newer than the locked build has code for. The locked cu126 build stops at sm_90 (RTX 40, H100);
-# compute capability 10 and up (RTX 50, B200) needs a CUDA 13 build, which in turn drops GPUs older than Turing (sm_75), so
-# it is chosen only for those GPUs. It needs NVIDIA driver 580 or newer.
+# The same versions with the SHA-256 hashes of their files. Both files are
+# written by tools/write_lockfile.py.
+HASHED_LOCKFILE = LOCKFILE.with_name("requirements-lock-hashed.txt")
+# PyTorch build for graphics cards that the locked build does not support. The
+# compute capability is NVIDIA's version number for a generation of cards. The
+# locked cu126 build has code for 5.0 to 9.0. Newer cards, such as the RTX 50
+# series, need a build for CUDA 13. That build has no code for cards below 7.5
+# and needs NVIDIA driver 580 or newer. With the locked versions, only the newer
+# cards therefore get it. Option --latest does not check the card.
 NEW_GPU_WHEELS = "cu130"
 NEW_GPU_CAPABILITY = (10, 0)
 
 
 def linux_cuda_lockfile(build: str) -> Path:
-    """What torch's Linux *build* (cu126, cu130) needs beyond the hashed lockfile: the nvidia libraries and triton."""
-    return LOCKFILE.with_name(f"requirements-linux-{build}-hashed.txt")
-TORCH_REQUIREMENT_FILE = "torch-requirement.txt"  # the torch block of HASHED_LOCKFILE, in .runtime
-MIN_PYTHON = (3, 12)  # numpy 2.5 and scipy 1.18 need it
-MAX_LOCKED_PYTHON = (3, 14)  # the newest Python the locked versions were installed and tested on
+    """Return the lockfile with the extra packages of a Linux build of PyTorch.
 
-# Deepest path the torch wheel creates under site-packages (its dist-info
-# license tree nests ~160 chars); used to predict Windows MAX_PATH failures.
+    On Linux, a CUDA build needs NVIDIA's libraries and triton as separate
+    packages. `build` is its name, such as "cu126".
+    """
+    return LOCKFILE.with_name(f"requirements-linux-{build}-hashed.txt")
+# File in .runtime with the version and hashes of PyTorch, for pip to read.
+TORCH_REQUIREMENT_FILE = "torch-requirement.txt"
+# numpy 2.5 and scipy 1.18 need Python 3.12.
+MIN_PYTHON = (3, 12)
+# Newest Python with which the locked versions were installed and tested.
+MAX_LOCKED_PYTHON = (3, 14)
+
+# Characters reserved for the longest path of a PyTorch file inside the
+# environment. In torch 2.14.1 for Windows, it is a licence file with 145.
 TORCH_PATH_HEADROOM = 170
+# Longest path that Windows allows, unless long paths are turned on.
 WINDOWS_MAX_PATH = 260
 
-# PyTorch's wheel indexes, by the CUDA version their wheels need.  PyTorch
-# stops publishing to older indexes (cu124 ends at torch 2.6, cu128 at 2.11),
-# so the installer asks every index the driver can run which torch it offers
-# and takes the newest (see resolve_torch_index).  Add new indexes here.
+# Download pages of PyTorch by CUDA version. PyTorch stops adding new versions
+# to the older pages: cu124 ends at torch 2.6 and cu128 at 2.11. A page for a
+# new CUDA version must be added here.
 CPU_WHEEL_INDEX = "https://download.pytorch.org/whl/cpu"
 CUDA_WHEEL_INDEXES = {
     (11, 8): "https://download.pytorch.org/whl/cu118",
@@ -92,15 +109,33 @@ CUDA_WHEEL_INDEXES = {
     (13, 2): "https://download.pytorch.org/whl/cu132",
 }
 
-# ── Helpers ────────────────────────────────────────────────────────────
 
 def log(msg: str, level: str = "info"):
+    """Print a message with the sign of its level: info, warn, error or ok."""
     prefix = {"info": "[+]", "warn": "[!]", "error": "[X]", "ok": "[OK]"}
     print(f"{prefix.get(level, '   ')} {msg}")
 
 
 def run(cmd: list[str], check: bool = True, capture: bool = False, **kw):
-    """Run a subprocess, optionally capturing output."""
+    """Run a command.
+
+    Parameters
+    ----------
+    cmd : list of str
+        Program and its arguments.
+    check : bool, default True
+        Raise an error if the command fails.
+    capture : bool, default False
+        Return the result with its output. Otherwise the output is shown to the
+        user and nothing is returned.
+
+    Raises
+    ------
+    RuntimeError
+        If a captured command fails. The message contains its error output.
+    subprocess.CalledProcessError
+        If another command fails.
+    """
     if capture:
         r = subprocess.run(cmd, capture_output=True, text=True, **kw)
         if check and r.returncode != 0:
@@ -111,14 +146,20 @@ def run(cmd: list[str], check: bool = True, capture: bool = False, **kw):
 
 
 def detect_cuda_version() -> str | None:
-    """
-    Read the highest CUDA version the installed NVIDIA driver supports,
-    as printed by nvidia-smi (this is not the CUDA toolkit version).
-    Returns a string like "12.6", or None if no GPU / driver is found.
+    """Return the highest CUDA version that the graphics driver supports.
+
+    It is read from the output of nvidia-smi, a program of the driver. An
+    installed CUDA toolkit can have another version. The function also sets
+    `DETECTED_COMPUTE_CAPABILITY`.
+
+    Returns
+    -------
+    str or None
+        Such as "12.6". None if there is no NVIDIA driver, or if the output does
+        not contain the version.
     """
     nvidia_smi = shutil.which("nvidia-smi")
     if nvidia_smi is None:
-        # Windows: try default install location
         default = Path(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe")
         if default.is_file():
             nvidia_smi = str(default)
@@ -138,11 +179,17 @@ def detect_cuda_version() -> str | None:
     return version
 
 
-DETECTED_COMPUTE_CAPABILITY: tuple[int, int] | None = None    # set by detect_cuda_version
+# Result of `detect_compute_capability`, set by `detect_cuda_version`.
+DETECTED_COMPUTE_CAPABILITY: tuple[int, int] | None = None
 
 
 def detect_compute_capability(nvidia_smi: str) -> tuple[int, int] | None:
-    """The highest compute capability of the NVIDIA GPUs (8.6 for an RTX 3060), or None when nvidia-smi cannot say."""
+    """Return the highest compute capability of the NVIDIA cards.
+
+    This is NVIDIA's version number for a generation of graphics cards, such as
+    (8, 6) for an RTX 3060. A PyTorch build runs only on the generations that it
+    was compiled for. The result is None if nvidia-smi does not tell.
+    """
     try:
         r = run([nvidia_smi, "--query-gpu=compute_cap", "--format=csv,noheader"], capture=True, check=False)
     except Exception:
@@ -151,26 +198,36 @@ def detect_compute_capability(nvidia_smi: str) -> tuple[int, int] | None:
 
 
 def compute_capability_in(query_output: str) -> tuple[int, int] | None:
-    """The highest of the "major.minor" lines nvidia-smi's compute_cap query prints, or None."""
+    """Return the highest compute capability in an output of nvidia-smi.
+
+    The output has a line such as "8.6" for each card. The result is None if
+    there is no such line.
+    """
     found = [(int(m.group(1)), int(m.group(2))) for m in re.finditer(r"^\s*(\d+)\.(\d+)\s*$", query_output, re.MULTILINE)]
     return max(found) if found else None
 
 
 def cuda_version_in(nvidia_smi_output: str) -> str | None:
-    """The CUDA version in nvidia-smi's header: "CUDA Version: 12.6" before driver 610, "CUDA UMD Version: 13.3" from it."""
+    """Return the CUDA version in an output of nvidia-smi, or None.
+
+    Drivers before 610 write "CUDA Version: 12.6". Later ones write
+    "CUDA UMD Version: 13.3".
+    """
     m = re.search(r"CUDA(?: UMD)? Version:\s*(\d+\.\d+)", nvidia_smi_output)
     return m.group(1) if m else None
 
 
 def _version_tuple(text: str) -> tuple[int, ...]:
-    """(2, 14, 1) for "2.14.1" or "2.14.1+cu126"."""
+    """Return a version such as "2.14.1+cu126" as (2, 14, 1)."""
     return tuple(int(part) for part in re.findall(r"\d+", text.split("+")[0]))
 
 
 def newest_torch_on_index(index_url: str) -> tuple[int, ...] | None:
-    """The newest torch version *index_url* offers for this Python and
-    platform (asked with ``pip index versions``), or None if it cannot be
-    asked (no network, old pip, nothing for this platform)."""
+    """Return the newest PyTorch version on a download page.
+
+    Only versions for this Python and this operating system count. The result is
+    None if there are none, or if the page cannot be read.
+    """
     try:
         r = run([sys.executable, "-m", "pip", "index", "versions", "torch",
                  "--index-url", index_url], capture=True, check=False, timeout=60)
@@ -182,14 +239,31 @@ def newest_torch_on_index(index_url: str) -> tuple[int, ...] | None:
 
 def resolve_torch_index(cuda_version: str | None, force_cpu: bool,
                         newest_torch_on=newest_torch_on_index) -> tuple[str, str]:
-    """Return (index_url, description) for the driver's CUDA version.
+    """Return the download page with the newest PyTorch that the driver can run.
 
-    Among the wheel indexes whose CUDA version the driver supports (drivers
-    run wheels built for their CUDA version or older), the one offering the
-    newest torch wins, the higher CUDA version breaking ties.  When no index
-    can be asked, the highest supported one is used.  No driver, a forced
-    CPU install, or a driver older than every index gives CPU wheels.
-    *newest_torch_on* maps an index URL to its newest torch version, or None.
+    A driver runs builds for its own CUDA version and for older ones. If two
+    pages have the same PyTorch version, the page with the higher CUDA version
+    is taken. The function does not check whether the build has code for the
+    graphics card.
+
+    Parameters
+    ----------
+    cuda_version : str or None
+        Highest CUDA version of the driver. None means that there is no driver.
+    force_cpu : bool
+        Return the page for the processor in any case.
+    newest_torch_on : callable, optional
+        Function that returns the newest version on a page, or None if the page
+        cannot be read.
+
+    Returns
+    -------
+    index_url : str
+        The page for the processor if there is no driver, if the driver is older
+        than all pages, or if its version is not a number. If no page can be
+        read, the page with the highest CUDA version that the driver supports.
+    description : str
+        Text for the user.
     """
     if force_cpu or cuda_version is None:
         return CPU_WHEEL_INDEX, "CPU-only"
@@ -217,7 +291,10 @@ def resolve_torch_index(cuda_version: str | None, force_cpu: bool,
 
 
 def locked_python_problem(version: tuple[int, int]) -> str | None:
-    """What to tell the user when a locked install cannot work on Python *version*, else None."""
+    """Return the message for a Python that is too new for the locked versions.
+
+    The result is None if `version` is not too new.
+    """
     if version <= MAX_LOCKED_PYTHON:
         return None
     return (f"The tested package versions do not support Python {version[0]}.{version[1]}: use Python "
@@ -227,13 +304,37 @@ def locked_python_problem(version: tuple[int, int]) -> str | None:
 
 def locked_torch(lock_text: str, cuda_version: str | None, force_cpu: bool,
                  compute_capability: tuple[int, int] | None = None) -> tuple[str, str, str]:
-    """Return (requirement, index_url, description) of the torch in *lock_text*.
+    """Return the PyTorch version and build that belong to a lockfile.
 
-    The wheels are those the lockfile names, or NEW_GPU_WHEELS for a GPU of
-    *compute_capability* NEW_GPU_CAPABILITY or higher, which the locked build
-    has no code for. The driver must run them (drivers run wheels built for
-    their CUDA version or older); otherwise, as with no driver or a forced
-    CPU install, the same torch version comes as CPU wheels.
+    Parameters
+    ----------
+    lock_text : str
+        Text of requirements-lock.txt. Its line `# torch-wheels:` names the
+        build.
+    cuda_version : str or None
+        Highest CUDA version of the driver. None means that there is no driver.
+    force_cpu : bool
+        Take the build for the processor in any case.
+    compute_capability : (int, int), optional
+        Generation of the graphics card. From `NEW_GPU_CAPABILITY` on, the build
+        is `NEW_GPU_WHEELS`, because the locked one has no code for such a card.
+
+    Returns
+    -------
+    requirement : str
+        Such as "torch==2.14.1".
+    index_url : str
+        Download page of the build. It is the page for the processor if there is
+        no driver, if the driver is too old for the build, or if its version is
+        not a number. It is also that page if `CUDA_WHEEL_INDEXES` does not
+        contain the build.
+    description : str
+        Text for the user.
+
+    Raises
+    ------
+    SystemExit
+        If the lockfile does not name the version or the build of PyTorch.
     """
     torch = re.search(r"^torch==(\S+)$", lock_text, re.MULTILINE)
     wheels = re.search(r"^# torch-wheels: (\S+)$", lock_text, re.MULTILINE)
@@ -262,25 +363,43 @@ def locked_torch(lock_text: str, cuda_version: str | None, force_cpu: bool,
 
 
 def install_choice(latest: bool, cuda_version: str | None, force_cpu: bool) -> tuple[str, list[str], list[str], str, str]:
-    """Return (torch requirement, its pip options, the pip constraints, index_url, description)."""
+    """Return how pip installs PyTorch and the other packages.
+
+    Returns
+    -------
+    requirement : str
+        PyTorch, with its version unless `latest` is set.
+    torch_options : list of str
+        Options of pip for PyTorch.
+    constraints : list of str
+        Options of pip that fix the versions of the other packages.
+    index_url : str
+        Download page of PyTorch.
+    description : str
+        Text for the user.
+    """
     if latest:
         index_url, description = resolve_torch_index(cuda_version, force_cpu)
         return "torch", [], [], index_url, description
     requirement, index_url, description = locked_torch(LOCKFILE.read_text(encoding="utf-8"), cuda_version, force_cpu,
                                                        DETECTED_COMPUTE_CAPABILITY)
-    # --no-deps: torch's dependencies come next, under the constraints; its wheel index would give newer ones.
+    # The dependencies of PyTorch are installed later, in their locked versions.
+    # With PyTorch, pip would take newer ones from its download page.
     return requirement, ["--no-deps"], ["-c", str(LOCKFILE)], index_url, description
 
 
 def venv_python(venv_dir: Path) -> Path:
-    """Return path to the venv's Python executable."""
+    """Return the path of the Python in an environment."""
     if platform.system() == "Windows":
         return venv_dir / "Scripts" / "python.exe"
     return venv_dir / "bin" / "python"
 
 
 def _windows_long_paths_enabled() -> bool:
-    """True if Windows has long-path support enabled in the registry."""
+    """Return whether Windows allows paths of more than 260 characters.
+
+    The result is False if the setting cannot be read.
+    """
     try:
         import winreg
         with winreg.OpenKey(
@@ -294,13 +413,22 @@ def _windows_long_paths_enabled() -> bool:
 
 
 def resolve_venv_dir(requested: str | None) -> Path:
-    """Pick the venv location, avoiding Windows MAX_PATH failures.
+    """Return the folder for the environment.
 
-    The torch wheel's dist-info tree nests deeply enough that extracting it
-    into a venv under a long repo path exceeds MAX_PATH (WinError 206,
-    'filename too long') unless long-path support is enabled.  Predict that
-    before pip dies mid-install: if the default in-repo .venv would be too
-    deep and long paths are off, fall back to a short per-user location.
+    Some files of PyTorch have long paths. Without long paths in Windows, their
+    installation fails if the folder of the environment has a long path too.
+
+    Parameters
+    ----------
+    requested : str or None
+        Folder that the user chose. It is always returned. If its path is too
+        long, the user gets a warning.
+
+    Returns
+    -------
+    Path
+        Without a requested folder, `.venv` in the current folder. If that path
+        is too long, .usc-venv in the home folder of the user.
     """
     if requested:
         venv_dir = Path(requested).resolve()
@@ -315,7 +443,6 @@ def resolve_venv_dir(requested: str | None) -> Path:
         return venv_dir
 
     if requested:
-        # Explicit choice: respect it, but tell the user what's coming.
         log(f"venv path is {len(str(venv_dir))} chars; torch install may hit "
             f"the Windows 260-char path limit. Enable long paths "
             f"(LongPathsEnabled=1) if the install fails.", "warn")
@@ -334,14 +461,17 @@ def resolve_venv_dir(requested: str | None) -> Path:
     return fallback
 
 
-# ── Self-contained install (setup-urbansolarcarver.bat) ───────────────
-
 def self_contained_venv(root: Path) -> Path:
-    """The venv of a self-contained install: always ``root/.venv``.
+    """Return the folder for the environment of a self-contained installation.
 
-    There is no fallback outside the folder: when the path is too long for
-    torch's deepest file and Windows long paths are off, stop before
-    anything is downloaded and say to move the folder.
+    It is always `.venv` in `root`, because such an installation keeps all its
+    files in one folder.
+
+    Raises
+    ------
+    SystemExit
+        If the path is too long for the files of PyTorch. The message tells the
+        user to move the folder.
     """
     venv_dir = root / VENV_DIR
     if platform.system() != "Windows":
@@ -355,17 +485,41 @@ def self_contained_venv(root: Path) -> Path:
 
 
 def without_users_pip_settings(environment: dict[str, str]) -> dict[str, str]:
-    """*environment* without any PIP_* variable: a user-set PIP_TARGET or PIP_PREFIX would install outside the folder,
-    PIP_EXTRA_INDEX_URL would add an index. The self-contained install then sets its own."""
+    """Return environment variables without the user's settings for pip.
+
+    PIP_TARGET and PIP_PREFIX would install outside the folder.
+    PIP_EXTRA_INDEX_URL would add another source of packages.
+    """
     return {key: value for key, value in environment.items() if not key.upper().startswith("PIP_")}
 
 
 def torch_hashed_requirement(hashed_text: str, build: str) -> str:
-    """The torch block of the hashed lockfile, pinned to *build* (``torch==2.14.1+cu126``), with every hash of both builds.
+    """Return the lines of the hashed lockfile for one build of PyTorch.
 
-    The +build pin makes a second setup replace an installed build of the same
-    version: an installed 2.14.1+cpu satisfies ``torch==2.14.1``, so after an
-    NVIDIA driver is installed pip would otherwise keep the CPU build.
+    Parameters
+    ----------
+    hashed_text : str
+        Text of requirements-lock-hashed.txt.
+    build : str
+        Such as "cu126". It is added to the version: torch==2.14.1+cu126.
+
+    Returns
+    -------
+    str
+        Requirement for pip, with the hashes of all builds in the lockfile. pip
+        accepts a file if its hash is one of them.
+
+    Raises
+    ------
+    SystemExit
+        If the text has no PyTorch with hashes.
+
+    Notes
+    -----
+    The name of the build matters if the setup runs again, for example after the
+    user has installed an NVIDIA driver. An installed 2.14.1+cpu satisfies
+    torch==2.14.1, so without the name pip would keep the build for the
+    processor.
     """
     block = re.search(r"^torch==(\S+)((?: \\\n    --hash=sha256:[0-9a-f]{64})+)", hashed_text, re.MULTILINE)
     if not block:
@@ -374,7 +528,10 @@ def torch_hashed_requirement(hashed_text: str, build: str) -> str:
 
 
 def _base_prefix_of(vpy: Path) -> str | None:
-    """sys.base_prefix of the venv's Python, or None when that Python does not start."""
+    """Return the folder of the Python from which an environment was made.
+
+    The result is None if the Python of the environment does not start.
+    """
     try:
         r = subprocess.run([str(vpy), "-c", "import sys; print(sys.base_prefix)"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -383,8 +540,14 @@ def _base_prefix_of(vpy: Path) -> str | None:
 
 
 def venv_needs_making(vpy: Path, base_prefix: Path, base_prefix_of=_base_prefix_of) -> bool:
-    """True when *vpy* is missing, does not start (the folder was moved: pyvenv.cfg names the old Python),
-    or runs on a Python other than *base_prefix* (made by a system Python, or before a Python update)."""
+    """Return whether the environment must be made again.
+
+    This is so if its Python `vpy` is missing or does not start. It is also so
+    if the environment was made from a Python outside `base_prefix`. An
+    environment stores the path of the Python from which it was made. The setup
+    scripts keep that Python in the folder of the repository. If the folder is
+    moved, the stored path is wrong and the environment does not start.
+    """
     if not vpy.is_file():
         return True
     found = base_prefix_of(vpy)
@@ -395,18 +558,40 @@ def venv_needs_making(vpy: Path, base_prefix: Path, base_prefix_of=_base_prefix_
 
 def self_contained_plan(root: Path, vpy: Path, torch_requirement: str,
                         index_url: str, system: str | None = None) -> tuple[dict[str, str], list[list[str]]]:
-    """Return (environment additions, pip commands) of a self-contained install in *root*.
+    """Return the settings and commands of a self-contained installation.
 
-    The caches stay in ``root/.runtime/cache``; pip reads no configuration
-    from the profile; every package is checked against the hashed lockfile
-    (``--require-hashes``) and comes as a wheel, so nothing is built from
-    unchecked sources. The project itself is not pip-installed: the launcher
-    runs it from ``src``. *torch_requirement* is the pin ``locked_torch``
-    chose; the torch command reads it with its hashes from
-    ``root/.runtime/torch-requirement.txt``, which the caller writes.
-    On Linux (*system*, default this computer's) the CUDA build of torch needs
-    the nvidia libraries and triton, which the Windows build does not: the
-    second command then adds them from ``linux_cuda_lockfile(build)``, also hashed.
+    Nothing is run here.
+
+    Parameters
+    ----------
+    root : Path
+        Folder of the repository.
+    vpy : Path
+        Python of the environment.
+    torch_requirement : str
+        PyTorch with its version. It is only shown to the user. The command
+        reads the version from .runtime/torch-requirement.txt, which the caller
+        must write (see `torch_hashed_requirement`).
+    index_url : str
+        Download page of PyTorch.
+    system : str, optional
+        Operating system, as from platform.system(). None means this one.
+
+    Returns
+    -------
+    environment : dict of str to str
+        Environment variables to set. They keep the caches in .runtime/cache,
+        and pip reads no settings file of the user.
+    commands : list of list of str
+        Two commands of pip: one for PyTorch and one for the other packages. For
+        a CUDA build on Linux, the second also installs the packages in the file
+        of `linux_cuda_lockfile`.
+
+    Notes
+    -----
+    pip compares each download with the hashes in the lockfiles. It takes only
+    ready-built packages (wheels). To build a package from its source code, pip
+    would need further packages that are not checked.
     """
     cache = root / ".runtime" / "cache"
     environment = {
@@ -430,7 +615,15 @@ def self_contained_plan(root: Path, vpy: Path, torch_requirement: str,
 
 
 def self_contained_install(args, cuda_version: str | None) -> None:
-    """``setup_env.py --self-contained``: the venv, the caches and hash-checked packages in this folder."""
+    """Install everything in the folder of the repository.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Options of the command line. Only `cpu` and `dry_run` are used.
+    cuda_version : str or None
+        Highest CUDA version of the graphics driver.
+    """
     root = REPOSITORY
     venv_dir = self_contained_venv(root)
     requirement, index_url, desc = locked_torch(LOCKFILE.read_text(encoding="utf-8"), cuda_version, args.cpu,
@@ -469,7 +662,7 @@ def self_contained_install(args, cuda_version: str | None) -> None:
     run(commands[0])
     log("Installing the other packages, checking every download...")
     run(commands[1])
-    # The project runs from src (the launcher sets PYTHONPATH the same way); nothing of it is pip-installed.
+    # The start scripts set the same path.
     os.environ["PYTHONPATH"] = str(root / "src")
     verify_and_warm_up(vpy)
     print()
@@ -480,6 +673,8 @@ def self_contained_install(args, cuda_version: str | None) -> None:
     print()
 
 
+# Program that calculates the sky matrix of one day with gendaymtx, a program of
+# Radiance that comes with the package pyradiance.
 SKY_CHECK = (
     "from pathlib import Path; import torch, urbansolarcarver; "
     "from urbansolarcarver.sun_and_sky.sky_patches import compute_EPW_based_weights; "
@@ -489,6 +684,8 @@ SKY_CHECK = (
 )
 
 
+# Program that tests the graphics card with a small calculation. PyTorch reports
+# a card as available even if its build has no code for that card.
 GPU_CHECK = (
     "import torch\n"
     "from urbansolarcarver.compute_device import cuda_device_supported, unsupported_gpu_message\n"
@@ -503,11 +700,20 @@ GPU_CHECK = (
 
 
 def verify_and_warm_up(vpy: Path) -> None:
-    """Steps 6 and 7: check that torch, warp and urbansolarcarver import, then precompile the Warp kernels."""
-    # ── 6. Verify ──
+    """Check the installation and compile the Warp kernels.
+
+    Kernels are the functions that run on many threads at once, such as those
+    that trace the rays. A problem with Warp, the graphics card or the kernels
+    only gives a warning.
+
+    Raises
+    ------
+    SystemExit
+        If PyTorch or the package cannot be imported, or if the sky matrix
+        cannot be calculated.
+    """
     log("Verifying installation...")
 
-    # Check torch
     r = run([str(vpy), "-c",
              "import torch; "
              "print(f'PyTorch {torch.__version__}'); "
@@ -526,7 +732,6 @@ def verify_and_warm_up(vpy: Path) -> None:
                 "rights), then run setup again.", "error")
         sys.exit(1)
 
-    # Check warp
     r = run([str(vpy), "-c", "import warp; print(f'Warp {warp.__version__}')"],
             capture=True, check=False)
     if r.returncode == 0:
@@ -534,7 +739,6 @@ def verify_and_warm_up(vpy: Path) -> None:
     else:
         log("Warp import failed; GPU kernels won't work", "warn")
 
-    # Check urbansolarcarver
     r = run([str(vpy), "-c",
              "from urbansolarcarver import load_config, run_pipeline; "
              "print('UrbanSolarCarver OK')"],
@@ -546,8 +750,6 @@ def verify_and_warm_up(vpy: Path) -> None:
         print(r.stderr)
         sys.exit(1)
 
-    # Check the sky of Solar energy and Solar heating: Radiance's gendaymtx from pyradiance, on a day of the example weather
-    # file. v0.12.0 and v0.12.1 used an installed Radiance and failed on every computer without one, after the setup passed.
     r = run([str(vpy), "-c", SKY_CHECK], capture=True, check=False)
     if r.returncode == 0 and "sky OK" in r.stdout:
         log("Sky matrix (Radiance gendaymtx) OK", "ok")
@@ -556,8 +758,6 @@ def verify_and_warm_up(vpy: Path) -> None:
         print(r.stdout + r.stderr)
         sys.exit(1)
 
-    # Check that the installed torch has GPU code for this GPU, and runs on it: torch reports a GPU as available also when
-    # its build has no code for that GPU's generation (an RTX 50-series card with the cu126 build).
     r = run([str(vpy), "-c", GPU_CHECK], capture=True, check=False)
     if "gpu OK" in r.stdout:
         log("GPU runs PyTorch", "ok")
@@ -567,11 +767,11 @@ def verify_and_warm_up(vpy: Path) -> None:
         log("The GPU cannot run this PyTorch; UrbanSolarCarver will use the CPU.", "warn")
         print((r.stdout + r.stderr).strip())
 
-    # ── 7. Precompile Warp kernels ──
-    # Warp JIT-compiles kernels on first use (up to half a minute, once per machine,
-    # cached on disk). Doing it now, while the user already expects the
-    # installer to take time, means the first carving run reflects real
-    # compute time instead of compilation.
+    # Warp compiles the kernels at their first use, which can take half a
+    # minute. It keeps them in the folder WARP_CACHE_PATH, or in a folder of its
+    # own if this is not set. The start scripts set it to .runtime/cache/warp.
+    # With them, the first carving is faster only after a setup with
+    # --self-contained, which sets the same folder.
     log("Precompiling Warp compute kernels (one-time, cached)...")
     r = run([str(vpy), "-m", "urbansolarcarver.carver_cli", "warmup"], capture=True, check=False)
     if r.returncode == 0:
@@ -581,9 +781,8 @@ def verify_and_warm_up(vpy: Path) -> None:
         print((r.stdout + r.stderr).strip())
 
 
-# ── Main ───────────────────────────────────────────────────────────────
-
 def main():
+    """Read the command line and install the package."""
     parser = argparse.ArgumentParser(
         description="Set up UrbanSolarCarver development environment"
     )
@@ -615,12 +814,11 @@ def main():
              f"every package checked against {HASHED_LOCKFILE.name}; the project runs from src"
     )
     args = parser.parse_args()
-    # Paths given on the command line are taken from where it was typed; the rest of the setup works in the repository
+    # A path on the command line belongs to the folder where it was typed.
     if args.venv_dir:
         args.venv_dir = str(Path(args.venv_dir).resolve())
     os.chdir(REPOSITORY)
 
-    # ── 0. Check Python version ──
     if sys.version_info < MIN_PYTHON:
         log(f"Python >= {MIN_PYTHON[0]}.{MIN_PYTHON[1]} required, "
             f"found {sys.version_info[0]}.{sys.version_info[1]}", "error")
@@ -631,7 +829,6 @@ def main():
         log(problem, "error")
         sys.exit(1)
 
-    # ── 1. Detect GPU ──
     cuda_version = detect_cuda_version()
     if cuda_version and not args.cpu:
         log(f"Detected CUDA {cuda_version}")
@@ -661,7 +858,6 @@ def main():
         print(f"  3. pip install {' '.join(constraints + ['-e', install_target])}")
         return
 
-    # ── 2. Create venv ──
     vpy = venv_python(venv_dir)
     if not vpy.is_file():
         log(f"Creating virtual environment in {venv_dir}")
@@ -673,22 +869,18 @@ def main():
         log(f"venv creation failed: {vpy} not found", "error")
         sys.exit(1)
 
-    # ── 3. Upgrade pip ──
     log("Upgrading pip...")
     run([str(vpy), "-m", "pip", "install", "--upgrade", "pip", "--quiet"])
 
-    # ── 4. Install PyTorch ──
     log(f"Installing PyTorch ({desc})...")
     run([str(vpy), "-m", "pip", "install",
          torch_requirement, *torch_options, "--index-url", index_url, "--quiet"])
 
-    # ── 5. Install UrbanSolarCarver + all deps ──
     log("Installing UrbanSolarCarver and dependencies...")
     run([str(vpy), "-m", "pip", "install", *constraints, "-e", install_target, "--quiet"])
 
     verify_and_warm_up(vpy)
 
-    # ── Done ──
     print()
     log("Setup complete.", "ok")
     print()

@@ -1,22 +1,50 @@
-"""Write the files of the example "Hillside houses above a bay" from open data of a real hillside:
+"""Write the files of the example "Hillside houses above a bay".
 
-- buildings: outlines with a base elevation and a height, (c) Wellington City Council, CC BY 4.0
-- terrain: LiDAR 1 m elevation model of 2019-2020, Wellington City Council and Toitu Te Whenua Land Information New Zealand, CC BY 4.0
+The buildings and the ground are real and come from open data:
 
-What is changed: the scene is turned and moved to the origin so that the shore row runs west to east, each building is drawn as a
-block from below its lowest ground to its roof elevation, moved from the city's old height datum to that of the terrain, and
-2 cm smaller so that buildings sharing a wall stay separate closed bodies; the low buildings on the four plots are removed,
-sheds are left out, the terrain is simplified and cut at the shore, and identifiers are dropped. The plots are not in the data:
-they are drawn in the app (examples.json gives their outlines).
+- outlines of buildings with a base elevation and a height, © Wellington City
+  Council, CC BY 4.0;
+- an elevation model of 2019-2020 with cells of 1 m, measured by LiDAR (laser
+  scanning from the air), Wellington City Council and Toitu Te Whenua Land
+  Information New Zealand, CC BY 4.0.
 
-The script is given the place, which the example does not name. Two steps, each with the project's Python:
-    .venv/Scripts/python.exe tools/make_hillside_above_a_bay.py fetch <folder> <min x>,<min y>,<max x>,<max y>
-        downloads the building outlines of the box (New Zealand Transverse Mercator, m) to <folder>/buildings.json
-    .venv/Scripts/python.exe tools/make_hillside_above_a_bay.py build <folder> <middle x> <middle y> <angle in degrees>
-        writes the example's files to examples/test_inputs/hillside_above_a_bay and their copies in the package
+The user gives the area and the point and angle that place the scene. The
+example does not name the place.
 
-The terrain is a file of the `nz-elevation` archive (wellington-city_2019-2020/dem_1m), packed in a way that needs GDAL to read:
-put the part of the box in <folder>/terrain.tif with `gdal_translate -projwin <min x> <max y> <max x> <min y> -co COMPRESS=NONE`.
+    .venv/Scripts/python.exe tools/make_hillside_above_a_bay.py fetch
+        <folder> <min x>,<min y>,<max x>,<max y>
+
+downloads the buildings in an area to <folder>/buildings.json. The coordinates
+are in metres, in the system New Zealand Transverse Mercator.
+
+    .venv/Scripts/python.exe tools/make_hillside_above_a_bay.py build
+        <folder> <middle x> <middle y> <angle in degrees>
+
+writes the files of the example to `SOURCE` and `PACKAGED`.
+
+The second step also needs the ground as <folder>/terrain.tif. It comes from the
+archive `nz-elevation` (wellington-city_2019-2020/dem_1m). Those files can only
+be read with GDAL, a program for map data:
+
+    gdal_translate -projwin <min x> <max y> <max x> <min y>
+        -co COMPRESS=NONE <file of the archive> <folder>/terrain.tif
+
+Notes
+-----
+The scene is changed compared with the data:
+
+- It is turned, so that the shore runs along x. The middle becomes the origin.
+- Each building is a block from 1 m below its lowest ground to its roof.
+- Each building is 2 cm smaller on all sides, so that neighbours stay separate
+  closed bodies.
+- Sheds are left out, and so are all buildings on the four plots.
+- The ground is simplified and ends at the shore.
+- Names and other data of the buildings are left out.
+
+Lengths are in metres, with y towards the water. The direction of north is the
+setting `north_deg` in examples.json, which must fit the angle. The app draws
+the plots from their outlines in examples.json. `PLOTS` must cover the same
+area.
 """
 
 import json
@@ -35,26 +63,50 @@ from shapely.geometry import Point, Polygon, box
 from shapely.ops import nearest_points
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples/test_inputs/hillside_above_a_bay"                       # the example's files
-PACKAGED = ROOT / "src/urbansolarcarver/example_projects/hillside_above_a_bay"     # their copy in the package
+# Folder of the example and of its copy in the package.
+SOURCE = ROOT / "examples/test_inputs/hillside_above_a_bay"
+PACKAGED = ROOT / "src/urbansolarcarver/example_projects/hillside_above_a_bay"
 BUILDINGS = "https://gis.wcc.govt.nz/arcgis/rest/services/PropertyAndBoundaries/BuildingFootprints/MapServer/0/query?"
 
-# In the frame of the example: x along the shore, y toward the water, in meters
-PLOTS = box(-41.5, -14.0, 38.5, 9.0)        # the four plots together: what stands on them is removed
-SCENE = (-150.0, 150.0, -150.0, 60.0)       # x from, to, y from, to
-SHORE_M = 0.4                               # the terrain is cut where the ground is lower than this
-TERRAIN_ERROR_M = (0.5, 1.5)                # the simplified terrain is this close to the 1 m model: near the plots, and elsewhere
-NEAR_M = 55.0                               # near the plots: within this distance of them
-DATUM_M = -0.4                              # from the height datum of the buildings to that of the terrain
-SHED_M2, SHED_HEIGHT_M = 40.0, 3.5          # a building smaller or lower than this is left out
-INSET_M = 0.02                              # each building is drawn this much smaller, so neighbors do not share faces
-UPHILL_Y_M, UPHILL_REACH_M = -18.0, 50.0    # houses behind this line and this close to the plots keep their view, sun and daylight
-FACING = 0.3                                # a wall faces the plots when the cosine to their nearest point is above this
-PANEL_M, PANEL_FOOT_M, PANEL_MIN_M = 3.0, 0.3, 1.5     # a wall is cut in panels, each from this far above its own ground
-OFFSET_M = 0.05                             # a protected face stands this far off its wall
+# The four plots together. A building is left out if more than half of its area
+# is on the plots or within 4 m around them.
+PLOTS = box(-41.5, -14.0, 38.5, 9.0)
+# Smallest and largest x, then smallest and largest y.
+SCENE = (-150.0, 150.0, -150.0, 60.0)
+# The ground is drawn only where it is higher than this.
+SHORE_M = 0.4
+# Largest error in height of the simplified ground, near the plots and
+# elsewhere.
+TERRAIN_ERROR_M = (0.5, 1.5)
+# Distance from the plots up to which the smaller error applies.
+NEAR_M = 55.0
+# The elevations of the buildings and of the ground have different zero levels.
+# This is added to those of the buildings.
+DATUM_M = -0.4
+# A building with a smaller area or a lower height is a shed.
+SHED_M2, SHED_HEIGHT_M = 40.0, 3.5
+INSET_M = 0.02
+# Houses are protected if their middle is at or below this y and they are at
+# most this far from the plots.
+UPHILL_Y_M, UPHILL_REACH_M = -18.0, 50.0
+# A wall faces the plots if the cosine between its normal and the direction to
+# their nearest point is at least this.
+FACING = 0.3
+# Protected walls are divided into panels: width of a panel, distance from the
+# highest ground in front of it to its lower edge, and smallest height.
+PANEL_M, PANEL_FOOT_M, PANEL_MIN_M = 3.0, 0.3, 1.5
+# Distance of a panel from its wall.
+OFFSET_M = 0.05
 
 
 def fetch(folder: Path, bounds: str) -> None:
+    """Download the buildings in an area to buildings.json in `folder`.
+
+    Raises
+    ------
+    SystemExit
+        If the area has more buildings than the service sends in one reply.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     query = {"f": "json", "where": "1=1", "geometry": bounds, "geometryType": "esriGeometryEnvelope", "inSR": 2193, "outSR": 2193,
              "spatialRel": "esriSpatialRelIntersects", "outFields": "OBJECTID_1,base_elev,approx_hei", "orderByFields": "OBJECTID_1"}
@@ -67,12 +119,27 @@ def fetch(folder: Path, bounds: str) -> None:
 
 
 class Ground:
-    """The 1 m terrain model, read in the frame of the example."""
+    """Elevation model of the ground, in the coordinates of the example.
+
+    Called with points in plan, it returns the height of the ground there.
+    Heights between the cells are interpolated. Outside the model, those of its
+    edge are used.
+
+    Parameters
+    ----------
+    path : Path
+        GeoTIFF file with cells of 1 m.
+    middle : (2,) array
+        Origin of the example in the coordinates of the file.
+    turn : (2, 2) array
+        Rotation from the directions of the file to those of the example.
+    """
 
     def __init__(self, path: Path, middle: np.ndarray, turn: np.ndarray):
         with Image.open(path) as image:
             self.z = np.asarray(image, dtype=np.float64)
-            self.x0, self.y0 = image.tag_v2[33922][3:5]     # the outer corner of the first cell, which is the north-west one
+            # This GeoTIFF tag has the position of the north-west corner.
+            self.x0, self.y0 = image.tag_v2[33922][3:5]
         self.middle, self.turn = middle, turn
 
     def __call__(self, points) -> np.ndarray:
@@ -81,8 +148,22 @@ class Ground:
 
 
 def terrain(ground: Ground) -> tuple[trimesh.Trimesh, LinearNDInterpolator]:
-    """The ground as a sheet of few triangles, and the height of that sheet at a point: points are added where it is farthest from
-    the 1 m model until none is off by more than TERRAIN_ERROR_M."""
+    """Return the ground as a mesh of few triangles.
+
+    The mesh starts with points 30 m apart, joined by a Delaunay triangulation.
+    In each triangle with too large an error, the point with the largest error
+    is added. This is repeated until none of these points has an error above its
+    limit in `TERRAIN_ERROR_M`. In a triangle that is partly near the plots, a
+    near point can keep an error above the smaller limit.
+
+    Returns
+    -------
+    mesh : trimesh.Trimesh
+        The ground above `SHORE_M`. Only the largest connected part is kept.
+    height_at : LinearNDInterpolator
+        Returns the height of the simplified ground at points in plan, including
+        the part below `SHORE_M`.
+    """
     x0, x1, y0, y1 = SCENE
     xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
     grid = np.column_stack([xs.ravel(), ys.ravel()])
@@ -99,7 +180,7 @@ def terrain(ground: Ground) -> tuple[trimesh.Trimesh, LinearNDInterpolator]:
         weights = np.column_stack([first, 1 - first.sum(1)])
         error = np.abs((weights * z[chosen][sheet.simplices[inside]]).sum(1) - z)
         order = np.lexsort((-error, inside))
-        worst = order[np.r_[True, inside[order][1:] != inside[order][:-1]]]         # the worst point of each triangle
+        worst = order[np.r_[True, inside[order][1:] != inside[order][:-1]]]
         worst = worst[error[worst] > allowed[worst]]
         if not len(worst):
             break
@@ -114,7 +195,25 @@ def terrain(ground: Ground) -> tuple[trimesh.Trimesh, LinearNDInterpolator]:
 
 
 def panels(outline: Polygon, top: float, ground: LinearNDInterpolator, others: list[tuple[Polygon, float]]) -> list[np.ndarray]:
-    """The walls of a house toward the plots, as upright panels that stand on the slope and lie on no other building."""
+    """Return the walls of a house that face the plots, as vertical panels.
+
+    Parameters
+    ----------
+    outline : Polygon
+        Outline of the house, counterclockwise.
+    top : float
+        Elevation of its roof.
+    ground : LinearNDInterpolator
+        Height of the ground at points in plan.
+    others : list of (Polygon, float)
+        Outline and elevation of the roof of the buildings beside the house. A
+        panel begins above a building that touches its wall.
+
+    Returns
+    -------
+    list of (4, 3) array
+        Corners of each panel.
+    """
     found = []
     ring = np.array(outline.exterior.coords)
     for start, end in zip(ring[:-1], ring[1:]):
@@ -122,7 +221,7 @@ def panels(outline: Polygon, top: float, ground: LinearNDInterpolator, others: l
         if length < 0.8:
             continue
         along = (end - start) / length
-        outward = np.array([along[1], -along[0]])                       # the outline runs counter-clockwise
+        outward = np.array([along[1], -along[0]])
         middle = (start + end) / 2
         toward = np.array(nearest_points(PLOTS, Point(middle))[0].coords[0]) - middle
         if outward @ toward < FACING * np.linalg.norm(toward):
@@ -142,6 +241,17 @@ def panels(outline: Polygon, top: float, ground: LinearNDInterpolator, others: l
 
 
 def build(folder: Path, middle: np.ndarray, angle_deg: float) -> None:
+    """Write the files of the example.
+
+    Parameters
+    ----------
+    folder : Path
+        Folder with buildings.json and terrain.tif.
+    middle : (2,) array
+        Point that becomes the origin, in New Zealand Transverse Mercator.
+    angle_deg : float
+        Angle by which the scene is turned, counterclockwise.
+    """
     angle = np.radians(angle_deg)
     turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
     ground = Ground(folder / "terrain.tif", middle, turn)

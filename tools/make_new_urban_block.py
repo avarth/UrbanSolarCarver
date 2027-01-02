@@ -1,18 +1,25 @@
-"""Write the files of the example "New urban block" from a model of a Greek neighborhood drawn for this project.
+"""Write the files of the example "New urban block".
 
-    .venv/Scripts/python.exe tools/make_new_urban_block.py <neighborhood.obj>
+The buildings come from a 3D model of a Greek neighbourhood that was drawn for
+this project. They are closed blocks around a large open ground. The example is
+anonymous, so this script does not name the place or the model.
 
-The example is anonymous: this script does not name the place, and the model it reads is kept with the project's notes. The model
-has the buildings as closed blocks around a large open ground, all at one small angle to the axes.
+    .venv/Scripts/python.exe tools/make_new_urban_block.py <model.obj>
 
-What is changed: the scene is turned so the buildings stand square to the axes, moved so the new block is at the origin, and each
-building is drawn 2 cm smaller so that neighbors stay separate closed bodies. Sidewalks are added, thin slabs around the buildings
-and around the new block, so the streets between them show in the 3D view.
+The script turns the scene, so that the buildings are parallel to the axes. The
+middle of the new block becomes the origin. Thin slabs are added as sidewalks,
+so that the streets can be seen in the 3D view. In the blocks around, they also
+cover the ground between the buildings.
 
-The test surfaces are the facades and roofs of the buildings around, and the rear facades of the block's own buildings, which outline
-its courtyard. The plots themselves are not in the files: examples.json draws them as sites (drawn_sites), whose
-outlines plots() below repeats. The numbers are in the turned frame, in meters from the block's middle, with
-+y to the north.
+The test surfaces are the facades and roofs of the buildings around the block,
+and the rear facades of the new buildings on it. The rear facades enclose a
+courtyard in the middle of the block.
+
+Notes
+-----
+Lengths are in metres, with x to the east and y to the north. The app draws the
+plots from their outlines in examples.json. `plots` must return the same
+outlines.
 """
 
 import sys
@@ -27,23 +34,38 @@ import trimesh
 from shapely.geometry import MultiPoint, Polygon, box
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples/test_inputs/new_urban_block"                       # the example's files
-PACKAGED = ROOT / "src/urbansolarcarver/example_projects/new_urban_block"    # their copy in the package
+# Folder of the example and of its copy in the package.
+SOURCE = ROOT / "examples/test_inputs/new_urban_block"
+PACKAGED = ROOT / "src/urbansolarcarver/example_projects/new_urban_block"
 
-BUILDINGS_ANGLE_DEG = 1.3           # how far the model's buildings are turned from the axes, counterclockwise
-MIDDLE = (24.0, -12.8)              # the block's middle in the turned model
+# Angle of the buildings in the model to the axes, counterclockwise.
+BUILDINGS_ANGLE_DEG = 1.3
+# Middle of the block in the turned model.
+MIDDLE = (24.0, -12.8)
 BLOCK = box(-66, -30, 66, 30)
-SIDEWALK_M = 2.5                    # from a building line to the kerb
+# Width of the sidewalk, from the building line to the kerb.
+SIDEWALK_M = 2.5
 SIDEWALK_HEIGHT_M = 0.12
-INSET_M = 0.02                      # each building is drawn this much smaller, and stands this far from the slab around it
-CORNER_M = 0.3                      # and stops this far from its corners, where the next building may touch it
-SURFACE_OFFSET_M = 0.05             # a protected facade stands this far off its building
-PROTECTED_WITHIN_M = 36.0           # the protected facades and roofs are of the buildings at most this far from the block
-# The block's plots: where their party walls stand (x), the rear building line of each (y) and the height of its rear facade
+# Each building is drawn this much smaller on all sides. The slab of the
+# sidewalk begins this far outside its outline.
+INSET_M = 0.02
+# A protected facade ends this far from the corners of its building, where the
+# next building can touch it. A protected roof ends this far from its edges.
+CORNER_M = 0.3
+# Distance of a protected facade or roof from its building.
+SURFACE_OFFSET_M = 0.05
+# Only buildings up to this distance from the block are protected.
+PROTECTED_WITHIN_M = 36.0
+# The northern and the southern row of plots: x of the party walls, y of the
+# rear building line of each plot, and height of its rear facade. A party wall
+# is a wall between two neighbouring buildings.
 NORTH_LINES, NORTH_REAR, NORTH_HEIGHTS = (-66, -39, -21, 3, 18, 39, 66), (12, 12, 15, 12, 15, 12), (19, 22, 19, 16, 13, 22)
 SOUTH_LINES, SOUTH_REAR, SOUTH_HEIGHTS = (-66, -42, -27, 0, 21, 39, 66), (-12, -12, -15, -12, -15, -12), (16, 19, 16, 13, 19, 19)
+# West and east end of the courtyard.
 COURTYARD_X = (-48, 48)
-# The ground of the blocks around, building line to building line: x from, y from, x to, y to. The streets are what is left between
+# Blocks around the new one, up to their building lines: x and y of the
+# south-west corner, then x and y of the north-east corner. The streets are the
+# space between the blocks.
 BLOCKS_AROUND = {
     "west": (-160, -141, -82.2, 46),
     "north west": (-160, 55, -76.1, 104),
@@ -55,7 +77,12 @@ BLOCKS_AROUND = {
 
 
 def buildings(model: Path) -> list[tuple[Polygon, float]]:
-    """The outline and height of every closed body of the model, square to the axes and about the block's middle."""
+    """Return the outline and height of each building of the model.
+
+    They are turned parallel to the axes, with the middle of the block as
+    origin. The outline of a building without a flat roof is the convex hull of
+    its corners.
+    """
     corners, triangles = [], []
     for line in model.read_text(encoding="utf-8", errors="replace").splitlines():
         words = line.split()
@@ -83,13 +110,22 @@ def buildings(model: Path) -> list[tuple[Polygon, float]]:
 
 
 def upright(start, end, bottom: float, top: float) -> list:
-    """The two triangles of a wall from *start* to *end* in plan, which faces the right of that direction (from west to east: south)."""
+    """Return the two triangles of a vertical wall.
+
+    `start` and `end` are its ends in plan. The wall faces to the right of the
+    way from start to end. A wall from west to east therefore faces south.
+    """
     a, b, c, d = (*start, bottom), (*end, bottom), (*end, top), (*start, top)
     return [[a, b, c], [a, c, d]]
 
 
 def facing(start, end, toward) -> tuple:
-    """The wall from *start* to *end*, set 5 cm off toward the point *toward*, cut back at both ends, and drawn so it faces that way."""
+    """Return the two ends of a wall, ordered so that it faces a point.
+
+    `upright` draws the wall from these ends. The wall is moved by
+    `SURFACE_OFFSET_M` to the side of the point `toward`. It is shortened by
+    `CORNER_M` at both ends.
+    """
     start, end, toward = np.array(start, float), np.array(end, float), np.array(toward, float)
     along = (end - start) / np.linalg.norm(end - start)
     normal = np.array([along[1], -along[0]])
@@ -99,18 +135,23 @@ def facing(start, end, toward) -> tuple:
 
 
 def edges(outline: Polygon):
+    """Return the start and end of each edge of an outline."""
     corners = list(outline.exterior.coords)
     return zip(corners[:-1], corners[1:])
 
 
 def surface(panels: list) -> trimesh.Trimesh:
+    """Return a mesh of triangles."""
     points = np.array(panels).reshape(-1, 3)
     return trimesh.Trimesh(points, np.arange(len(points)).reshape(-1, 3), process=False)
 
 
 def facades_toward_the_block(outlines: list[tuple[Polygon, float]]) -> trimesh.Trimesh:
-    """The walls that face the block, from the sidewalk up, of the buildings across the streets and across the corners: a wall counts
-    when it faces the block's nearest point within 60 degrees."""
+    """Return the protected facades around the block.
+
+    A wall counts if its normal is less than 60 degrees from the shortest line
+    between its building and the block. The walls begin just above the sidewalk.
+    """
     panels, count = [], 0
     for outline, height in outlines:
         if outline.distance(BLOCK) > PROTECTED_WITHIN_M:
@@ -120,7 +161,8 @@ def facades_toward_the_block(outlines: list[tuple[Polygon, float]]) -> trimesh.T
         toward = (on_the_block - on_the_building) / np.linalg.norm(on_the_block - on_the_building)
         middle = np.array(outline.centroid.coords[0])
         for start, end in edges(outline):
-            away = (np.array(start) + end) / 2 * 2 - middle       # a point in front of the wall, outside the building
+            # The middle of the building, mirrored at the middle of the wall.
+            away = (np.array(start) + end) / 2 * 2 - middle
             a, b = facing(start, end, away)
             normal = np.array([(b - a)[1], -(b - a)[0]]) / np.linalg.norm(b - a)
             if normal @ toward > 0.5:
@@ -130,7 +172,10 @@ def facades_toward_the_block(outlines: list[tuple[Polygon, float]]) -> trimesh.T
 
 
 def roofs_around_the_block(outlines: list[tuple[Polygon, float]]) -> trimesh.Trimesh:
-    """The flat roofs of the buildings around, 5 cm up."""
+    """Return the protected roofs around the block.
+
+    Each building must have four corners in plan.
+    """
     panels, count = [], 0
     for outline, height in outlines:
         if outline.distance(BLOCK) <= PROTECTED_WITHIN_M:
@@ -142,22 +187,33 @@ def roofs_around_the_block(outlines: list[tuple[Polygon, float]]) -> trimesh.Tri
 
 
 def courtyard() -> Polygon:
-    """The open ground that the rear building lines of the plots are meant to leave in the middle."""
+    """Return the outline of the courtyard.
+
+    It is the ground between the rear building lines of the two rows of plots,
+    from the west to the east end in `COURTYARD_X`.
+    """
     west, east = COURTYARD_X
     return shapely.union_all([box(max(x0, west), 0, min(x1, east), rear) for x0, x1, rear in zip(NORTH_LINES[:-1], NORTH_LINES[1:], NORTH_REAR)]
                              + [box(max(x0, west), rear, min(x1, east), 0) for x0, x1, rear in zip(SOUTH_LINES[:-1], SOUTH_LINES[1:], SOUTH_REAR)])
 
 
 def plots() -> dict[str, tuple[Polygon, float]]:
-    """The outline of each plot and the height of its rear facade, by name: a row along the north street and one along the south street, back to back."""
+    """Return the plots by name, such as "North 1".
+
+    Each has its outline and the height of its rear facade. One row of plots
+    lies on the north street and one on the south street. They meet at y = 0.
+    """
     return {f"{row} {i}": (box(x0, min(0, edge), x1, max(0, edge)), top)
             for row, edge, lines, tops in (("North", 30, NORTH_LINES, NORTH_HEIGHTS), ("South", -30, SOUTH_LINES, SOUTH_HEIGHTS))
             for i, (x0, x1, top) in enumerate(zip(lines[:-1], lines[1:], tops), start=1)}
 
 
 def facades_to_the_courtyard() -> trimesh.Trimesh:
-    """The rear facades of the block's own buildings, each up to its height in plots(); the short returns between neighbors of
-    unequal depth are left out."""
+    """Return the rear facades of the new buildings on the block.
+
+    Neighbouring buildings can have different depths. The walls of up to 4 m
+    that connect their rear facades are left out.
+    """
     yard, panels = courtyard(), []
     for plot, top in plots().values():
         rear = plot.difference(yard).boundary.intersection(yard.boundary)
@@ -172,6 +228,13 @@ def facades_to_the_courtyard() -> trimesh.Trimesh:
 
 
 def main(model: Path) -> None:
+    """Write the files of the example.
+
+    Raises
+    ------
+    AssertionError
+        If a building of the model is not inside one of `BLOCKS_AROUND`.
+    """
     outlines = buildings(model)
     ground = {name: box(*bounds) for name, bounds in BLOCKS_AROUND.items()}
     for outline, _ in outlines:

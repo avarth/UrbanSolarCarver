@@ -6,8 +6,9 @@ scores, and a second criterion with floors.
 
     python examples/run_from_python.py --out outputs
 
-To use your own site, change the paths in INPUTS and WEATHER_FILE. Every
-setting is described in docs/getting-started/configuration.md.
+To use your own site, set INPUTS to your folder and WEATHER_FILE to your weather
+file. Give your meshes the file names that `carve` uses, or change them there.
+Every setting is described in docs/getting-started/configuration.md.
 """
 
 import argparse
@@ -31,6 +32,15 @@ def carve(out_dir, voxel_size=1.0, device="auto"):
         Side of a voxel in metres. Half the side means 8 times the voxels.
     device : str, default "auto"
         "cuda", "cpu", or "auto" for the graphics card if there is one.
+
+    Returns
+    -------
+    daylight : PipelineResult
+        Keeps 96 % of the daylight.
+    stricter : ThresholdingResult
+        Keeps 97 % of the daylight.
+    both : PipelineResult
+        Keeps 97 % of the sun on the roofs too, and has floors.
     """
     out_dir = Path(out_dir)
     site = {
@@ -52,7 +62,7 @@ def carve(out_dir, voxel_size=1.0, device="auto"):
     daylight = run_pipeline(user_config(**windows, performance_kept=0.96), out_dir / "daylight")
 
     # 2. Keep 97 % instead. The scores stay the same, so only the thresholding
-    # runs again. This takes seconds, because no rays are traced.
+    # runs again. This takes seconds.
     stricter = thresholding(daylight.preprocessing, user_config(**windows, performance_kept=0.97),
                             out_dir / "daylight_97" / "thresholding")
 
