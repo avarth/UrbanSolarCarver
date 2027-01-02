@@ -1,8 +1,21 @@
-"""The studies of a project: names, defaults, settings and the results folder.
+"""Studies of a project: their names, their settings and how they change.
 
-A study (``StudyEntry``) is a metric of the sun and sky check on test surfaces, over a period; project.json keeps the
-list beside the criteria and never mixes with them. The functions here change a ``ProjectJson`` in memory;
-study_changes.py reads and writes it.
+A study is a simulation of one metric at test points. It can compare the empty
+site with a building on it. A metric is a quantity measured at a test point,
+such as the sun hours or the sky view factor (see `CHECK_METRICS` in
+check_settings.py).
+project.json has a list of the studies. They do not take part in the carving.
+
+The functions here change a `ProjectJson` in memory. study_changes.py reads and
+writes the file.
+
+Background
+----------
+Sun or sky study
+    Study with a metric of the group "sun" or "sky".
+View study
+    Study with a metric of the group "view". Its field `view_from` says from
+    which surfaces it looks (see `StudyEntry`).
 """
 from __future__ import annotations
 
@@ -19,77 +32,97 @@ from .criteria import MODE_LABELS, free_colour
 from .project_names import ProjectError
 from .view_features import is_views_criterion
 
-SIMULATE_FOLDER = "simulate"        # in the project folder; the results of a study are in simulate/<id>
-JOINED_STUDY_SURFACES_PATH = "inputs/joined/study_surfaces_{id}.ply"     # beside the criteria's test_surfaces_<id>.ply, never the same name
+SIMULATE_FOLDER = "simulate"
+# The ids of criteria and studies can be the same. The file of a criterion
+# therefore has another name, test_surfaces_<id>.ply.
+JOINED_STUDY_SURFACES_PATH = "inputs/joined/study_surfaces_{id}.ply"
 PERIOD_KEYS = ("start_month", "start_day", "start_hour", "end_month", "end_day", "end_hour")
-# The mode settings each metric reads besides the period; a metric not listed reads none.
+# Settings of a carving mode that a study of a metric can have too, besides the
+# period and the time basis. Sun hours also depend on the lowest sun altitude
+# and the steps per hour. A study always uses the defaults of `CheckSettings`
+# for these two.
 METRIC_MODE_SETTING_KEYS: Mapping[str, tuple[str, ...]] = {
     "useful_solar_energy": ("balance_temperature", "balance_offset", "include_harm"),
     "cooling_sky": ("dew_point_celsius", "bliss_k"),
 }
-# The settings of a metric that sums over a period: the period and the clock its hours are read in (a stored study without
-# time_basis reads it as "standard", the CheckSettings default).
+# Settings of a metric that is a sum over an analysis period.
 PERIOD_SETTING_KEYS = (*PERIOD_KEYS, "time_basis")
-# The surfaces a study of any metric samples besides its files (CheckSettings.surfaces_from: "context", "ground"). A
-# study stores it once it is set; without it the study samples its files alone.
 SURFACES_FROM = "surfaces_from"
-# What stands on the plot in a study ("none", "max_volume", "envelope", "massing"), whether its faces are sampled, and the test point
-# spacing (m). Stored once set, like surfaces_from: without them a study stands the maximum volume, samples none of its faces and
-# follows the carving's spacing. A spacing of None removes it, so the study follows the carving again.
+# Settings that say which surfaces get test points and which building stands on
+# the site. `CheckSettings` explains them. A new study has none of them, except
+# that a view study from the building has `geometry` and `sample_geometry`.
+# Without these two, the maximum volume stands on the site and its faces get no
+# test points. Without `sample_spacing`, the test points have the same distance
+# as those of the carving.
 GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING = "geometry", "sample_geometry", "sample_spacing"
-# Sun hours only: the quick count (the sun on every n-th day, solar_check.QUICK_SUN_POSITIONS), stored once set; a new metric drops it.
+# Setting to use the sun of every n-th day only, for a quick result.
 QUICK = "quick"
 QUICK_METRICS = ("sun_hours",)
-# The settings of any metric that say what the study samples and what stands; a new metric keeps them.
 SAMPLING_SETTING_KEYS = (SURFACES_FROM, GEOMETRY, SAMPLE_GEOMETRY, SAMPLE_SPACING)
-# Distant features in view: the ids of the project's distant features it looks for (CheckSettings.view_regions are made from them).
+# `view_feature_ids` lists the distant features that a study looks at. The
+# engine reads view regions in their place (see `regions_of_picks`).
 VIEW_FEATURE_IDS, FEATURES_METRIC = "view_feature_ids", "view_features"
-# The settings of any view study: the viewpoint shown (none until the user picks one, and no run without it), whether the surfaces that
-# do not suit it are shown too. The person's height and the slope limit are the project's (PERSON_SETTING_KEYS, simulation.study_settings).
+# Settings that choose which results of a view study are shown. A view study
+# without `viewpoint` cannot run. A new one has none, unless it is made from a
+# criterion.
 VIEWPOINT, INCLUDE_UNSUITABLE = "viewpoint", "include_unsuitable"
+# Settings of the project and not of a study, so that all view studies have the
+# same person.
 PERSON_SETTING_KEYS = ("person_height_m", "standing_max_slope_deg")
 VIEW_SETTING_KEYS = (VIEWPOINT, INCLUDE_UNSUITABLE)
-# A new view study, and the name of what each kind sees from.
 DEFAULT_VIEW_METRIC = "view_band"
 GEOMETRY_NAMES = {"max_volume": "the maximum volume", "base_volume": "the base volume", "envelope": "the envelope", "massing": "the massing"}
-# Every key a study's settings can hold.
 STUDY_SETTING_KEYS = (*PERIOD_SETTING_KEYS, "balance_temperature", "balance_offset", "include_harm", "dew_point_celsius", "bliss_k",
                       *SAMPLING_SETTING_KEYS, QUICK, VIEW_FEATURE_IDS, *VIEW_SETTING_KEYS)
 MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-NOT_SENT = object()     # an update that does not mention the target (None means: no target)
-# A weather file name for the validation of settings, which does not read the file.
+# Stands for a value that is not given, where None means to remove it.
+NOT_SENT = object()
+# Used only to check settings. The file is not read.
 _VALIDATION_WEATHER_FILE = "weather.epw"
 _VALIDATION_REGION = {"name": "region", "outline": [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]}
 
 
 def study_folder(project_folder: Path, study_id: str) -> Path:
-    """The folder of a study's results, <project>/simulate/<id>."""
+    """Return the folder with the results of a study."""
     return Path(project_folder) / SIMULATE_FOLDER / study_id
 
 
 def joined_study_surfaces_path(study_id: str) -> str:
-    """The joined test surface file of a study, relative to the project folder."""
+    """Return the path of the joined test surfaces of a study.
+
+    It is relative to the project folder.
+    """
     return JOINED_STUDY_SURFACES_PATH.format(id=study_id)
 
 
 def checked_metric(metric: str) -> str:
-    """The metric when the check knows it; ProjectError(422) otherwise."""
+    """Return a metric if it exists.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if there is no such metric.
+    """
     if metric not in CHECK_METRICS:
         raise ProjectError(f"'{metric}' is not a metric: use one of {', '.join(CHECK_METRICS)}.", status_code=422)
     return metric
 
 
 def checked_study_name(name: str) -> str:
-    """The name without surrounding spaces; ProjectError(422) when nothing is left."""
+    """Return a name without spaces at its ends.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the name is empty.
+    """
     if not name.strip():
         raise ProjectError("A study needs a name.", status_code=422)
     return name.strip()
 
 
 def settings_keys_of(metric: str) -> tuple[str, ...]:
-    """The keys of the settings of a study of this metric: the period and its time basis when the metric needs a period, its
-    mode settings, the surfaces it samples besides its files, what stands on the plot, whether its faces are sampled, and the
-    spacing."""
+    """Return the names of the settings that a study of a metric can have."""
     spec = CHECK_METRICS[metric]
     return (*(PERIOD_SETTING_KEYS if spec.needs_period else ()), *METRIC_MODE_SETTING_KEYS.get(metric, ()), *SAMPLING_SETTING_KEYS,
             *((QUICK,) if metric in QUICK_METRICS else ()), *((VIEW_FEATURE_IDS,) if metric == FEATURES_METRIC else ()),
@@ -97,9 +130,18 @@ def settings_keys_of(metric: str) -> tuple[str, ...]:
 
 
 def default_study_settings(metric: str, painted: Sequence[int] = ()) -> dict:
-    """The settings a new study of this metric starts with: the starting period of the mode the metric takes it from with the
-    standard time basis, and the defaults of the mode settings it reads (the field defaults of CheckSettings); for distant features in view, every feature that
-    has squares (*painted*, their ids); for a view study no viewpoint: the user picks it."""
+    """Return the settings of a new study.
+
+    The analysis period is the starting period of the mode in `period_from_mode`
+    of the metric. The other values are the defaults of `CheckSettings`.
+
+    Parameters
+    ----------
+    metric : str
+    painted : sequence of int
+        Ids of the distant features that have squares. A study of distant
+        features looks at all of them at first.
+    """
     spec = CHECK_METRICS[metric]
     settings: dict = {}
     if spec.needs_period:
@@ -114,21 +156,32 @@ def default_study_settings(metric: str, painted: Sequence[int] = ()) -> dict:
 
 
 def painted_features(project_json: ProjectJson) -> list[int]:
-    """The ids of the project's distant features that have squares, in order."""
+    """Return the ids of the distant features that have squares."""
     return [feature.id for feature in project_json.view_features if feature.squares]
 
 
 def default_view_settings(view_from: str, envelope_built: bool) -> dict:
-    """The settings a new view study starts with: one of the new building sees from the faces of the envelope, or of the maximum volume
-    until the envelope is built; one of test surfaces has the maximum volume standing, as every study without the setting."""
+    """Return the settings of a new view study.
+
+    Parameters
+    ----------
+    view_from : {'surfaces', 'building'}
+        With "building", the study looks from the faces of the envelope, or of
+        the maximum volume if there is no envelope yet.
+    envelope_built : bool
+    """
     if view_from == "surfaces":
         return default_study_settings(DEFAULT_VIEW_METRIC)
     return {**default_study_settings(DEFAULT_VIEW_METRIC), SAMPLE_GEOMETRY: True, GEOMETRY: "envelope" if envelope_built else "max_volume"}
 
 
 def criterion_label_of(metric: str) -> str | None:
-    """The name of the Envelope criterion whose metric *metric* is ("Solar heating" for useful_solar_energy), when exactly one criterion
-    has it and its name differs from the metric's; None otherwise (Sky view factor serves both Views and Angle rule)."""
+    """Return the name of the mode that has a metric as its default.
+
+    An example is "Solar heating" for the metric "Useful solar gains". None if
+    the two names are the same, or if the metric is the default of no mode or of
+    more than one (see `DEFAULT_CHECK_METRIC`).
+    """
     modes = [mode for mode, default in DEFAULT_CHECK_METRIC.items() if default == metric]
     if len(modes) != 1 or MODE_LABELS[modes[0]] == CHECK_METRICS[metric].label:
         return None
@@ -136,8 +189,20 @@ def criterion_label_of(metric: str) -> str | None:
 
 
 def metric_infos(has_weather_file: bool, has_site_location: bool, has_painted_features: bool = False) -> list[MetricInfo]:
-    """Every metric with whether its inputs exist and the settings a new study of it starts with. A metric that needs the weather file
-    is available with one, or, when it reads only the sun positions from it, with the site's location (typed or the file's). Distant features in view needs a distant feature that is painted."""
+    """Return all metrics, and which of them are available in the project.
+
+    Only the three inputs below decide this. The maximum volume and the test
+    surfaces are not checked here.
+
+    Parameters
+    ----------
+    has_weather_file : bool
+    has_site_location : bool
+        Whether a location is typed or is in the weather file. It is enough for
+        a metric that needs only the position of the sun.
+    has_painted_features : bool
+        Whether a distant feature has squares.
+    """
     return [MetricInfo(name=spec.name, label=spec.label, unit=spec.unit, needs_epw=spec.needs_epw, sun_position_only=spec.sun_position_only,
                        available=(has_painted_features if spec.name == FEATURES_METRIC else
                                   not spec.needs_epw or has_weather_file or (spec.sun_position_only and has_site_location)),
@@ -151,14 +216,26 @@ def _day_and_month(month: int, day: int) -> str:
 
 
 def feature_names_of(project_json: ProjectJson) -> dict[int, str]:
-    """The name of each distant feature of the project, by its id."""
+    """Return the name of each distant feature by its id."""
     return {feature.id: feature.name for feature in project_json.view_features}
 
 
 def default_study_name(metric: str, settings: Mapping, view_from: str | None = None, feature_names: Mapping[int, str] = MappingProxyType({})) -> str:
-    """The name a study has until the user names it: the metric's label, then the period when the metric needs one
-    ("Sun hours, 21 Dec" for one day, "Sun hours, 1 Sep to 31 May" for a range), or what a view study sees from ("Open view, 30° band,
-    from the envelope"; a study of one or two distant features names them: "View of Sea, from test surfaces")."""
+    """Return the name of a study that the user has not named.
+
+    Examples are "Sun hours, 21 Dec", "Sun hours, 1 Sep to 31 May" and "Open
+    view, 30° band, from the envelope". A study that looks at one or two distant
+    features names them, as in "View of Sea, from test surfaces".
+
+    Parameters
+    ----------
+    metric : str
+    settings : mapping
+    view_from : str or None
+        As in `StudyEntry`.
+    feature_names : mapping
+        Result of `feature_names_of`.
+    """
     spec = CHECK_METRICS[metric]
     if view_from is not None:
         seen_from = "test surfaces" if view_from == "surfaces" else GEOMETRY_NAMES.get(settings.get(GEOMETRY, "max_volume"), "the new building")
@@ -173,9 +250,36 @@ def default_study_name(metric: str, settings: Mapping, view_from: str | None = N
 
 
 def study_from_criterion(entry: CriterionEntry) -> tuple[str, dict, list[str], str | None]:
-    """The metric, settings, test surface file names and kind of view study (None for a sun and sky study) of a study like this criterion: the mode's default metric, the metric's
-    defaults with the criterion's own values for the keys the metric reads, and a copy of its file names. A Views criterion that looks at distant features gives a view study of test surfaces that looks for the same
-    features from the criterion's viewpoint. No link is kept."""
+    """Return the metric, settings and surfaces of a study for a criterion.
+
+    The study measures the quantity of the criterion, with these exceptions:
+
+    - For an Angle rule, and for a Views criterion that looks at view targets,
+      it measures the sky view factor.
+    - For an energy-weighted criterion, it finds the useful hours by the balance
+      temperature. A study does not read the weights of the typical building.
+
+    Later changes of the criterion do not change the study.
+
+    Parameters
+    ----------
+    entry : CriterionEntry
+
+    Returns
+    -------
+    metric : str
+        The metric of the mode in `DEFAULT_CHECK_METRIC`. For a Views criterion
+        that looks at distant features, the metric is "view_features".
+    settings : dict
+        Those of the criterion that a study of this metric can have, and
+        defaults for the others. The lowest sun altitude and the steps per hour
+        of a Sun hours criterion are not taken over.
+    files : list of str
+        File names of the test surfaces of the criterion.
+    view_from : str or None
+        "surfaces" for a Views criterion that looks at distant features. None
+        for all others, because their study is one of sun or sky.
+    """
     if is_views_criterion(entry) and entry.view_look_at == "features":
         settings = {**default_study_settings(FEATURES_METRIC, entry.view_feature_ids),
                     VIEWPOINT: entry.settings.get(VIEWPOINT) or UserConfig.model_fields[VIEWPOINT].default}
@@ -187,26 +291,52 @@ def study_from_criterion(entry: CriterionEntry) -> tuple[str, dict, list[str], s
 
 
 def _computed(settings: Mapping) -> dict:
-    """The settings without those that only choose what is shown of a view study."""
+    """Return the settings on which the values of a study depend."""
     return {key: value for key, value in settings.items() if key not in SHOWN_VIEWPOINT_SETTINGS}
 
 
 def _checked_feature_ids(ids) -> list[int]:
+    """Return a list of ids of distant features if it is valid.
+
+    It is not checked whether the features exist.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if `ids` is not a list, or if an id is not an integer or
+        is there twice.
+    """
     if not isinstance(ids, list) or not all(type(number) is int for number in ids) or len(set(ids)) != len(ids):
         raise ProjectError(f"{VIEW_FEATURE_IDS}: give the number of each distant feature once.", status_code=422)
     return list(ids)
 
 
 def checked_study_settings(metric: str, settings: Mapping, view_from: str | None = None) -> dict:
-    """The settings as the check reads them (numbers of the right type); ProjectError(422), naming the fields, when one is not valid
-    or not a setting of this metric, or not one of this kind of view study."""
+    """Return the settings of a study in the types of `CheckSettings`.
+
+    A study of distant features is also valid if no feature is chosen yet.
+
+    Parameters
+    ----------
+    metric : str
+    settings : mapping
+    view_from : str or None
+        As in `StudyEntry`.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if a value is not valid or if a study of this metric
+        does not have the setting. The message names the setting.
+    """
     allowed = settings_keys_of(metric)
     foreign = [key for key in settings if key not in allowed]
     if foreign:
         raise ProjectError(f"{', '.join(foreign)}: not a setting of {CHECK_METRICS[metric].label}; it has {', '.join(allowed) or 'none'}.",
                            status_code=422)
     read = {key: value for key, value in settings.items() if key != VIEW_FEATURE_IDS}
-    # The features' regions are made from their ids when the study runs; a study that picks none is stored and waits for one.
+    # The view regions are made from the ids when the study runs. This one only
+    # stands in their place for the check.
     regions = {"view_regions": [_VALIDATION_REGION]} if metric == FEATURES_METRIC else {}
     try:
         check = build_check_settings({"metric": metric, "epw_path": _VALIDATION_WEATHER_FILE, "view_from": view_from, **regions, **read})
@@ -216,7 +346,10 @@ def checked_study_settings(metric: str, settings: Mapping, view_from: str | None
 
 
 def _takes_time_basis(metric: str, time_basis) -> bool:
-    """Whether the check accepts *time_basis* for *metric* (with the metric's default settings otherwise)."""
+    """Return whether a metric of sun or sky accepts a time basis.
+
+    The result is always False for a view metric.
+    """
     try:
         build_check_settings({"metric": metric, "epw_path": _VALIDATION_WEATHER_FILE, **default_study_settings(metric), "time_basis": time_basis})
     except ConfigError:
@@ -226,7 +359,14 @@ def _takes_time_basis(metric: str, time_basis) -> bool:
 
 def append_study(project_json: ProjectJson, metric: str, settings: dict, files: list[str],
                  view_from: str | None = None) -> StudyEntry:
-    """Add a study at the end of the list of *project_json*, with the next id and a palette colour no other study has, named by default."""
+    """Add a study at the end of the list and return it.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the metric or a setting is not valid. Nothing is
+        changed then.
+    """
     checked_metric(metric)
     number = project_json.next_study_id
     entry = StudyEntry(id=str(number), name=default_study_name(metric, settings, view_from, feature_names_of(project_json)), metric=metric, view_from=view_from,
@@ -238,8 +378,14 @@ def append_study(project_json: ProjectJson, metric: str, settings: dict, files: 
 
 
 def find_study_with_surfaces(project_json: ProjectJson, study_id: str) -> StudyEntry:
-    """The study with this id that a test surface file is to be added to (find_study); ProjectError(422) for a view study of the new
-    building, which measures the building's faces alone."""
+    """Return a study that can have test surfaces.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such study. With 422 if it looks from the
+        new building.
+    """
     entry = find_study(project_json, study_id)
     if entry.view_from == "building":
         raise ProjectError(f"'{entry.name}' measures the faces of the new building and takes no test surfaces.", status_code=422)
@@ -247,7 +393,13 @@ def find_study_with_surfaces(project_json: ProjectJson, study_id: str) -> StudyE
 
 
 def find_study(project_json: ProjectJson, study_id: str) -> StudyEntry:
-    """The study with this id; ProjectError(404) when there is none."""
+    """Return the study with an id.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is none.
+    """
     for study in project_json.studies:
         if study.id == study_id:
             return study
@@ -257,15 +409,39 @@ def find_study(project_json: ProjectJson, study_id: str) -> StudyEntry:
 def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | None = None, values: Mapping | None = None,
                  target: object = NOT_SENT, target_max: object = NOT_SENT, painted: Sequence[int] = (),
                  feature_names: Mapping[int, str] = MappingProxyType({})) -> None:
-    """Change a study in place; what is not given stays. A ProjectError(422) leaves it as it was.
+    """Change a study in place.
 
-    A view study takes only the view metrics, another study only the others. *painted* are the ids of the project's painted distant
-    features, which a study that turns to distant features in view starts with. A new metric resets the settings to its defaults, keeping the values of the keys both metrics have and the sampling settings
-    (SAMPLING_SETTING_KEYS), except a time basis the new metric does not take (only sun hours reads another clock than standard time), which
-    becomes the default. *values* then change
-    those keys; a sample_spacing of None removes it (the study follows the carving's spacing again). The settings are checked after a metric change or with *values*, so no study is stored with settings its metric
-    refuses. A study the user did not name is named again by its metric and period, or by the features of *feature_names* it looks for. New settings or a new metric clear target and
-    target_max (the colour range of the last result), unless they are given here.
+    What is not given stays, with these exceptions:
+
+    - A new metric gets its default settings. Settings that the old metric has
+      too keep their values. Those on the test points, the building and the
+      viewpoint always stay. A time basis that the new metric cannot use becomes
+      standard time.
+    - `target` and `target_max` are removed if the metric or a setting that
+      affects the values changes. They are the ends of the colour scale and
+      would not fit the new values.
+    - A study that the user has not named gets a new default name.
+
+    Parameters
+    ----------
+    entry : StudyEntry
+    name, metric : str or None
+    values : mapping or None
+        New values of settings. None for `sample_spacing` removes this setting.
+    target, target_max : float or None
+        None removes the stored value.
+    painted : sequence of int
+        Ids of the distant features with squares, for a change to the metric
+        "view_features".
+    feature_names : mapping
+        Result of `feature_names_of`.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the name is empty or a setting is not valid. Also if
+        the metric does not exist, or if a view study would become a sun or sky
+        study or the other way round. Nothing is changed then.
     """
     new_name = None if name is None else checked_study_name(name)
     new_metric = entry.metric if metric is None else checked_metric(metric)
@@ -284,9 +460,6 @@ def change_study(entry: StudyEntry, *, name: str | None = None, metric: str | No
         if merged.get(SAMPLE_SPACING, NOT_SENT) is None:
             del merged[SAMPLE_SPACING]
         settings = checked_study_settings(new_metric, merged, entry.view_from)
-    # The ends of the colour range are in the study's unit and fit its last result: new settings or a new metric clear them, so
-    # the next run shows its own range (decided 2026-11-01). An end sent with the change is set below.
-    # The viewpoint shown changes no value, so the range stays.
     if new_metric != entry.metric or _computed(settings) != _computed(entry.settings):
         entry.target = entry.target_max = None
     entry.metric, entry.settings = new_metric, settings

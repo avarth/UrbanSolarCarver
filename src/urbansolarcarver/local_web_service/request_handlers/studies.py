@@ -1,4 +1,4 @@
-"""Requests about studies: their settings, results and simulation."""
+"""Requests about studies: their settings, their results and running them."""
 from __future__ import annotations
 
 from fastapi import APIRouter, File, UploadFile
@@ -25,10 +25,14 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.get("/projects/{name}/studies", responses={404: _STUDY_RESPONSES[404]})
     def list_studies(name: str) -> StudiesReply:
-        """The studies of the project in order, and the metrics a study can show (those that need the weather file are not available
-        without one)."""
+        """Return the studies of a project with their states, and all metrics.
+
+        A metric is not available if it needs a weather file, a location or a
+        distant feature that the project does not have. Other missing inputs,
+        such as the maximum volume, are reported in the state of each study.
+        """
         store = folder_in_use.store
-        store.open(name)        # 404 for an unknown project
+        store.open(name)
         folder_in_use.refresh_changed_inputs(name)
         with store.project_lock(name):
             studies = []
@@ -43,22 +47,35 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.post("/projects/{name}/studies", responses={**_STUDY_RESPONSES, 404: {"model": ErrorDetailReply, "description": "There is no such criterion."}})
     def add_study(name: str, request: AddStudyRequest) -> StudyEntry:
-        """Add a study from a metric (its default period and settings, no test surface files), like a criterion (its metric, period,
-        mode settings and test surface file names), or a view study of a kind. None or more than one is 422."""
+        """Add a study at the end of the list.
+
+        The request has a metric, a criterion to copy from or the kind of a view
+        study. Status 404 if there is no such criterion. Status 422 unless
+        exactly one of the three is given. Also 422 if the metric or a setting
+        is not valid, or if a test surface file cannot be read.
+        """
         with folder_in_use.writable_project(name) as store:
             return study_changes.add_study(store, name, metric=request.metric, from_criterion=request.from_criterion, view_from=request.view_from)
 
     @router.put("/projects/{name}/studies/order", responses={409: ERROR_RESPONSES[409], 422: ERROR_RESPONSES[422]})
     def reorder_studies(name: str, request: ReorderStudiesRequest) -> list[StudyEntry]:
-        """Put the studies in the order of *ids*, which names each study once (else 422)."""
+        """Put the studies in a new order.
+
+        Status 422 unless `ids` has the id of each study once.
+        """
         with folder_in_use.writable_project(name) as store:
             study_changes.reorder_studies(store, name, request.ids)
             return study_changes.studies(store, name)
 
     @router.patch("/projects/{name}/studies/{study_id}", responses=_STUDY_RESPONSES)
     def update_study(name: str, study_id: str, request: UpdateStudyRequest) -> StudyEntry:
-        """Change the name, metric, settings or target of a study; what is not sent stays. A new metric resets the settings to its
-        defaults (the keys both have keep their values); *values* then change settings. A target of null removes the target."""
+        """Change the name, the metric, the settings or the target of a study.
+
+        What is not sent stays, with two exceptions. A new metric changes the
+        settings. `target` and `target_max` are removed if the metric or a
+        setting that affects the result changes. `UpdateStudyRequest` says it in
+        detail. Status 422 if a value is not valid.
+        """
         target = request.target if "target" in request.model_fields_set else NOT_SENT
         target_max = request.target_max if "target_max" in request.model_fields_set else NOT_SENT
         with folder_in_use.writable_project(name) as store:
@@ -67,42 +84,63 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.post("/projects/{name}/studies/{study_id}/duplicate", responses=_STUDY_RESPONSES)
     def duplicate_study(name: str, study_id: str) -> StudyEntry:
-        """Add a copy of a study (its metric, settings and test surface files, not its results) at the end of the list."""
+        """Add a copy of a study, without results, at the end of the list."""
         with folder_in_use.writable_project(name) as store:
             return study_changes.duplicate_study(store, name, study_id)
 
     @router.delete("/projects/{name}/studies/{study_id}", status_code=204, response_class=Response, responses=_STUDY_RESPONSES)
     def delete_study(name: str, study_id: str) -> Response:
-        """Remove a study and move its results folder to the recycle bin; its id is not used again."""
+        """Delete a study.
+
+        Its results go to the recycle bin. On a drive without one they are
+        deleted for good. Its test surface files stay in the project.
+        """
         with folder_in_use.writable_project(name) as store:
             study_changes.delete_study(store, name, study_id)
         return Response(status_code=204)
 
     @router.post("/projects/{name}/studies/{study_id}/test-surfaces", responses=_STUDY_RESPONSES)
     def add_study_test_surface(name: str, study_id: str, file: UploadFile = File(...)) -> StudyEntry:
-        """Add an uploaded test surface file to a study (multipart, as a criterion's); a stored file of that name is replaced."""
+        """Add an uploaded file to the test surfaces of a study.
+
+        A stored file with the same name is replaced, for all criteria and
+        studies that use it. Status 422 if the file cannot be read, or if the
+        study looks from the new building and takes no test surfaces.
+        """
         data = file.file.read()
         with folder_in_use.writable_project(name) as store:
             return surface_sets.add_study_test_surface(store, name, study_id, file.filename or "", data)
 
     @router.put("/projects/{name}/studies/{study_id}/test-surfaces/{file_name}", responses=_STUDY_RESPONSES)
     def use_study_test_surface(name: str, study_id: str, file_name: str) -> StudyEntry:
-        """Let a study use a test surface file that is stored already (404 when it is not)."""
+        """Add a surface set of the project to the test surfaces of a study.
+
+        A surface set is a stored file of test surfaces. Status 404 if there is
+        no such study or set. Status 422 if a set of the study cannot be read,
+        or if the study looks from the new building and takes no test surfaces.
+        """
         with folder_in_use.writable_project(name) as store:
             return surface_sets.use_study_test_surface(store, name, study_id, file_name)
 
     @router.delete("/projects/{name}/studies/{study_id}/test-surfaces/{file_name}", responses=_STUDY_RESPONSES)
     def remove_study_test_surface(name: str, study_id: str, file_name: str) -> StudyEntry:
-        """Take a test surface file out of a study; the stored file goes to the recycle bin when no criterion or study lists it."""
+        """Take a surface set out of the test surfaces of a study.
+
+        It stays in the project. Status 404 if the study does not use it.
+        """
         with folder_in_use.writable_project(name) as store:
             return surface_sets.remove_study_test_surface(store, name, study_id, file_name)
 
     @router.get("/projects/{name}/studies/{study_id}/values", response_class=Response,
                 responses={200: {"content": {"application/octet-stream": {}}}, 404: _STUDY_RESPONSES[404]})
     def study_values(name: str, study_id: str, points_key: str | None = None) -> Response:
-        """The test point patches of the study's last result and the values of each column (layout in simulation.study_values);
-        the patches are left out when *points_key* is the result's (the page holds them already). 404 for an unknown study or one
-        without a result."""
+        """Return the test points of the last result of a study, and the values.
+
+        `study_values` in simulation.py explains the binary format. If
+        `points_key` is that of the result, the reply leaves out the squares of
+        the test points, because the app has them already. Status 404 if there
+        is no such study or no result.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             find_study(store.read_project_json(name), study_id)
@@ -113,8 +151,11 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.get("/projects/{name}/studies/{study_id}/sky-patches", responses={404: _STUDY_RESPONSES[404]})
     def study_sky_patches(name: str, study_id: str) -> SkyDome | None:
-        """The sky patches of the study's last result with the value each carried for its metric; null for a result without them, or a
-        sun hours study (its directions are sun positions); 404 for an unknown study or one without a result."""
+        """Return the weight of each sky patch in the last result of a study.
+
+        Null for a metric that does not use the sky patches, such as sun hours
+        or a view. Status 404 if there is no such study or no result.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             find_study(store.read_project_json(name), study_id)
@@ -125,10 +166,17 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.post("/projects/{name}/simulate", responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, **ERROR_RESPONSES})
     def simulate(name: str, study_id: str | None = None) -> StartRunReply:
-        """Run the studies that need a run (no result, or one out of date), one job of the run worker (stage "simulate"); its
-        events are read as a run's. With *study_id*, only that study. 409 while any run or simulation is active, 422 when none is
-        left to run (the message names each study that cannot run and why, or says that the results are up to date)."""
-        with folder_in_use.folder_lock:     # not while the projects folder is being switched
+        """Start the studies that have no result or one that is out of date.
+
+        With `study_id`, only this study is considered. The progress is reported
+        like that of a carving run. Status 404 if there is no such project or
+        study. Status 409 if a run or a simulation of any project is active.
+        Status 422 if there is no study, or if each one is up to date or cannot
+        run. Also 422 if an input file is missing or cannot be read. The message
+        gives the reason.
+        """
+        # The projects folder must not change meanwhile.
+        with folder_in_use.folder_lock:
             state = folder_in_use.worker.start_simulation(name, study_id)
         return StartRunReply(status="started", run_id=state.run_id, stages=state.stages, criterion_stages={})
 
