@@ -259,6 +259,23 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Settings that no run can use are refused when they are read.** Infinity and "not a number" in any setting, an angle of the plane
+  outside 0 to 90 degrees, a corner of a site without two numbers, a date that does not exist in the settings of a study, and a config
+  file that is not in UTF-8. Before, they gave an error in the middle of a run or a wrong result.
+- **A stage checks the files it reads.** A missing or damaged array, a grid of another size, and a threshold for another mode or voxel
+  size are refused with the stage to run again. The scores and the grid are read before the earlier results are deleted. A chain that
+  reuses a criterion checks its mode, its voxel size and its place in the chain.
+- **The kept volume stays in the exported mesh.** The clean-up of small pieces could remove a part of it, and the smoothed mesh could
+  lose thin parts of it. Thin parts stay in the smoothed mesh, but thinner than they are. Parts of the mesh that `min_face_count` removes, and a clean-up that leaves nothing, now give a warning.
+  Pieces below `min_voxels` are removed without one, as before.
+- **Run report and plots.** A report that cannot be written gives a warning instead of stopping a finished run, and the report of an
+  earlier run is deleted first. Sky patches are drawn where they are, and N, E, S and W follow the north direction of the project.
+  Several sentences of the report were wrong or unclear.
+- **Rules per site that fit no site, or that two sites of one name share, give a warning.**
+- **The memory in `usc preprocessing --dry-run` is that of a whole run.** It counted 5 bytes for each voxel, and a run was measured
+  to need about 42, or 100 with a smoothed mesh.
+- **Descriptions of settings.** About 30 descriptions in the schema said something that the program does not do. For example, the
+  cutoff of Sun hours limits the shading of one voxel, not that of all voxels together.
 - **Importing sites: an open polyline in survey coordinates stays open.** At coordinates of millions of metres, a polyline whose
   ends were up to about 45 m apart was read as closed and lost its last corner. The ends must now be within 1 mm. Arcs are followed
   to 5 cm in every drawing unit: a drawing in millimetres got about 30 times too many corners, and one in kilometres too few. OBJ

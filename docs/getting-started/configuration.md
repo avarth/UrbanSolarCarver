@@ -6,7 +6,7 @@ From Python, `load_config(path, overrides)` reads a file and `build_config(value
 
 ## Minimal configs by mode
 
-Required parameters vary by mode. Every config needs `max_volume_path`, `test_surface_path`, and `out_dir`; `mode` defaults to `time-based`. The weather-dependent modes (`time-based`, `irradiance`, `benefit`) also require `epw_path` and an analysis period. `daylight`, `tilted_plane`, `radiative_cooling` and `view` need neither, and USC warns if you set settings the chosen mode does not use.
+Required parameters vary by mode. Every config needs `max_volume_path`, `test_surface_path`, and `out_dir`; `mode` defaults to `time-based`. `time-based`, `irradiance` and `benefit` also require an analysis period, and `epw_path`; `time-based` can take `latitude`, `longitude` and `time_zone` instead of the file. `daylight`, `tilted_plane`, `radiative_cooling` and `view` need neither, and USC warns if you set settings the chosen mode does not use.
 
 Two optional meshes describe what is around (or inside) the site and stays, in every mode: `context_path` (existing buildings and large trees) and `terrain_path` (the ground, an open sheet is fine). Leave them out and the run is the same as without them. See [Context and terrain](../modes.md#context-and-terrain).
 
@@ -140,12 +140,12 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `score_smoothing` | `null` | Gaussian blur radius (m) on the scores before thresholding; `null` = 1.1 x voxel_size, 0 = off. Weighted modes only |
 | `carve_above` | true | Carve all occupied voxels above the lowest carved region in each column, so the result is a buildable height field without floating mass (empty cells such as a ground-floor passage never trigger it). `false` keeps mass that floats above carved zones but casts no violating shadow |
 | `carve_above_min_consecutive` | 1 | Min consecutive carved voxels to trigger carve_above (2-3 avoid column removal from stray single voxels; shorter runs stay carved) |
-| `ground_floor_height` | 5.0 | Massing: height of the ground floor (m). See [Floor-plate massing](../massing.md) |
-| `floor_height` | 3.0 | Massing: height of every floor above the ground floor (m) |
-| `min_plate_dimension` | 3.0 | Massing: side of the square module and minimum floor-plate width (m) |
+| `ground_floor_height` | 5.0 | Massing: height of the ground floor (m), at least `voxel_size`. See [Floor-plate massing](../massing.md) |
+| `floor_height` | 3.0 | Massing: height of every floor above the ground floor (m), at least `voxel_size` |
+| `min_plate_dimension` | 3.0 | Massing: side of the square module and about the smallest width of a floor plate (m), at least `voxel_size` |
 | `plate_tolerance` | 0.2 | Massing: largest share of a module's volume on a floor outside the carved envelope; plates never leave the maximum volume |
 | `plate_stacking` | supported | Massing: `supported` builds a module only where it is built on the floor below; `free` decides each floor on its own |
-| `max_slope_deg` | 75 (weighted modes except `view`), off otherwise | Steepest rise (degrees) allowed between neighboring columns after carve_above; taller columns are cut into ramps, which removes cliffs and spires. `90` = off. It acts whatever the threshold is, and the volume it took is reported. Under `performance_kept` the performance is measured after it, so it can leave more than the share asked |
+| `max_slope_deg` | 75 (weighted modes except `view`), off otherwise | Steepest rise (degrees) of the kept volume after carve_above, measured against median heights, so two neighboring columns can differ by more; taller columns are cut into ramps, which removes cliffs and spires. `90` = off. It acts whatever the threshold is, and the volume it took is reported. Under `performance_kept` the performance is measured after it, so it can leave more than the share asked |
 | `apply_smoothing` | false | SDF smoothing + marching cubes instead of cubic mesh |
 | `min_voxels` | 300 | Remove connected voxel clusters smaller than this |
 | `final_mesh_format` | `"ply"` | Mesh format of the envelope and the massing plates: `ply`, `obj`, `stl`, or `glb` (massing writes `plates.obj` as well) |
@@ -163,21 +163,21 @@ terrain_path: "path/to/terrain.ply"        # optional
 | `start_month` .. `end_hour` | `time-based`, `irradiance`, `benefit` | Analysis period (or one `analysis_period:` mapping with Ladybug `AnalysisPeriod.to_dict()` keys) |
 | `sun_steps_per_hour` | `time-based` | Sun positions per hour (default 12 = every 5 min; Ladybug timesteps 1-60) |
 | `min_altitude` | `time-based` | Ignore sun positions below this altitude in degrees (default 5.0) |
-| `time_basis` | `time-based` | Clock of the analysis period's hours: `standard` (default, the EPW's local standard time), `daylight_saving` (standard time + 1 h on every date) or `solar` (true solar time, 12:00 = solar noon). Only `standard` is accepted in `irradiance` and `benefit`, whose hourly EPW records are in standard time ([details](../modes.md#time-basis-standard-daylight-saving-or-solar-time-time_basis)) |
+| `time_basis` | `time-based` | Clock of the analysis period's hours: `standard` (default, the local standard time of the EPW, or of `time_zone` with a typed location), `daylight_saving` (standard time + 1 h on every date) or `solar` (true solar time, 12:00 = solar noon). Only `standard` is accepted in `irradiance` and `benefit`, whose hourly EPW records are in standard time ([details](../modes.md#time-basis-standard-daylight-saving-or-solar-time-time_basis)) |
 | `balance_temperature` | `benefit` | Free-running balance-point temperature (°C, default 15); unused when `simulated_weights_path` is set |
-| `balance_offset` | `benefit` | Dead-band below the balance point (°C, default 2); unused when `simulated_weights_path` is set |
+| `balance_offset` | `benefit` | Half the width of the dead band around the balance point (°C, default 2); unused when `simulated_weights_path` is set |
 | `simulated_weights_path` | `benefit` | Path to a `simulated_weights.json` artifact (`usc simulate-weights`): simulated hourly weights replace the balance-point rule ([details](../modes.md#simulated-weights)) |
 | `include_harm` | `benefit` | Experimental: subtract summer-overheating contributions per sky patch |
-| `tilted_plane_angle_deg` | `tilted_plane` | Cut angle in degrees (float or list of 8 for octants) |
+| `tilted_plane_angle_deg` | `tilted_plane` | Cut angle from 0 to 90 degrees (a number, or a list of 8 for the compass directions); lower angles remove more volume |
 | `view_regions` | `view` | The regions of the view to keep, required: each has a `name`, an `outline` of `[bearing, altitude]` corners in degrees (bearing clockwise from north), or `outlines`, a list of such outlines (a cell belongs to the region when its centre lies inside any of them), and optionally `starts_at_m`, `level_m` and `colour` ([details](../modes.md#view)) |
 | `view_targets` | `view` | Nearby surfaces to keep in view instead of `view_regions` (a criterion has one or the other): a list of `{name, path}`, `path` a surface file read like a test surface file (relative to the config's folder), names different. The sight lines end 1 cm in front of the faces, so the normals must face the test points. A target takes no space and is not removed from the maximum volume ([details](../modes.md#view-targets-nearby-things-given-as-geometry)) |
 | `view_from_height_m` | `view` | Height in metres above the lowest test point of the criterion from which every test point keeps every sight line to the regions (at least 0, default 0); used by the `view_from_height` threshold, the mode's default. Score smoothing is never applied under it, and the slope limit is off unless `max_slope_deg` is set ([details](../modes.md#view)) |
 | `view_kept` | `view` | Share of the view an empty site leaves that the carving keeps (above 0, at most 1, default 0.75); used by the `view_kept` threshold, which reads the cutoff from one trace that gives the view kept at every candidate cutoff |
 | `dew_point_celsius` | `radiative_cooling` | Night-time dew point (°C, default 14) |
 | `bliss_k` | `radiative_cooling` | Bliss angular-attenuation constant (default 1.8) |
-| `min_sky_elevation_deg` | `radiative_cooling` | Ignore sky patches below this elevation in degrees (default 0 = full hemisphere) |
+| `min_sky_elevation_deg` | `radiative_cooling` | Give no weight in the scores to sky patches whose centre is below this angle in degrees (default 0: all patches). With `performance_kept` the share to keep still counts the whole sky, so the setting only changes which voxels are carved first |
 | `rays_per_patch` | weighted modes, `view` | Shared by every criterion of a chain (set it at the top level). Rays per Tregenza sky patch from each test point: 1 (the patch centre), 4 (default), 9 or 16 (spread over the patch, repeatable), which close the gaps between patch centres far from the test surfaces ([details](../modes.md#sky-patches-and-rays-per-patch-rays_per_patch)) |
-| `edge_taper` | weighted modes | Sample points closer than this (m) to their surface's edge count proportionally less (default 0 = off), so a cooling street or courtyard does not clear the mass right beside it. The browser UI shows it in Night cooling (`radiative_cooling`) only |
+| `edge_taper` | weighted modes | Sample points closer than this (m) to their surface's edge count proportionally less in the scores (default 0 = off). With `performance_kept` the share to keep still counts these points in full, so the setting only changes which voxels are carved first. The browser UI shows it in Night cooling (`radiative_cooling`) only |
 
 ## Thresholding strategies
 
@@ -188,7 +188,7 @@ After preprocessing computes per-voxel obstruction scores, thresholding decides 
 
     **`tilted_plane`** is strictly binary: a voxel either protrudes above the cut plane (removed) or it does not (kept). Do not set `threshold`; leave it unset (`None`). Setting a string method or a value > 0 raises a validation error.
 
-    **`time-based`** scores are **shaded area x duration in m²·h** (how much protected surface the voxel shades, and for how long, during the period). Use a non-negative number: `threshold: 0` removes any voxel that shadows at any sampled moment (strict, default); `threshold: 5` tolerates up to 5 m²·h; and so on. See [Modes: violation-count thresholds](../modes.md#for-violation-count-modes-time-based-tilted_plane) for details.
+    **`time-based`** scores are **shaded area x duration in m²·h** (how much protected surface the voxel shades, and for how long, during the period). Use a non-negative number: `threshold: 0` removes any voxel that shadows at any sampled moment (strict, default); `threshold: 5` lets each voxel cause up to 5 m²·h, and the kept voxels together can shade far more. See [Modes: violation-count thresholds](../modes.md#for-violation-count-modes-time-based-tilted_plane) for details.
 
 **`performance_kept`** (the default of the weighted modes)
 :   Removes the least volume that leaves the test surfaces a given share of what an empty site gives them. You set the performance, and the volume is the result. `performance_kept: 0.9` keeps 90% of what an empty site gives and removes more than `performance_kept: 0.7`. The share can also be written with the rule, `threshold: {method: performance_kept, value: 0.9}`. The share reached is at most 0.1 point below the share asked, except where no cut reaches it (the issue `performance_kept_not_reached`). When the least carving already gives the share asked, no score is cut. See [Performance and volume of a carving](../modes.md#performance-and-volume-of-a-carving).

@@ -565,22 +565,14 @@ def load_view_heights(pre: LoadedManifest, grid_shape: tuple) -> np.ndarray:
     Raises
     ------
     StageChainError
-        If the file is missing or does not match the shape of the grid.
+        If the file is missing, damaged or of another size than the grid.
     """
     stored = pre.manifest.view_heights_path
-    path = None if stored is None else pre.resolve(stored)
-    if path is None or not path.is_file():
+    if stored is None:
         raise StageChainError(
-            f"The view height file {'is not named' if path is None else f'{path} is missing'} in the preprocessing "
-            f"manifest {pre.manifest_path}; keeping the views from a height needs it. Re-run preprocessing.")
-    heights = np.load(path, allow_pickle=False)
-    if heights.ndim == 1 and heights.size == int(np.prod(grid_shape)):
-        return heights.reshape(grid_shape).astype(np.float32, copy=False)
-    if tuple(heights.shape) != grid_shape:
-        raise StageChainError(
-            f"View height array shape {tuple(heights.shape)} does not match the grid shape {grid_shape} recorded in "
-            f"{pre.manifest_path}; the files are from different runs. Re-run preprocessing.")
-    return heights.astype(np.float32, copy=False)
+            f"The view height file is not named in the preprocessing manifest {pre.manifest_path}; keeping the views "
+            f"from a height needs it. Re-run preprocessing.")
+    return pre.grid_array(stored, grid_shape, "preprocessing").astype(np.float32, copy=False)
 
 
 def _save_view_cells(path: Path, measure: ViewMeasure, open_now: np.ndarray) -> None:

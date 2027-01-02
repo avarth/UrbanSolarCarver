@@ -52,7 +52,7 @@ LEAF_STAGES = ("exporting", "massing")                  # built once, from the l
 OUTPUT_FIELDS = {
     "preprocessing": ("scores_path", "voxel_grid_path", "footprint_path", "patch_weights_path", "skipped_surfaces_path",
                       "view_measure_path", "view_heights_path", "performance_measure_path"),
-    "thresholding": ("mask_path", "scores_compared_with_cutoff_path", "view_cells_open_path"),
+    "thresholding": ("mask_path", "scores_compared_with_cutoff_path", "view_cells_open_path", "kept_volume_voxels_path"),
     "exporting": ("mesh_path",),
     "massing": ("plates_path", "mesh_path", "export_mesh_path", "standing_mesh_path"),
 }

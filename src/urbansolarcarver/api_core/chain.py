@@ -14,7 +14,8 @@ The folder of the run contains:
 - `criteria/chain.json`: a list with the identifier, name and mode of each
   criterion, and the `run_id` of its thresholding. The run report reads it.
 - `exporting` and `massing`: the folders of these stages.
-- `run_report.md`: the run report. Exporting and massing write it.
+- `run_report.md`: the run report. Exporting and massing write it. A run that
+  preprocesses or thresholds again deletes the old one first.
 """
 from __future__ import annotations
 
@@ -24,11 +25,13 @@ from pathlib import Path
 from typing import Collection, Iterable, Optional, Union
 
 from ..settings.chain_config import ChainConfig, load_chain
+from ..errors import StageChainError
 from ..run_context import (
     CRITERIA_PROGRESS, Issue, RunContext, criterion_context, report_progress, run_context, stage_context,
 )
 from ..settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
-from ._stage_io import load_upstream
+from ._reporting import remove_run_report
+from ._stage_io import check_scores_fit, load_upstream
 from .exporting import ExportingResult, exporting
 from .massing import MassingResult, massing
 from .pipeline_result import PipelineResult
@@ -112,41 +115,48 @@ def _criterion_steps(criteria, ran, start_from, trace, threshold_from) -> list[_
     return steps
 
 
-def _check_the_folders_it_reads(run_folder: Path, criteria, steps: list[_CriterionSteps], ran, stages_to_run) -> None:
+def _check_the_folders_it_reads(run_folder: Path, criteria, steps: list[_CriterionSteps], stages_to_run) -> None:
     """Check the results of earlier runs that this run will read.
 
     The run would find an unusable folder only when it reaches it, after it has
     replaced the results of other criteria. This check finds it before anything
-    is changed. The run writes none of these folders before it reads them, so
-    the check sees what the run would see. This holds only if the criteria have
-    the same order as in the earlier run. The order is not checked.
+    is changed.
 
     These folders are read:
 
     - The preprocessing of a criterion that is thresholded but not traced.
-    - The thresholding of a criterion that is not thresholded again, if a later
-      one is.
-    - The thresholding of the last criterion, if the run starts at exporting or
-      massing.
+    - The thresholding of a criterion that is not thresholded again, if the run
+      needs its result.
+
+    A criterion that is not thresholded again must have been thresholded after
+    the same criterion as in this run. Otherwise it was carved from the voxels
+    of another one.
 
     Only the manifests are checked. Each stage checks later whether the files
     that it reads exist, such as the scores. Thresholding also checks whether a
-    criterion has the mode of its preprocessing, and whether it has the voxel
-    grid of the criterion before it.
+    criterion has the voxel grid of the criterion before it.
 
     Raises
     ------
     StageChainError
         For the first folder that cannot be used.
     """
+    thresholding_is_read = any(stage in stages_to_run for stage in ("thresholding", "exporting", "massing"))
+    previous_run_id = None
     for criterion, step in zip(criteria, steps):
-        if step.thresholded and not step.traced:
-            load_upstream(criterion_folder(run_folder, criterion.id, "preprocessing"), "preprocessing")
-        elif not step.thresholded and "thresholding" in ran:
-            load_upstream(criterion_folder(run_folder, criterion.id, "thresholding"), "thresholding")
-    builds_from_the_last = any(stage in stages_to_run for stage in ("exporting", "massing"))
-    if builds_from_the_last and criteria and "thresholding" not in ran:
-        load_upstream(criterion_folder(run_folder, criteria[-1].id, "thresholding"), "thresholding")
+        if step.thresholded:
+            if not step.traced:
+                check_scores_fit(
+                    load_upstream(criterion_folder(run_folder, criterion.id, "preprocessing"), "preprocessing"), criterion.config)
+        elif thresholding_is_read:
+            thr = load_upstream(criterion_folder(run_folder, criterion.id, "thresholding"), "thresholding")
+            check_scores_fit(load_upstream(thr.resolve(thr.manifest.upstream_manifest), "preprocessing"), criterion.config)
+            if thr.manifest.after_run_id != previous_run_id:
+                raise StageChainError(
+                    f"The thresholding of criterion {criterion.id} at {thr.folder} did not follow the criterion that is now "
+                    f"before it: the order of the criteria has changed, or one was added or removed. Re-run thresholding "
+                    f"of all criteria.")
+            previous_run_id = thr.manifest.run_id
 
 
 def run_chain(
@@ -171,21 +181,17 @@ def run_chain(
         `exporting` or `massing`. The stages that they need run too.
     start_from : str
         First stage to run. The results of the stages before it are read from
-        the folder of the run. The run does not check whether they were made
-        with the settings of `chain`. Only the mode is compared, and only for
-        the criteria that are thresholded again.
-
-        If a criterion was moved or removed since the earlier run, all criteria
-        must be thresholded again. Otherwise the envelope can be wrong without a
-        message.
+        the folder of the run. They must have the mode, the voxel size and the
+        order of the criteria of `chain`. The run does not check whether other
+        settings have changed since.
     context : RunContext, optional
         Receives the progress and the issues, and can cancel the run. Without
         it, issues become Python warnings. While a criterion runs, its `id` is
         in `context.current_criterion` and in each issue.
     trace : collection of str, optional
         Identifiers of the criteria whose rays are traced. The others use their
-        existing preprocessing. Without it, all are traced. Used only if
-        `start_from` is `preprocessing`.
+        existing preprocessing. Without it, all are traced. A single identifier
+        can be given as a text. Used only if `start_from` is `preprocessing`.
     threshold_from : str, optional
         Identifier of a criterion. It is thresholded, and so are all after it.
         What happens to those before it depends on `start_from`:
@@ -210,14 +216,15 @@ def run_chain(
         identifier. Both are checked only if `start_from` uses them. An unknown
         identifier beside a known one in `trace` is ignored.
     StageChainError
-        If earlier results that the run needs are missing, or if an earlier
-        stage has been run again since. The manifests are checked before any
-        stage runs. If this check fails, the folder is unchanged.
+        If earlier results that the run needs are missing, if an earlier stage
+        has been run again since, or if they have another mode, voxel size or
+        order of the criteria. The manifests are checked before any stage runs.
+        If this check fails, the folder is unchanged.
 
         Other faults are found later, when some results are already replaced or
-        deleted. A stage stops if a file that it reads is missing. Thresholding
-        also stops if a criterion has another mode than its preprocessing, or
-        another voxel grid than the criterion before it.
+        deleted. A stage stops if a file that it reads is missing or damaged.
+        Thresholding also stops if a criterion has another voxel grid than the
+        criterion before it.
     RunCancelled
         If the run is cancelled. Stages that have finished keep their files. The
         earlier results of the stage that was running are lost.
@@ -251,16 +258,20 @@ def run_chain(
         criteria = chain.criteria
         stages_to_run = path[path.index(start_from):]
         ran = [stage for stage in _CRITERION_STAGES if stage in stages_to_run]
+        if isinstance(trace, str):
+            trace = [trace]
         if trace is not None and start_from == "preprocessing" and not {c.id for c in criteria} & set(trace):
             raise ValueError(f"trace names no criterion of the chain (ids {[c.id for c in criteria]}): {sorted(trace)}")
         if threshold_from is not None and start_from in _CRITERION_STAGES and threshold_from not in {c.id for c in criteria}:
             raise ValueError(f"threshold_from names no criterion of the chain (ids {[c.id for c in criteria]}): {threshold_from!r}")
         steps = _criterion_steps(criteria, ran, start_from, trace, threshold_from)
-        _check_the_folders_it_reads(run_folder, criteria, steps, ran, stages_to_run)
-        if "thresholding" in ran:
-            # If the run stops early, the old list would describe results that
-            # are partly replaced.
+        _check_the_folders_it_reads(run_folder, criteria, steps, stages_to_run)
+        context.raise_if_cancelled()
+        if "thresholding" in ran or any(step.traced for step in steps):
+            # If the run stops early, the old list and the old report would
+            # describe results that are partly replaced.
             (run_folder / CRITERIA_FOLDER / CHAIN_FILE).unlink(missing_ok=True)
+            remove_run_report(run_folder)
 
         previous = None
         thresholding_run_ids = []

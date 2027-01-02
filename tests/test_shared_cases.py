@@ -2,15 +2,18 @@
 
 The cases are JSON files in ``tests/data`` with the result both sides have to give. The app reads them in
 ``app/src/sites/shared_site_cases.test.ts``, ``app/src/simulate/shared_figure_cases.test.ts``,
-``app/src/viewer/shared_flat_piece_cases.test.ts`` and ``app/src/workspace/shared_project_name_cases.test.ts``.
+``app/src/viewer/shared_flat_piece_cases.test.ts``, ``app/src/workspace/shared_project_name_cases.test.ts`` and
+``app/src/shared_period_cases.test.ts``.
 """
 import json
 from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import pytest
 import trimesh
 
+from urbansolarcarver.api_core._reporting import _period_text, _time_basis_text
 from urbansolarcarver.check_files import COVERED_POINTS, LEFT_OUT_POINTS, POINTS_FILE, STANDING_PREFIX, STEEP_POINTS, SUMMARY_FILE, VALUES_FILE
 from urbansolarcarver.local_web_service.api_models import HeightsJson, SiteJson, StudyEntry, SurfacePick
 from urbansolarcarver.local_web_service.picked_surfaces import JOINED_MASS, flat_piece, load_picked_masses
@@ -18,6 +21,7 @@ from urbansolarcarver.local_web_service.project_names import ProjectError, new_p
 from urbansolarcarver.local_web_service.site_input import site_reasons
 from urbansolarcarver.local_web_service.study_figures import study_figures
 from urbansolarcarver.geometry.sites import check_site, site_from_dict
+from urbansolarcarver.settings.pydantic_schemas import UserConfig
 
 
 def cases_of(file_name):
@@ -73,3 +77,16 @@ def test_a_click_picks_the_flat_piece_the_view_draws(case, tmp_path):
     trimesh.Trimesh(corners, np.arange(len(corners)).reshape(-1, 3), process=False).export(stored)
     mesh = load_picked_masses(tmp_path, [SurfacePick(point=[0, 0, 0], ray=[0, 0, -1], on="context")])["context"]
     assert [flat_piece(mesh, face).tolist() for face in range(len(mesh.faces))] == case["pieces"]
+
+
+@pytest.mark.parametrize("case", cases_of("analysis_period_cases.json"))
+def test_the_run_report_writes_the_analysis_period_as_the_app_does(case):
+    (start_month, start_day, start_hour), (end_month, end_day, end_hour) = case["start"], case["end"]
+    settings = dict(start_month=start_month, start_day=start_day, start_hour=start_hour,
+                    end_month=end_month, end_day=end_day, end_hour=end_hour)
+    assert _period_text(settings) == case["text"]
+
+
+def test_the_run_report_names_the_time_bases_as_the_app_does():
+    names = json.loads((Path(__file__).parent / "data" / "analysis_period_cases.json").read_text(encoding="utf-8"))["time_bases"]
+    assert {basis: _time_basis_text(basis) for basis in get_args(UserConfig.model_fields["time_basis"].annotation)} == names

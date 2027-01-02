@@ -106,8 +106,9 @@ AUTOMATIC_SLOPE_LIMIT_DEG, SLOPE_LIMIT_OFF_DEG = 75.0, 90.0
 # with the message given here.
 REMOVED_SETTINGS = {
     "carve_fraction": (
-        "carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept "
-        "(above 0, at most 1), or a number as threshold for a score cutoff."),
+        "carve_fraction was removed. A criterion for irradiance, benefit, daylight or radiative_cooling is set by the "
+        "performance to keep: use performance_kept (above 0, at most 1), or a number as threshold for a score cutoff. "
+        "For the view use view_from_height or view_kept."),
 }
 
 
@@ -156,7 +157,7 @@ class ThresholdSpec(BaseModel):
         `performance_kept`, `view_kept` or `view_from_height_m`. A cutoff must
         have a value.
     """
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     method: Literal["performance_kept", "cutoff", "view_kept", "view_from_height"]
     value: Optional[float] = None
@@ -207,7 +208,7 @@ def _normalize_threshold(v):
     removed = _removed_method_named_by(v)
     if removed is not None:
         raise SettingsCheckError(
-            f"threshold method '{removed}' was removed. Use 'performance_kept' (the weighted modes), a number "
+            f"threshold method '{removed}' was removed. Use 'performance_kept' (irradiance, benefit, daylight and radiative_cooling), a number "
             f"(a score cutoff), or in the view mode 'view_kept' or 'view_from_height'.",
             ("threshold",), "threshold_method_removed", method=removed,
         )
@@ -260,7 +261,7 @@ def resolve_threshold(mode: str, threshold: Optional[ThresholdSpec],
                 f"threshold method '{spec.method}' is not valid for mode "
                 f"'{mode}': its scores count blocked rays instead of "
                 f"weighting sky patches. Use a non-negative number (for "
-                f"time-based, the tolerated shading in m²·h; 0 = none) or "
+                f"time-based, the shading in m²·h that each voxel may cause) or "
                 f"leave threshold unset.",
                 ("threshold",),
             )
@@ -427,7 +428,7 @@ class SiteRules(BaseModel):
         Whether the site can take the floor area that other sites lack, if
         `transfer_shortfall` is on.
     """
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
     floor_area_ratio: Optional[float] = Field(None, gt=0.0)
     site_coverage: Optional[float] = Field(None, gt=0.0, le=1.0)
     height_limit: Optional[float] = Field(None, gt=0.0)
@@ -445,10 +446,16 @@ class DevelopmentSite(BaseModel):
     holes : list
         Outlines of the holes, in the same form.
     """
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
     name: str = Field(min_length=1)
     outline: list[list[float]] = Field(min_length=3)
     holes: list[list[list[float]]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _corners_have_two_numbers(self) -> "DevelopmentSite":
+        if any(len(corner) != 2 for ring in (self.outline, *self.holes) for corner in ring):
+            raise ValueError(f"site '{self.name}': each corner of an outline needs two numbers, x and y")
+        return self
 
 
 def _check_outline(label: str, outline: List[Tuple[float, float]]) -> None:
@@ -502,14 +509,14 @@ class ViewRegion(BaseModel):
     outline: Optional[List[Tuple[float, float]]] = None
     outlines: Optional[List[List[Tuple[float, float]]]] = None
     starts_at_m: Optional[float] = None
-    level_m: Optional[float] = None
+    level_m: Optional[float] = Field(None, allow_inf_nan=False)
     colour: Optional[str] = None
 
     @field_validator("starts_at_m")
     @classmethod
     def _starts_at_is_positive(cls, v: Optional[float]) -> Optional[float]:
-        if v is not None and not v > 0:
-            raise ValueError("starts_at_m must be above 0")
+        if v is not None and not 0 < v < math.inf:
+            raise ValueError("starts_at_m must be above 0 and finite")
         return v
 
     @model_validator(mode="after")
@@ -571,6 +578,31 @@ class SkyObstacle(BaseModel):
         return self
 
 
+def check_calendar_dates(settings) -> None:
+    """Refuse a period with a date that does not exist, and 29 February.
+
+    The calculation uses a year of 365 days.
+
+    Parameters
+    ----------
+    settings : UserConfig or CheckSettings
+
+    Raises
+    ------
+    SettingsCheckError
+    """
+    for prefix in ("start", "end"):
+        month, day = getattr(settings, f"{prefix}_month"), getattr(settings, f"{prefix}_day")
+        if month is None or day is None:
+            continue
+        max_day = calendar.monthrange(2001, month)[1]  # non-leap year
+        if day > max_day:
+            raise SettingsCheckError(
+                f"{prefix}_day={day} is invalid for month {month} (max {max_day} days)",
+                (f"{prefix}_day",), "day_not_in_month", day=day, month=month, days_in_month=max_day,
+            )
+
+
 class UserConfig(BaseModel):
     """All settings of a run.
 
@@ -578,7 +610,7 @@ class UserConfig(BaseModel):
     settings are in the methods whose names begin with `_check_`, and in
     `_warn_ignored_fields`.
     """
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     @model_validator(mode="before")
     @classmethod
@@ -601,8 +633,8 @@ class UserConfig(BaseModel):
         return expand_analysis_period(data)
 
     # file paths
-    max_volume_path: str = Field(..., description="Path to the maximum volume mesh (PLY)")
-    test_surface_path: str = Field(..., description="Path to the insolation sampling surface mesh (PLY)")
+    max_volume_path: str = Field(..., description="Path to the mesh of the maximum volume (PLY, OBJ, STL or GLB)")
+    test_surface_path: str = Field(..., description="Path to the mesh of the test surfaces, whose sun, sky or view is protected (PLY, OBJ, STL or GLB)")
     context_path: Optional[str] = Field(
         None,
         description="Path to a mesh of the existing surroundings that stay (buildings, large trees): it blocks rays, and "
@@ -622,9 +654,9 @@ class UserConfig(BaseModel):
     context_blocks_rays: bool = Field(
         True,
         description="Whether rays from the test surfaces that hit the context or the terrain are dropped before scoring "
-                    "(ray-based modes). Off: the context and terrain still remove their voxels and count as solid, but "
-                    "block no ray, to compare with the carving that ignores them")
-    epw_path: Optional[str] = Field(None, description="Path to EPW weather file (required for time-based, irradiance and benefit)")
+                    "(ray-based modes, so not tilted_plane). Off: the context and terrain still remove their voxels and count as "
+                    "solid, but block no ray of the scores. The share of performance_kept is still measured with them in place")
+    epw_path: Optional[str] = Field(None, description="Path to EPW weather file (required for irradiance and benefit; time-based needs it or latitude, longitude and time_zone)")
     out_dir: str = Field(..., description="Output directory for carved meshes and diagnostics")
     final_mesh_format: Literal["ply", "obj", "stl", "glb"] = Field(
         "ply",
@@ -657,13 +689,11 @@ class UserConfig(BaseModel):
     min_sky_elevation_deg: float = Field(
         0.0, ge=0.0, le=85.0,
         description=(
-            "radiative_cooling only: lower edge (degrees above the horizon) of "
-            "the protected sky. Sky patches below this elevation are excluded "
-            "from the cooling weights (the rest are renormalized), so only the "
-            "dome above the cutoff is protected, similar to obstruction-angle "
-            "rules in daylight codes. It shapes how steeply the envelope may "
-            "rise around protected surfaces. 0 (default) = full hemisphere "
-            "(pure physical model)."
+            "radiative_cooling only: sky patches whose centre is below this angle "
+            "(degrees above the horizon) get no weight in the scores. With a numeric "
+            "threshold, only the sky above it is then protected. With "
+            "performance_kept it only changes which voxels are carved first: the "
+            "share to keep still counts the whole sky. 0 (default): all patches."
         ),
     )
 
@@ -685,13 +715,13 @@ class UserConfig(BaseModel):
         description=(
             "Design-constraint taper (meters) on test-surface sample weights: "
             "a point closer than this to its component's boundary counts "
-            "proportionally less (linear ramp from 0 at the edge to full "
-            "weight at edge_taper). Declares the perimeter strip as outside "
-            "the protected program, so edge/corner samples don't force "
-            "carving of the directly adjacent volume. 0 (default) = off. "
-            "Weighted sky-patch modes only; ignored with a warning by "
-            "time-based and tilted_plane. Requires planar test surfaces "
-            "(already enforced by sampling)."
+            "proportionally less in the scores (linear ramp from 0 at the edge to "
+            "full weight at edge_taper). With performance_kept the share to keep "
+            "still counts these points in full, so the setting only changes which "
+            "voxels are carved first. 0 (default) = off. Weighted modes only, the "
+            "view mode included; ignored with a warning by time-based and "
+            "tilted_plane. Requires planar test surfaces (already enforced by "
+            "sampling)."
         ),
     )
     sun_steps_per_hour: int = Field(
@@ -699,7 +729,7 @@ class UserConfig(BaseModel):
         description=(
             "time-based only: sun positions sampled per hour of the analysis "
             f"period (Ladybug timestep: {', '.join(map(str, SUN_STEPS_PER_HOUR))}). "
-            "The sun moves ~15° of azimuth per hour, so sparse sampling leaves "
+            "The sun moves up to 15° along its path per hour, so sparse sampling leaves "
             "gaps between ray sheets where mass survives while still shading "
             "the protected surface between samples. 12 (5 min) closes the gaps "
             "for 1 m voxels at ~40 m; ray count grows linearly with this value. "
@@ -712,7 +742,7 @@ class UserConfig(BaseModel):
         "standard",
         description=(
             "time-based only: the clock the analysis period's hours are read in. "
-            "'standard' (default): the EPW's local standard time. "
+            "'standard' (default): the local standard time of the EPW, or of time_zone with a typed location. "
             "'daylight_saving': standard time plus one hour on every date of the "
             "period (summer clock time; a period that crosses the switch date is "
             "one hour off outside summer time). 'solar': true solar time, in which "
@@ -727,7 +757,8 @@ class UserConfig(BaseModel):
         description=(
             "Max ray cast distance (m). A ray stops where it leaves the voxel grid, "
             "so a length beyond the grid costs nothing; the default reaches across "
-            "any grid the voxel budget allows at 1 m voxels."
+            "any grid the voxel budget allows at 1 m voxels. It is also the distance up to "
+            "which the context and the terrain block."
         ),
     )
     rays_per_patch: Literal[1, 4, 9, 16] = Field(
@@ -738,12 +769,14 @@ class UserConfig(BaseModel):
             "4 (default), 9 or 16 = that many rays spread over the patch, one at a random "
             "place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of "
             "the patch weight; the places are drawn from the test point and the patch, so a "
-            "run repeats exactly. Patch centres are 12° apart, so far from the test surfaces "
+            "run repeats exactly. Patch centres are 11 to 14° apart, so far from the test surfaces "
             "one ray per patch leaves voxels between the rays unscored, which shows as bands; "
             "more rays close the gaps. Tracing time grows about in proportion. "
-            "View mode: the rays traced per view cell, at least 4 (1 traces 4); the cell is "
-            "one voxel at the far side of the site times the rays per side, so more rays make "
-            "fewer, larger cells."
+            "View mode with view_regions: the rays traced per view cell, at least 4 (1 traces 4); "
+            "the cell is about one voxel at the far side of the site times the rays per side, "
+            "within 0.1 to 1 degree (wider, with a warning, if the regions need too many rays), so more "
+            "rays make fewer, larger cells. No effect with "
+            "view_targets."
         ),
     )
     min_altitude:  float = Field(5.0, ge=0, le=90, description="Minimum sun altitude (°)")
@@ -809,10 +842,10 @@ class UserConfig(BaseModel):
         gt=0.0,
         le=90.0,
         description=(
-            "Steepest rise (degrees above horizontal) allowed between neighbouring "
-            "columns of the kept volume, applied after carve_above. Taller columns are "
-            "cut down until they rise at most this steeply above a median-filtered "
-            "height map, which turns one-voxel spires and tall cliffs into ramps. It "
+            "Steepest rise (degrees above horizontal) of the kept volume, applied after "
+            "carve_above. Taller columns are cut down until they rise at most this steeply "
+            "above a median-filtered height map, which turns one-voxel spires and tall "
+            "cliffs into ramps. Two neighbouring columns can still differ by more. It "
             f"only ever removes voxels. None (default): {AUTOMATIC_SLOPE_LIMIT_DEG:g} for the weighted modes "
             "(irradiance, benefit, daylight, radiative_cooling), off for view, time-based "
             f"and tilted_plane. {SLOPE_LIMIT_OFF_DEG:g}: off. Lower values give gentler ramps and remove "
@@ -823,12 +856,12 @@ class UserConfig(BaseModel):
 
     # massing (floor plates; see docs/massing.md)
     ground_floor_height: float = Field(
-        5.0, gt=0.0, description="Massing: height of the ground floor (m)")
+        5.0, gt=0.0, description="Massing: height of the ground floor (m), at least voxel_size")
     floor_height: float = Field(
-        3.0, gt=0.0, description="Massing: height of every floor above the ground floor (m)")
+        3.0, gt=0.0, description="Massing: height of every floor above the ground floor (m), at least voxel_size")
     min_plate_dimension: float = Field(
         3.0, gt=0.0,
-        description="Massing: side of the square module floors are built from, and the minimum width of any floor plate (m)")
+        description="Massing: side of the square module floors are built from, and about the smallest width of a floor plate (m); at least voxel_size")
     plate_tolerance: float = Field(
         0.2, ge=0.0, le=1.0,
         description=(
@@ -854,12 +887,13 @@ class UserConfig(BaseModel):
         None, gt=0.0, description="Massing: no floor's top above this height over the maximum volume's lowest point (m); empty: none")
     allocation: float = Field(
         0.5, ge=0.0, le=1.0,
-        description="Massing: from 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed)")
+        description="Massing: how the area of floor_area_ratio is placed, from 0 (vertical: a small footprint of tall stacks) to 1 "
+                    "(spread: the widest footprint allowed); no effect without a floor area ratio (floor_area_ratio, or that of a site in site_rules)")
     keep_side: Literal["frontage", "interior"] = Field(
         "frontage",
         description="Massing: among equal stacks, 'frontage' removes those deepest behind their facade first, 'interior' those nearest it")
     rules_per_site: bool = Field(
-        False, description="Massing: with drawn sites, each site is trimmed to its own rules (site_rules) on its own area; "
+        False, description="Massing: with drawn sites (development_sites), each site is trimmed to its own rules (site_rules) on its own area; "
                            "false: the sites are one plot")
     site_rules: Optional[dict[str, SiteRules]] = Field(
         None, description="Massing: each drawn site's floor_area_ratio, site_coverage and height_limit by site name, while "
@@ -872,7 +906,8 @@ class UserConfig(BaseModel):
     plot_area: Optional[float] = Field(
         None, gt=0.0,
         description="Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against; empty: the maximum "
-                    "volume's footprint")
+                    "volume's footprint without the part under the context. Not used with rules_per_site and drawn sites, where "
+                    "each site counts with its own area")
 
     # thresholding & classification
     threshold: Annotated[Optional[ThresholdSpec], BeforeValidator(_normalize_threshold)] = Field(
@@ -885,9 +920,9 @@ class UserConfig(BaseModel):
             "parameter unless given; for the weighted modes but the view mode; needs performance_readout). "
             "A bare number (≥ 0): score cutoff; carve voxels scoring above it "
             "(inspect the score histogram first). It is in the mode's score unit: "
-            "for time-based the tolerated shading in m²·h (shaded test-surface area "
-            "x duration), for irradiance and benefit the kWh a voxel may block, for "
-            "daylight, view and radiative_cooling the m² of fully hidden sky or view. "
+            "for time-based the shading in m²·h that one voxel may cause (shaded test-surface "
+            "area x duration; the kept voxels together can shade far more), for irradiance and benefit the kWh a voxel may block, for "
+            "daylight, view and radiative_cooling the m² of fully hidden sky or view. tilted_plane takes only 0. "
             "Unset: mode default (performance_kept for the sky-patch weighted modes, "
             "view_from_height for the view mode, 0 for violation-count modes). "
             "'view_from_height' (view mode only): every test point at or above a height "
@@ -994,7 +1029,7 @@ class UserConfig(BaseModel):
         True,
         description=(
             "Write what thresholding needs to carve by the performance to keep and to report the "
-            "performance and the volume of a carving (weighted modes)"
+            "performance and the volume of a carving (irradiance, benefit, daylight and radiative_cooling)"
         ),
     )
     diagnostics: bool = Field(
@@ -1023,7 +1058,7 @@ class UserConfig(BaseModel):
             "tilted_plane mode: tilt of the limiting plane above the horizontal, in degrees. "
             "Either a single number applied to all test surfaces, or a list of 8 numbers "
             "[N, NE, E, SE, S, SW, W, NW] chosen by the compass direction each test "
-            "surface faces (taking north_deg into account)."
+            "surface faces (taking north_deg into account). From 0 to 90; lower angles remove more volume."
         ),
     )
 
@@ -1033,8 +1068,9 @@ class UserConfig(BaseModel):
         description=(
             "view mode: the regions of the view to keep, each with a name and an outline of "
             "[bearing, altitude] corners in degrees (bearing clockwise from north, altitude "
-            "-90 to 90). Optional starts_at_m (things nearer than this do not count as the "
-            "view), level_m and colour."
+            "-90 to 90). Optional starts_at_m: a sight line that goes below the horizon and reaches "
+            "the height level_m nearer than this does not count; no effect on sight lines at or above "
+            "the horizon. level_m is read only with starts_at_m. Optional colour."
         ),
     )
     view_targets: Optional[List[ViewTarget]] = Field(
@@ -1093,7 +1129,7 @@ class UserConfig(BaseModel):
         False,
         description=(
             "view mode: also protect the views that existing buildings already hide. On: the context hides no sight "
-            "line of this criterion, while the terrain and each region's starts_at_m still do. The context still "
+            "line of this criterion, while the terrain (unless context_blocks_rays is off) and each region's starts_at_m still do. The context still "
             "removes its voxels and counts as solid. Off: a view the context already hides does not count"
         ),
     )
@@ -1269,22 +1305,16 @@ class UserConfig(BaseModel):
 
     @model_validator(mode='after')
     def _check_calendar_dates(self) -> 'UserConfig':
-        """Refuse dates that do not exist, and 29 February.
-
-        The calculation uses a year of 365 days.
-        """
-        for prefix in ("start", "end"):
-            month = getattr(self, f"{prefix}_month")
-            day = getattr(self, f"{prefix}_day")
-            if month is not None and day is not None:
-                max_day = calendar.monthrange(2001, month)[1]  # non-leap year
-                if day > max_day:
-                    raise SettingsCheckError(
-                        f"{prefix}_day={day} is invalid for month {month} "
-                        f"(max {max_day} days)",
-                        (f"{prefix}_day",), "day_not_in_month", day=day, month=month, days_in_month=max_day,
-                    )
+        check_calendar_dates(self)
         return self
+
+    @field_validator('tilted_plane_angle_deg', mode='before')
+    @classmethod
+    def _angle_is_no_truth_value(cls, v):
+        """Refuse True and False, which Pydantic would read as 1 and 0."""
+        if any(isinstance(angle, bool) for angle in (v if isinstance(v, (list, tuple)) else [v])):
+            raise ValueError("tilted_plane_angle_deg must be a number or a list of 8 numbers")
+        return v
 
     @model_validator(mode='after')
     def _check_tilted_plane(self) -> 'UserConfig':
@@ -1293,16 +1323,11 @@ class UserConfig(BaseModel):
             if spec is None:
                 raise SettingsCheckError("tilted_plane requires tilted_plane_angle_deg as a float or a list of 8 floats",
                                          ("tilted_plane_angle_deg",))
-            if isinstance(spec, (list, tuple)):
-                if len(spec) != 8:
-                    raise SettingsCheckError("tilted_plane_angle_deg must have length 8 [N, NE, E, SE, S, SW, W, NW]",
-                                             ("tilted_plane_angle_deg",))
-                try:
-                    self.tilted_plane_angle_deg = [float(x) for x in spec]
-                except (TypeError, ValueError):
-                    raise SettingsCheckError("tilted_plane_angle_deg list must contain numeric values", ("tilted_plane_angle_deg",))
-            elif not isinstance(spec, (int, float)):
-                raise SettingsCheckError("tilted_plane_angle_deg must be a number or an 8-length list", ("tilted_plane_angle_deg",))
+            if isinstance(spec, list) and len(spec) != 8:
+                raise SettingsCheckError("tilted_plane_angle_deg must have length 8 [N, NE, E, SE, S, SW, W, NW]",
+                                         ("tilted_plane_angle_deg",))
+            if any(not 0.0 <= angle <= 90.0 for angle in (spec if isinstance(spec, list) else [spec])):
+                raise SettingsCheckError("tilted_plane_angle_deg must be from 0 to 90 degrees", ("tilted_plane_angle_deg",))
         return self
 
     @model_validator(mode='after')
@@ -1443,6 +1468,8 @@ class ThresholdingManifest(StageManifest):
     kept_volume_path : str or None
         File of the kept volume, with the path of the loaded config. None if
         there is no kept volume.
+    kept_volume_voxels_path : str or None
+        Voxels inside the kept volume. None if there is no kept volume.
     """
 
     mask_path: str
@@ -1455,6 +1482,7 @@ class ThresholdingManifest(StageManifest):
     after_manifest: Optional[str] = None
     after_run_id: Optional[str] = None
     kept_volume_path: Optional[str] = None
+    kept_volume_voxels_path: Optional[str] = None
     view_cells_open_path: Optional[str] = None
 
 class ExportingManifest(StageManifest):

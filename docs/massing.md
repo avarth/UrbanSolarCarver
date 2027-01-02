@@ -106,7 +106,7 @@ simulation input (one closed prism per floor and plate).
 |---|---|---|
 | `ground_floor_height` | 5.0 | Height of the ground floor (m) |
 | `floor_height` | 3.0 | Height of every floor above it (m) |
-| `min_plate_dimension` | 3.0 | Side of the square module and minimum plate width (m); "Grid module" in the browser UI |
+| `min_plate_dimension` | 3.0 | Side of the square module and about the smallest plate width (m), at least `voxel_size`; "Grid module" in the browser UI |
 | `plate_tolerance` | 0.2 | Largest share of a module's volume on a floor outside the carved envelope; "Overhang allowed per module" in the browser UI |
 | `plate_stacking` | supported | `supported`: build a module only on a built module; `free`: each floor on its own |
 | `floor_area_ratio` | empty | Floor area / plot area the massing is trimmed to; empty: no limit |

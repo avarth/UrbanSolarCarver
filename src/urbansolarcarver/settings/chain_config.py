@@ -83,8 +83,8 @@ def is_chain_file(path: str) -> bool:
     """Return whether a YAML file has the key `criteria`.
 
     The value of the key is not checked. The result is False if the file is
-    missing or is not valid YAML. Loading it then gives the error. A file that
-    is not in UTF-8 raises `UnicodeDecodeError`.
+    missing, is not valid YAML or is not in UTF-8. Loading it then gives the
+    error.
     """
     try:
         return "criteria" in read_yaml_mapping(path)

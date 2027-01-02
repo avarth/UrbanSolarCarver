@@ -374,3 +374,97 @@ def test_the_engine_request_of_the_app_gets_the_same_error_before_any_work(tmp_p
         handle_engine_request(request, FakeSession(), RunContext())
     assert str(error.value) == expected
     assert _run_id(out / "criteria/1/thresholding") == old_thr_1
+
+
+def _three_criteria(tmp_path, order, folder="cfg", **changes):
+    """A chain of the criteria a (south), b (east) and c (south, carving more), in the order of the letters in *order*."""
+    criteria = {"a": daylight_on_south(), "b": daylight_on_east(), "c": daylight_on_south(SOUTH_CUTOFF_CARVING_MORE)}
+    chain = chain_scene(tmp_path).chain_config(tmp_path / folder, [{**criteria[letter], "id": letter} for letter in order])
+    return chain
+
+
+FROM_EXPORTING = dict(start_from="exporting")
+FROM_C = dict(start_from="thresholding", threshold_from="c")
+
+
+@pytest.mark.parametrize("later, how", [("bac", FROM_EXPORTING), ("ac", FROM_EXPORTING), ("cab", FROM_EXPORTING),
+                                        ("bac", FROM_C), ("bac", dict(trace={"c"}))])
+def test_results_of_another_order_of_the_criteria_are_refused(tmp_path, later, how):
+    out = tmp_path / "run"
+    run_chain(_three_criteria(tmp_path, "abc"), out)
+    before = {path: path.stat().st_mtime_ns for path in out.rglob("*") if path.is_file()}
+    with pytest.raises(StageChainError, match="order"):
+        run_chain(_three_criteria(tmp_path, later, "cfg2"), out, **how)
+    assert {path: path.stat().st_mtime_ns for path in out.rglob("*") if path.is_file()} == before
+
+
+def test_a_criterion_that_is_thresholded_again_may_follow_another_one(tmp_path):
+    """Chain a, b, c without b: c is thresholded after a, as in a full run."""
+    out = tmp_path / "run"
+    run_chain(_three_criteria(tmp_path, "abc"), out)
+    again = run_chain(_three_criteria(tmp_path, "ac", "cfg2"), out, **FROM_C)
+    full = run_chain(_three_criteria(tmp_path, "ac", "cfg3"), tmp_path / "full")
+    assert np.array_equal(np.load(again.criteria[1].thresholding.mask_path), np.load(full.criteria[1].thresholding.mask_path))
+
+
+@pytest.mark.parametrize("how", [dict(start_from="exporting"), dict(start_from="thresholding", threshold_from="2"),
+                                 dict(start_from="thresholding")], ids=["exporting", "second", "both"])
+def test_results_of_another_mode_or_voxel_size_are_refused_before_any_work(tmp_path, how):
+    out = tmp_path / "run"
+    run_chain(_two_criteria(tmp_path), out)
+    old = _run_id(out / "criteria/1/thresholding")
+    other_mode = chain_scene(tmp_path).chain_config(tmp_path / "mode", [tilted_plane_on_east(30), daylight_on_east()])
+    with pytest.raises(StageChainError, match="mode"):
+        run_chain(other_mode, out, **how)
+    data = (tmp_path / "cfg/chain.yaml").read_text(encoding="utf-8").replace("voxel_size: 1.0", "voxel_size: 2.0")
+    (tmp_path / "cfg/coarse.yaml").write_text(data, encoding="utf-8")
+    with pytest.raises(StageChainError, match="voxel size"):
+        run_chain(tmp_path / "cfg/coarse.yaml", out, **how)
+    assert _run_id(out / "criteria/1/thresholding") == old and (out / "criteria/chain.json").is_file()
+
+
+def test_one_id_given_to_trace_as_a_text_is_one_criterion(tmp_path):
+    scene = chain_scene(tmp_path)
+    chain = scene.chain_config(tmp_path / "cfg", [{**daylight_on_south(), "id": "1"}, {**daylight_on_east(), "id": "12"}])
+    out = tmp_path / "run"
+    run_chain(chain, out, produce=("thresholding",))
+    old = _run_id(out / "criteria/1/preprocessing")
+    again = run_chain(chain, out, produce=("thresholding",), trace="12")
+    assert _run_id(out / "criteria/1/preprocessing") == old
+    assert again.criteria[1].preprocessing is not None
+
+
+def test_a_run_cancelled_before_it_starts_leaves_the_list_of_criteria_and_the_report(tmp_path):
+    from urbansolarcarver.run_context import RunCancelled
+    out = tmp_path / "run"
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, out)
+    context = RunContext()
+    context.cancel()
+    with pytest.raises(RunCancelled):
+        run_chain(chain, out, context=context)
+    assert (out / "criteria/chain.json").is_file() and (out / "run_report.md").is_file()
+
+
+def test_thresholding_again_without_a_result_removes_the_report_of_the_old_numbers(tmp_path):
+    out = tmp_path / "run"
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, out)
+    run_chain(chain, out, produce=("thresholding",), start_from="thresholding")
+    assert not (out / "run_report.md").exists()
+
+
+def test_a_chain_exported_to_another_folder_reports_its_criteria(tmp_path):
+    from urbansolarcarver import exporting
+    chain = _two_criteria(tmp_path)
+    run_chain(chain, tmp_path / "run", produce=("thresholding",))
+    exporting(tmp_path / "run/criteria/2/thresholding", chain.shared, tmp_path / "elsewhere")
+    report = (tmp_path / "elsewhere/run_report.md").read_text(encoding="utf-8")
+    assert "## Criteria" in report and "## Chain" in report
+
+
+def test_a_chain_traced_again_without_a_result_removes_its_list_and_the_report(tmp_path):
+    out = tmp_path / "run"
+    run_chain(_two_criteria(tmp_path), out)
+    run_chain(_two_criteria(tmp_path), out, produce=("preprocessing",))
+    assert not (out / "criteria/chain.json").exists() and not (out / "run_report.md").exists()

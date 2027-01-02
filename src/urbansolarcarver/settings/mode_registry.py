@@ -113,7 +113,8 @@ MODES: Dict[str, ModeSpec] = {
         description=(
             "Classical solar envelope: traces actual sun-position rays for the "
             "selected hours of year and carves any voxel that shades a test "
-            "point during those hours. Requires EPW + analysis period."
+            "point during those hours. Requires an analysis period and a location "
+            "(a weather file, or latitude, longitude and time_zone)."
         ),
         starting_values=_period_values(12, 21, 10, 12, 21, 14),
         sun_position_only=True,
@@ -146,10 +147,10 @@ MODES: Dict[str, ModeSpec] = {
                                         "balance_offset", "include_harm",
                                         "simulated_weights_path"},
         description=(
-            "Net heating benefit. Solar gain weighted by outdoor temperature "
-            "relative to a balance point (simple weights), or by an ISO 13790 "
-            "5R1C building simulation (simulated "
-            "weights); a voxel's score is the heating-useful solar energy it "
+            "Solar gains that help heating: the sun of the hours colder than the "
+            "balance point minus the dead band, or hourly weights from an ISO 13790 5R1C building "
+            "simulation (simulated weights). With include_harm, the sun of warm "
+            "hours is subtracted. A voxel's score is the heating-useful solar energy it "
             "blocks (kWh). Requires EPW + analysis period."
         ),
         starting_values=_period_values(10, 15, 7, 4, 15, 19),
@@ -180,8 +181,9 @@ MODES: Dict[str, ModeSpec] = {
         extra_params=_SKY_PATCH_RAYS | {"dew_point_celsius", "bliss_k", "min_sky_elevation_deg"},
         experimental=True,
         description=(
-            "Long-wave radiative cooling potential. Patches weighted by sky "
-            "temperature depression from a dew point (no EPW needed); a voxel's "
+            "Long-wave radiative cooling potential. Patches weighted by how "
+            "little long-wave radiation the clear sky sends back, from a dew "
+            "point (no EPW needed); a voxel's "
             "score is the cooling sky it hides, in m² of fully hidden sky. "
             "[Experimental]"
         ),

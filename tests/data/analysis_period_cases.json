@@ -1,0 +1,12 @@
+{
+  "cases": [
+    { "name": "one date", "start": [12, 21, 10], "end": [12, 21, 14], "text": "21 Dec, 10 to 14 h" },
+    { "name": "one date, hours over midnight", "start": [1, 1, 22], "end": [1, 1, 5], "text": "Every day, 22 to 5 h" },
+    { "name": "one date, one hour", "start": [3, 1, 12], "end": [3, 1, 12], "text": "1 Mar, 12 to 12 h" },
+    { "name": "dates in one month", "start": [6, 1, 8], "end": [6, 30, 18], "text": "1 to 30 Jun, 8 to 18 h" },
+    { "name": "dates in two months", "start": [10, 15, 9], "end": [11, 20, 16], "text": "15 Oct to 20 Nov, 9 to 16 h" },
+    { "name": "over the end of the year", "start": [11, 1, 0], "end": [2, 28, 23], "text": "1 Nov to 28 Feb, 0 to 23 h" },
+    { "name": "almost a year in one month", "start": [5, 20, 8], "end": [5, 10, 17], "text": "20 May to 10 May, 8 to 17 h" }
+  ],
+  "time_bases": { "standard": "Standard time", "daylight_saving": "Daylight saving time", "solar": "Solar time" }
+}

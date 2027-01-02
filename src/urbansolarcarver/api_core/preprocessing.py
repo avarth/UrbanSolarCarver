@@ -76,6 +76,7 @@ import numpy as np
 from ..settings.load_config import user_config
 from ._util import _resolve_cfg, dump_config_snapshot, ensure_diag, device_summary
 from ..compute_device import resolve_compute_device
+from ._reporting import remove_run_report
 from ._stage_io import begin_stage, commit_manifest, new_run_id, stored_path
 from ._diagnostics import (
     PreprocessingPlotInputs, score_statistics, warn_score_anomalies,
@@ -714,6 +715,9 @@ def preprocessing(
         # This deletes the manifest of an earlier run. A run that fails then
         # leaves no manifest that points to a mixture of old and new files.
         out_path = begin_stage(out_dir, _PREPROCESSING_OUTPUTS)
+        # In the usual layout, the report is in the folder above this one.
+        if out_path.name == "preprocessing":
+            remove_run_report(out_path.parent)
         # All settings are saved, also those of other stages.
         dump_config_snapshot(conf, ensure_diag(out_path))
         return _run_preprocessing(settings, options, out_path, context)
@@ -997,7 +1001,10 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
     )
 
     diag_dir = ensure_diag(out_path)
-    rs = np.asarray(raw_scores)
+    # Cells outside the maximum volume have scores too, because rays cross them.
+    # They decide nothing and would blur the figures.
+    occupied = np.asarray(voxel_grid.cpu() if hasattr(voxel_grid, "cpu") else voxel_grid).astype(bool)
+    rs = np.asarray(raw_scores).reshape(occupied.shape)[occupied]
     summary = {
         "mode": mode,
         "scores_kind": scores_kind,
@@ -1048,6 +1055,9 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
                        else float(region.level_m if region.level_m is not None else default_level + frame[2])
                        for region in settings.view_regions],
             "protect_hidden_views": bool(settings.protect_hidden_views),
+            "context_blocks_rays": bool(settings.context_blocks_rays),
+            "terrain_used": settings.terrain_path is not None,
+            "ground_rule_used": ground_rule_used,
             # Highest test point above the lowest, the range of
             # view_heights.npy.
             "points_top_m": view_points_top_m,
@@ -1062,6 +1072,8 @@ def _run_preprocessing(settings: PreprocessingSettings, options: RunOptions, out
             "samples": int(len(view_targets.points)),
             "spacing": float(view_targets.spacing),
             "protect_hidden_views": bool(settings.protect_hidden_views),
+            "context_blocks_rays": bool(settings.context_blocks_rays),
+            "terrain_used": settings.terrain_path is not None,
             # The targets are tested only for rays that context and terrain do
             # not block, so no ray is counted twice.
             "rays_total": int(ray_drop.rays_total) if ray_drop is not None else 0,

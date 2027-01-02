@@ -266,6 +266,18 @@ class TestThresholdRoundTrip:
         reloaded = self._reload(cfg, performance_kept=0.2)
         assert reloaded.resolved_threshold().value == 0.2
 
+    def test_the_snapshot_of_a_config_with_relative_paths_loads_from_its_own_folder(self, tmp_path, monkeypatch):
+        """Settings given in Python can have paths relative to the working folder."""
+        from urbansolarcarver.api_core._util import dump_config_snapshot
+        from urbansolarcarver.settings.load_config import load_config
+        monkeypatch.chdir(tmp_path)
+        cfg = _make_config(mode="view", max_volume_path="in/v.obj", view_targets=[{"name": "Church", "path": "in/church.ply"}])
+        (tmp_path / "diagnostics").mkdir()
+        loaded = load_config(str(dump_config_snapshot(cfg, tmp_path / "diagnostics")))
+        assert loaded.max_volume_path == str(tmp_path / "in" / "v.obj")
+        assert str(loaded.view_targets[0].path) == str(tmp_path / "in" / "church.ply")
+        assert cfg.max_volume_path == "in/v.obj"
+
     def test_a_dumped_weighted_config_switches_to_time_based(self):
         cfg = _make_config(mode="benefit", **self._PERIOD)
         reloaded = self._reload(cfg, mode="time-based")
@@ -351,8 +363,9 @@ def test_a_performance_kept_that_disagrees_with_the_threshold_is_warned_about():
     assert _issues_of("daylight", threshold=threshold, performance_kept=0.8) == []
 
 
-CARVE_FRACTION_REMOVED = ("carve_fraction was removed. A weighted criterion is set by the performance to keep: use performance_kept "
-                          "(above 0, at most 1), or a number as threshold for a score cutoff.")
+CARVE_FRACTION_REMOVED = ("carve_fraction was removed. A criterion for irradiance, benefit, daylight or radiative_cooling is set by the "
+                          "performance to keep: use performance_kept (above 0, at most 1), or a number as threshold for a score "
+                          "cutoff. For the view use view_from_height or view_kept.")
 
 
 def test_a_config_with_carve_fraction_is_refused_with_the_new_key():
@@ -377,7 +390,8 @@ def test_a_threshold_that_names_a_removed_rule_is_refused_with_the_new_one(old):
     name = (old["method"] if isinstance(old, dict) else old).strip().lower()
     with pytest.raises(ConfigError) as error:
         _config("daylight", threshold=old)
-    assert (f"threshold method '{name}' was removed. Use 'performance_kept' (the weighted modes), a number (a score cutoff), "
+    assert (f"threshold method '{name}' was removed. Use 'performance_kept' (irradiance, benefit, daylight and "
+            f"radiative_cooling), a number (a score cutoff), "
             "or in the view mode 'view_kept' or 'view_from_height'.") in str(error.value)
     assert [problem.field for problem in error.value.errors] == ["threshold"]
 

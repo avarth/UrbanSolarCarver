@@ -18,6 +18,11 @@ from ..errors import ConfigError, ConfigFieldError
 # scores add 4 bytes per voxel.
 MAX_GRID_VOXELS = 500_000_000
 
+# Memory of the computer that a run adds for each voxel at its peak, measured on
+# the processor. Thresholding has the peak (daylight, 204³ and 312³ voxels),
+# unless exporting makes a smoothed mesh (74 to 98 bytes, 140³ to 300³ voxels).
+MEASURED_BYTES_PER_VOXEL, MEASURED_BYTES_PER_VOXEL_SMOOTHED = 42, 100
+
 
 # A side may exceed a whole number of voxels by this share of a voxel without
 # getting one more. This allows for the rounding of coordinates.
@@ -117,7 +122,7 @@ def check_voxel_grid_budget(plan: VoxelGridPlan) -> None:
         raise ConfigError(message, [ConfigFieldError("voxel_size", message)])
 
 
-def estimate_grid_memory(voxel_size: float, bounds, margin_frac: float = 0.01) -> dict:
+def estimate_grid_memory(voxel_size: float, bounds, margin_frac: float = 0.01, apply_smoothing: bool = False) -> dict:
     """Estimate the size of the voxel grid of a maximum volume and its memory.
 
     Parameters
@@ -130,20 +135,21 @@ def estimate_grid_memory(voxel_size: float, bounds, margin_frac: float = 0.01) -
         other files as they are.
     margin_frac : float, default 0.01
         See `plan_voxel_grid`.
+    apply_smoothing : bool, default False
+        Whether exporting makes a smoothed mesh, which needs more memory.
 
     Returns
     -------
     dict
         `grid_dims`, the number of voxels along x, y and z. `total_voxels`,
-        their number. `memory_mb`, the memory for the score of each voxel and a
-        mark whether it is occupied, in units of 1024² bytes. A run needs more
-        (see `MAX_GRID_VOXELS`). `warning`, a text for the user if the grid is
-        refused or has more than 50 million voxels, otherwise None.
+        their number. `memory_mb`, the memory of the computer that a run needs
+        for the grid at its peak, in units of 1024² bytes (see
+        `MEASURED_BYTES_PER_VOXEL`). `warning`, a text for the user if the grid
+        is refused or has more than 50 million voxels, otherwise None.
     """
     plan = plan_voxel_grid(bounds, voxel_size, margin_frac)
     resolution, total = plan.resolution, plan.total_voxels
-    # A float32 score and a uint8 occupancy for each voxel.
-    mem_mb = total * 5 / (1024**2)
+    mem_mb = total * (MEASURED_BYTES_PER_VOXEL_SMOOTHED if apply_smoothing else MEASURED_BYTES_PER_VOXEL) / (1024**2)
     warning = None
     try:
         check_voxel_grid_budget(plan)

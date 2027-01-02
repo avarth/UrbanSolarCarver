@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Union
 
+import numpy as np
 from pydantic import BaseModel
 
 from ..errors import StageChainError
@@ -139,6 +140,38 @@ class LoadedManifest:
         path = Path(relative_path)
         return path if path.is_absolute() else Path(os.path.normpath(self.folder / path))
 
+    def grid_array(self, stored: str, shape, rerun: str) -> np.ndarray:
+        """Load an array with one value per cell of the voxel grid.
+
+        Parameters
+        ----------
+        stored : str
+            Path of the file as the manifest stores it.
+        shape : tuple of int
+            Shape of the grid. A flat array of the same size gets this shape.
+        rerun : str
+            What to run again, for the message of the error.
+
+        Raises
+        ------
+        StageChainError
+            If the file is missing, damaged or of another size than the grid.
+        """
+        path, shape = self.resolve(stored), tuple(shape)
+        if not path.is_file():
+            raise StageChainError(f"File not found: {path} (named by {self.manifest_path}). Re-run {rerun}.")
+        try:
+            array = np.load(path, allow_pickle=False)
+        except (OSError, ValueError, EOFError) as exc:
+            raise StageChainError(f"{path} is damaged and cannot be read ({exc}). Re-run {rerun}.") from exc
+        if array.ndim == 1 and array.size == np.prod(shape):
+            return array.reshape(shape)
+        if array.shape != shape:
+            raise StageChainError(
+                f"The array in {path} has the shape {array.shape}, which does not match the grid shape {shape} that "
+                f"preprocessing recorded; the files are from different runs. Re-run {rerun}.")
+        return array
+
 
 def _manifest_path_of(source) -> Path:
     """Return the path of the manifest that a result, folder or path stands for.
@@ -217,3 +250,33 @@ def load_upstream(source, expected_stage: str) -> LoadedManifest:
                 f"this one. Re-run thresholding of the criteria after it."
             )
     return loaded
+
+
+def check_scores_fit(pre: LoadedManifest, conf) -> None:
+    """Check that the scores of a preprocessing run fit the settings of a run.
+
+    The unit of the cutoff depends on the mode. Without this check, a cutoff for
+    one mode could be applied to the scores of another. Other settings that have
+    changed since are not noticed.
+
+    Parameters
+    ----------
+    pre : LoadedManifest
+        Manifest of the preprocessing run.
+    conf : user_config
+
+    Raises
+    ------
+    StageChainError
+        If the mode or the voxel size differs.
+    """
+    made = pre.manifest
+    scores = f"The scores in {pre.resolve(made.scores_path)}"
+    if made.mode != conf.mode:
+        raise StageChainError(
+            f"{scores} come from a '{made.mode}' run, but the config's mode is '{conf.mode}'. "
+            f"Re-run preprocessing or use a config with mode '{made.mode}'.")
+    if made.voxel_size != conf.voxel_size:
+        raise StageChainError(
+            f"{scores} have a voxel size of {made.voxel_size:g} m, but the config's voxel size is "
+            f"{conf.voxel_size:g} m. Re-run preprocessing or use a config with voxel_size {made.voxel_size:g}.")

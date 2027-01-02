@@ -117,7 +117,7 @@ class TestStageBoundaryValidation:
             tmp_path, np.zeros((8, 8, 8), dtype=np.float32), manifest_shape=(8, 8, 8),
         )
         (pre_dir / "scores.npy").unlink()
-        with pytest.raises(StageChainError, match="Scores file not found"):
+        with pytest.raises(StageChainError, match=r"File not found: .*scores\.npy"):
             thresholding(pre_dir, self._cfg(tmp_path), tmp_path / "thr")
 
 
@@ -402,7 +402,7 @@ class TestScoreSmoothing:
             mode="irradiance", epw_path="dummy",
             start_month=1, start_day=1, start_hour=0,
             end_month=12, end_day=31, end_hour=23,
-            score_smoothing=1.0,  # 1m → 2 voxels at 0.5m resolution
+            voxel_size=0.5, score_smoothing=1.0,  # 1m → 2 voxels at 0.5m resolution
             threshold=50.0,
         )
         from urbansolarcarver.api_core.thresholding import thresholding
@@ -424,7 +424,7 @@ class TestScoreSmoothing:
             mode="irradiance", epw_path="dummy",
             start_month=1, start_day=1, start_hour=0,
             end_month=12, end_day=31, end_hour=23,
-            score_smoothing=0.1, threshold=50.0,
+            voxel_size=0.5, score_smoothing=0.1, threshold=50.0,
         )
         from urbansolarcarver.api_core.thresholding import thresholding
         with pytest.warns(UserWarning, match="clipped to 0.5 voxels"):
@@ -442,7 +442,7 @@ class TestScoreSmoothing:
         from urbansolarcarver.settings.load_config import user_config
         cfg = user_config(
             max_volume_path="dummy", test_surface_path="dummy", out_dir=str(tmp_path),
-            mode="irradiance", epw_path="dummy",
+            mode="irradiance", epw_path="dummy", voxel_size=2.0,
             start_month=1, start_day=1, start_hour=0,
             end_month=12, end_day=31, end_hour=23,
             # score_smoothing left as None (default)

@@ -248,3 +248,91 @@ def test_massing_with_a_footprint_shapely_rejects_asks_for_a_preprocessing_rerun
     monkeypatch.setattr(floor_plates, "footprint_from_dict", refuse)
     with pytest.raises(StageChainError, match="Re-run preprocessing"):
         massing(thr, conf, tmp_path / "run" / "massing")
+
+
+@pytest.mark.parametrize("stage", ["thresholding", "exporting", "massing"])
+def test_a_refused_run_leaves_the_earlier_results_of_the_stage(tmp_path, stage):
+    import urbansolarcarver
+    from urbansolarcarver.errors import StageChainError
+    conf = _config(tmp_path)
+    run = tmp_path / "run"
+    _pre, _thr = _run_pre_and_thr(tmp_path, conf)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        urbansolarcarver.exporting(run / "thresholding", conf, run / "exporting")
+        urbansolarcarver.massing(run / "thresholding", conf, run / "massing")
+    before = sorted(path.relative_to(run) for path in (run / stage).rglob("*"))
+    upstream = {"thresholding": "preprocessing"}.get(stage, "thresholding")
+    (run / upstream / "manifest.json").unlink()
+    with pytest.raises(StageChainError):
+        getattr(urbansolarcarver, stage)(run / upstream, conf, run / stage)
+    assert sorted(path.relative_to(run) for path in (run / stage).rglob("*")) == before
+
+
+def test_thresholding_refuses_scores_of_another_voxel_size(tmp_path):
+    from urbansolarcarver import thresholding
+    from urbansolarcarver.errors import StageChainError
+    pre, _thr = _run_pre_and_thr(tmp_path, _config(tmp_path))
+    with pytest.raises(StageChainError, match="voxel size"):
+        thresholding(pre, _config(tmp_path, voxel_size=2.0), tmp_path / "run/thresholding")
+    assert (tmp_path / "run/thresholding/manifest.json").is_file()
+
+
+@pytest.mark.parametrize("damage", ["flat", "not_an_array"])
+@pytest.mark.parametrize("name, stage", [("preprocessing/scores.npy", "preprocessing"), ("preprocessing/voxel_grid.npy", "preprocessing"),
+                                         ("thresholding/mask.npy", "thresholding")])
+def test_a_damaged_array_names_its_file_and_the_stage_to_run_again(tmp_path, name, stage, damage):
+    import numpy as np
+    from urbansolarcarver import exporting, thresholding
+    from urbansolarcarver.errors import StageChainError
+    conf = _config(tmp_path)
+    _run_pre_and_thr(tmp_path, conf)
+    path = tmp_path / "run" / name
+    if damage == "flat":
+        np.save(path, np.zeros(7))
+    else:
+        path.write_bytes(b"no array")
+    with pytest.raises(StageChainError, match=rf"{path.name}[\s\S]*Re-run {stage}"):
+        if path.name == "scores.npy":
+            thresholding(tmp_path / "run/preprocessing", conf, tmp_path / "again")
+        else:
+            exporting(tmp_path / "run/thresholding", conf, tmp_path / "run/exporting")
+
+
+@pytest.mark.parametrize("damage", ["scores", "kept volume"])
+def test_thresholding_reads_its_inputs_before_it_deletes_the_earlier_results(tmp_path, damage):
+    from urbansolarcarver import thresholding
+    conf = _config(tmp_path)
+    pre, thr = _run_pre_and_thr(tmp_path, conf)
+    if damage == "scores":
+        (tmp_path / "run/preprocessing/scores.npy").write_bytes(b"no array")
+    else:
+        conf = conf.model_copy(update={"kept_volume_path": str(tmp_path / "missing.ply")})
+    with pytest.raises(ValueError):
+        thresholding(pre, conf, tmp_path / "run/thresholding")
+    assert thr.mask_path.is_file() and thr.manifest_path.is_file()
+
+
+@pytest.mark.parametrize("stage", ["preprocessing", "thresholding"])
+def test_a_stage_that_runs_again_deletes_the_report_of_the_old_numbers(tmp_path, stage):
+    import urbansolarcarver
+    conf = _config(tmp_path)
+    pre, _thr = _run_pre_and_thr(tmp_path, conf)
+    report = tmp_path / "run/run_report.md"
+    report.write_text("old", encoding="utf-8")
+    if stage == "preprocessing":
+        urbansolarcarver.preprocessing(conf, tmp_path / "run/preprocessing")
+    else:
+        urbansolarcarver.thresholding(pre, conf, tmp_path / "run/thresholding")
+    assert not report.exists()
+
+
+def test_a_pipeline_that_is_refused_leaves_the_report(tmp_path):
+    from urbansolarcarver import run_pipeline
+    from urbansolarcarver.errors import StageChainError
+    _run_pre_and_thr(tmp_path, _config(tmp_path))
+    report = tmp_path / "run/run_report.md"
+    report.write_text("old", encoding="utf-8")
+    with pytest.raises(StageChainError):
+        run_pipeline(_config(tmp_path, voxel_size=2.0), tmp_path / "run", start_from="thresholding")
+    assert report.is_file()

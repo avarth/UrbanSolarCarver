@@ -75,7 +75,9 @@ def stages_run_chain_calls(monkeypatch) -> list[tuple[str, str]]:
     monkeypatch.setattr(chain_module, "thresholding", thresholding)
     monkeypatch.setattr(chain_module, "exporting", lambda upstream, config, out_dir: stage_result())
     monkeypatch.setattr(chain_module, "massing", lambda upstream, config, out_dir: stage_result())
-    # A criterion run_chain does not threshold again keeps its thresholding, whose run id it reads for chain.json.
+    # A criterion run_chain does not threshold again keeps its thresholding, whose run id it reads for chain.json. Whether the
+    # folders can be used is not of interest here: there are none.
+    monkeypatch.setattr(chain_module, "_check_the_folders_it_reads", lambda *args: None)
     monkeypatch.setattr(chain_module, "load_upstream", lambda folder, stage: SimpleNamespace(manifest=SimpleNamespace(run_id="kept")))
     return calls
 

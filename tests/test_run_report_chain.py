@@ -133,3 +133,30 @@ def test_the_cutoff_has_the_score_unit_beside_it(tmp_path):
         "score_unit": "m²·h", "timings": {"wall_seconds": 1.0}})
     report = generate_run_report(run, run / "criteria/1/preprocessing", run / "criteria/1/thresholding").read_text(encoding="utf-8")
     assert "| 1 | Time | Sun hours (`time-based`) | Shade allowed per voxel (`cutoff`) | 12.5 m²·h | 100 | 50 |" in report
+
+
+def test_a_bar_in_the_name_of_a_criterion_does_not_break_its_table_rows(tmp_path):
+    named = [(CRITERIA[0][0], "South | school", *CRITERIA[0][2:]), CRITERIA[1]]
+    report = _report(tmp_path, criteria=named)
+    assert "| 1 | South \\| school | Daylight (`daylight`) |" in report
+    assert "| 1 | South \\| school | 6,400.0 | 80.0 |" in report
+
+
+def test_files_that_hold_no_dictionary_are_treated_as_missing(tmp_path):
+    run = _report_folder(tmp_path)
+    last = run / "criteria/2"
+    for path in ("thresholding/diagnostics/diagnostic.json", "preprocessing/diagnostics/diagnostic.json", "preprocessing/manifest.json"):
+        _write(last / path, [1])
+    _write(run / "exporting/diagnostics/diagnostic.json", "text")
+    (last / "preprocessing/diagnostics/config_snapshot.json").write_text("{damaged", encoding="utf-8")
+    report = generate_run_report(run, last / "preprocessing", last / "thresholding", exporting_dir=run / "exporting").read_text(encoding="utf-8")
+    assert "- The settings of this run were not recorded." in report and "## Export\n" in report
+
+
+def test_the_parts_of_the_last_criterion_say_so(tmp_path):
+    run = _report_folder(tmp_path)
+    last = run / "criteria/2"
+    _write(last / "preprocessing/diagnostics/diagnostic.json", {"context": {"context_used": True}, "timings": {"wall_seconds": 1.0}})
+    report = generate_run_report(run, last / "preprocessing", last / "thresholding").read_text(encoding="utf-8")
+    assert "### Context and terrain of the last criterion\n" in report
+    assert "Each criterion can carve only what the one before it kept." in report
