@@ -1,9 +1,10 @@
-"""What a run reports to the browser besides its meshes: the summary numbers, the sky dome and the sun path.
+"""Collect the results of a run for the app, and calculate the path of the sun.
 
-The numbers come from the diagnostics the stages wrote (the carving numbers of each criterion that is on from its own
-folder, run/criteria/<id>/), the sky dome from the patch weights of a criterion's preprocessing, the view squares (or, for a Views
-criterion looking at targets, the target patches) from the open weight per view cell (per target sample) a Views criterion's
-carving wrote, and the sun path from the stored settings alone (it needs no run).
+The figures come from the files diagnostic.json, plates.json and manifest.json
+that the stages write. The weights of the sky patches and the share of a view
+that is kept come from arrays of numbers. The path of the sun needs no run. It
+follows from the settings and the location of the site. The location can come
+from the weather file.
 """
 from __future__ import annotations
 
@@ -38,24 +39,26 @@ PLATES_FILE_NAME = "plates.json"
 HOURS_PER_DAY = 24
 MINUTES_PER_DAY = 24 * 60
 MINUTES_PER_YEAR = 365 * MINUTES_PER_DAY
-LONG_DAY_HOURS = 8              # a daily period longer than this gets a marker every 3 hours instead of 2
+# If the analysis period has more hours per day than this, the sun is marked
+# every 3 hours, otherwise every 2.
+LONG_DAY_HOURS = 8
 DAY_PATH_STEP_MINUTES = 10
-STEPS_PER_HOUR_OF_PERIOD_PATH = 12      # one point every 5 minutes
-HORIZON_SEARCH_MINUTES = 5      # sunrise and sunset are rounded to a minute, which can leave the sun just below the horizon
-TARGET_CORNER_DECIMALS = 3      # the corners of a target's patches are sent to the millimetre: enough to draw, a third of the text
+STEPS_PER_HOUR_OF_PERIOD_PATH = 12
+# How long after sunrise and before sunset `_sun_path_of_day` looks for a time
+# with the sun above the horizon.
+HORIZON_SEARCH_MINUTES = 5
+# Decimals of the coordinates of view targets, in metres. More would only make
+# the reply longer.
+TARGET_CORNER_DECIMALS = 3
 SUN_PATH_MODE = "time-based"
 
 
 def build_run_summary(store: ProjectStore, name: str) -> RunSummary:
-    """The numbers of the criteria that are on and of the exporting and massing stages; each part is None when its stage has no output.
+    """Return the figures of all stages.
 
-    ``criteria`` lists every criterion that is on, in chain order, with what its files give (a criterion without thresholding
-    output has its numbers None); ``carving`` is the last one's. ``chain`` sums up the volumes of the criteria and is None until
-    every criterion that is on has them. The envelope's volume needs the voxel size of the grid exporting meshed
-    (stage_records.envelope_voxel_size); without it the envelope part has no volume, since the exporting diagnostic counts voxels only.
-    The regions of a Views criterion's results are named by the current names of the view features its run wrote (the names of the
-    run when its record has none, or a feature is gone), and the targets of one looking at targets by the current names of the
-    surface sets its run wrote, so a rename shows at once and reruns nothing.
+    Distant features and view targets have the names that they have now in the
+    app, and not those at the time of the run. Renaming one therefore needs no
+    new run.
     """
     run_folder = store.open(name) / RUN_FOLDER
     project_json = store.read_project_json(name)
@@ -68,6 +71,7 @@ def build_run_summary(store: ProjectStore, name: str) -> RunSummary:
 
 
 def _read_json(path: Path) -> dict | None:
+    """Return the content of a JSON file, or None if it cannot be read."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -75,14 +79,18 @@ def _read_json(path: Path) -> dict | None:
 
 
 def _criterion_results(store: ProjectStore, name: str, criterion: CriterionEntry) -> tuple[CriterionCarvingSummary, float | None]:
-    """The summary of one criterion from its folder, and the voxel size of its grid (None without its preprocessing manifest)."""
+    """Return the results of a criterion and the voxel size of its grid.
+
+    The voxel size is in metres. It is None if preprocessing has no result.
+    """
     run_folder = store.open(name) / RUN_FOLDER
     diagnostic = _read_json(criterion_run_folder(run_folder, criterion.id, "thresholding") / DIAGNOSTIC_PATH)
     preprocessing = read_stage_manifest(run_folder, "preprocessing", PreprocessingManifest, criterion.id)
     carving = None if diagnostic is None else _carving_summary(
         diagnostic, _performance_measure_missing(store, name, criterion.id, None if preprocessing is None else preprocessing[0]))
     voxel_size = None if preprocessing is None else preprocessing[0].voxel_size
-    # A diagnostic written before voxels_at_start was added has only voxels_occupied, which is the same number.
+    # Files of older versions have only `voxels_occupied`. It is the same
+    # number.
     voxels_at_start = None if diagnostic is None else diagnostic.get("voxels_at_start", diagnostic["voxels_occupied"])
     volume_kept = None if carving is None or voxel_size is None else carving.voxels_kept * voxel_size ** 3
     volume_removed = (None if carving is None or voxel_size is None or voxels_at_start is None
@@ -96,8 +104,10 @@ def _criterion_results(store: ProjectStore, name: str, criterion: CriterionEntry
 
 def _with_region_names_now(result: tuple[CriterionCarvingSummary, float | None],
                            project_json: ProjectJson) -> tuple[CriterionCarvingSummary, float | None]:
-    """*result* with the regions of its view blocks named as they are now (_region_names_now), from the criterion's preprocessing
-    record: by the view features its run wrote, or the surface sets it wrote as targets."""
+    """Give distant features and view targets of a result their present names.
+
+    The result is changed in place and returned.
+    """
     summary, voxel_size = result
     record = project_json.criterion_records.get(summary.id, {}).get("preprocessing")
     view = summary.carving.view if summary.carving is not None else None
@@ -113,10 +123,23 @@ def _with_region_names_now(result: tuple[CriterionCarvingSummary, float | None],
 
 
 def _region_names_now(run_names: list[str], record: StageRecord | None, project_json: ProjectJson) -> list[str]:
-    """The names of a Views run's regions as the app shows them, from the preprocessing *record* of the run: for a run that looked at
-    targets each by the current name of the surface set at its position among the run's targets (_target_files_of_record), for one
-    that looked at features as region_names_now gives them; a region whose set or feature is gone, or of a run without a record, keeps
-    its name in the run."""
+    """Return the present names of the features or targets of a run.
+
+    Parameters
+    ----------
+    run_names : list of str
+        Names at the time of the run.
+    record : StageRecord or None
+        Record of the preprocessing. It tells which feature or surface set each
+        name stands for.
+    project_json : ProjectJson
+
+    Returns
+    -------
+    list of str
+        The name in the run stays if the feature or the surface set has been
+        deleted, or if the record does not name it.
+    """
     target_files = _target_files_of_record(record)
     if target_files is not None:
         stored = project_json.input_files.get(TEST_SURFACES_ROLE, {})
@@ -127,8 +150,11 @@ def _region_names_now(run_names: list[str], record: StageRecord | None, project_
 
 
 def _target_files_of_record(record: StageRecord | None) -> list[str] | None:
-    """The surface sets a run looked at as targets, in order: the file names of the view_targets in the settings its preprocessing
-    *record* keeps (config.yaml names each by its file in inputs/test_surfaces/). None without a record or targets."""
+    """Return the file names of the surface sets that were the targets of a run.
+
+    They are in the order of the run. None if there is no record or the
+    criterion did not look at targets.
+    """
     targets = record.config.get("view_targets") if record is not None else None
     if not isinstance(targets, list) or not targets:
         return None
@@ -136,12 +162,25 @@ def _target_files_of_record(record: StageRecord | None) -> list[str] | None:
 
 
 def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) -> ChainSummary | None:
-    """The volume each criterion kept and the share of the maximum volume the last one kept; None when a criterion lacks its volume.
+    """Return the volumes that the criteria leave one after the other.
 
-    The maximum volume is the one the carvings report (CarvingSummary.voxels_max_volume): every criterion of a chain is carved on
-    the same grid, so the first listed one's figure is the chain's, also when that criterion was not the first when it was carved
-    (the one before it switched off since, or the list reordered). A carving of an earlier version reports none: the maximum
-    volume is then what the first listed criterion started with, which is right only while it was carved first.
+    Parameters
+    ----------
+    results : list of tuple
+        From `_criterion_results`, in the order of carving.
+
+    Returns
+    -------
+    ChainSummary or None
+        None if a criterion has no volume, or if all criteria are bypassed.
+
+    Notes
+    -----
+    All criteria use the same voxel grid. The maximum volume can therefore be
+    taken from the result of the first one, even if that criterion was not the
+    first in its run. Results of older versions do not hold the maximum volume.
+    The volume that the first criterion received is then used. It is too small
+    if another criterion came before it in the run.
     """
     if not results or any(summary.volume_kept_m3 is None for summary, _voxel_size in results):
         return None
@@ -154,13 +193,16 @@ def _chain_summary(results: list[tuple[CriterionCarvingSummary, float | None]]) 
 
 
 def _performance_measure_missing(store: ProjectStore, name: str, criterion_id: str, preprocessing: PreprocessingManifest | None) -> bool:
-    """Whether the criterion's analysis (*preprocessing*, its manifest) lacks the performance measure its current settings keep
-    (stage_records.lacks_performance_measure); false when the settings do not validate."""
+    """Return whether a criterion lacks a required performance measure.
+
+    As in `lacks_performance_measure`. False if the settings are not valid.
+    """
     config = criterion_config(store, name, criterion_id)
     return config is not None and lacks_performance_measure(config, None if preprocessing is None else preprocessing.performance_measure_path)
 
 
 def _carving_summary(diagnostic: dict, performance_measure_missing: bool) -> CarvingSummary:
+    """Return the results of thresholding from its diagnostic.json."""
     return CarvingSummary(
         threshold_value=diagnostic["threshold_value"],
         voxels_occupied=diagnostic["voxels_occupied"],
@@ -180,41 +222,61 @@ def _carving_summary(diagnostic: dict, performance_measure_missing: bool) -> Car
 
 
 def _view_cells_summary(diagnostic: dict | None) -> ViewCellsSummary | None:
-    """How a view criterion's regions were cut into cells, from its preprocessing diagnostic; None without the block, and for a
-    criterion that looked at targets (its block names targets)."""
+    """Return the figures on the view cells of a criterion.
+
+    None if the criterion did not look at distant features.
+    """
     if diagnostic is None or _looked_at_targets(diagnostic):
         return None
     return _diagnostic_block(diagnostic, "view", ViewCellsSummary)
 
 
 def _view_targets_summary(diagnostic: dict | None) -> ViewTargetsSummary | None:
-    """The targets of a view criterion looking at targets and how they were sampled, from its preprocessing diagnostic; None without
-    the block, and for a criterion that looked at features."""
+    """Return the figures on the view targets of a criterion.
+
+    None if the criterion did not look at targets.
+    """
     if diagnostic is None or not _looked_at_targets(diagnostic):
         return None
     return _diagnostic_block(diagnostic, "view", ViewTargetsSummary)
 
 
 def _looked_at_targets(diagnostic: dict) -> bool:
-    """Whether a preprocessing diagnostic's view block is of a criterion that looked at targets (it names them; one that looked at
-    distant features names regions and cells)."""
+    """Return whether a diagnostic.json of preprocessing has view targets."""
     block = diagnostic.get("view") if isinstance(diagnostic, dict) else None
     return isinstance(block, dict) and "targets" in block
 
 
 def _diagnostic_block(diagnostic: dict, key: str, model: type[Block]) -> Block | None:
-    """The block *key* of a stage diagnostic as *model*; None when it is missing, partial or from an older run."""
+    """Return a part of a diagnostic.json as a model.
+
+    Parameters
+    ----------
+    diagnostic : dict
+    key : str
+    model : type of BaseModel
+
+    Returns
+    -------
+    BaseModel or None
+        None if the part is missing or has another form, as in files of older
+        versions.
+    """
     block = diagnostic.get(key) if isinstance(diagnostic, dict) else None
     if not isinstance(block, dict):
         return None
     try:
         return model.model_validate(block)
-    except ValueError:      # pydantic's ValidationError is one
+    except ValueError:
         return None
 
 
 def _envelope_summary(run_folder: Path, voxel_size: float | None) -> EnvelopeSummary | None:
-    """The envelope mesh exporting wrote, named by its manifest (a format chosen since does not rename it), and its volume."""
+    """Return the file name and the volume of the envelope.
+
+    The volume is None without a voxel size, because the files of exporting hold
+    only the number of voxels.
+    """
     manifest = read_stage_manifest(run_folder, "exporting", ExportingManifest)
     if manifest is None:
         return None
@@ -224,8 +286,7 @@ def _envelope_summary(run_folder: Path, voxel_size: float | None) -> EnvelopeSum
 
 
 def _massing_summary(run_folder: Path) -> MassingSummary | None:
-    """The floor areas massing wrote and its mesh in the chosen format, named by its manifest (plates.obj for a manifest from
-    before massing wrote that format)."""
+    """Return the floor areas of the massing and the name of its file."""
     manifest = read_stage_manifest(run_folder, "massing", MassingManifest)
     massing_folder = stage_folder(run_folder, "massing")
     plates = _read_json(massing_folder / PLATES_FILE_NAME)
@@ -241,9 +302,27 @@ def _massing_summary(run_folder: Path) -> MassingSummary | None:
 
 
 def build_sky_dome(store: ProjectStore, name: str, criterion_id: str | None = None) -> SkyDome | None:
-    """The 145 Tregenza patches with the weights of a criterion's preprocessing; the last criterion that is on unless *criterion_id*
-    names one. None for a run without patch weights (time-based and tilted plane runs have none) and for a view run, whose weights
-    are per view cell, not per patch; ProjectError 404 for a criterion without preprocessing output, or an unknown one."""
+    """Return the weights of the 145 sky patches in the run of a criterion.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    criterion_id : str or None
+        None means the last criterion that is not bypassed.
+
+    Returns
+    -------
+    SkyDome or None
+        None for sun hours, tilted plane and Views. These modes have no weights
+        for the patches.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such criterion or its preprocessing has no result (status
+        404).
+    """
     criterion_id = chosen_criterion_id(store, name, criterion_id)
     preprocessing = read_stage_manifest(store.open(name) / RUN_FOLDER, "preprocessing", PreprocessingManifest, criterion_id)
     if preprocessing is None:
@@ -262,11 +341,33 @@ def build_sky_dome(store: ProjectStore, name: str, criterion_id: str | None = No
 
 
 def build_view_squares(store: ProjectStore, name: str, criterion_id: str | None = None) -> ViewSquaresResult | None:
-    """Per region of a Views criterion's run, its squares and the share of each still seen (view_features.squares_of_cells); the last
-    criterion that is on unless *criterion_id* names one. Each region is named as the run summary names it (region_names_now) and
-    carries the id of the feature the run wrote it from. None for a run without the cells file (another mode, or an older
-    preprocessing folder) and for a run that looked at targets (build_view_targets); ProjectError 404 for a criterion without
-    thresholding output, or an unknown one."""
+    """Return the view kept of each square of the distant features.
+
+    In the app, the user paints a distant feature on a grid of squares of 2 by 2
+    degrees. The engine divides the feature into view cells. The view kept of a
+    square is the open weight of its cells after this criterion carves, divided
+    by that on an empty site (see `_view_cells_open_path`). It is None if no
+    test point sees the square on the empty site.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    criterion_id : str or None
+        None means the last criterion that is not bypassed.
+
+    Returns
+    -------
+    ViewSquaresResult or None
+        None if the criterion did not look at distant features, or for a run of
+        an older version.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such criterion or its thresholding has no result (status
+        404).
+    """
     criterion_id = chosen_criterion_id(store, name, criterion_id)
     run_folder = store.open(name) / RUN_FOLDER
     path = _view_cells_open_path(run_folder, criterion_id)
@@ -293,8 +394,24 @@ def build_view_squares(store: ProjectStore, name: str, criterion_id: str | None 
 
 
 def _view_cells_open_path(run_folder: Path, criterion_id: str) -> Path | None:
-    """The open weights file (view_cells_open.npz) a criterion's thresholding wrote, None when its manifest names none or the file is
-    gone; ProjectError 404 without thresholding output."""
+    """Return the path of the file with the open weights of a Views criterion.
+
+    A sight line runs from a test point to a view cell or to a sample on a view
+    target. The open weight of a cell or sample is the total weight of the sight
+    lines that reach it. The file holds two values for each: on an empty site,
+    and with the voxels that this criterion keeps. An empty site has nothing of
+    the maximum volume on it. Its surroundings can still block sight lines.
+
+    Returns
+    -------
+    Path or None
+        None if thresholding wrote no such file or the file is gone.
+
+    Raises
+    ------
+    ProjectError
+        If thresholding has no result (status 404).
+    """
     thresholding = read_stage_manifest(run_folder, "thresholding", ThresholdingManifest, criterion_id)
     if thresholding is None:
         raise ProjectError(NO_SCORES_MESSAGE, status_code=404)
@@ -304,19 +421,42 @@ def _view_cells_open_path(run_folder: Path, criterion_id: str) -> Path | None:
 
 
 def _kind_of_open_file(stored) -> str:
-    """"cells" or "targets": what an open weights file holds (a file from before its kind was written holds cells)."""
+    """Return whether open weights are of view cells or of view targets.
+
+    The result is "cells" or "targets". Files of older versions do not say it.
+    They are all of view cells.
+    """
     return str(stored["kind"]) if "kind" in stored.files else "cells"
 
 
 def build_view_targets(store: ProjectStore, name: str, criterion_id: str | None = None) -> ViewTargetsResult | None:
-    """Per target of a Views criterion's run that looked at targets, its samples' patches and the share of each still seen; the last
-    criterion that is on unless *criterion_id* names one.
+    """Return the view kept of each sample on the view targets.
 
-    A sample's share is its open weight through the final mask over its open weight on an empty site, clipped to 0 to 1 (rounding
-    can put it a hair above 1), and None when the empty site's is not above 0: no test point sees it then. Each target carries the
-    surface set its run wrote it from (_target_files_of_record) and is named as the run summary names it, by the set's name now.
-    None for a run without the open weights file or one that looked at distant features (build_view_squares); ProjectError 404 for a
-    criterion without thresholding output, or an unknown one."""
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    criterion_id : str or None
+        None means the last criterion that is not bypassed.
+
+    Returns
+    -------
+    ViewTargetsResult or None
+        None if the criterion did not look at targets.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such criterion or its thresholding has no result (status
+        404).
+
+    Notes
+    -----
+    The view kept of a sample is its open weight after this criterion carves,
+    divided by that on an empty site (see `_view_cells_open_path`). Rounding
+    can make it slightly larger than 1, so it is limited to 1. It is None if no
+    test point sees the sample on the empty site.
+    """
     criterion_id = chosen_criterion_id(store, name, criterion_id)
     run_folder = store.open(name) / RUN_FOLDER
     path = _view_cells_open_path(run_folder, criterion_id)
@@ -348,8 +488,26 @@ def build_view_targets(store: ProjectStore, name: str, criterion_id: str | None 
 
 
 def build_skipped_surfaces(store: ProjectStore, name: str, criterion_id: str | None = None) -> SkippedSurfaces | None:
-    """The test surfaces a criterion's preprocessing left out; the last criterion that is on unless *criterion_id* names one. None
-    when it left none out; ProjectError 404 without preprocessing output, or an unknown criterion."""
+    """Return the test surfaces that the run of a criterion has left out.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    criterion_id : str or None
+        None means the last criterion that is not bypassed.
+
+    Returns
+    -------
+    SkippedSurfaces or None
+        None if no surface was left out.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such criterion or its preprocessing has no result (status
+        404).
+    """
     criterion_id = chosen_criterion_id(store, name, criterion_id)
     preprocessing = read_stage_manifest(store.open(name) / RUN_FOLDER, "preprocessing", PreprocessingManifest, criterion_id)
     if preprocessing is None:
@@ -361,10 +519,12 @@ def build_skipped_surfaces(store: ProjectStore, name: str, criterion_id: str | N
 
 
 def sun_marker_hours(start_hour: int, end_hour: int) -> list[int]:
-    """The whole hours that get a sun disc: every 2 hours, every 3 hours when the daily period is longer than 8 hours.
+    """Return the full hours at which the sun is marked.
 
-    A period whose end hour is before its start hour runs over midnight, as in the engine
-    (20 to 4 is 20, 22, 0, 2, 4).
+    They start at the first hour and are 2 hours apart, or 3 if the period has
+    more than `LONG_DAY_HOURS` hours per day. The last hour can be without a
+    marker: 9 and 16 give 9, 11, 13 and 15. If the last hour is before the
+    first, the period runs over midnight. 20 and 4 give 20, 22, 0, 2 and 4.
     """
     hours_in_period = (end_hour - start_hour) % HOURS_PER_DAY
     step = 3 if hours_in_period > LONG_DAY_HOURS else 2
@@ -372,11 +532,13 @@ def sun_marker_hours(start_hour: int, end_hour: int) -> list[int]:
 
 
 def sun_path_for_config(config: UserConfig) -> SunPath:
-    """The sun path of the first and the last day of the stored analysis period (one day when they are the same).
+    """Return the sun path on the first and last day of the analysis period.
 
-    Empty unless the mode is time-based, the period is set and the location is known (typed, or the weather file's). The vectors
-    point toward the sun in model coordinates (the stored ``north_deg`` applied). The analysis hours drawn
-    are the engine's own: the times of its analysis period that fall on the day, in its ``time_basis``.
+    The path during the analysis period has the hours of the engine
+    (`sample_period`), in the time basis of the settings. The markers have the
+    hours of `sun_marker_hours` on both days. If the period runs over midnight,
+    some of them are outside the period. The result is empty if the mode is not
+    sun hours, or if the period or the location is missing.
     """
     period = (config.start_month, config.start_day, config.start_hour, config.end_month, config.end_day, config.end_hour)
     if config.mode != SUN_PATH_MODE or None in period:
@@ -392,7 +554,7 @@ def sun_path_for_config(config: UserConfig) -> SunPath:
 
 
 def _analysis_period_date_times(config: UserConfig) -> list:
-    """The times of the engine's analysis period every 5 minutes (it handles a period that runs over midnight)."""
+    """Return the times of the analysis period, every 5 minutes."""
     from ..sun_and_sky.sun import sample_period
     from ..settings.stage_settings import PreprocessingSettings
     date_times, _ = sample_period(PreprocessingSettings.from_config(config), STEPS_PER_HOUR_OF_PERIOD_PATH)
@@ -400,8 +562,20 @@ def _analysis_period_date_times(config: UserConfig) -> list:
 
 
 def _sun_path_of_day(config: UserConfig, month: int, day: int, period_date_times: list) -> SunPathDay:
+    """Return the path of the sun on one day of the analysis period.
+
+    Parameters
+    ----------
+    config : UserConfig
+    month, day : int
+    period_date_times : list of ladybug DateTime
+        From `_analysis_period_date_times`.
+    """
     sunrise_and_sunset_minutes = _sunrise_and_sunset_minutes_of_year(config, month, day)
-    if sunrise_and_sunset_minutes is None:      # polar day or night, or no sunrise from Ladybug: the calendar day, with no ends on the horizon
+    if sunrise_and_sunset_minutes is None:
+        # The path then covers the whole calendar day and has no points on the
+        # horizon. It is empty in polar night. For a site such as Samoa, where
+        # Ladybug finds no sunrise, this day contains the whole path.
         first_minute = _date_times(month, day, 0)[0].moy
         day_path = _sun_vectors(config, _date_times_of_minutes(range(first_minute, first_minute + MINUTES_PER_DAY, DAY_PATH_STEP_MINUTES)),
                                 min_altitude=0.0)
@@ -409,9 +583,10 @@ def _sun_path_of_day(config: UserConfig, month: int, day: int, period_date_times
         sunrise_minute, sunset_minute = sunrise_and_sunset_minutes
         day_path = _sun_vectors(
             config, _date_times_of_minutes(range(sunrise_minute, sunset_minute + 1, DAY_PATH_STEP_MINUTES)), min_altitude=0.0)
-        # Ladybug rounds sunrise and sunset to a minute, so the sun can be a hair below the horizon at that minute
-        # and get_sun_vectors drops it: the minutes after sunrise and before sunset are looked up too, and the
-        # nearest one above the horizon is taken.
+        # Ladybug rounds sunrise and sunset to full minutes. The sun can still
+        # be slightly below the horizon then, and `get_sun_vectors` leaves out
+        # such a time. The nearest minute with the sun above the horizon is used
+        # in its place.
         after_sunrise = _sun_vectors(
             config, _date_times_of_minutes(range(sunrise_minute, min(sunrise_minute + HORIZON_SEARCH_MINUTES, sunset_minute) + 1)),
             min_altitude=0.0)
@@ -422,7 +597,8 @@ def _sun_path_of_day(config: UserConfig, month: int, day: int, period_date_times
             day_path = [_laid_on_horizon(after_sunrise[0]), *day_path, _laid_on_horizon(before_sunset[-1])]
 
     period_date_times_of_day = [date_time for date_time in period_date_times if (date_time.month, date_time.day) == (month, day)]
-    # The analysis hours and their markers are read in the config's clock; the day's arc is the same in either.
+    # The path of the whole day does not depend on the time basis. The analysis
+    # hours do.
     period_path = _sun_vectors(config, period_date_times_of_day, min_altitude=config.min_altitude,
                                time_basis=config.time_basis)
     markers = []
@@ -435,18 +611,25 @@ def _sun_path_of_day(config: UserConfig, month: int, day: int, period_date_times
 
 
 def _sunrise_and_sunset_minutes_of_year(config: UserConfig, month: int, day: int) -> tuple[int, int] | None:
-    """Ladybug's sunrise and sunset of the day as minutes of the year; None on a day the sun does not rise and set,
-    or when Ladybug cannot give them.
+    """Return sunrise and sunset in minutes since the start of the year.
 
-    Sunset can fall after midnight, on the next calendar day, which the minute of the year keeps.
+    The sunrise can lie on the day before, or the sunset on the day after. This
+    happens in high latitudes, or if the time zone does not fit the place.
+
+    Returns
+    -------
+    (int, int) or None
+        None if the sun does not rise or set on this day, or if Ladybug cannot
+        calculate the times.
     """
     from ladybug.sunpath import Sunpath
     location = ladybug_location(site_of(config), config.epw_path)
     try:
         sunrise_and_sunset = Sunpath.from_location(location).calculate_sunrise_sunset(month, day)
     except ValueError:
-        # A site whose clock is across the date line from its longitude (Samoa, 172 W on UTC+13): Ladybug works the sunrise out
-        # as an hour past 23 and its DateTime refuses it. The caller then draws the calendar day, which holds the whole arc.
+        # Where the clock belongs to the other side of the date line, Ladybug
+        # finds an hour above 23 or below 0 and raises an error. An example is
+        # Samoa at 172 degrees west, with the time zone +13.
         return None
     sunrise, sunset = sunrise_and_sunset["sunrise"], sunrise_and_sunset["sunset"]
     if sunrise is None or sunset is None:
@@ -455,21 +638,25 @@ def _sunrise_and_sunset_minutes_of_year(config: UserConfig, month: int, day: int
 
 
 def _date_times(month: int, day: int, minute_of_day: int):
-    """A one-element list with the Ladybug DateTime at a minute of the day."""
+    """Return a list with one Ladybug DateTime for a minute of a day."""
     from ladybug.dt import DateTime
     return [DateTime(month, day, minute_of_day // 60, minute_of_day % 60)]
 
 
 def _date_times_of_minutes(minutes_of_year):
-    """Ladybug DateTimes for minutes of the year, wrapping past the end of the year."""
+    """Return the Ladybug DateTimes for some minutes of the year.
+
+    Minutes after the end of the year count from its start.
+    """
     from ladybug.dt import DateTime
     return [DateTime.from_moy(minute % MINUTES_PER_YEAR) for minute in minutes_of_year]
 
 
 def _sun_vectors(config: UserConfig, date_times, min_altitude: float, time_basis: str = "standard") -> list[list[float]]:
-    """The sun directions at the times when the sun is above ``min_altitude``, in time order.
+    """Return the unit vectors to the sun, as `get_sun_vectors` on the CPU.
 
-    *date_times* are in the clock *time_basis* names: local standard time, daylight saving time or true solar time.
+    Times with the sun at or below `min_altitude`, in degrees, are left out. The
+    result is empty for no times.
     """
     if not date_times:
         return []
@@ -481,7 +668,7 @@ def _sun_vectors(config: UserConfig, date_times, min_altitude: float, time_basis
 
 
 def _laid_on_horizon(sun_vector: list[float]) -> list[float]:
-    """A sun direction with its height set to 0, as a unit vector."""
+    """Return the horizontal unit vector in the compass direction of the sun."""
     x, y, _ = sun_vector
     horizontal_length = (x * x + y * y) ** 0.5
     return [x / horizontal_length, y / horizontal_length, 0.0]

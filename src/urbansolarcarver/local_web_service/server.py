@@ -4,14 +4,15 @@
 functions that answer requests (`request_handlers/`) and the built front end.
 
 One `ProjectStore` serves every request and the run worker. Its lock for each
-project keeps two requests from changing the same project at once. Changing the
-projects folder replaces the store and the worker together, so a request reads
-them from `ProjectsFolderInUse` each time.
+project keeps two requests from changing the same project at once. If the user
+changes the projects folder, the store and the worker are replaced. Each request
+must therefore read them from `ProjectsFolderInUse`.
 
-The functions that answer requests run on FastAPI's thread pool, except the
-WebSocket handler, which is asynchronous.
+FastAPI answers several requests at the same time, each on a thread of its own.
+Only the WebSocket with the events of a run is handled asynchronously.
 
-Importing this module does not import torch. The first run imports the engine.
+Importing this module does not import torch, which takes long (see
+run_worker.py).
 """
 from __future__ import annotations
 
@@ -42,19 +43,41 @@ from .run_worker import MissingInputs, RunConflict, RunWorker
 API_PREFIX = "/api"
 TOKEN_HEADER = "X-USC-Token"
 TOKEN_QUERY_PARAMETER = "token"
-WEBSOCKET_CLOSE_UNAUTHORIZED = 4401     # no or wrong token
-WEBSOCKET_CLOSE_FORBIDDEN = 4403        # Host header that is not this machine
+# Codes with which a WebSocket is closed. The first means a missing or wrong
+# token, the second a wrong Host header.
+WEBSOCKET_CLOSE_UNAUTHORIZED = 4401
+WEBSOCKET_CLOSE_FORBIDDEN = 4403
 DEFAULT_STATIC_FOLDER = Path(__file__).resolve().parent.parent / "ui_static"
 
 
 class SecurityMiddleware:
-    """Refuses a request whose Host header is not this machine's service address (403), and an API request without the token (401).
+    """Check of each request before it reaches the service.
 
-    The Host check stops a web page on another site from reaching the service through DNS rebinding; the
-    token, which only the launch URL carries, stops other programs and pages from using the API.
-    A WebSocket is refused after the checks and before any event is sent: it is accepted (which sends no data) and closed at once
-    with a code the app can tell apart, because a server answers a close before the accept with an HTTP 403 that a browser reports as 1006.
-    The token travels in a header for HTTP and in the query string for a WebSocket (a browser cannot set a header there).
+    Two things are checked:
+
+    - The Host header must be the address of the service, otherwise the reply is
+      403. This stops DNS rebinding, an attack in which another website gives
+      its own name the address of this computer. The browser would then let its
+      pages send requests to the service.
+    - A request to the API must have the token, otherwise the reply is 401. The
+      token is a secret text that is new at each start. The app gets it from the
+      address with which it starts. Other programs and pages do not know it.
+
+    Parameters
+    ----------
+    app : ASGIApp
+        The service behind the check.
+    token : str
+    port : int
+
+    Notes
+    -----
+    A WebSocket is a connection that stays open, here for the events of a run. A
+    browser cannot add a header to it. Its token is therefore in the address.
+
+    A WebSocket is refused in two steps. It is accepted and then closed at once
+    with a code of its own. If it were closed without being accepted, the
+    browser would report the code 1006 for every cause.
     """
 
     def __init__(self, app: ASGIApp, token: str, port: int):
@@ -87,8 +110,10 @@ class SecurityMiddleware:
 
     @staticmethod
     async def _refuse(scope: Scope, receive: Receive, send: Send, status_code: int, websocket_close_code: int, message: str) -> None:
+        """Refuse an HTTP request or a WebSocket with the matching code."""
         if scope["type"] == "websocket":
-            await receive()     # the connect message, which the protocol has the application read before it answers
+            # ASGI sends the message "websocket.connect" first.
+            await receive()
             await send({"type": "websocket.accept"})
             await send({"type": "websocket.close", "code": websocket_close_code, "reason": message})
         else:
@@ -96,8 +121,12 @@ class SecurityMiddleware:
 
 
 class _FrontEndFiles(StaticFiles):
-    """The built front-end. The browser asks for the start page each time, because it names the script files of one build; those
-    have a new name in every build, so the browser may keep them."""
+    """Files of the built app.
+
+    The browser must ask for index.html each time, because it names the scripts
+    of one build. It can keep the scripts, because a changed script has another
+    name.
+    """
 
     def lookup_path(self, path):
         return ("", None) if leaves_the_folder(path) else super().lookup_path(path)
@@ -113,14 +142,33 @@ def create_app(projects_folder: Path, token: str, port: int, device: str = "auto
                worker: RunWorker | None = None, warm_up: GpuWarmUp | None = None, projects_folder_source: ProjectsFolderSource = "default",
                choose_folder_function: Callable[[Path], Path | None] = folder_picker.choose_folder,
                open_folder_function: Callable[[Path], None] = folder_picker.open_in_file_manager) -> FastAPI:
-    """The service for the projects under *projects_folder*.
+    """Return the service for a projects folder.
 
-    *worker* defaults to a RunWorker for *device*; a given worker brings its own ProjectStore, which the
-    routes then use, so its projects folder is the one that counts. *warm_up* defaults to a GpuWarmUp that
-    is never started (the state stays ``not_started``); ``usc ui`` passes one it has started.
-    *projects_folder_source* says where the folder came from (``command_line``, ``preference`` or ``default``). *choose_folder_function* shows the folder picker and *open_folder_function*
-    opens a project's folder in the file manager (tests give fakes).
-    A *static_folder* without ``index.html`` (the front-end is not built) leaves the app with the API only.
+    Parameters
+    ----------
+    projects_folder : Path
+        Not used if `worker` is given.
+    token : str
+    port : int
+    device : str
+        As in `resolve_compute_device`.
+    static_folder : Path or None
+        Folder of the built app. None means `DEFAULT_STATIC_FOLDER`. Without an
+        index.html in the folder, the service has only the API.
+    worker : RunWorker or None
+        Brings its own `ProjectStore`, which the service then uses.
+    warm_up : GpuWarmUp or None
+        Already started. Without it, the device is not prepared.
+    projects_folder_source : str
+        Where the projects folder comes from, one of `ProjectsFolderSource`.
+    choose_folder_function, open_folder_function : callable
+        Show the window for choosing a folder, and open a folder in the file
+        manager. Tests give others.
+
+    Raises
+    ------
+    ValueError
+        If `projects_folder_source` is not allowed.
     """
     if projects_folder_source not in get_args(ProjectsFolderSource):
         raise ValueError(f"projects_folder_source is one of {', '.join(get_args(ProjectsFolderSource))}; got {projects_folder_source!r}.")
@@ -152,11 +200,15 @@ def create_app(projects_folder: Path, token: str, port: int, device: str = "auto
 
 
 def openapi_document() -> dict:
-    """The OpenAPI document of the service, from which the front-end types are generated."""
+    """Return the OpenAPI document of the service.
+
+    The types of the app are generated from it.
+    """
     return create_app(Path("."), "x", 0).openapi()
 
 
 def _add_exception_handlers(app: FastAPI) -> None:
+    """Turn the errors of the service into replies."""
     @app.exception_handler(MissingInputs)
     async def missing_inputs_handler(request: Request, error: MissingInputs) -> JSONResponse:
         reply = MissingInputsReply(detail=str(error), missing_inputs=error.roles)
