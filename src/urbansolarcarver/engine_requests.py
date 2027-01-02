@@ -1,10 +1,10 @@
-"""The two requests the browser app's service sends to the engine.
+"""Run what the browser app asks for: a carving run or a study.
 
-:class:`RunRequest` runs the stages of a config or a chain, :class:`CheckRequest` runs one Simulate study.
-:func:`handle_engine_request` runs a request inside a run context. The results are the files in the request's folder; the
-progress and the issues go to the context, and engine errors propagate to the caller.
+The service of the app describes the work in a `RunRequest` or a `CheckRequest`
+and gives it to `handle_engine_request`. The results are files in the folder
+that the request names. Progress and issues go to the `RunContext`.
 
-Importing this module does not import torch: the stage functions are imported when a request runs.
+Importing this module does not load torch. That happens when a request runs.
 """
 from __future__ import annotations
 
@@ -17,26 +17,33 @@ from .settings.load_config import load_config, user_config
 from .run_context import RunContext, run_context
 from .settings.stage_settings import PIPELINE_STAGES
 
-# ``key=value`` strings, or a mapping of typed values.
 Overrides = Union[List[str], Dict[str, Any]]
 
-
-# ---- Requests ---------------------------------------------------------------
 
 class _EngineRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class RunRequest(_EngineRequest):
-    """Run the stages needed to produce *produce* in *run_folder*
-    (:func:`urbansolarcarver.api.run_pipeline`).  *config* is a YAML path;
-    when it is a chain file (a ``criteria:`` list) the request runs :func:`urbansolarcarver.api.run_chain`
-    and the overrides set shared settings only.  *trace_criteria* (chain only,
-    ignored otherwise) lists the criterion ids to trace again when starting
-    from preprocessing; the others reuse their existing preprocessing.
-    *threshold_from_criterion* (chain only) names the criterion thresholding starts at:
-    with *trace_criteria*, one that comes before the first traced one; when starting
-    from thresholding, any one, the criteria before it keeping their thresholding."""
+    """Request for a carving run, with one criterion or with a chain of several.
+
+    Attributes
+    ----------
+    config : str
+        Path of a YAML file. If it has a list `criteria`, `run_chain` runs, and
+        otherwise `run_pipeline`.
+    produce, start_from : list of str, str
+        As in `run_pipeline`.
+    run_folder : str
+        Folder for the results.
+    overrides : list of str or dict
+        Settings that replace those of the file: texts of the form `key=value`,
+        or settings by name. For a chain, only settings that all criteria share
+        are allowed.
+    trace_criteria, threshold_from_criterion : list of str, str or None
+        As `trace` and `threshold_from` in `run_chain`. They have no effect if
+        the config is not a chain.
+    """
     config: str
     produce: List[str]
     run_folder: str
@@ -47,14 +54,30 @@ class RunRequest(_EngineRequest):
 
 
 class CheckRequest(_EngineRequest):
-    """Run one Simulate study (:func:`urbansolarcarver.envelope.solar_check.simulate_study`) into *out_dir*.
+    """Request for a study of the Simulate workspace (see `simulate_study`).
 
-    The columns are ``open`` and the geometry the settings name (``geometry``): ``max_volume`` (*max_volume_path*), or the
-    ``envelope`` or ``massing`` from *run_folder*; ``open`` alone for ``none``.  *context_path* and *terrain_path* block in every
-    column.  *settings* are CheckSettings values.
-    *test_surface_path* is None for a study that samples only the sources of the settings' ``surfaces_from``.
-    *voxel_size* is the envelope's and massing's surface tolerance when their run folder does not record it.
-    *ground_disc* (centre x, centre y, radius) is the circle of ground a study samples when the settings' ``surfaces_from`` names it.
+    Attributes
+    ----------
+    test_surface_path : str or None
+        Test surfaces that were drawn for the study. None if there are none.
+    out_dir : str
+    settings : dict
+        Settings of `CheckSettings` by name.
+    max_volume_path : str
+    run_folder : str or None
+        Folder of the carving run, for the envelope and the massing.
+    context_path, terrain_path : str or None
+    ground_disc : tuple of float or None
+        X and Y of the centre, and radius, of the ground that is sampled, in
+        metres. Needed if the settings choose the ground as a test surface.
+    voxel_size : float
+        Used for the envelope and the massing if the files of their run do not
+        give it, in metres.
+    device : str
+        As in `resolve_compute_device`.
+    base_volume_path : str or None
+        Part of the maximum volume below the base height, for a study of it.
+        None if the project has no base height.
     """
     test_surface_path: Optional[str] = None
     out_dir: str
@@ -66,29 +89,34 @@ class CheckRequest(_EngineRequest):
     ground_disc: Optional[Tuple[float, float, float]] = None
     voxel_size: float = 1.0
     device: str = "auto"
-    # The part of the maximum volume a base height keeps, for a study whose geometry is "base_volume"; None without a base height.
     base_volume_path: Optional[str] = None
 
 
 EngineRequest = Union[RunRequest, CheckRequest]
 
 
-# ---- Handling ------------------------------------------------------------------
-
 def handle_engine_request(request: EngineRequest, session, context: Optional[RunContext] = None) -> None:
-    """Run *request*; engine errors propagate.
+    """Run a request.
 
-    *session* is the caller's CarverSession (anything with a
-    ``release_memory`` method); unused GPU memory is released after every
-    request, successful or not, while the session cache
-    stays.  *context* receives progress, issues and cancellation; a new one
-    is used when it is None.
+    Parameters
+    ----------
+    request : RunRequest or CheckRequest
+    session : CarverSession
+        It keeps its stored values. Graphics memory that is not in use is
+        released after every request, also after a failed one.
+    context : RunContext, optional
+        Receives the progress and the issues, and can cancel the run. Without
+        it, the issues are lost.
+
+    Notes
+    -----
+    The errors of the engine are passed on.
     """
     context = context if context is not None else RunContext()
     try:
         with run_context(context):
-            # The config is built inside the run context, so the issues its
-            # validators report reach the context.
+            # Reading the settings can report issues. It is therefore done
+            # inside the context.
             if isinstance(request, CheckRequest):
                 _check(request, context)
             elif is_chain_file(request.config):
@@ -111,8 +139,7 @@ def _run_chain(request: RunRequest, chain: ChainConfig, context: RunContext) -> 
 
 
 def _check(request: CheckRequest, context: RunContext) -> None:
-    """Run the study; progress goes to the context's callback per kernel launch and a cancel raises RunCancelled
-    between launches (solar_check.evaluate_test_points)."""
+    """Run a study."""
     from .settings.check_settings import build_check_settings
     from .run_context import stage_context
     from .envelope.solar_check import simulate_study

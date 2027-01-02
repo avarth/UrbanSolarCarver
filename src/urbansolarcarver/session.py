@@ -1,19 +1,12 @@
-"""Long-lived compute session shared by consecutive pipeline runs.
+"""Store calculated values, so that several runs in one program can share them.
 
-``CarverSession`` keeps the CUDA context alive (the browser app's service holds
-one for its whole lifetime) and caches values that are expensive to rebuild, such as
-voxel grids and the Tregenza patch directions and solid angles.  Compiled Warp kernels are cached
-by Warp itself, on disk.
+Some steps are slow, such as dividing a mesh into voxels or adding up the
+radiation of a year. Their functions have the decorator `session_cache`. While a
+`CarverSession` is open, the result of such a function is stored under a text,
+the key. The next call with the same key gets the stored result.
 
-Cache keys must describe everything the cached value depends on, including
-the device it lives on, so an entry can be reused by any later run.  The
-cache holds at most ``max_cache_bytes`` of arrays and tensors and drops the
-least recently used entries beyond that; ``bump()`` clears it.
-
-Public API:
-    CarverSession       context manager owning the cache
-    get_active_session  the session registered for a device, if any
-    session_cache       decorator caching a function's result in the session
+The key must contain everything that the result depends on, also the device. A
+later run would otherwise get a wrong value.
 """
 
 import contextlib
@@ -34,7 +27,10 @@ DEFAULT_CACHE_BYTES = 1 << 30  # 1 GiB
 
 
 def _nbytes(value: Any) -> int:
-    """Memory held by the tensors and arrays in *value* (nested tuples, lists, dicts)."""
+    """Return the memory of the tensors and arrays in a value, in bytes.
+
+    Tuples, lists and dicts are searched. Other objects count as 0.
+    """
     if isinstance(value, torch.Tensor):
         return value.element_size() * value.nelement()
     if hasattr(value, "nbytes") and not isinstance(value, (str, bytes)):
@@ -47,41 +43,63 @@ def _nbytes(value: Any) -> int:
 
 
 def _device_key(device: torch.device) -> int:
-    """Registry key: CUDA index (``cuda`` means ``cuda:0``) or -1 for CPU."""
+    """Return the number of the graphics card, or -1 for the processor.
+
+    "cuda" without a number means card 0.
+    """
     if device.type == "cuda":
         return device.index if device.index is not None else 0
     return -1
 
 
 class CarverSession(contextlib.AbstractContextManager["CarverSession"]):
-    """A compute session with a value cache, registered per device.
+    """Store for the results of functions with `session_cache`.
 
-    Creating a session registers it as the active one for its device
-    (replacing any earlier one); leaving its ``with`` block, or ``close()``,
-    clears the cache and unregisters it.
+    It is open from its creation until `close` or the end of its `with` block.
+    Each device has at most one open session. A new one takes the place of the
+    earlier one.
+
+    Parameters
+    ----------
+    device : str, torch.device or None
+        As in `resolve_compute_device`.
+    max_cache_bytes : int
+        Largest memory of the stored values. If it is exceeded, the values that
+        have not been used for the longest time are removed. A value that is
+        larger by itself is not stored.
+
+    Attributes
+    ----------
+    device : torch.device
+    tensors : OrderedDict
+        The stored values by key, with the one that was used last at the end.
+    cache_bytes : int
+        Their memory.
+
+    Notes
+    -----
+    Keep the session in a variable or use `with`. The package holds only a weak
+    reference, which does not keep an object alive. `CarverSession()` alone on a
+    line therefore has no effect.
     """
 
     _sessions: "weakref.WeakValueDictionary[int, CarverSession]" = weakref.WeakValueDictionary()
 
     def __init__(self, device: Union[str, torch.device, None] = None,
                  max_cache_bytes: int = DEFAULT_CACHE_BYTES):
-        """*device*: "auto" or None (CUDA if available, else CPU), "cpu",
-        "cuda", "cuda:N" or a torch.device, resolved by
-        :func:`~urbansolarcarver.compute_device.resolve_compute_device`.
-
-        *max_cache_bytes*: memory the cache may hold; a value larger than this
-        on its own is returned but not cached.
-        """
         self.device = resolve_compute_device(device)
 
         self.max_cache_bytes = int(max_cache_bytes)
-        self.tensors: "OrderedDict[str, Any]" = OrderedDict()  # oldest use first
+        self.tensors: "OrderedDict[str, Any]" = OrderedDict()
         self._sizes: Dict[str, int] = {}
         self.cache_bytes = 0
         CarverSession._sessions[_device_key(self.device)] = self
 
     def bump(self, flush: bool = False) -> None:
-        """Clear the cache; *flush* also returns unused CUDA memory to the driver."""
+        """Remove all stored values.
+
+        With `flush`, also call `release_memory`.
+        """
         self.tensors.clear()
         self._sizes.clear()
         self.cache_bytes = 0
@@ -89,7 +107,10 @@ class CarverSession(contextlib.AbstractContextManager["CarverSession"]):
             self.release_memory()
 
     def release_memory(self) -> None:
-        """Return CUDA memory not held by live tensors (including cached ones) to the driver."""
+        """Release graphics memory that torch has reserved but does not use.
+
+        Other programs can then use it. Stored values stay.
+        """
         if self.device.type == "cuda":
             torch.cuda.empty_cache()
 
@@ -103,11 +124,19 @@ class CarverSession(contextlib.AbstractContextManager["CarverSession"]):
         return False
 
     def get_tensor(self, key: str, factory: Callable[[], Any]) -> Any:
-        """Return the cached value for *key*, computing it with *factory* on a miss.
+        """Return the stored value of a key, or calculate and store it.
 
-        The value is stored as returned, so callers must not modify it in
-        place, and the key must identify its device.  Storing it may drop the
-        least recently used entries to stay within ``max_cache_bytes``.
+        Parameters
+        ----------
+        key : str
+        factory : callable
+            Function without arguments that calculates the value.
+
+        Returns
+        -------
+        object
+            The stored object itself and not a copy, so callers must not change
+            it.
         """
         if key in self.tensors:
             self.tensors.move_to_end(key)
@@ -125,7 +154,10 @@ class CarverSession(contextlib.AbstractContextManager["CarverSession"]):
         return value
 
     def close(self, flush: bool = True) -> None:
-        """Clear the cache and stop being the active session for this device."""
+        """Remove all stored values and end the session.
+
+        `flush` is explained in `bump`.
+        """
         self.bump(flush=flush)
         key = _device_key(self.device)
         if CarverSession._sessions.get(key) is self:
@@ -133,10 +165,11 @@ class CarverSession(contextlib.AbstractContextManager["CarverSession"]):
 
 
 def get_active_session(device: Union[str, torch.device, None] = None) -> Optional[CarverSession]:
-    """The session registered for *device*, or None.
+    """Return the open session of a device, or None.
 
-    With no device (or "auto"), a single registered session is returned
-    whatever its device; otherwise the session for the default device.
+    Without a device or with "auto", the result is the only open session,
+    whatever its device. If several are open, it is that of the device that
+    `resolve_compute_device` chooses.
     """
     if device is None or (isinstance(device, str) and device == "auto"):
         if len(CarverSession._sessions) == 1:
@@ -148,18 +181,28 @@ def get_active_session(device: Union[str, torch.device, None] = None) -> Optiona
 
 
 def session_cache(key: Union[str, Callable[..., str]]):
-    """Cache a function's return value in the active session.
+    """Make a decorator that stores the results of a function in a session.
 
-    *key* is a format string over ``args`` and ``kwargs`` (e.g.
-    ``"{args[0]}"`` for a device passed positionally) or a callable
-    ``key(args, kwargs) -> str`` for keys that need computing (e.g. a hash of
-    mesh contents).  The function name is prefixed to the key.  The key must
-    cover everything the result depends on, including its device.
+    Parameters
+    ----------
+    key : str or callable
+        Text with places for the arguments, such as "{args[0]}" or
+        "{kwargs[device]}", or a function key(args, kwargs) that returns a text.
+        The name of the decorated function is put before it. See the module
+        docstring for what it must contain.
 
-    The wrapped function accepts an extra ``session=`` keyword; otherwise the
-    active session is used.  Without a session the function simply runs, and
-    if the key cannot be formatted from the call's arguments it runs
-    uncached, with a one-time log warning.
+    Returns
+    -------
+    callable
+        The decorator. The decorated function also accepts `session`, to use in
+        place of the open session.
+
+    Notes
+    -----
+    The function runs without storing if no session is open, or if the key
+    cannot be made from the arguments of the call. An example is an argument
+    given by position where the key needs its name. The second case is logged
+    once.
     """
     def decorator(fn):
         warned = False

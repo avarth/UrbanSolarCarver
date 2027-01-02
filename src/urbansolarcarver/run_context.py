@@ -1,10 +1,13 @@
-"""Run context: collects issues, reports progress and carries cancellation.
+"""Collect the issues of a run, report its progress and let it be cancelled.
 
-Standard library only. A :class:`RunContext` is activated for a block with
-:func:`run_context`; engine code then calls :func:`report_issue` and
-:func:`report_progress` without passing the context around. Without an
-active context an issue is emitted as a warning, so direct calls to engine
-functions behave as before.
+An issue is something that the user should know about a run that continues, such
+as a setting without effect. `run_context` makes a `RunContext` the active one
+for a block of code. `report_issue` and `report_progress` find it by themselves,
+so the functions of the engine need no argument for it. Without an active
+context, an issue becomes a Python warning.
+
+This module uses only the standard library and `errors`. Importing it therefore
+does not load torch.
 """
 from __future__ import annotations
 
@@ -18,19 +21,31 @@ from typing import Callable, Iterator, Mapping
 from .errors import RunCancelled, UrbanSolarCarverWarning
 
 
-# A value of an issue: a count, a truth value, a name, or a rounded quantity as the text its message has.
+# A count, a truth value, a name, names, or a rounded quantity as text.
 IssueValue = int | bool | str | list[str]
-# The stage under which a chain reports its progress over the criteria: how many are done, of how many.
+# Takes the place of the stage name when a chain reports how many of its
+# criteria are done.
 CRITERIA_PROGRESS = "criteria"
 
 
 @dataclass(frozen=True)
 class Issue:
-    """A user-facing condition noticed during a run (not an error).
+    """Something that the user should know about a run, but that is no error.
 
-    ``message`` is for people who read the command line or a log. A program that says the condition in its own words (the browser
-    app) goes by ``code`` and ``values``, so that a message can be reworded freely. ``criterion`` is the id of the criterion of a
-    chain whose stage noticed it, None outside a criterion.
+    Attributes
+    ----------
+    stage : str or None
+        Stage that reported it. None for an issue from reading the settings.
+    code : str
+        Identifier of the kind of issue. The browser app chooses its own
+        sentence by `code` and `values`.
+    message : str
+        Text for the command line and the log. It can be reworded freely.
+    values : dict
+        See `report_issue`.
+    criterion : str or None
+        Identifier of the criterion, in a chain. None for the stages that all
+        criteria share and for every issue from reading the settings.
     """
     stage: str | None
     code: str
@@ -40,7 +55,25 @@ class Issue:
 
 
 class RunContext:
-    """Issues, progress callback and cancel flag of one run."""
+    """Issues, progress and cancellation of one run.
+
+    Parameters
+    ----------
+    on_progress : callable, optional
+        Called as on_progress(stage, done, total). Each stage counts in units of
+        its own.
+    forward_issues_to_warnings : bool
+        Whether each issue is also given as a Python warning.
+
+    Attributes
+    ----------
+    issues : list of Issue
+        In the order in which they were reported.
+    current_stage, current_criterion : str or None
+        What is running. `stage_context` and `criterion_context` set them.
+    cancel_event : threading.Event
+        Set if the run should stop.
+    """
 
     def __init__(
         self,
@@ -51,20 +84,24 @@ class RunContext:
         self.forward_issues_to_warnings = forward_issues_to_warnings
         self.issues: list[Issue] = []
         self.current_stage: str | None = None
-        self.current_criterion: str | None = None      # the id of the criterion of a chain that is being run
+        self.current_criterion: str | None = None
         self.cancel_event = threading.Event()
 
     def cancel(self) -> None:
-        """Ask the run to stop at its next cancellation check."""
+        """Ask the run to stop. Another thread can call this.
+
+        The run stops at the next `raise_if_cancelled`, for example between two
+        groups of rays.
+        """
         self.cancel_event.set()
 
     def raise_if_cancelled(self) -> None:
-        """Raise :class:`RunCancelled` when :meth:`cancel` has been called."""
+        """Raise `RunCancelled` if `cancel` has been called."""
         if self.cancel_event.is_set():
             raise RunCancelled("The run was cancelled.")
 
     def issues_of(self, stage: str) -> tuple[Issue, ...]:
-        """The issues reported while *stage* was the current stage, of the criterion being run."""
+        """Return the issues of a stage, for the current criterion if any."""
         return tuple(issue for issue in self.issues if issue.stage == stage and issue.criterion == self.current_criterion)
 
 
@@ -74,7 +111,12 @@ _ACTIVE_CONTEXT: contextvars.ContextVar[RunContext | None] = contextvars.Context
 
 @contextlib.contextmanager
 def run_context(context: RunContext) -> Iterator[RunContext]:
-    """Make *context* the active run context for the block."""
+    """Make a context the active one for a `with` block.
+
+    Only the current thread finds it, and not a thread that the block starts.
+    There, `report_issue` gives a warning and `report_progress` does nothing. To
+    notice a cancellation, such a thread must be given the context itself.
+    """
     token = _ACTIVE_CONTEXT.set(context)
     try:
         yield context
@@ -83,16 +125,25 @@ def run_context(context: RunContext) -> Iterator[RunContext]:
 
 
 def active_context() -> RunContext | None:
-    """The run context active in this thread of execution, if any."""
+    """Return the active context, or None."""
     return _ACTIVE_CONTEXT.get()
 
 
 def report_issue(code: str, message: str, **values: IssueValue) -> None:
-    """Record an issue on the active context, or warn when there is none.
+    """Add an issue to the active context, or give a warning if there is none.
 
-    *values* are what a program needs to say the issue in its own words: the numbers and names of the message, and which case it
-    is when one code has several. Give a rounded quantity as the same text the message has (``"62.3"``), so that both show the
-    same digits, and a count as an ``int`` (a numpy number does not go into the event the app gets).
+    Parameters
+    ----------
+    code : str
+        Identifier of the kind of issue.
+    message : str
+        Text for people.
+    **values
+        The numbers and names that the app needs for its own sentence. If one
+        code covers several cases, also the case. Give a rounded quantity as the
+        text that the message has, such as "62.3", so that both show the same
+        digits. Give a count as an `int`. NumPy numbers cannot be sent to the
+        app.
     """
     context = _ACTIVE_CONTEXT.get()
     if context is not None:
@@ -102,7 +153,7 @@ def report_issue(code: str, message: str, **values: IssueValue) -> None:
 
 
 def report_progress(done: int, total: int) -> None:
-    """Tell the active context's progress callback how far the stage is."""
+    """Report to the active context that `done` of `total` units are ready."""
     context = _ACTIVE_CONTEXT.get()
     if context is not None and context.on_progress is not None:
         context.on_progress(context.current_stage, done, total)
@@ -110,7 +161,7 @@ def report_progress(done: int, total: int) -> None:
 
 @contextlib.contextmanager
 def criterion_context(criterion_id: str) -> Iterator[None]:
-    """Run a block as the criterion *criterion_id* of a chain: the active context's issues name it."""
+    """Record a criterion in the issues of a `with` block."""
     context = _ACTIVE_CONTEXT.get()
     if context is None:
         yield
@@ -125,10 +176,13 @@ def criterion_context(criterion_id: str) -> Iterator[None]:
 
 @contextlib.contextmanager
 def stage_context(stage: str) -> Iterator[RunContext]:
-    """Run a block as *stage*: yield the active context with its stage set.
+    """Record a stage in the issues and the progress of a `with` block.
 
-    With no context active, a new one that forwards its issues to warnings
-    is activated for the block, so a stage called directly still warns.
+    Yields
+    ------
+    RunContext
+        The active context. Without one, a new context is active for the block,
+        and its issues become Python warnings.
     """
     context = _ACTIVE_CONTEXT.get()
     if context is None:

@@ -1,10 +1,14 @@
-"""
-UrbanSolarCarver: GPU-accelerated solar envelope generation.
+"""Carve a building volume so that its surroundings keep sun, sky or view.
 
-Public API is exposed lazily: ``from urbansolarcarver import run_pipeline``
-triggers the heavy imports (torch, warp, api_core) on first access, but
-``import urbansolarcarver`` alone does not. This keeps CLI commands like
-``urbansolarcarver --help`` and ``urbansolarcarver schema`` fast.
+The maximum volume is the largest volume that a building may fill. It is divided
+into cubes, called voxels. The test surfaces are those whose sun, sky or view
+counts, such as the facades across the street. Voxels that take too much sun,
+sky or view from the test surfaces are removed. What remains is the envelope, in
+which the building can be designed.
+
+`__all__` lists the public names. All except those for the settings are imported
+at their first use, because torch and Warp take several seconds to load.
+Commands such as `usc --help` therefore start quickly.
 """
 from .package_version import __version__  # noqa: F401
 
@@ -30,12 +34,12 @@ __all__ = [
     "user_config",
 ]
 
-# Light imports that don't touch torch/warp
+# These imports do not load torch or Warp.
 from .settings.chain_config import ChainConfig, Criterion, load_chain  # noqa: E402,F401
 from .settings.load_config import build_config, load_config, user_config  # noqa: E402,F401
 
-# Static-analysis-only imports: give IDEs/type checkers the lazy names
-# without triggering the heavy torch/warp imports at runtime.
+# Editors and type checkers read the imports under `TYPE_CHECKING`. Python does
+# not run them.
 from typing import TYPE_CHECKING  # noqa: E402
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -47,15 +51,25 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 def __getattr__(name):
-    """Import ``.api`` (and with it torch, warp and api_core) on first use of
-    one of its names in ``__all__``; ``tests/test_package_imports.py`` checks
-    that every name in ``__all__`` resolves."""
+    """Import a public name from `api` at its first use.
+
+    Python calls this function if the module does not have the attribute `name`
+    yet.
+
+    Raises
+    ------
+    AttributeError
+        If `name` is not in `__all__`.
+    ImportError
+        If PyTorch is not installed. The message says how to install it.
+    """
     if name not in __all__:
         raise AttributeError(f"module 'urbansolarcarver' has no attribute {name!r}")
     try:
         import torch  # noqa: F401
     except ImportError as exc:
-        # Install instructions instead of an ImportError from deep inside api_core.
+        # Without this, the error would come from a file deep in the package and
+        # would not say how to install PyTorch.
         raise ImportError(
             "UrbanSolarCarver requires PyTorch, which is not installed. Run "
             "`python install/setup_env.py` from the repository: it installs the PyTorch "
@@ -64,5 +78,5 @@ def __getattr__(name):
         ) from exc
     from . import api
     value = getattr(api, name)
-    globals()[name] = value  # later lookups skip this hook
+    globals()[name] = value  # Later uses do not call this function.
     return value

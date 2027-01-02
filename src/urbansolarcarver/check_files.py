@@ -1,7 +1,17 @@
-"""The files of the sun and sky check: its result files, the fingerprint of a file it read, and the meshes of a run it traces.
+"""Read and name the files of a study, and describe the state of its inputs.
 
-Kept apart from :mod:`solar_check` (which imports torch and Warp) so the browser service can tell from the files alone whether a
-study's result is out of date, with the same lookup the check makes.
+A study measures sun, sky or view at test points, on the empty site, with a
+building, or both. `solar_check.py` runs it and needs torch and Warp. This
+module does not, so a program can quickly tell whether the result of a study is
+out of date.
+
+For this purpose the summary of a result has a part `fingerprints`. It records
+the state of each mesh and weather file (see `file_fingerprint`), a hash of the
+settings and the names of the rules below. `simulation.py` of the web service
+compares them with the present state.
+
+Lengths are in metres. The context is the existing buildings and large trees
+around the site. A neighbour is a building of the context.
 """
 from __future__ import annotations
 
@@ -17,59 +27,114 @@ from .settings.stage_settings import stage_folder
 POINTS_FILE = "check_points.npz"
 VALUES_FILE = "check_values.npz"
 SUMMARY_FILE = "check_summary.json"
-# The value of each Tregenza sky patch for the study's metric (JSON {"weights": [145 numbers]}); none for sun hours.
+# The weight of each of the 145 sky patches in the study, such as its radiation,
+# as {"weights": [...]}. Studies of sun hours or a view have no such file.
 SKY_FILE = "check_sky.json"
 MANIFEST_FILE = "manifest.json"
-# The geometries a run builds: name, label, and the stage whose manifest names the mesh.
-# The surface tolerance of drawn geometry (maximum volume, base volume, the blocking meshes), in meters: test surfaces drawn
-# on it within this distance count as on its surface (solar_check; the service records it for a drawn geometry it hands over).
+# Largest distance at which a face in front of a test surface still counts as
+# this surface and does not block its rays. The normals of the two must be less
+# than 90 degrees apart (see `evaluate_test_points`). The value is for drawn
+# volumes: the maximum volume, the base volume, the context and the terrain. For
+# an envelope or a massing the voxel size is used. Their mesh is made from
+# voxels and can lie a little in front of the surface that it represents.
 EXACT_SURFACE_TOLERANCE = 0.05
-# How a study told the faces of a carved envelope or massing that stand past the maximum volume when it sampled them: by their
-# true distance to it (2026-12-17; before, along each point's normal, which dropped facades beside a slanted face). The summary
-# records it as fingerprints["face_clip"], so the service finds a result sampled by the earlier rule (none recorded) out of date.
+# Names of two rules for placing test points on a building. If a rule changes,
+# its name must change too, so that results of the earlier rule count as out of
+# date. Results from before these rules have no name.
+#
+# Points on an envelope or a massing are left out if their shortest distance to
+# the maximum volume is more than the diagonal of a voxel. The faces of a voxel
+# that is partly inside can lie up to this far outside.
 FACE_CLIP_RULE = "distance"
-# How a study counts the points its geometry's faces give: each once (2026-12-27; before, a point on the line between two floors
-# counted twice). Recorded as fingerprints["face_points"], for the same reason.
+# Of two points at the same place that face the same way, one is left out. The
+# walls of two floors both have points on the line between them.
 FACE_POINTS_RULE = "once"
 
-# The points of a study on ground under its building or under a neighbor are marked in check_values.npz under this name
-# (solar_check.covered_points), and the app leaves them out of the study's figures. The study records the rule as
-# fingerprints["ground_cover"], so a result from before the points were marked is out of date.
+# Names of arrays in `VALUES_FILE` that mark test points, with one value per
+# point. The app leaves points with one of the first two marks out of its means.
+#
+# True for ground under the building of the study. In a study of sun or sky also
+# for ground under a neighbour.
 COVERED_POINTS = "covered_points"
-# A view study marks under this name the points it has no figure for: ground inside a neighbor, and surfaces facing none of the chosen
-# distant features (0 for every other point).
+# Only in a view study. `INSIDE_NEIGHBOR` for ground under a neighbour,
+# `FACES_AWAY` for a surface that faces none of the chosen distant features, and
+# 0 for all other points. `FACES_AWAY` concerns only the view from the surface,
+# because a standing person can turn around.
 LEFT_OUT_POINTS = "left_out_points"
 INSIDE_NEIGHBOR, FACES_AWAY = 1, 2
-# A view study keeps the values from the surface under each column's name and those of a standing person under this and the name,
-# and marks under STEEP_POINTS the points whose surface is steeper than its standing_max_slope_deg.
+# Only in a view study, which has values for two viewpoints. The columns for a
+# standing person have this text before their name. The other columns hold the
+# view from the surface itself. `STEEP_POINTS` marks surfaces steeper than the
+# setting `standing_max_slope_deg`, on which a person cannot stand.
 STANDING_PREFIX = "standing_"
 STEEP_POINTS = "steep_points"
-# A face of the context or the new building whose unit normal points down more than this is not measured.
+# Faces of a building get no test points if they look down, within about 26
+# degrees of straight down. Most are undersides on the ground, which get no
+# sun or sky and would lower the mean. The value is the vertical component of
+# the unit normal at this limit.
 DOWNWARD_NORMAL_Z = -0.9
+# Names of the rules for `COVERED_POINTS`: ground under the building of the
+# study, and also ground under a neighbour.
 GROUND_COVER_RULE, NEIGHBOR_COVER_RULE = "inside", "inside, neighbors too"
 
 
 def slopes_of(normals: np.ndarray) -> np.ndarray:
-    """How far each surface is from level and facing up, in degrees: 0 for a floor, 90 for a wall, 180 facing down. Rounded to a
-    thousandth, so a surface drawn at the limit is not told by float32 noise."""
+    """Return the slope of each surface in degrees.
+
+    Parameters
+    ----------
+    normals : (N, 3) array
+        Normals of any length.
+
+    Returns
+    -------
+    (N,) array
+        0 for a level surface that looks up, 90 for a wall, 180 for a surface
+        that looks straight down. Rounded to 0.001 degrees. The error of 32-bit
+        numbers could otherwise make a surface drawn at 20 degrees steeper than
+        a limit of 20 degrees.
+    """
     normals = np.asarray(normals, dtype=np.float64)
     up = normals[:, 2] / np.maximum(np.linalg.norm(normals, axis=1), 1e-12)
     return np.round(np.degrees(np.arccos(np.clip(up, -1.0, 1.0))), 3)
 
 
 def ground_cover_rule(geometry: str, surfaces_from, neighbors: bool = False) -> "str | None":
-    """The rule a study on *geometry* that samples *surfaces_from* records.  *neighbors*: a study of sun or sky with a context file,
-    where any of its surfaces may be ground under a neighbor (a view study marks that ground apart, LEFT_OUT_POINTS).  None when it
-    has none, and stands nothing or samples no ground."""
+    """Return the name of the rule by which a study marks covered ground.
+
+    Parameters
+    ----------
+    geometry : str
+        The building of the study, or "none".
+    surfaces_from : collection of str
+        Surfaces that the study samples, besides those drawn for it.
+    neighbors : bool
+        True for a study of sun or sky with a context. Only such a study marks
+        ground under a neighbour in `COVERED_POINTS`.
+
+    Returns
+    -------
+    str or None
+        None if `neighbors` is False and the study has no building or does not
+        sample "ground". Points of drawn surfaces under a building are marked
+        even then.
+    """
     if neighbors:
         return NEIGHBOR_COVER_RULE
     return GROUND_COVER_RULE if geometry != "none" and "ground" in surfaces_from else None
+
+
+# The buildings that a carving run can make: name, label for the user, and the
+# stage that writes the mesh.
 RUN_GEOMETRY_STAGES = (("envelope", "Carved envelope", "exporting"), ("massing", "Massing", "massing"))
 
 
 def file_fingerprint(path) -> Optional[dict]:
-    """The path, size and modification time of a file, which the summary records for each file the check read;
-    None for no path."""
+    """Return the path, the size and the time of the last change of a file.
+
+    If size and time are the same later, the file is taken to be unchanged. None
+    for no path. A missing file raises `FileNotFoundError`.
+    """
     if path is None:
         return None
     status = Path(path).stat()
@@ -77,7 +142,10 @@ def file_fingerprint(path) -> Optional[dict]:
 
 
 def read_manifest(folder: Path) -> Optional[dict]:
-    """The manifest of a stage folder; None when it has none or it cannot be read."""
+    """Return the manifest of a stage, the record that it writes of its results.
+
+    None if the folder has no manifest or it cannot be read.
+    """
     try:
         manifest = json.loads((Path(folder) / MANIFEST_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -86,8 +154,25 @@ def read_manifest(folder: Path) -> Optional[dict]:
 
 
 def voxel_size_of(run_folder: Path, stage_manifest: dict) -> Optional[float]:
-    """The voxel size of the preprocessing run a result was built on, through its thresholding run in *run_folder*
-    (``thresholding``, ``preprocessing``); None when the chain is broken (a later run replaced one of them) or absent."""
+    """Return the voxel size with which an envelope or a massing was made.
+
+    The voxel size is in the manifest of preprocessing. This manifest belongs to
+    the building only if neither preprocessing nor thresholding has run again
+    since. The identifiers of the runs show this.
+
+    Parameters
+    ----------
+    run_folder : Path
+    stage_manifest : dict
+        Manifest of exporting or massing.
+
+    Returns
+    -------
+    float or None
+        In metres. None if a manifest is missing or belongs to another run, and
+        for every chain, which keeps these manifests in the folders of its
+        criteria.
+    """
     thresholding = read_manifest(stage_folder(run_folder, "thresholding"))
     preprocessing = read_manifest(stage_folder(run_folder, "preprocessing"))
     if (thresholding is None or preprocessing is None or stage_manifest.get("upstream_run_id") != thresholding.get("run_id")
@@ -98,7 +183,20 @@ def voxel_size_of(run_folder: Path, stage_manifest: dict) -> Optional[float]:
 
 
 class RunGeometryFile(NamedTuple):
-    """The mesh file of a geometry a run built, and the surface tolerance the check traces it with."""
+    """File of a building that a carving run has made.
+
+    Attributes
+    ----------
+    name : str
+        "envelope" or "massing".
+    label : str
+        Name that the user sees.
+    path : Path
+        The mesh.
+    surface_tolerance : float
+        Voxel size of the run in metres, or `fallback_voxel_size` if it is not
+        known (see `EXACT_SURFACE_TOLERANCE`).
+    """
     name: str
     label: str
     path: Path
@@ -107,13 +205,24 @@ class RunGeometryFile(NamedTuple):
 
 def run_geometry_files(run_folder, fallback_voxel_size: float = 1.0, report_unusable: bool = False,
                        only: str | None = None) -> list[RunGeometryFile]:
-    """The carved envelope and the building massing of *run_folder* that were built (their manifest and mesh exist), in that
-    order; none without a run folder; with *only*, that geometry alone (the other's manifest not read). The surface tolerance is the voxel size of the analysis they were built from
-    (:func:`voxel_size_of`), *fallback_voxel_size* when the chain of manifests does not tell it.
+    """Return the envelope and the massing of a run, as far as they exist.
 
-    A geometry whose manifest exists but cannot be read or names no mesh is left out; with *report_unusable* (the check does
-    this, the service's state of a study does not) that is reported as an issue of the active run context naming the geometry
-    and the file, or as a warning without one.
+    Parameters
+    ----------
+    run_folder : Path, str or None
+        None gives an empty list.
+    fallback_voxel_size : float
+        Voxel size to use if the manifests do not give it.
+    report_unusable : bool
+        Report an issue if a manifest exists but cannot be read or names no
+        mesh. A missing mesh file is never reported.
+    only : str, optional
+        "envelope" or "massing", to look for this one alone.
+
+    Returns
+    -------
+    list of RunGeometryFile
+        The envelope first.
     """
     if run_folder is None:
         return []
@@ -124,7 +233,8 @@ def run_geometry_files(run_folder, fallback_voxel_size: float = 1.0, report_unus
             continue
         folder = stage_folder(run_folder, stage)
         manifest = read_manifest(folder)
-        # A massing with floors received from other sites names the mesh of both: they stand on the site too
+        # Floors can be moved from one site to another. `standing_mesh_path` is
+        # then the mesh of all floors, and `mesh_path` lacks the moved ones.
         mesh_name = (manifest.get("standing_mesh_path") or manifest.get("mesh_path")) if manifest is not None else None
         if not isinstance(mesh_name, str):
             if report_unusable and (folder / MANIFEST_FILE).is_file():

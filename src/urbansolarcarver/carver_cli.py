@@ -1,26 +1,18 @@
 #!/usr/bin/env python
-"""UrbanSolarCarver command-line interface.
+"""Commands of the program `usc`, also installed as `urbansolarcarver`.
 
-Exposes the pipeline stages (preprocessing, thresholding, exporting, massing)
-as individual subcommands, plus ``run``, which runs the stages needed for what
-``--produce`` asks for (the carved mesh by default).
-Performance evaluation is out of scope: use Ladybug/Honeybee/Radiance on the
-exported mesh.
+Each stage of a carving run is a command, and `run` runs all stages that a
+result needs. A config is the YAML file with the settings of a run. Other
+commands check a config, list the settings, prepare simulated weights, run the
+studies of a project and open the browser app. `usc --help` lists all commands.
 
-Utility commands:
-  - ``warmup``:   precompile the Warp kernels once so the first run is not slow.
-  - ``simulate``: run the Simulate studies of a project made in the browser app.
-  - ``simulate-weights``: build a simulated-weights file for benefit mode.
-  - ``archetype``: write and check a shoebox archetype YAML for ``simulate-weights``.
-  - ``validate``: load and validate a YAML config without running anything.
-  - ``schema``:   print a filterable parameter reference (by mode or keyword).
+torch and Warp take several seconds to load. They are therefore imported inside
+the commands that need them. `usc --help`, `usc schema` and `usc validate` run
+without them.
 
-Design decisions
-~~~~~~~~~~~~~~~~
-All heavy imports (torch, warp, api_core) are deferred to function bodies so
-that lightweight commands (``--help``, ``schema``, ``validate``)
-start quickly without initialising CUDA or compiling Warp kernels.
-Pipeline commands import ``urbansolarcarver.api`` inside their bodies.
+The texts of `--help` are the `help` arguments in the code. The docstrings of
+the commands are for readers of the code and of the web documentation. Only
+`main` has no `help`, so its docstring is shown.
 """
 from __future__ import annotations
 
@@ -38,7 +30,7 @@ import typer
 from typer import Argument, Option
 from typer.core import TyperGroup
 
-# Light imports only: no torch, warp or api_core at module level.
+# No import here may load torch or Warp (see above).
 from .settings.archetype_defaults import (
     ARCHETYPE_DEFAULTS, ARCHETYPE_OPTIONAL_KEYS, FREE_RUNNING_DEFAULTS, OPERATIONS, WINDOW_TO_WALL_DEFAULTS,
 )
@@ -48,10 +40,9 @@ from .settings.load_config import load_config, user_config
 from .run_context import RunContext, run_context
 from .settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for
 
-# Windows consoles may use legacy code pages (cp1252 and similar); when output
-# is piped or redirected, printing schema descriptions that contain characters
-# such as "≥" or "°" would raise UnicodeEncodeError. Replace unencodable
-# characters with '?' instead of crashing.
+# A Windows console, a pipe or a file can have an encoding without characters
+# such as "≥". Printing them would end the program with UnicodeEncodeError. They
+# become "?" here.
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -63,10 +54,11 @@ from . import __version__
 
 
 def _find_manifest(cfg, out_dir: Path, upstream: str, quiet: bool) -> Path:
-    """Locate the upstream stage's ``manifest.json`` when ``-f`` is not given.
+    """Return the manifest of the stage `upstream`, if `-f` was not given.
 
-    Looks in ``<cfg.out_dir>/<upstream>/`` and then in a sibling
-    ``<upstream>/`` folder next to *out_dir*; exits with code 1 if neither exists.
+    A manifest is the record that a stage writes of its results. The run folder
+    of the config is searched first, and then the folder that contains
+    `out_dir`. If neither has the manifest, the command ends with code 1.
     """
     candidates = [stage_folder(cfg.out_dir, upstream) / "manifest.json",
                   stage_folder(out_dir.parent, upstream) / "manifest.json"]
@@ -84,7 +76,7 @@ def _find_manifest(cfg, out_dir: Path, upstream: str, quiet: bool) -> Path:
 
 
 def _echo_result(label: str, key_fields: dict):
-    """Print a human-friendly summary after a stage completes."""
+    """Print the result of a stage, one line for each field."""
     typer.secho(f"\n  {label} complete", fg="green", bold=True)
     for k, v in key_fields.items():
         typer.echo(f"    {k}: {v}")
@@ -92,8 +84,14 @@ def _echo_result(label: str, key_fields: dict):
 
 
 def _performance_text(thresholded, config) -> Optional[str]:
-    """What a criterion's carving leaves on its test surfaces, as a share of the empty site, and the share required; None
-    for a run that does not measure it (views, sun hours and the angle rule)."""
+    """Return the performance after carving as text, or None.
+
+    The performance is the sun or sky that reaches the test surfaces after
+    carving, as a share of what reaches them on the empty site. If the config
+    asks for a share, the text names it too. None if the performance was not
+    measured, as for views, sun hours and the angle rule, or if
+    `performance_readout` is off.
+    """
     if thresholded.performance is None:
         return None
     from .api_core._performance_readout import _READING_TOLERANCE
@@ -102,7 +100,7 @@ def _performance_text(thresholded, config) -> Optional[str]:
     if threshold.method != "performance_kept":
         return f"{100 * thresholded.performance:.1f}% of the empty site"
     asked = float(threshold.value)
-    not_reached = thresholded.performance < asked - _READING_TOLERANCE      # as the engine decides it
+    not_reached = thresholded.performance < asked - _READING_TOLERANCE  # The search for the cutoff has the same tolerance.
     reached = (percent_below(thresholded.performance, float(asked_percent(asked))) if not_reached
                else f"{100 * thresholded.performance:.1f}")
     text = f"{reached}% of the empty site ({asked_percent(asked)}% required)"
@@ -112,14 +110,14 @@ def _performance_text(thresholded, config) -> Optional[str]:
 
 
 def _where_noticed(issue) -> str:
-    """The stage of an issue as a prefix of its line, with the criterion of a chain: ``criterion 2 (thresholding): ``."""
+    """Return the start of an issue's line: "criterion 2 (thresholding): "."""
     if issue.criterion is not None:
         return f"criterion {issue.criterion} ({issue.stage}): "
     return f"{issue.stage}: " if issue.stage else ""
 
 
 def _echo_issues(issues: Iterable) -> None:
-    """Print the :class:`~urbansolarcarver.run_context.Issue` objects of a run."""
+    """Print the issues of a run."""
     lines = [f"    {_where_noticed(issue)}{issue.code}: {issue.message}" for issue in issues]
     if lines:
         typer.secho("  Issues:", fg="yellow", bold=True)
@@ -128,13 +126,11 @@ def _echo_issues(issues: Iterable) -> None:
         typer.echo()
 
 
-# ---------------------------------------------------------------------------
-# App: Typer instance without the shell-completion install options.
-# ---------------------------------------------------------------------------
 class _ErrorReportingGroup(TyperGroup):
-    """A command group that reports an error raised on purpose by this package
-    as ``Error: <message>`` and exits with code 1, without a traceback.
-    Any other exception propagates with its traceback."""
+    """Command group that prints an `UrbanSolarCarverError` without traceback.
+
+    The command then ends with code 1. Unexpected errors show their traceback.
+    """
 
     def invoke(self, ctx):
         try:
@@ -153,7 +149,7 @@ app = typer.Typer(
 
 
 def _version_callback(value: bool):
-    """Eager callback for ``--version`` / ``-V``."""
+    """Print the version and end the program, for `--version`."""
     if value:
         typer.echo(f"urbansolarcarver {__version__}")
         raise typer.Exit()
@@ -180,9 +176,6 @@ def main(
         raise typer.Exit()
 
 
-# ---------------------------------------------------------------------------
-# run: one-shot full pipeline
-# ---------------------------------------------------------------------------
 @app.command(help="Run the pipeline up to the stages named by --produce (default: exporting)")
 def run(
     config: Path = Option(..., "-c", "--config", exists=True, readable=True, help="YAML config path"),
@@ -197,22 +190,16 @@ def run(
         help="First stage to run; the stage before it is read from the run folder"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
-    """Run the stages needed to produce what ``--produce`` names.
+    """Run the stages that the results named by `--produce` need.
 
-    With no ``--produce`` this chains preprocessing, thresholding and
-    exporting into ``<out>/preprocessing``, ``<out>/thresholding`` and
-    ``<out>/exporting``.  ``--produce massing`` runs preprocessing,
-    thresholding and massing; both together threshold once.  With
-    ``--start-from thresholding`` the scores already in ``<out>/preprocessing``
-    are reused, which is the way to iterate on threshold parameters without
-    recomputing them.
+    Each stage writes to a subfolder of the run folder with its name.
 
-    A config with a ``criteria:`` list is a chain: the criteria are carved one
-    after the other on one voxel grid, each deciding only among the voxels the
-    one before kept, and exporting and massing build from the last. Each
-    criterion's stages go to ``<out>/criteria/<id>/preprocessing`` and
-    ``<out>/criteria/<id>/thresholding``. ``--override`` then sets shared
-    settings only (meshes, voxel size, out_dir, exporting, massing).
+    A config with several criteria is a chain (see `run_chain`). Preprocessing
+    and thresholding of each criterion write to `criteria/<id>/<stage>`. For a
+    chain, `--override` accepts only settings that all criteria share.
+
+    To try other thresholds quickly, use `--start-from thresholding`. It reads
+    the scores of the last run instead of calculating them again.
     """
     produce = produce or ["exporting"]
     for option, names in (("--produce", produce), ("--start-from", [start_from])):
@@ -288,16 +275,6 @@ def run(
     _echo_issues(context.issues)
 
 
-# ---------------------------------------------------------------------------
-# Individual stage commands
-#
-# Each stage can run standalone:
-#   - preprocessing: reads config + meshes, writes scores.npy, voxel_grid.npy
-#                    and manifest.json
-#   - thresholding:  reads preprocessing manifest, writes mask.npy + manifest
-#   - exporting:     reads thresholding manifest, writes export.<format>
-#                    (format from final_mesh_format, default ply)
-# ---------------------------------------------------------------------------
 @app.command("preprocessing", help="Stage 1: compute per-voxel obstruction scores")
 def cmd_preprocessing(
     config: Path = Option(..., "-c", "--config", exists=True, readable=True, help="YAML config path"),
@@ -306,10 +283,10 @@ def cmd_preprocessing(
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
     dry_run: bool = Option(False, "--dry-run", help="Estimate grid size and memory, then exit without running"),
 ):
-    """Voxelize, sample surfaces, trace rays, and write scores.
+    """Run the preprocessing stage (see `preprocessing`).
 
-    Outputs ``scores.npy``, ``voxel_grid.npy``, and ``manifest.json`` into
-    the output directory.  The manifest is consumed by the thresholding stage.
+    With `--dry-run`, only the size of the grid and the memory are estimated,
+    from the bounding box of the maximum volume.
     """
     context = RunContext()
     with run_context(context):
@@ -319,8 +296,9 @@ def cmd_preprocessing(
     if dry_run:
         from .settings.grid_planning import estimate_grid_memory
         from .geometry.io import load_mesh
-        # The maximum volume read as preprocessing reads it (a DXF's faces in metres, a GLB turned to Z-up); the normals do
-        # not change its bounding box, so they are not fixed.
+        # Read with the function that preprocessing uses, which converts units
+        # and axes. The direction of the faces does not change the bounding box,
+        # so it is not corrected here.
         bounds = load_mesh(cfg.max_volume_path, fix_normals=False).bounds
         est = estimate_grid_memory(cfg.voxel_size, bounds, cfg.margin_frac, cfg.apply_smoothing)
         typer.secho(f"\n  Dry-run estimate ({cfg.mode})", fg="cyan", bold=True)
@@ -363,19 +341,9 @@ def cmd_thresholding(
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
-    """Apply the configured threshold to the preprocessing scores.
+    """Run the thresholding stage (see `thresholding`).
 
-    Reads the preprocessing manifest (``-f``) to locate ``scores.npy``,
-    applies the threshold from the config to the occupied voxels, and writes
-    ``mask.npy`` (True = voxel kept).
-
-    This is the cheapest stage and is meant for quick iteration.  Re-run with
-    different ``-o threshold=...`` or ``-o performance_kept=...`` values without
-    recomputing scores.
-
-    With ``--after`` the threshold applies only to the voxels the previous
-    criterion's thresholding kept (one step of a chain; ``run`` does the whole
-    chain from a config with ``criteria:``).
+    With `--after`, the run is one step of a chain. `run` does the whole chain.
     """
     context = RunContext()
     with run_context(context):
@@ -414,13 +382,7 @@ def cmd_exporting(
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
-    """Reconstruct a triangle mesh from the binary carving mask.
-
-    Reads the thresholding manifest (``-f``) to locate ``mask.npy``,
-    prunes small disconnected clusters, reconstructs a triangle mesh
-    (cubic faces or SDF-smoothed marching cubes), and writes
-    ``export.<format>`` (format from ``final_mesh_format``, default ply).
-    """
+    """Run the exporting stage (see `exporting`)."""
     context = RunContext()
     with run_context(context):
         cfg = load_config(str(config), override)
@@ -454,14 +416,7 @@ def cmd_massing(
     out_dir: Optional[Path] = Option(None, "--out", help="Output directory"),
     quiet: bool = Option(False, "-q", "--quiet", help="Minimal output"),
 ):
-    """Build stacked floor plates that follow the footprint, from the carving mask.
-
-    Reads the thresholding manifest (``-f``) and writes ``plates.json``
-    (outlines in world coordinates) and ``plates.obj`` (one closed prism per
-    plate), and the same plates as ``plates.<format>`` when final_mesh_format
-    is not obj.  Settings: ground_floor_height, floor_height,
-    min_plate_dimension, plate_tolerance, plate_stacking, final_mesh_format.
-    """
+    """Run the massing stage (see `massing`)."""
     context = RunContext()
     with run_context(context):
         cfg = load_config(str(config), override)
@@ -487,20 +442,19 @@ def cmd_massing(
     _echo_issues(context.issues)
 
 
-# ---------------------------------------------------------------------------
-# warmup: precompile Warp kernels so the first run is not misleadingly slow
-# ---------------------------------------------------------------------------
 @app.command(help="Precompile GPU/CPU compute kernels (one-time, cached on disk)")
 def warmup(
     device: str = Option("auto", "--device", "-d", help="Target device: 'auto', 'cpu', or 'cuda'"),
 ):
     """Compile the Warp compute kernels ahead of time.
 
-    Warp compiles the kernels at their first use. This can take half a minute,
-    once per machine, device and version of the code. Run this command after an
-    installation or an update, so that the first carving does not wait for it.
-    `setup_env.py` and `usc ui` do it by themselves. The exit code is 1 if Warp
-    cannot run on the device or the compilation fails.
+    The kernels are the functions that run on many threads at once, such as
+    those that trace the rays. Warp compiles them at their first use. This can
+    take half a minute, once per machine, device and version of the code. Run
+    this command after an installation or an update, so that the first carving
+    does not wait for it. `setup_env.py` and `usc ui` do it by themselves. The
+    exit code is 1 if the device is unknown or cannot be used, or if the
+    compilation fails.
     """
     if device not in ("auto", "cpu", "cuda"):
         typer.secho(f"  Invalid device {device!r}: use 'auto', 'cpu', or 'cuda'", fg="red")
@@ -513,7 +467,7 @@ def warmup(
     try:
         compute_device = resolve_compute_device(device)
         require_dda_backend(compute_device)
-    except RuntimeError as exc:         # no such GPU, or Warp cannot run
+    except RuntimeError as exc:  # The graphics card or Warp cannot be used.
         typer.secho(f"  {exc}", fg="red")
         raise typer.Exit(1)
     ok = warmup_kernels(compute_device)
@@ -525,9 +479,6 @@ def warmup(
         raise typer.Exit(1)
 
 
-# ---------------------------------------------------------------------------
-# simulate-weights and archetype: simulated benefit weights for benefit mode
-# ---------------------------------------------------------------------------
 @app.command(name="simulate-weights", help="Generate a simulated-weights artifact (ISO 13790 5R1C) for benefit mode")
 def simulate_weights(
     epw: Path = Option(..., "-e", "--epw", exists=True, readable=True,
@@ -539,16 +490,14 @@ def simulate_weights(
     eps: float = Option(1.0, "--eps",
                         help="Perturbation size in W (central differences)"),
 ):
-    """Write a simulated-weights file for benefit mode.
+    """Calculate simulated weights for the benefit mode and write their file.
 
-    Runs the ISO 13790 Annex C simple hourly model (5R1C: five resistances,
-    one capacitance) for the archetype and weather file, perturbs the solar
-    gain by +/- ``eps`` W each hour, and records the hourly marginal benefit
-    and harm of solar gain (central differences).
-
-    The file is read through benefit mode's ``simulated_weights_path`` config
-    key, where it replaces the balance-point on/off hour filter with these
-    hourly weights. See docs/simulated-weights.md.
+    A year of a typical room is simulated. Each hour gets two weights: the
+    heating that one more watt-hour of sun saves, and the cooling that it adds.
+    For a room without heating and cooling, the weights say how much this sun
+    eases cold and worsens heat (see `generate_simulated_weights`). The setting
+    `simulated_weights_path` of the benefit mode names the file. The weights
+    then take the place of the balance temperature.
     """
     import yaml
     from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
@@ -569,8 +518,9 @@ def simulate_weights(
         typer.echo(f"  Weights preview: {preview}")
 
 
-# Shoebox archetype template written by `usc archetype`. The values come from
-# ARCHETYPE_DEFAULTS (or the --from file) with any -s overrides applied.
+# Text of the file that `usc archetype` writes. An archetype describes the room
+# of `simulate-weights`. A shoebox is a room given as a box, by width, length
+# and height.
 _ARCHETYPE_TEMPLATE = """\
 # Building archetype for `usc simulate-weights` (simulated benefit weights).
 # Shoebox form: floor area, volume, facade and window areas are derived.
@@ -597,7 +547,7 @@ t_set_cooling: {t_set_cooling}      # deg C
 internal_gains_w_m2: {internal_gains_w_m2} # W per m2 floor area, flat schedule
 {operation_block}{shading_block}"""
 
-# Written only when the archetype names an operation or a window opening.
+# Added only if the operation or the opening of the windows is given.
 _OPERATION_TEMPLATE = """
 # --- Operation (omit = conditioned: ideal heating and cooling to the set points) ---
 {operation_line}
@@ -617,8 +567,8 @@ _SHADING_TEMPLATE = """\
 
 _WWR_SIDES = ("north", "east", "south", "west")
 
-# Archetype keys that say how the zone is run; like the shading keys they are
-# written only when given, and ZoneParams.from_archetype does not take them.
+# Keys for the operation of the room. `ZoneParams.from_archetype` does not
+# accept them.
 _OPERATION_KEYS = ("operation",) + tuple(FREE_RUNNING_DEFAULTS)
 
 
@@ -635,19 +585,14 @@ def archetype(
     force: bool = Option(False, "--force",
                          help="Overwrite the output file if it exists"),
 ):
-    """Build a shoebox archetype, validate it, and report derived quantities.
+    """Write the file of a room for `simulate-weights`, after checking it.
 
-    The file is validated through the same code path the generator uses
-    (``expand_shoebox`` + ``ZoneParams.from_archetype``) before writing, and
-    the derived floor area, volume, and per-facade window areas are printed
-    so mistakes surface here rather than inside a simulation.
+    The functions that `simulate-weights` uses check the values. The floor area,
+    the volume and the window areas that follow from the box are printed, so
+    that wrong sizes are noticed.
 
-    ``operation``, ``vent_above`` and ``vent_ach`` (how a free-running zone is
-    run) are accepted as ``-s`` keys and in a ``--from`` file, and checked as
-    ``simulate-weights`` checks them.
-
-    Only the shoebox form is built by this command; explicit-area archetypes
-    are edited directly in YAML (see configs/archetype_example.yaml).
+    Only a room given as a box can be written. A room given by its areas is
+    written by hand (see configs/archetype_example.yaml).
     """
     import yaml
     from urbansolarcarver.typical_room.room_properties import ZoneParams, check_window_opening, expand_shoebox
@@ -714,18 +659,17 @@ def archetype(
         else:
             values[key] = float(raw)
 
-    # Drop zero-WWR facades so the written file stays minimal.
+    # Facades without a window are left out of the file.
     values["wwr"] = {s: v for s, v in values["wwr"].items() if v > 0.0}
 
-    # Validate through the generator's own code path and derive quantities.
-    # ZoneParams.from_archetype takes no internal_gains_w_m2 or shading
-    # arguments, so those keys are left out here (shading is checked
-    # separately below); a zero orientation is the default and is dropped.
+    # `ZoneParams.from_archetype` does not accept the internal gains, the
+    # shading and the operation. The last two are checked separately below, and
+    # the gains are not checked. An orientation of 0 is the default and is left
+    # out.
     arch = {k: v for k, v in values.items()
             if k not in ("internal_gains_w_m2",) + ARCHETYPE_OPTIONAL_KEYS + _OPERATION_KEYS
             and not (k == "orientation" and not v)}
     try:
-        # The operation and window-opening keys are checked as simulate-weights checks them.
         operation = values.get("operation", "conditioned")
         if operation not in OPERATIONS:
             raise ValueError(f"operation must be one of {', '.join(OPERATIONS)}, got {operation!r}")
@@ -805,16 +749,12 @@ def validate(
     config: Path = Option(..., "-c", "--config", exists=True, readable=True, help="YAML config path"),
     override: List[str] = Option([], "-o", "--override", help="Override config fields"),
 ):
-    """Parse and validate the YAML config through Pydantic.
+    """Check a config without running it.
 
-    Exits with code 1 if the config fails schema or value checks.  Missing
-    mesh (context and terrain included), EPW and simulated-weights files, and a simulated-weights file that
-    cannot be read, are printed as warnings only (exit code 0).  Does not
-    initialise CUDA or import torch.
-
-    A config with a ``criteria:`` list is a chain: every criterion is
-    validated and listed on a line of its own, with the settings the
-    criteria share printed once.
+    The command ends with code 1 if a setting is not valid. A missing input file
+    only gives a warning, because the user may add it later. So does a file of
+    simulated weights that cannot be read. Other input files are not opened, and
+    missing files of view targets are not reported.
     """
     chain = None
     try:
@@ -827,7 +767,6 @@ def validate(
         typer.secho(f"  INVALID: {e}", fg="red")
         raise typer.Exit(1)
 
-    # Missing files are warnings, not errors: the user may add them before running.
     problems = []
 
     def check_files(settings, keys, prefix=""):
@@ -837,8 +776,8 @@ def validate(
 
     def check_weights(settings, prefix=""):
         if getattr(settings, "simulated_weights_path", None):
-            # Validate the artifact itself, not just the path: a wrong-schema
-            # or truncated file should fail here, not mid-preprocessing.
+            # Reading the file finds a wrong or incomplete one before a run
+            # does.
             try:
                 from urbansolarcarver.typical_room.simulated_weights import read_simulated_weights
                 _b, _h, meta = read_simulated_weights(settings.simulated_weights_path)
@@ -878,25 +817,21 @@ def validate(
     typer.echo()
 
 
-# ---------------------------------------------------------------------------
-# schema: filterable parameter reference printed to the terminal
-# ---------------------------------------------------------------------------
 @app.command(help="Show config parameters (optionally filtered by --mode or --search)")
 def schema(
     mode: Optional[str] = Option(None, "--mode", "-m", help="Show only parameters relevant to this mode"),
     search: Optional[str] = Option(None, "--search", "-s", help="Filter parameters by name or description substring"),
 ):
-    """Print the full ``UserConfig`` parameter table.
+    """Print the settings, with type, default and description.
 
-    Reads field metadata from the Pydantic schema, so no heavy imports are needed.
-    Filter by mode (``--mode benefit``) to see only the parameters that mode
-    uses, or search by keyword (``--search threshold``).
+    `--mode` leaves out the settings that only other modes use. `--search` keeps
+    the settings that have the given text in their name or description.
     """
     import shutil
     import textwrap
 
     from .settings.mode_registry import MODES
-    # A mode uses every field except the ones the registry ties to other modes.
+    # `extra_params` names the settings that only some modes use.
     MODE_PARAMS = {name: set(spec.extra_params) for name, spec in MODES.items()}
     mode_specific = set().union(*MODE_PARAMS.values())
 
@@ -924,7 +859,6 @@ def schema(
         typer.secho("  No matching parameters found.", fg="yellow")
         raise typer.Exit()
 
-    # Format as a fixed-width table that adapts to terminal width.
     total_width = shutil.get_terminal_size(fallback=(100, 20)).columns
     name_w, type_w, def_w = 24, 14, 14
     sep = "  "
@@ -946,27 +880,30 @@ def schema(
     typer.echo(f"  {len(rows)} parameters\n")
 
 
-# ---------------------------------------------------------------------------
-# ui: the browser interface, served from this machine only
-#
-# The web service (FastAPI) and uvicorn belong to the optional ``ui`` extra, so
-# everything here imports them inside function bodies and every other command
-# keeps working without the extra.
-# ---------------------------------------------------------------------------
+# The web service is the program on this computer that the browser app talks to.
+# Its libraries are optional and form the extra "ui" of the installation. They
+# are imported inside the commands, so that other commands do not need them.
 UI_DEFAULT_PORT = 8770
-UI_HOST = "127.0.0.1"          # the service is never reachable from another machine
+UI_HOST = "127.0.0.1"  # Only programs on this computer can reach the service.
 UI_LOGGERS_SHOWING_REQUEST_PATHS = ("uvicorn.error", "uvicorn.access")
-# The modules of the ui extra (fastapi, uvicorn, python-multipart, websockets): fastapi and uvicorn import without
-# the other two, which the service needs for file uploads and for the run events.
-UI_LISTEN_POLL_SECONDS = 0.05  # how often the thread that opens the browser looks whether the server listens
-UI_BROWSER_THREAD_JOIN_SECONDS = 1.0  # how long stopping waits for that thread; webbrowser.open can block, the thread is a daemon
-SIMULATE_POLL_SECONDS = 0.5      # how often a wait for a study wakes up, so Ctrl+C is seen
+# The next three are in seconds. A thread of its own waits until the server is
+# ready and then opens the browser. The first is how often it looks. The second
+# is how long the end of the command waits for it at most. The third is the
+# longest time until Ctrl+C is noticed while a study runs.
+UI_LISTEN_POLL_SECONDS = 0.05
+UI_BROWSER_THREAD_JOIN_SECONDS = 1.0
+SIMULATE_POLL_SECONDS = 0.5
+# Modules of the extra "ui". fastapi and uvicorn can be imported without the
+# others, and the service would then fail later.
 UI_REQUIRED_MODULES = ("fastapi", "uvicorn", "multipart", "websockets", "send2trash")
 
 
 def _ui_install_command() -> str:
-    """The pip command that adds the ui extra: from the repository folder when this package runs from
-    a source checkout (an editable install), by package name otherwise."""
+    """Return the command that installs the extra "ui".
+
+    In a copy of the repository it installs from this folder, and otherwise by
+    the name of the package.
+    """
     python_command = f'"{sys.executable}"' if " " in sys.executable else sys.executable
     repository_folder = Path(__file__).resolve().parents[2]
     if (repository_folder / "pyproject.toml").is_file():
@@ -979,10 +916,19 @@ def _ui_default_projects_folder() -> Path:
 
 
 def _ui_projects_folder_in_use(given_on_command_line: Path | None) -> tuple[Path, str]:
-    """The projects folder for this launch, made if it does not exist, and where it came from.
+    """Return the folder of the projects, and what chose it.
 
-    The command line wins, then the folder the user chose in the app (``~/.urbansolarcarver/ui.json``), then the default.
-    A chosen folder that cannot be made now (a drive that is gone) is named and the default is used instead.
+    The folder is made if it does not exist. The command line comes first, then
+    the folder chosen in the app, then the default folder. If the folder chosen
+    in the app cannot be made, for example on a drive that is not connected, a
+    message is printed and the default is used. For the other two, the `OSError`
+    is passed on.
+
+    Returns
+    -------
+    folder : Path
+    source : str
+        "command_line", "preference" or "default".
     """
     from .local_web_service.user_preferences import read_projects_folder_preference
     if given_on_command_line is not None:
@@ -1003,16 +949,17 @@ def _ui_projects_folder_in_use(given_on_command_line: Path | None) -> tuple[Path
 
 
 def _ui_static_folder() -> Path:
-    """The folder with the built front-end (``index.html`` and its assets)."""
+    """Return the folder with the built files of the browser app."""
     from .local_web_service.server import DEFAULT_STATIC_FOLDER
     return DEFAULT_STATIC_FOLDER
 
 
 def _open_browser_when_listening(server, server_ended: threading.Event, launch_url: str) -> None:
-    """Open the launch URL once the uvicorn server listens; never when the server ended without listening.
+    """Open the browser as soon as the server accepts requests.
 
-    The port can be held by another program, which would receive the token in the URL if the browser opened
-    before the server bound it.
+    Before that, another program could be using the port. It would receive the
+    access token, which is in the address. If the server ends before it is
+    ready, the browser is not opened.
     """
     import webbrowser
     while not server.started and not server_ended.wait(UI_LISTEN_POLL_SECONDS):
@@ -1022,10 +969,10 @@ def _open_browser_when_listening(server, server_ended: threading.Event, launch_u
 
 
 class _TokenRedactingFilter(logging.Filter):
-    """Replaces the value of a ``token=`` query parameter in the arguments of a log record.
+    """Log filter that replaces the access token by "...".
 
-    uvicorn logs the request path with its query string, and the launch URL's path and the WebSocket's
-    path carry the token. The token is printed once, in the launch URL, and nowhere else.
+    uvicorn, the web server, logs the addresses of requests, and some contain
+    the token. Whoever has it can use the service.
     """
     _token_value_pattern = re.compile(r'(?<=token=)[^&\s"]+')
 
@@ -1044,23 +991,33 @@ def _require_known_device(device: str) -> None:
 
 
 def _require_ui_extra(what: str) -> None:
-    """Exit with the install command when a module of the ui extra is missing: checked up front, so a partial install gets the
-    hint and not a traceback from the service."""
+    """End the command if a module of the extra "ui" is missing.
+
+    Parameters
+    ----------
+    what : str
+        Name of the part that needs it, as the start of the message.
+    """
     missing_modules = [module for module in UI_REQUIRED_MODULES if importlib.util.find_spec(module) is None]
     if missing_modules:
         typer.secho(f"  {what} needs the ui extra (not found: {', '.join(missing_modules)}): " + _ui_install_command(), fg="red")
         raise typer.Exit(1)
 
 
-# ---------------------------------------------------------------------------
-# simulate: the Simulate studies of a project folder
-# ---------------------------------------------------------------------------
 GEOMETRY_LABELS = {"open": "Empty site", "max_volume": "Maximum volume", "base_volume": "Base volume", "envelope": "Envelope", "massing": "Massing"}
 
 
 def _studies_named(studies: list, wanted: List[str]) -> list:
-    """The studies that *wanted* names, by id or by name, in the project's order; all of them without a name. A name two
-    studies share takes both."""
+    """Return the studies that the user named, in the order of the project.
+
+    Parameters
+    ----------
+    studies : list
+        All studies of the project.
+    wanted : list of str
+        Numbers or names. If several studies have a name, all of them are
+        returned. An empty list means all studies.
+    """
     unknown = [each for each in wanted if not any(each in (study.id, study.name) for study in studies)]
     if unknown:
         raise typer.BadParameter(f"no study {', '.join(map(repr, unknown))}; the project has "
@@ -1069,14 +1026,37 @@ def _studies_named(studies: list, wanted: List[str]) -> list:
 
 
 def _run_studies(worker, project: str, study_ids: list, names: dict, quiet: bool) -> dict:
-    """Run each study of *study_ids* that has no result or one out of date, as the app does; the messages of each study's run,
-    by its id. Raises typer.Exit when a run fails. Ctrl+C cancels the study being run and ends the command."""
+    """Run the studies whose result is missing or out of date, if they can run.
+
+    Parameters
+    ----------
+    worker : RunWorker
+    project : str
+        Name of the project.
+    study_ids : list of str
+    names : dict
+        Name of each study by its number.
+    quiet : bool
+
+    Returns
+    -------
+    dict
+        Messages of the issues, by the number of the study.
+
+    Notes
+    -----
+    If a study stops with an unexpected error, the command ends at once with
+    code 1, and the remaining studies do not run. The same happens if an input
+    file is missing from the project folder. If the engine refuses a study, for
+    example because it has too many test points, the others still run. Ctrl+C
+    cancels the study and ends the command with code 130.
+    """
     from .local_web_service.run_worker import NoStudyCanRun
     messages: dict = {}
     for study_id in study_ids:
         try:
             state = worker.start_simulation(project, study_id)
-        except NoStudyCanRun:       # up to date, or it cannot run: its state says which
+        except NoStudyCanRun:  # It is up to date or cannot run. `simulate` prints which.
             continue
         if not quiet:
             typer.secho(f"  Running {names[study_id]}...", fg="yellow")
@@ -1100,7 +1080,13 @@ def _run_studies(worker, project: str, study_ids: list, names: dict, quiet: bool
 
 
 def _echo_study_figures(figures) -> None:
-    """The rows of a study's result card: the mean, its reduction against the empty site, and the share of points at the target."""
+    """Print the results of a study, one line for each case.
+
+    A case is what stands on the site, such as nothing or the maximum volume.
+    Test points on the faces of the building itself have a line of their own. A
+    line gives the mean over the points that count. It can also give the loss
+    against the empty site and the share of points that reach the target.
+    """
     from .local_web_service.study_figures import FACES
     if not figures.rows:
         typer.echo("    No test point to count.")
@@ -1121,11 +1107,15 @@ def simulate(
     device: str = Option("auto", "--device", "-d", help="Compute device: 'auto', 'cpu', or 'cuda'"),
     quiet: bool = Option(False, "-q", "--quiet", help="Print the results only"),
 ):
-    """Run a project's studies and print the figures of each, as the app's Simulate does.
+    """Run the studies of a project and print their results.
 
-    A study whose result is up to date is not run again; its figures are printed all the same. A study on
-    the envelope or the massing uses the one in the project's run folder. The results go to
-    <project>/simulate/<number>, where the app reads them. Exits with 1 when a study has no result to show.
+    check_files.py explains what a study is. The results are written to the
+    folder of the project, where the browser app also finds them. If a result is
+    up to date, it is printed without a new run. Studies of the envelope or the
+    massing use those in the run folder of the project, even if the settings
+    have changed since.
+
+    The command ends with code 1 if one of the studies has no up-to-date result.
     """
     _require_known_device(device)
     _require_ui_extra("Simulate")
@@ -1174,11 +1164,12 @@ def ui(
     no_browser: bool = Option(False, "--no-browser", help="Print the address without opening the browser"),
     device: str = Option("auto", "--device", "-d", help="Compute device: 'auto', 'cpu', or 'cuda'"),
 ):
-    """Start the local web service and open the interface in the default browser.
+    """Start the web service on this computer and open the browser app.
 
-    The service listens on 127.0.0.1 only. Each launch creates a random token, which the browser receives
-    once in the address and sends with every request; the address is printed here as well. The compute
-    kernels are compiled in the background while the interface is used. Press Ctrl+C to stop.
+    Each start makes a new access token, a secret text that the service asks
+    for. It is part of the address that is printed and opened. Other programs
+    and web pages do not know it, so they cannot use the service. The Warp
+    kernels are compiled in the background.
     """
     _require_known_device(device)
     _require_ui_extra("The browser UI")
@@ -1216,9 +1207,9 @@ def ui(
         browser_thread.start()
     try:
         server.run()
-    except KeyboardInterrupt:       # Ctrl+C stops the service, as uvicorn.run treats it
+    except KeyboardInterrupt:  # Ctrl+C is the usual way to stop.
         pass
-    except SystemExit:              # uvicorn exits this way when it cannot start, for example when the port is taken
+    except SystemExit:  # uvicorn cannot start, for example because the port is in use.
         if server.started:
             raise
     finally:
