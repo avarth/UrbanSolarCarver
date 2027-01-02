@@ -8,6 +8,7 @@ that all parts of a run use the same one.
 """
 from __future__ import annotations
 
+import re
 from typing import Union
 
 import torch
@@ -29,12 +30,11 @@ def resolve_compute_device(choice: DeviceChoice = "auto") -> torch.device:
     Raises
     ------
     RuntimeError
-        If the choice is a CUDA device and there is none, if N is not a number,
-        or if the installed torch has no code for the card (see
-        `cuda_device_supported`).
+        If the choice is a CUDA device and there is none, if there is no card
+        with this number, or if the installed torch has no code for the card
+        (see `cuda_device_supported`).
     ValueError
-        If a text is not "auto", "cpu" or "cuda" and does not begin with
-        "cuda:".
+        If a text is none of the names above.
     TypeError
         If the choice has another type.
     """
@@ -42,18 +42,21 @@ def resolve_compute_device(choice: DeviceChoice = "auto") -> torch.device:
         return torch.device("cuda" if cuda_is_usable() else "cpu")
     if isinstance(choice, str):
         name = choice.lower()
-        if name != "cpu" and name != "cuda" and not name.startswith("cuda:"):
-            raise ValueError(f"Unknown compute device {choice!r}: use 'auto', 'cpu' or 'cuda'")
-        device = torch.device(name)
+        if not re.fullmatch(r"cpu|cuda(:[0-9]+)?", name):
+            raise ValueError(f"Unknown compute device {choice!r}: use 'auto', 'cpu', 'cuda' or 'cuda:N' with the number of a card")
     elif isinstance(choice, torch.device):
-        device = choice
+        name = str(choice)
     else:
         raise TypeError(f"device must be a str, a torch.device or None, not {type(choice).__name__}")
-    if device.type == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError(f"Device {str(device)!r} was requested but CUDA is not available")
-    if device.type == "cuda" and not cuda_device_supported(device.index or 0):
-        raise RuntimeError(f"Device {str(device)!r} was requested but {unsupported_gpu_message(device.index or 0)}")
-    return device
+    if name.startswith("cuda"):
+        if not torch.cuda.is_available():
+            raise RuntimeError(f"Device {name!r} was requested but CUDA is not available")
+        index, cards = int(name.partition(":")[2] or 0), torch.cuda.device_count()
+        if index >= cards:
+            raise RuntimeError(f"Device {name!r} was requested but the number of graphics cards is {cards} (the first is 'cuda:0')")
+        if not cuda_device_supported(index):
+            raise RuntimeError(f"Device {name!r} was requested but {unsupported_gpu_message(index)}")
+    return choice if isinstance(choice, torch.device) else torch.device(name)
 
 
 def cuda_device_supported(index: int = 0, capability=None, arch_list=None) -> bool:
@@ -105,7 +108,7 @@ def unsupported_gpu_message(index: int = 0) -> str:
     """Return the message about a card for which torch has no code."""
     major, minor = torch.cuda.get_device_capability(index)
     return (f"this PyTorch build ({torch.__version__}) has no GPU code for {torch.cuda.get_device_name(index)} "
-            f"(compute capability {major}.{minor}); UrbanSolarCarver uses the CPU. Run the setup of the latest release "
+            f"(compute capability {major}.{minor}). Run the setup of the latest release "
             "again: it installs the PyTorch build for this GPU.")
 
 
@@ -126,7 +129,7 @@ def cuda_is_usable() -> bool:
     if not _warned_unsupported:
         _warned_unsupported = True
         import logging
-        logging.getLogger(__name__).warning("The GPU is not used: %s", unsupported_gpu_message(0))
+        logging.getLogger(__name__).warning("UrbanSolarCarver uses the CPU: %s", unsupported_gpu_message(0))
     return False
 
 

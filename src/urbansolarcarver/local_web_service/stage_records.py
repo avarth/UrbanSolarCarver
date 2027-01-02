@@ -27,10 +27,10 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..check_files import voxel_size_of
 from ..errors import ConfigError
 from ..settings.mode_registry import MODES
 from ..settings.pydantic_schemas import UserConfig
@@ -424,36 +424,11 @@ def envelope_voxel_size(store: ProjectStore, name: str) -> float | None:
     """
     record = store.read_project_json(name).stage_records.get("exporting")
     if record is None:
-        return _voxel_size_of_the_exporting_chain(store.open(name) / RUN_FOLDER)
+        return voxel_size_of(stage_folder(store.open(name) / RUN_FOLDER, "exporting"))
     try:
         return project_config.config_from_settings(store, name, record.config).voxel_size
     except ConfigError:
         return None
-
-
-def _voxel_size_of_the_exporting_chain(run_folder: Path) -> float | None:
-    """The preprocessing manifest's voxel size when exporting read the thresholding run on disk, and it the preprocessing run."""
-    exporting_folder = stage_folder(run_folder, "exporting")
-    exporting = _read_manifest_file(exporting_folder / MANIFEST_FILE_NAME)
-    thresholding = _upstream_of(exporting_folder, exporting)
-    preprocessing = _upstream_of(*thresholding) if thresholding is not None else None
-    if preprocessing is None:
-        return None
-    voxel_size = preprocessing[1].get("voxel_size")
-    return float(voxel_size) if isinstance(voxel_size, (int, float)) else None
-
-
-def _upstream_of(manifest_folder: Path, manifest: dict | None) -> tuple[Path, dict] | None:
-    """The folder and the manifest that a manifest names as its upstream, when it is there and is the run that manifest read."""
-    stored_path = manifest.get("upstream_manifest") if manifest is not None else None
-    if not isinstance(stored_path, str):
-        return None
-    path = Path(stored_path)
-    upstream_path = path if path.is_absolute() else Path(os.path.normpath(manifest_folder / path))
-    upstream = _read_manifest_file(upstream_path)
-    if upstream is None or upstream.get("run_id") != manifest.get("upstream_run_id"):
-        return None
-    return upstream_path.parent, upstream
 
 
 def forget_stages(store: ProjectStore, name: str, stages, criterion_stages: dict[str, list[str]] | None = None) -> None:

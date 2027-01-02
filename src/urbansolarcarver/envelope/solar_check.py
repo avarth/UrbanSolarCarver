@@ -2059,7 +2059,7 @@ def simulate_study(
         "settings_digest": digest,
         "face_clip": FACE_CLIP_RULE if sampled is not None and sampled.clip is not None else None,
         "face_points": FACE_POINTS_RULE if sampled is not None else None,
-        "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
+        "ground_cover": ground_cover_rule(settings.geometry,
                                           neighbors=settings.view_from is None and bool(_paths_of(context_path))),
     }
     # `solar_check` gets meshes and not files, so it cannot name the files

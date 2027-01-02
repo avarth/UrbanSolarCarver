@@ -45,7 +45,8 @@ class Issue:
         See `report_issue`.
     criterion : str or None
         Identifier of the criterion, in a chain. None for the stages that all
-        criteria share and for every issue from reading the settings.
+        criteria share. The settings are read once for each criterion, so an
+        issue about a shared setting occurs once for each.
     """
     stage: str | None
     code: str

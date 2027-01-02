@@ -459,6 +459,29 @@ def expand_shoebox(archetype: dict) -> dict:
     return arch
 
 
+def check_internal_gains(gains) -> np.ndarray:
+    """Return the heat that people, lights and devices give off, checked.
+
+    `gains` is one number, 24 numbers for the hours of every day, or `HOURS`
+    numbers for the hours of the year, in W per m² of floor area.
+
+    Raises
+    ------
+    ValueError
+        If there is another number of values, or if a value is not a number, not
+        finite or negative.
+    """
+    gains = np.asarray(gains, dtype=np.float64)
+    if gains.shape not in ((), (24,), (HOURS,)):
+        raise ValueError(f"the internal gains must be a single value, a 24-value daily profile or {HOURS} hourly values, "
+                         f"got shape {gains.shape}")
+    if not np.isfinite(gains).all():
+        raise ValueError("the internal gains must be finite numbers")
+    if (gains < 0.0).any():
+        raise ValueError(f"the internal gains must not be negative, got {gains.min():g}")
+    return gains
+
+
 def check_window_opening(operation: str, vent: dict) -> dict:
     """Return the settings for opening the windows, checked.
 

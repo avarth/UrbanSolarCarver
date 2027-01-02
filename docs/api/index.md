@@ -46,5 +46,5 @@ Compute sessions and the CLI.
 
 | Module | Contents |
 |--------|----------|
-| [Session](session.md) | `CarverSession` (CUDA context and value cache), `session_cache` decorator |
+| [Session](session.md) | `CarverSession` (store for calculated values), `session_cache` decorator |
 | [CLI](cli.md) | `urbansolarcarver` / `usc` command: `run` (`--produce`, `--start-from`), `preprocessing`, `thresholding`, `exporting`, `massing`, `validate`, `schema`, `warmup`, `simulate-weights`, `archetype`, `ui` |

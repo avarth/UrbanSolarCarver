@@ -99,15 +99,13 @@ def slopes_of(normals: np.ndarray) -> np.ndarray:
     return np.round(np.degrees(np.arccos(np.clip(up, -1.0, 1.0))), 3)
 
 
-def ground_cover_rule(geometry: str, surfaces_from, neighbors: bool = False) -> "str | None":
+def ground_cover_rule(geometry: str, neighbors: bool = False) -> "str | None":
     """Return the name of the rule by which a study marks covered ground.
 
     Parameters
     ----------
     geometry : str
         The building of the study, or "none".
-    surfaces_from : collection of str
-        Surfaces that the study samples, besides those drawn for it.
     neighbors : bool
         True for a study of sun or sky with a context. Only such a study marks
         ground under a neighbour in `COVERED_POINTS`.
@@ -115,13 +113,12 @@ def ground_cover_rule(geometry: str, surfaces_from, neighbors: bool = False) -> 
     Returns
     -------
     str or None
-        None if `neighbors` is False and the study has no building or does not
-        sample "ground". Points of drawn surfaces under a building are marked
-        even then.
+        None if the study has no building and `neighbors` is False. It then
+        marks no points.
     """
     if neighbors:
         return NEIGHBOR_COVER_RULE
-    return GROUND_COVER_RULE if geometry != "none" and "ground" in surfaces_from else None
+    return GROUND_COVER_RULE if geometry != "none" else None
 
 
 # The buildings that a carving run can make: name, label for the user, and the
@@ -153,32 +150,45 @@ def read_manifest(folder: Path) -> Optional[dict]:
     return manifest if isinstance(manifest, dict) else None
 
 
-def voxel_size_of(run_folder: Path, stage_manifest: dict) -> Optional[float]:
+def _upstream_of(folder: Path, manifest: dict) -> "tuple[Path, dict] | None":
+    """Return the folder and the manifest of the run that a stage has read.
+
+    None if the manifest is missing or belongs to a later run.
+    """
+    stored_path = manifest.get("upstream_manifest")
+    if not isinstance(stored_path, str):
+        return None
+    upstream_folder = (Path(folder) / stored_path).parent
+    upstream = read_manifest(upstream_folder)
+    if upstream is None or upstream.get("run_id") != manifest.get("upstream_run_id"):
+        return None
+    return upstream_folder, upstream
+
+
+def voxel_size_of(folder: Path) -> Optional[float]:
     """Return the voxel size with which an envelope or a massing was made.
 
     The voxel size is in the manifest of preprocessing. This manifest belongs to
     the building only if neither preprocessing nor thresholding has run again
-    since. The identifiers of the runs show this.
+    since. The identifiers of the runs show this. In a chain, these are the two
+    stages of the last criterion.
 
     Parameters
     ----------
-    run_folder : Path
-    stage_manifest : dict
-        Manifest of exporting or massing.
+    folder : Path
+        Folder of exporting or massing.
 
     Returns
     -------
     float or None
-        In metres. None if a manifest is missing or belongs to another run, and
-        for every chain, which keeps these manifests in the folders of its
-        criteria.
+        In metres. None if a manifest is missing or belongs to another run.
     """
-    thresholding = read_manifest(stage_folder(run_folder, "thresholding"))
-    preprocessing = read_manifest(stage_folder(run_folder, "preprocessing"))
-    if (thresholding is None or preprocessing is None or stage_manifest.get("upstream_run_id") != thresholding.get("run_id")
-            or thresholding.get("upstream_run_id") != preprocessing.get("run_id")):
+    manifest = read_manifest(folder)
+    thresholding = None if manifest is None else _upstream_of(folder, manifest)
+    preprocessing = None if thresholding is None else _upstream_of(*thresholding)
+    if preprocessing is None:
         return None
-    voxel_size = preprocessing.get("voxel_size")
+    voxel_size = preprocessing[1].get("voxel_size")
     return float(voxel_size) if isinstance(voxel_size, (int, float)) else None
 
 
@@ -243,6 +253,6 @@ def run_geometry_files(run_folder, fallback_voxel_size: float = 1.0, report_unus
             continue
         if not (folder / mesh_name).is_file():
             continue
-        tolerance = voxel_size_of(run_folder, manifest) or float(fallback_voxel_size)
+        tolerance = voxel_size_of(folder) or float(fallback_voxel_size)
         found.append(RunGeometryFile(name, label, folder / mesh_name, tolerance))
     return found

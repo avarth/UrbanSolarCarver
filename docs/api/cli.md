@@ -52,6 +52,6 @@ Without `-f`, `thresholding`, `exporting` and `massing` look for the previous st
 
 To run many variants in one process, without loading the engine each time, call `run_pipeline` or `run_chain` in Python inside one `with CarverSession():` (see [Session](session.md)).
 
-Issues noticed during a command (settings the mode ignores, nothing carved, ...) print after the result under `Issues:` as `stage: code: message`. A package error (an invalid config, an unusable input file, a missing or stale upstream output) prints `Error: <message>` and exits with 1, without a traceback.
+Issues noticed during a command (settings the mode ignores, nothing carved, ...) print after the result under `Issues:` as `stage: code: message`, and for a criterion of a chain as `criterion <id> (<stage>): code: message`. An issue about the settings has no stage. A package error (an invalid config, an unusable input file, a missing or stale upstream output) prints `Error: <message>` and exits with 1, without a traceback.
 
 ::: urbansolarcarver.carver_cli

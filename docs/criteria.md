@@ -114,7 +114,8 @@ result.exporting.export_path
 `run_chain(chain, out_dir=None, produce=("exporting",), start_from="preprocessing", context=None, trace=None,
 threshold_from=None)` accepts a path or a `ChainConfig` from `load_chain`, and returns a `ChainResult`: one
 `PipelineResult` per criterion, then `exporting` and `massing` (None when not produced) and the issues of the call. An
-issue noticed while a criterion ran has its id in `criterion`; the command line prints it as `criterion <id> (<stage>)`.
+issue noticed while a criterion ran or while its settings were read has its id in `criterion`; the command line prints it
+as `criterion <id> (<stage>)`, or as `criterion <id>` for the settings.
 
 With `start_from="preprocessing"`, `trace` is a collection of criterion ids: only those criteria trace their rays
 again, and the others keep their existing preprocessing folder (`StageChainError` when it is missing). Thresholding

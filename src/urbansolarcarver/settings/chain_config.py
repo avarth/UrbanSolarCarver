@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Union
 
 from ..errors import ConfigError, ConfigFieldError
+from ..run_context import criterion_context
 from .load_config import (
     _resolve_path_fields, _wrap_value_error, build_config, parse_overrides, read_yaml_mapping, user_config,
 )
@@ -202,7 +203,8 @@ def load_chain(
             for key in SHARED_MODE_SETTINGS - spec.extra_params:
                 settings.pop(key, None)
         try:
-            config = build_config(settings)
+            with criterion_context(criterion_id):
+                config = build_config(settings)
         except ConfigError as exc:
             raise ConfigError(f"{label}{exc}", exc.errors) from exc
         built.append(Criterion(criterion_id, _criterion_name(item), config))

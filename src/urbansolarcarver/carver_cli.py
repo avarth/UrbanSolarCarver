@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import math
 import os
 import re
 import sys
@@ -112,7 +113,7 @@ def _performance_text(thresholded, config) -> Optional[str]:
 def _where_noticed(issue) -> str:
     """Return the start of an issue's line: "criterion 2 (thresholding): "."""
     if issue.criterion is not None:
-        return f"criterion {issue.criterion} ({issue.stage}): "
+        return f"criterion {issue.criterion}" + (f" ({issue.stage}): " if issue.stage else ": ")
     return f"{issue.stage}: " if issue.stage else ""
 
 
@@ -164,13 +165,15 @@ def main(
     ),
     quiet: bool = Option(
         False, "--quiet", "-q",
-        help="Suppress torch/warp banners and non-essential output",
+        help="No start-up messages of Warp. Commands that have --quiet run with it",
     ),
 ):
     """GPU-accelerated solar envelope generation for urban design."""
     if quiet:
-        os.environ["WP_QUIET"] = "1"
-        os.environ["WARP_LOG_LEVEL"] = "error"
+        # Read by rays/warp_kernels.py when it starts Warp.
+        os.environ["URBANSOLARCARVER_QUIET"] = "1"
+        # Gives each command that has `--quiet` this option too.
+        ctx.default_map = {name: {"quiet": True} for name in ctx.command.commands}
     if ctx.invoked_subcommand is None:
         typer.echo(ctx.get_help())
         raise typer.Exit()
@@ -572,6 +575,22 @@ _WWR_SIDES = ("north", "east", "south", "west")
 _OPERATION_KEYS = ("operation",) + tuple(FREE_RUNNING_DEFAULTS)
 
 
+def _number(key: str, text: str, kind=float):
+    """Return the value of an override of `usc archetype` as a number.
+
+    If it is none, the command ends with code 1. "nan" and "inf" are refused
+    too.
+    """
+    try:
+        value = kind(text)
+        if math.isfinite(value):
+            return value
+    except ValueError:
+        pass
+    typer.secho(f"  Bad -s override for {key}: {text!r} is not a {'whole number' if kind is int else 'number'}", fg="red")
+    raise typer.Exit(1)
+
+
 @app.command(help="Create and validate a shoebox archetype YAML for simulate-weights")
 def archetype(
     out: Path = Option(Path("archetype.yaml"), "-o", "--out",
@@ -595,7 +614,9 @@ def archetype(
     written by hand (see configs/archetype_example.yaml).
     """
     import yaml
-    from urbansolarcarver.typical_room.room_properties import ZoneParams, check_window_opening, expand_shoebox
+    from urbansolarcarver.typical_room.room_properties import (
+        ZoneParams, check_internal_gains, check_window_opening, expand_shoebox,
+    )
 
     values = dict(ARCHETYPE_DEFAULTS)
     values["wwr"] = dict(WINDOW_TO_WALL_DEFAULTS)
@@ -621,6 +642,10 @@ def archetype(
         wwr = base.pop("wwr", None)
         values.update(base)
         if wwr is not None:
+            if not isinstance(wwr, dict):
+                typer.secho("  INVALID archetype: wwr must give the window share of each wall by name "
+                            f"({', '.join(_WWR_SIDES)}), got {wwr!r}", fg="red")
+                raise typer.Exit(1)
             values["wwr"] = dict(wwr)
 
     for item in set_:
@@ -637,16 +662,13 @@ def archetype(
                 typer.secho(f"  Unknown facade {side!r}: use wwr_north / "
                             "wwr_east / wwr_south / wwr_west", fg="red")
                 raise typer.Exit(1)
-            values["wwr"][side] = float(raw)
+            values["wwr"][side] = _number(key, raw)
             continue
         if key == "hot_months":
-            values[key] = [int(m) for m in raw.split(",") if m.strip()]
+            values[key] = [_number(key, m.strip(), int) for m in raw.split(",") if m.strip()]
             continue
-        if key in ("shading_permanent", "shading_hot"):
-            values[key] = float(raw)
-            continue
-        if key in FREE_RUNNING_DEFAULTS:
-            values[key] = float(raw)
+        if key in ("shading_permanent", "shading_hot", *FREE_RUNNING_DEFAULTS):
+            values[key] = _number(key, raw)
             continue
         if key == "operation":
             values[key] = raw
@@ -657,15 +679,14 @@ def archetype(
         if key == "mass_class":
             values[key] = raw
         else:
-            values[key] = float(raw)
+            values[key] = _number(key, raw)
 
     # Facades without a window are left out of the file.
-    values["wwr"] = {s: v for s, v in values["wwr"].items() if v > 0.0}
+    values["wwr"] = {s: v for s, v in values["wwr"].items() if v != 0}
 
     # `ZoneParams.from_archetype` does not accept the internal gains, the
-    # shading and the operation. The last two are checked separately below, and
-    # the gains are not checked. An orientation of 0 is the default and is left
-    # out.
+    # shading and the operation. They are checked separately below. An
+    # orientation of 0 is the default and is left out.
     arch = {k: v for k, v in values.items()
             if k not in ("internal_gains_w_m2",) + ARCHETYPE_OPTIONAL_KEYS + _OPERATION_KEYS
             and not (k == "orientation" and not v)}
@@ -674,6 +695,7 @@ def archetype(
         if operation not in OPERATIONS:
             raise ValueError(f"operation must be one of {', '.join(OPERATIONS)}, got {operation!r}")
         check_window_opening(operation, {k: values[k] for k in FREE_RUNNING_DEFAULTS if k in values})
+        check_internal_gains(values["internal_gains_w_m2"])
         expanded = expand_shoebox(arch)
         windows = expanded.pop("windows")
         ZoneParams.from_archetype(**expanded)
@@ -753,8 +775,7 @@ def validate(
 
     The command ends with code 1 if a setting is not valid. A missing input file
     only gives a warning, because the user may add it later. So does a file of
-    simulated weights that cannot be read. Other input files are not opened, and
-    missing files of view targets are not reported.
+    simulated weights that cannot be read. Other input files are not opened.
     """
     chain = None
     try:
@@ -773,6 +794,11 @@ def validate(
         for key in keys:
             if getattr(settings, key) and not Path(getattr(settings, key)).exists():
                 problems.append(f"{prefix}{key} not found: {getattr(settings, key)}")
+
+    def check_view_targets(settings, prefix=""):
+        for target in settings.view_targets or ():
+            if not target.path.exists():
+                problems.append(f"{prefix}view_targets: file of {target.name!r} not found: {target.path}")
 
     def check_weights(settings, prefix=""):
         if getattr(settings, "simulated_weights_path", None):
@@ -795,6 +821,7 @@ def validate(
         typer.echo(f"    out_dir:    {cfg.out_dir}")
         check_files(cfg, ("max_volume_path", "test_surface_path", "epw_path", "context_path", "terrain_path",
                           "kept_volume_path"))
+        check_view_targets(cfg)
         check_weights(cfg)
     else:
         typer.secho(f"  Chain OK: {len(chain.criteria)} criteria", fg="green", bold=True)
@@ -808,6 +835,7 @@ def validate(
         for criterion in chain.criteria:
             prefix = f"criterion {criterion.id}: "
             check_files(criterion.config, ("test_surface_path", "epw_path"), prefix)
+            check_view_targets(criterion.config, prefix)
             check_weights(criterion.config, prefix)
 
     if problems:
@@ -1185,7 +1213,11 @@ def ui(
     from .local_web_service.gpu_warm_up import GpuWarmUp
     from .local_web_service.server import create_app
 
-    projects_folder, projects_folder_source = _ui_projects_folder_in_use(projects_folder)
+    try:
+        projects_folder, projects_folder_source = _ui_projects_folder_in_use(projects_folder)
+    except OSError as error:
+        typer.secho(f"  The projects folder cannot be made: {error}", fg="red")
+        raise typer.Exit(1)
     token = secrets.token_hex(32)
     warm_up = GpuWarmUp(device)
     warm_up.start()

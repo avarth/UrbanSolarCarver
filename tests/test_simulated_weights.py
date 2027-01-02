@@ -786,3 +786,11 @@ def test_weights_with_the_files_own_location_typed_are_identical(tmp_path, examp
     typed = read_simulated_weights(generate_simulated_weights(str(example_epw_path), archetype, tmp_path / "b.json",
                                                               site=SiteLocation(39.74, -105.18, -7.0)))[:2]
     assert all(np.array_equal(a, b) for a, b in zip(plain, typed))
+
+
+@pytest.mark.parametrize("gains, message", [(-5.0, "must not be negative, got -5"), ([1.0] * 23 + [-2.0], "must not be negative, got -2"),
+                                            (float("nan"), "finite")])
+def test_internal_gains_that_are_negative_or_not_finite_are_refused(tmp_path, example_epw_path, gains, message):
+    from urbansolarcarver.typical_room.simulated_weights import generate_simulated_weights
+    with pytest.raises(ValueError, match=message):
+        generate_simulated_weights(str(example_epw_path), _example_archetype_without_gains(), tmp_path / "u.json", internal_gains_w_m2=gains)

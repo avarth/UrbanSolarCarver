@@ -86,6 +86,7 @@ Tracing. Eurographics '87, pp. 3-10. doi:10.2312/egtp.19871000
 """
 
 import logging
+import os
 from typing import Any
 
 from ..errors import WarpBackendUnavailableError
@@ -102,6 +103,9 @@ _warp_unavailable_reason: "str | None" = None
 _warp_cpu_ok_cache: "bool | None" = None
 try:
     import warp as wp
+    if os.environ.get("URBANSOLARCARVER_QUIET"):  # Set by `usc --quiet`.
+        wp.config.quiet = True  # For Warp versions without `log_level`.
+        wp.config.log_level = logging.WARNING
     wp.init()
     _warp_available = True
 except ImportError as _warp_err:

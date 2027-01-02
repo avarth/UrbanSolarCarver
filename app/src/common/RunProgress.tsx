@@ -194,7 +194,9 @@ function RunIssues({ issues, folded, mode, onGoToSetting, shownCriterionId, crit
           const criterion = issue.criterion ?? null;
           const ofCriterion = setting !== null && isOfCriterion(setting, criterionKeys);
           // A warning of a criterion other than the one shown says its name, so its setting is not taken for the shown one's.
-          const otherName = criterion !== null && criterion !== shownCriterionId ? criterionNames?.[criterion] ?? null : null;
+          // Each criterion reads the shared settings (stage null), so a warning about one of them names no criterion.
+          const aboutSharedSetting = issue.stage === null && setting !== null && !ofCriterion;
+          const otherName = criterion !== null && criterion !== shownCriterionId && !aboutSharedSetting ? criterionNames?.[criterion] ?? null : null;
           // A simulation's warning says its study, as the progress does: one run can simulate several studies.
           const studyName = issue.study == null ? null : studyNames?.[issue.study] ?? null;
           const said = otherName !== null ? messages.issueOfCriterion(otherName, text) : studyName !== null ? messages.issueOfStudy(studyName, text) : text;

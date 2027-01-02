@@ -24,6 +24,7 @@ from .api_core import (
     PreprocessingResult, ThresholdingResult, ExportingResult, MassingResult,
 )
 from .api_core.chain import ChainResult, run_chain
+from .api_core._stage_io import check_scores_fit, load_upstream
 from .api_core.pipeline_result import PipelineResult
 from .run_context import RunContext, report_progress, run_context, stage_context
 from .settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
@@ -76,10 +77,9 @@ def run_pipeline(
         If `produce` is empty or names an unknown stage, or if `start_from` is
         not needed for `produce`.
     StageChainError
-        If results of an earlier stage are missing, damaged or out of date.
-        Thresholding also refuses scores that were made with another mode or
-        voxel size. Other changed settings are not noticed, and exporting and
-        massing compare no settings.
+        If results of an earlier stage are missing or damaged, were replaced
+        since, or were made with another mode or voxel size. Other changed
+        settings are not noticed.
     RunCancelled
         If the run is cancelled. Stages that have finished keep their files. The
         earlier results of the stage that was running can be lost.
@@ -114,6 +114,11 @@ def run_pipeline(
             # so the settings are read inside the context.
             config = load_config(str(config))
         context.raise_if_cancelled()
+        if _UPSTREAM_STAGE.get(start_from) == "thresholding":
+            # Exporting and massing do not compare the mode and the voxel size
+            # of the stored results with the settings. Thresholding does.
+            thr = load_upstream(stage_folder(out_dir, "thresholding"), "thresholding")
+            check_scores_fit(load_upstream(thr.resolve(thr.manifest.upstream_manifest), "preprocessing"), config)
         for stage in path[path.index(start_from):]:
             with stage_context(stage):
                 report_progress(0, 1)

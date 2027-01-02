@@ -479,9 +479,12 @@ def test_a_result_traced_with_the_voxel_size_its_manifests_record_stays_current(
     write_fake_chain_run(store, "p", ["1"])
     write_envelope_as_exported(project_folder)
     shutil.rmtree(run_folder / "massing")
-    upstream = json.loads((run_folder / "exporting" / "manifest.json").read_text(encoding="utf-8"))["upstream_run_id"]
+    exporting_path = run_folder / "exporting" / "manifest.json"
+    exporting = json.loads(exporting_path.read_text(encoding="utf-8"))
+    upstream = exporting["upstream_run_id"]
+    exporting_path.write_text(json.dumps({**exporting, "upstream_manifest": "../thresholding/manifest.json"}), encoding="utf-8")
     (run_folder / "thresholding").mkdir()      # the single-run layout, whose preprocessing records a voxel size of 2 m
-    (run_folder / "thresholding" / "manifest.json").write_text(json.dumps({"run_id": upstream, "upstream_run_id": "pre"}), encoding="utf-8")
+    (run_folder / "thresholding" / "manifest.json").write_text(json.dumps({"run_id": upstream, "upstream_run_id": "pre", "upstream_manifest": "../preprocessing/manifest.json"}), encoding="utf-8")
     (run_folder / "preprocessing").mkdir()
     (run_folder / "preprocessing" / "manifest.json").write_text(json.dumps({"run_id": "pre", "voxel_size": 2.0}), encoding="utf-8")
     study = add_study(store, "p", geometry="envelope")
@@ -926,17 +929,36 @@ def test_a_study_of_the_envelopes_faces_sampled_by_an_earlier_rule_is_out_of_dat
         assert state_of(store, "p", study) == (expected, None)
 
 
-def test_a_ground_result_from_before_the_covered_ground_was_marked_is_out_of_date(service):
+def test_a_result_from_before_the_covered_ground_was_marked_is_out_of_date(service):
     _client, worker, _engine = service
     store = worker.store
     ground, files = add_study(store, "p", files=(), surfaces_from=["ground"]), add_study(store, "p")
     simulate_and_wait(worker)
-    for study, rule in ((ground, "inside"), (files, None)):
+    for study in (ground, files):
         path = store.open("p") / "simulate" / study / "check_summary.json"
         summary = json.loads(path.read_text(encoding="utf-8"))
-        assert summary["fingerprints"].pop("ground_cover") == rule
+        assert summary["fingerprints"].pop("ground_cover") == "inside"
+        summary.pop("covered_point_count", None)
         path.write_text(json.dumps(summary), encoding="utf-8")
-    assert [state_of(store, "p", study)[0] for study in (ground, files)] == ["out_of_date", "current"]
+    assert [state_of(store, "p", study)[0] for study in (ground, files)] == ["out_of_date", "out_of_date"]
+
+
+def test_a_result_that_marked_the_covered_points_without_recording_the_rule_stays_current(service):
+    # Before 2027-01-02 a study of drawn surfaces alone marked its covered points, but its summary named no rule.
+    _client, worker, _engine = service
+    study = run_a_study_with_surroundings(worker)
+    folder = worker.store.open("p") / "simulate" / study
+    summary_path, record_path = folder / "check_summary.json", folder / simulation.INPUTS_BY_CONTENT_FILE
+    summary, record = (json.loads(path.read_text(encoding="utf-8")) for path in (summary_path, record_path))
+    summary["covered_point_count"] = 0
+    summary["fingerprints"]["ground_cover"] = record["summary_inputs"]["ground_cover"] = record["inputs"]["ground_cover"] = None
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    assert state_of(worker.store, "p", study) == ("current", None)          # by size and time
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+    save_context_blocks(worker.store, "p", [BLOCK])
+    assert state_of(worker.store, "p", study) == ("out_of_date", None)
+    save_context_blocks(worker.store, "p", [])
+    assert state_of(worker.store, "p", study) == ("current", None)          # by content, though the files were written again
 
 
 # --- view studies ---------------------------------------------------------------------------------------------------
