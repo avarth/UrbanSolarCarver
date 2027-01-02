@@ -1,7 +1,9 @@
-"""Test surfaces drawn on flat ground: an outline drawn with the site editor, at one elevation
-and with its holes, becomes a stored test surface file facing up. The outline is checked with the site editor's reasons (the app's
-siteProblems), so a refusal here reads as one there. A drawn set does not depend on the context and is never rebuilt.
-It has one outline: a criterion combines sets with its switches."""
+"""Test surfaces that the user draws on flat ground, such as a garden.
+
+Such a surface is horizontal and faces up. It is stored as a mesh file, like any
+other surface set. A change of the context or the maximum volume does not change
+it.
+"""
 from __future__ import annotations
 
 import numpy as np
@@ -14,21 +16,35 @@ from .api_models import GroundOutline, ProjectJson
 from .project_names import ProjectError
 
 GROUND_PREFIX = "ground_"
-MIN_AREA = 1.0              # m², as a site and a hole
-SAME_LEVEL = 0.001          # m: vertices this close in elevation are on one level
+# In m², also for a hole. The same as for a site (`MIN_SITE_AREA`).
+MIN_AREA = 1.0
+# Largest difference in elevation from the first corner, in metres.
+SAME_LEVEL = 0.001
 
 
 def _refused(reason: str) -> ProjectError:
+    """Return the error for an outline that is not allowed."""
     return ProjectError(f"Not saved: {reason}.", status_code=422)
 
 
 def _ring_polygon(points: list[list[float]]) -> Polygon:
+    """Return the area in plan inside a closed line, given by its corners."""
     return Polygon([(x, y) for x, y, _ in points])
 
 
 def checked_polygon(outline: GroundOutline) -> tuple[Polygon, float]:
-    """The outline as a plan polygon with its holes, and its elevation; ProjectError 422 with the site editor's reason when it would
-    be refused there, or when its vertices are not on one level."""
+    """Return the area of an outline in plan, and its elevation.
+
+    The area is a Polygon without the holes. The elevation is that of the first
+    corner. The rules for the shape are those for a site (see `check_site`). All
+    corners, also those of the holes, must have the same elevation within
+    `SAME_LEVEL`.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the outline is not allowed. The message says why.
+    """
     every = [*outline.points, *(point for hole in outline.holes for point in hole)]
     z = float(outline.points[0][2])
     if any(abs(point[2] - z) > SAME_LEVEL for point in every):
@@ -55,8 +71,18 @@ def checked_polygon(outline: GroundOutline) -> tuple[Polygon, float]:
 
 
 def ground_mesh(outline: GroundOutline) -> trimesh.Trimesh:
-    """The flat surface of *outline*: its plan polygon triangulated (shapely's constrained Delaunay, holes left out) at its elevation,
-    every triangle facing up."""
+    """Return the mesh of a surface drawn on the ground.
+
+    The area without the holes is divided into triangles by a constrained
+    Delaunay triangulation. It keeps the edges of the outline and the holes, and
+    avoids narrow triangles where it can. All triangles lie at the elevation of
+    the first corner.
+
+    Raises
+    ------
+    ProjectError
+        As in `checked_polygon`.
+    """
     polygon, z = checked_polygon(outline)
     vertices, faces, index = [], [], {}
 
@@ -68,13 +94,18 @@ def ground_mesh(outline: GroundOutline) -> trimesh.Trimesh:
         return index[key]
 
     for triangle in shapely.constrained_delaunay_triangles(orient(polygon, 1.0)).geoms:
-        a, b, c = np.asarray(orient(triangle, 1.0).exterior.coords)[:3]      # counter-clockwise in plan: facing up
+        # Counterclockwise seen from above, so that the triangle faces up.
+        a, b, c = np.asarray(orient(triangle, 1.0).exterior.coords)[:3]
         faces.append([vertex(*a), vertex(*b), vertex(*c)])
     return trimesh.Trimesh(vertices=np.asarray(vertices), faces=np.asarray(faces), process=True)
 
 
 def next_ground_file_name(recorded_names) -> str:
-    """ground_<n>.ply with the lowest n not stored yet (letter case ignored)."""
+    """Return a free file name for a new surface.
+
+    The names are ground_1.ply, ground_2.ply and so on.
+    Names that differ only in upper and lower case count as the same.
+    """
     taken = {name.lower() for name in recorded_names}
     number = 1
     while f"{GROUND_PREFIX}{number}.ply" in taken:
@@ -83,7 +114,11 @@ def next_ground_file_name(recorded_names) -> str:
 
 
 def next_ground_name(project_json: ProjectJson) -> str:
-    """"Ground n" with the lowest n no set is shown by."""
+    """Return a free name for a new surface set.
+
+    The names are "Ground 1", "Ground 2" and so on. A name is free if the app
+    shows no other surface set under it.
+    """
     from .picked_surfaces import shown_name
     from .test_surfaces import ROLE
     shown = {shown_name(file_name, project_json.surface_sets.get(file_name)).lower() for file_name in project_json.input_files.get(ROLE, {})}

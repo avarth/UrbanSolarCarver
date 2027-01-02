@@ -1,6 +1,7 @@
-"""Save the view features of a project and what a Views criterion picks of them.
+"""Change the distant features of a project.
 
-view_features.py says what a view feature is.
+`pick_view_features` changes which of them a Views criterion looks at.
+view_features.py explains what a distant feature is.
 """
 from __future__ import annotations
 
@@ -12,10 +13,33 @@ from .view_features import features_reply, is_views_criterion, refused_features
 
 
 def save_view_features(store: ProjectStore, name: str, body: ViewFeaturesBody) -> ViewFeaturesReply:
-    """Store the whole list of the project's view features and the eye height, and write config.yaml again: a criterion that picks
-    a changed feature then goes out of date by its settings (a rename or a colour change is not part of them). The picks of a
-    feature that is gone are removed from every criterion. ProjectError 422 names every problem (refused_features), or a new feature
-    numbered below next_view_feature_id (a deleted feature's number, which a run record may still name), and then nothing changes. The inputs revision is never raised: a tick of "Blocks sun and sky" puts the criteria and studies that use it out of date through their settings digest, not through the inputs."""
+    """Replace all distant features of a project, and the eye height.
+
+    config.yaml is written again if anything differs. These results are then out
+    of date:
+
+    - If the squares of a feature change or it is deleted: the criteria and
+      studies that look at it.
+    - If the directions that block sun and sky change: all criteria except Views
+      and the angle rule, and all studies of sun or sky.
+
+    Names, colours and the eye height change no result. A feature that is
+    deleted is also removed from the choice of each criterion. Studies keep its
+    id, which then has no effect.
+
+    `inputs_revision` in project.json stays the same. It counts the changes of
+    the maximum volume, the context, the terrain and the weather file.
+
+    Raises
+    ------
+    ConfigError
+        If the engine refuses the new config.yaml. Nothing is changed.
+    ProjectError
+        With status 422 if `refused_features` gives a reason, or if a new
+        feature has an id below `next_view_feature_id`. It could be the id of a
+        deleted feature, which the record of an earlier run can still name.
+        Nothing is changed in these cases.
+    """
     with store.project_lock(name):
         refused = refused_features(body.features)
         if refused:
@@ -41,8 +65,29 @@ def save_view_features(store: ProjectStore, name: str, body: ViewFeaturesBody) -
 
 
 def pick_view_features(store: ProjectStore, name: str, criterion_id: str, ids: list[int]) -> CriterionEntry:
-    """The features a Views criterion keeps in view, in order, and config.yaml written again. ProjectError 404 for an unknown
-    criterion, 422 for a criterion of another mode, an id without a feature or an id given twice; nothing changes then."""
+    """Choose the distant features that a Views criterion keeps in view.
+
+    config.yaml is written again if the choice differs. The results of the
+    criterion are out of date if its view regions or their order change. While
+    the criterion looks at view targets, the choice is stored but has no effect.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    criterion_id : str
+    ids : list of int
+        Ids of the features, in the order that their view regions get.
+
+    Raises
+    ------
+    ConfigError
+        If the engine refuses the new config.yaml. Nothing is changed.
+    ProjectError
+        With status 404 if there is no such criterion. With 422 if its mode is
+        not Views, if an id belongs to no feature, or if `ids` has an id twice.
+        Nothing is changed in these cases.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)

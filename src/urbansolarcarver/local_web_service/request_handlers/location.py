@@ -1,4 +1,4 @@
-"""Requests about the sun, the location and the cold period."""
+"""Requests about the location, the sun and the cold period."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Query
@@ -20,8 +20,11 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
     router = APIRouter()
 
     def sun_site(name: str, time_basis: str) -> sun_study.SunSite:
-        """What Simulate's sun tool reads: the project's weather file, North (shared by the criteria; the first that is on) and the
-        site's location (typed, else the weather file's)."""
+        """Return what the sun path of Simulate depends on.
+
+        North is the same for all criteria, so that any of them can give it. The
+        first one that is not bypassed is used.
+        """
         store = folder_in_use.store
         active = active_criteria(store.criteria(name))
         weather = store.weather_file_path(name)
@@ -30,7 +33,15 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.get("/projects/{name}/sun-path", responses={404: CRITERION_RESPONSES[404]})
     def sun_path(name: str, criterion: str | None = Query(None, description=SUN_PATH_CRITERION_QUERY_DESCRIPTION)) -> SunPath:
-        """The sun path of a criterion's stored settings (default: the first criterion that is on, the first one when none is)."""
+        """Return the sun path on the first and last day of an analysis period.
+
+        The period is that of a sun hours criterion. The reply has no days if
+        the criterion has another mode, or if the period or the location is
+        missing.
+
+        Without `criterion`, the first criterion that is not bypassed is used.
+        If all are bypassed, the first one is used.
+        """
         store = folder_in_use.store
         if criterion is None:
             active = active_criteria(store.criteria(name))
@@ -41,8 +52,16 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
                                                          422: {"model": ErrorDetailReply, "description": "The date is not MM-DD."}})
     def sun_chart(name: str, date: str = Query("06-21", description="The day whose arc is drawn, MM-DD."),
                   time_basis: str = Query("standard", description=TIME_BASIS_QUERY_DESCRIPTION)) -> SunChart:
-        """Simulate's sun path: the arcs of the March equinox and the solstices, an hour line for each whole hour through the year, and
-        the arc of *date*, in the weather file's local standard time; 404 without a weather file."""
+        """Return the sun path of the year and of one day, for Simulate.
+
+        For the year, the reply has the paths on the March equinox and the two
+        solstices. It also has a line for each whole hour with sun, which joins
+        the positions at this hour throughout the year (analemma).
+
+        Status 404 if the project has neither a typed location nor a weather
+        file. Status 422 if `date`, `time_basis` or a stored setting is not
+        valid.
+        """
         day = sun_study.parse_date(date)
         return sun_study.sun_chart(sun_site(name, time_basis), *day)
 
@@ -54,27 +73,47 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
                       end: int = Query(description="The last minute of each day, at or after start."),
                       step: int = Query(15, description="Minutes between two times of a day."),
                       time_basis: str = Query("standard", description=TIME_BASIS_QUERY_DESCRIPTION)) -> SunPositions:
-        """The sun above the horizon every *step* minutes from *start* to *end* on each day from *from* to *to* (local standard
-        time), sampled on every n-th day when that would give more than 240 times; 404 without a weather file."""
+        """Return the positions of the sun during a range of days and hours.
+
+        Only positions above the horizon are returned. If `end` is before
+        `start`, the hours run over midnight. If the range has more than 240
+        times, only every second day is used, or every third and so on. The
+        times of a day are never reduced. A small step can therefore give more
+        than 240 positions.
+
+        Status 404 if the project has neither a typed location nor a weather
+        file. Status 422 if a date, a time, the step, `time_basis` or a stored
+        setting is not valid.
+        """
         first, last = sun_study.parse_date(from_date), sun_study.parse_date(to_date)
         return sun_study.sun_positions(sun_site(name, time_basis), first, last, start, end, step)
 
     @router.get("/projects/{name}/cold-period", responses=ERROR_RESPONSES)
     def cold_period(name: str, base_temperature: float = Query(ge=-60, le=60, allow_inf_nan=False)) -> ColdPeriodReply:
-        """The cold period of the weather file for a base temperature; the page sends balance_temperature - balance_offset as shown."""
+        """Return the cold period in the weather file of a project.
+
+        This is the longest part of the year in which the temperature, averaged
+        over 31 days, is below `base_temperature` in °C (see cold_period.py).
+        For the benefit mode, the app sends `balance_temperature` -
+        `balance_offset`. Status 422 if the weather file cannot be read. If
+        there is none, the reply says so and is not an error.
+        """
         return project_location.cold_period(folder_in_use.store, name, base_temperature)
 
     @router.get("/cities", response_class=Response, responses={200: {"content": {"application/json": {}}}})
     def cities() -> Response:
-        """The cities the Location section finds by name, as location_data/cities.json holds them (location_data.py): no network and
-        no geocoding. Each row is name, country, latitude, longitude, time zone (hours from UTC, standard time), population and the
-        other names it is searched by; the largest city first."""
+        """Return the list of cities in which the app searches for a name.
+
+        location_data.py explains the file.
+        """
         return Response(content=location_data.CITIES_FILE.read_bytes(), media_type="application/json")
 
     @router.get("/world-outline", response_class=Response, responses={200: {"content": {"application/json": {}}}})
     def world_outline() -> Response:
-        """The outlines of the countries for the Location section's world map, as location_data/world_outline.json holds them: rings
-        of longitude, latitude, longitude, latitude, ... in degrees."""
+        """Return the outlines of the countries for the map of the world.
+
+        location_data.py explains the file.
+        """
         return Response(content=location_data.WORLD_OUTLINE_FILE.read_bytes(), media_type="application/json")
 
     return router

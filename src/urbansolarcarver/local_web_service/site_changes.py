@@ -1,6 +1,6 @@
-"""Save the drawn sites and the heights of a project, and build what they make.
+"""Change the sites and heights of a project, and build its maximum volume.
 
-site_input.py says what the sites and the heights are.
+site_input.py explains the sites, the heights and the kept volume.
 """
 from __future__ import annotations
 
@@ -19,19 +19,41 @@ from .site_input import MAX_VOLUME_ROLE, SITE_GROUND_SPACING, refused_overlaps, 
 
 
 def sites_reply(store: ProjectStore, name: str) -> SitesReply:
+    """Return the sites and heights of a project.
+
+    The reply also has the overlaps, and the bounds and the voxel grid of the
+    maximum volume.
+    """
     project_json = store.read_project_json(name)
     return SitesReply(source=project_json.max_volume_source, sites=project_json.sites, joined_bounds=joined_bounds(store, name),
                       grid_plan=project_config.stored_grid_plan(store, name), heights=project_json.heights, overlaps=site_overlaps(project_json.sites))
 
 
 def _volumes_of(entries: list[SiteJson], heights: HeightsJson) -> list[Site]:
+    """Return the sites with their maximum heights, as sites.py uses them."""
     return [site_of(entry, heights) for entry in entries]
 
 
 def save_sites(store: ProjectStore, name: str, entries: list[SiteJson]) -> SitesReply:
-    """Store the whole list of sites; while the project uses them, build the joined max volume again when a site's volume changed
-    (a change of base heights alone keeps it, and the analysis stays current) and write the kept volume. ProjectError 422 names every
-    site that cannot make a volume, and every new overlap (refused_overlaps), and then nothing changes."""
+    """Replace all sites of a project.
+
+    If the project uses the sites, a change of their volumes or their order
+    changes the maximum volume. All results are then out of date. A new name
+    puts only massing out of date, because the mesh stays the same. A new base
+    height puts thresholding and the later stages out of date. The sites are
+    checked even if the project uses mesh files.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if no volume can be made of a site or if the change
+        makes two sites overlap. With 500 if the maximum volume cannot be built.
+        Nothing is changed in these cases.
+
+        Also with 422 if a criterion or a study uses a picked surface set
+        together with a set that cannot be read. The file of the maximum volume
+        is then replaced already, but the new sites are not stored.
+    """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         refused = refused_sites(entries, project_json.heights) or refused_overlaps(project_json.sites, entries)
@@ -47,9 +69,19 @@ def save_sites(store: ProjectStore, name: str, entries: list[SiteJson]) -> Sites
 
 
 def set_heights(store: ProjectStore, name: str, heights: HeightsJson) -> SitesReply:
-    """Store the max height and the base height of the sites; ProjectError 422 names every site the new heights refuse, and then
-    nothing changes. A change of the max height builds the maximum volume again (everything goes out of date); a change of the base
-    height writes the kept volume only (thresholding goes out of date)."""
+    """Replace the maximum height and the base height of a project.
+
+    A new maximum height of the sites changes the maximum volume, which puts all
+    results out of date. A new base height puts thresholding and the later
+    stages out of date, but not preprocessing. If the project uses mesh files,
+    the heights are not checked against the sites.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if no volume can be made of a site with these heights.
+        Nothing is changed then. See `save_sites` for the other errors.
+    """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         if heights.model_dump() == project_json.heights.model_dump():
@@ -66,8 +98,21 @@ def set_heights(store: ProjectStore, name: str, heights: HeightsJson) -> SitesRe
 
 
 def _apply(store: ProjectStore, name: str, project_folder: Path, project_json: ProjectJson, volumes_before: list[Site]) -> None:
-    """Build what the stored sites and heights make while the project uses them, and write project.json and config.yaml; the test
-    surfaces picked on the sites of *volumes_before* follow them."""
+    """Build the volumes after a change of sites or heights, and save all.
+
+    The picks of test surfaces on the sites are moved to the new volumes (see
+    `follow_sites` in picked_surfaces.py).
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    project_folder : Path
+    project_json : ProjectJson
+        With the new sites and heights.
+    volumes_before : list of Site
+        Sites before the change, with their maximum heights.
+    """
     volumes = _volumes_of(project_json.sites, project_json.heights)
     if uses_sites(project_json) and volumes_before != volumes:
         _build_joined_from_sites(store, project_folder, project_json)
@@ -80,15 +125,29 @@ def _apply(store: ProjectStore, name: str, project_folder: Path, project_json: P
 
 
 def set_max_volume_source(store: ProjectStore, name: str, source: MaxVolumeSource) -> SitesReply:
-    """Make the maximum volume from the sites or from the mesh files, building the joined file from that input (none when it is
-    empty); the other input's data stays. Nothing changes when the source is already *source*. ProjectError 422 names every site
-    the stored heights refuse when switching to the sites, and then nothing changes."""
+    """Take the maximum volume of a project from its sites or its mesh files.
+
+    The data of the other source is kept. If the new source is empty, the
+    project has no maximum volume.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if no volume can be made of a site with the stored
+        heights, or if a mesh file cannot be read. With 500 if the maximum
+        volume cannot be built. Nothing is changed in these cases.
+
+        Also with 422 if a criterion or a study uses a picked surface set
+        together with a set that cannot be read. The file of the maximum volume
+        is then replaced already, but the source is not changed in project.json.
+    """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         if project_json.max_volume_source == source:
             return sites_reply(store, name)
         if source == "sites":
-            # The heights were not checked against the sites while the mesh was the source (set_heights)
+            # `set_heights` does not check the sites while the project uses mesh
+            # files.
             refused = refused_sites(project_json.sites, project_json.heights)
             if refused:
                 raise ProjectError(" ".join(refused), status_code=422)
@@ -114,7 +173,15 @@ def set_max_volume_source(store: ProjectStore, name: str, source: MaxVolumeSourc
 
 
 def _build_joined_from_sites(store: ProjectStore, project_folder: Path, project_json: ProjectJson) -> None:
-    """Write the joined max volume from the sites, or remove it when there is none; ProjectError 500 when it cannot be built."""
+    """Write the file with the maximum volume, made from the sites.
+
+    Without sites, the file is deleted.
+
+    Raises
+    ------
+    ProjectError
+        With status 500 if the volume cannot be built.
+    """
     joined_folder = project_folder / "inputs" / "joined"
     if not project_json.sites:
         replace_joined_file(project_folder, MAX_VOLUME_ROLE, None)
