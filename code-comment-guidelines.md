@@ -115,12 +115,14 @@ These rules borrow from ASD-STE100, a standard for clear technical English used 
 
 - Write complete sentences with a capital letter and a full stop. A short note at the end of a line may be a fragment.
 - Aim for 20 words or fewer per sentence. Put one idea in each sentence.
+- Do not overuse sentences with a second clause after ", and", ", so", ", which", ", but" or ", not". One now and then is fine. Where several follow each other, give the second fact its own sentence or merge it into the first. If the clause adds nothing, delete it.
 - Use the present tense and the active voice.
 - Use one word for one thing. If the code says `parcel`, do not write "plot" or "lot" in the comment.
 - Put the condition before the result: "If the file is empty, the function returns None."
 - Name the thing. Avoid "this" or "it" when the reader could pick the wrong object.
 - Say only what a thing can have or do. A normal is a vector and has no sides, so write "in front of the surface" and not "on the outward side of its normal".
 - Define a term by what it is: first the kind of thing, then what sets it apart. Write "A facade is an outer wall, drawn in plan as a line" and not "A facade is a stretch of the outline between two corners". Do not begin with where the code stores it or how it is used, and do not explain it by what it is not.
+- Read each definition as someone who does not know the project, and ask what it leaves open: which one, of what, apart from what? Answer the question in the text or remove the word that raises it. "One study of the workspace, as the file keeps it: a metric on test surfaces, apart from the criteria" leaves all three open. Write "Simulation that measures sun, sky or view at the test points".
 - Use a word of architecture or building physics in its usual meaning. If a name in the code means something else, say so at its definition and report the name to the user.
 - Give numbers with units. Write "waits 30 seconds" and not "waits a while".
 - Spell out an abbreviation at first use in the file, unless every reader of the project knows it.
