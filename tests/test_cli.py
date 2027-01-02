@@ -192,6 +192,38 @@ class TestArchetypeCommand:
         assert "INVALID archetype" in res.output and message in res.output
         assert not out.exists()
 
+    @pytest.mark.parametrize("override", ["width=abc", "wwr_south=abc", "vent_ach=abc", "shading_hot=abc", "hot_months=x", "hot_months=6.5", "width=nan"])
+    def test_an_override_that_is_no_number_is_refused_with_a_message(self, tmp_path, override):
+        out = tmp_path / "a.yaml"
+        res = self._invoke(["archetype", "-o", str(out), "-s", override])
+        assert res.exit_code == 1 and isinstance(res.exception, SystemExit)
+        assert override.partition("=")[0] in res.output and override.partition("=")[2] in res.output
+        assert not out.exists()
+
+    @pytest.mark.parametrize("args, message", [
+        (["-s", "wwr_south=-0.3"], "wwr[south] must be in [0, 1)"),
+        (["-s", "internal_gains_w_m2=-5"], "the internal gains must not be negative"),
+    ])
+    def test_refuses_a_value_outside_its_range(self, tmp_path, args, message):
+        out = tmp_path / "a.yaml"
+        res = self._invoke(["archetype", "-o", str(out), *args])
+        assert res.exit_code == 1 and "INVALID archetype" in res.output and message in res.output
+        assert not out.exists()
+
+    def test_refuses_a_file_with_a_number_of_gains_that_simulate_weights_refuses(self, tmp_path):
+        base = tmp_path / "base.yaml"
+        base.write_text("internal_gains_w_m2: [1, 2, 3]\n", encoding="utf-8")
+        res = self._invoke(["archetype", "-o", str(tmp_path / "a.yaml"), "--from", str(base)])
+        assert res.exit_code == 1 and "INVALID archetype" in res.output and "24-value" in res.output
+
+    @pytest.mark.parametrize("wwr", ["{south: abc}", "0.3", "[0.3]"])
+    def test_refuses_a_file_with_unusable_window_shares(self, tmp_path, wwr):
+        base = tmp_path / "base.yaml"
+        base.write_text(f"wwr: {wwr}\n", encoding="utf-8")
+        res = self._invoke(["archetype", "-o", str(tmp_path / "a.yaml"), "--from", str(base)])
+        assert res.exit_code == 1 and isinstance(res.exception, SystemExit)
+        assert "INVALID archetype" in res.output
+
     def test_invalid_archetype_fails(self, tmp_path):
         res = self._invoke(["archetype", "-o", str(tmp_path / "a.yaml"),
                             "-s", "wwr_south=0", "-s", "wwr_east=0",
@@ -784,3 +816,57 @@ def test_validate_warns_about_a_missing_context_or_terrain_file(tmp_path, key):
     result = _invoke(["validate", "-c", str(config)])
     assert result.exit_code == 0, result.output
     assert f"WARNING: {key} not found" in result.output
+
+
+@pytest.mark.parametrize("in_a_chain", [False, True])
+def test_validate_warns_about_the_missing_file_of_a_view_target(tmp_path, in_a_chain):
+    import trimesh
+    import yaml
+    trimesh.creation.box().export(tmp_path / "park.ply")
+    targets = [{"name": "Park", "path": "park.ply"}, {"name": "Church", "path": "gone.ply"}]
+    view = {"mode": "view", "test_surface_path": "park.ply", "view_targets": targets}
+    shared = {"max_volume_path": "park.ply", "voxel_size": 1.0, "out_dir": "run"}
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump({**shared, "criteria": [view]} if in_a_chain else {**shared, **view}), encoding="utf-8")
+    result = _invoke(["validate", "-c", str(config)])
+    assert result.exit_code == 0, result.output
+    warnings = [line.strip() for line in result.output.splitlines() if "WARNING" in line]
+    assert warnings == [f"WARNING: {'criterion 1: ' if in_a_chain else ''}view_targets: file of 'Church' not found: {tmp_path / 'gone.ply'}"]
+
+
+def test_an_issue_from_reading_the_settings_of_a_criterion_names_it_without_a_stage(tmp_path, capsys):
+    from urbansolarcarver.carver_cli import _echo_issues
+    from urbansolarcarver.run_context import Issue
+    _echo_issues([Issue(None, "performance_kept_unused", "unused", criterion="2"), Issue("thresholding", "x", "y", criterion="2")])
+    printed = capsys.readouterr().out
+    assert "criterion 2: performance_kept_unused: unused" in printed and "criterion 2 (thresholding): x: y" in printed
+
+
+def _usc(*args):
+    """Run `usc` as a program of its own, since Warp greets only once in a process."""
+    import os
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, "-m", "urbansolarcarver.carver_cli", *args], capture_output=True, text=True,
+                          encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=300)
+
+
+@pytest.mark.slow
+def test_quiet_before_the_command_silences_warp_and_the_command(tmp_path):
+    config = _write_cube_config(tmp_path)
+    loud = _usc("run", "-c", str(config), "--produce", "preprocessing")
+    quiet = _usc("--quiet", "run", "-c", str(config), "--produce", "preprocessing")
+    assert loud.returncode == quiet.returncode == 0, loud.stderr + quiet.stderr
+    assert "Warp" in loud.stdout + loud.stderr and "Running pipeline" in loud.stdout
+    assert "Warp" not in quiet.stdout + quiet.stderr and "Running pipeline" not in quiet.stdout
+    assert "Pipeline complete" in quiet.stdout
+
+
+def test_ui_with_a_projects_folder_that_cannot_be_made_says_so(tmp_path, monkeypatch):
+    from urbansolarcarver import carver_cli
+    (tmp_path / "index.html").write_text("", encoding="utf-8")
+    monkeypatch.setattr(carver_cli, "_ui_static_folder", lambda: tmp_path)
+    (tmp_path / "a file").write_text("", encoding="utf-8")
+    result = _invoke(["ui", "--no-browser", "--projects-folder", str(tmp_path / "a file" / "projects")])
+    assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
+    assert "projects folder" in result.output and "cannot be made" in result.output

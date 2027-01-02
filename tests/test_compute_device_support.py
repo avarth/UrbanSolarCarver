@@ -29,6 +29,7 @@ def test_ptx_code_runs_on_newer_gpus():
 @pytest.fixture
 def unsupported_gpu(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
     monkeypatch.setattr(torch.cuda, "get_device_capability", lambda index=0: (12, 0))
     monkeypatch.setattr(torch.cuda, "get_arch_list", lambda: list(CU126))
     monkeypatch.setattr(torch.cuda, "get_device_name", lambda index=0: "NVIDIA GeForce RTX 5090")
@@ -38,11 +39,13 @@ def unsupported_gpu(monkeypatch):
 def test_auto_chooses_the_cpu_for_a_gpu_the_build_has_no_code_for(unsupported_gpu, caplog):
     assert compute_device.resolve_compute_device("auto") == torch.device("cpu")
     assert "RTX 5090" in caplog.text and "compute capability 12.0" in caplog.text
+    assert "uses the CPU" in caplog.text
 
 
 def test_asking_for_cuda_on_such_a_gpu_says_why(unsupported_gpu):
-    with pytest.raises(RuntimeError, match="no GPU code for NVIDIA GeForce RTX 5090"):
+    with pytest.raises(RuntimeError, match="no GPU code for NVIDIA GeForce RTX 5090") as refusal:
         compute_device.resolve_compute_device("cuda")
+    assert "uses the CPU" not in str(refusal.value)      # the run stops, it does not go on with the CPU
 
 
 # torch's CUDA 13.0 wheels: TORCH_CUDA_ARCH_LIST="7.5;8.0;8.6;9.0;10.0;12.0+PTX" in PyTorch's build script (pytorch/pytorch

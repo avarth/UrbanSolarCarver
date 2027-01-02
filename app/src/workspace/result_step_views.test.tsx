@@ -681,6 +681,21 @@ test("a warning is said in plain words with a link to its setting; the engine's 
     .toBe("Windows: The whole volume was removed. The cutoff is probably too low. Go to shade allowed per voxel of Windows");
 });
 
+test("a warning about a shared setting names no criterion when it is about the settings, and its criterion when it is about a stage", () => {
+  const view = (stage: string | null) => {
+    const state = runReducer(initialRunState(["preprocessing"]), { type: "issue", stage, criterion: "2", code: "ray_batch_size_clamped", message: "clamped", values: { lowered_to: "4,000,000" } });
+    return (
+      <RunProgress runs={runs({ serial: 1, project: "p", origin: "build", runId: "r", state: runReducer(state, { type: "run_finished", stages: [], files: [] }), refusal: null })}
+                   project="p" origin="build" mode="time-based" onGoToSetting={vi.fn()} shownCriterionId="1"
+                   criterionNames={{ 1: "Facades", 2: "Windows" }} criterionKeys={SERVICE_CRITERION_KEYS} />
+    );
+  };
+  rendered = renderForTest(view(null));
+  expect(rendered.container.querySelector(".run-issues li")!.textContent).not.toContain("Windows");
+  rendered.rerender(view("preprocessing"));
+  expect(rendered.container.querySelector(".run-issues li")!.textContent).toMatch(/^Windows: /);
+});
+
 function unfoldCarvingSettings(container: HTMLElement) {
   click([...container.querySelectorAll("button")].find((button) => button.textContent === "More carving settings")!);
 }

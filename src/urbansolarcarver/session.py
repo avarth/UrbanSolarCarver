@@ -171,7 +171,7 @@ def get_active_session(device: Union[str, torch.device, None] = None) -> Optiona
     whatever its device. If several are open, it is that of the device that
     `resolve_compute_device` chooses.
     """
-    if device is None or (isinstance(device, str) and device == "auto"):
+    if device is None or (isinstance(device, str) and device.lower() == "auto"):
         if len(CarverSession._sessions) == 1:
             return next(iter(CarverSession._sessions.values()))
         dev = resolve_compute_device(None)

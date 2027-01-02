@@ -36,7 +36,7 @@ result = run_pipeline(cfg, "outputs", start_from="thresholding")
 assert result.preprocessing is None   # it did not run in this call
 ```
 
-The `PipelineResult` has one attribute per stage (`preprocessing`, `thresholding`, `exporting`, `massing`): the Result of a stage that ran in this call, None for the others. Its `issues` are the conditions noticed during the call (see [Issues and run context](#issues-and-run-context)). A `start_from` stage that is not on the path to a produced stage raises `ValueError`; a missing or stale upstream output raises `StageChainError`. `after` is given to the thresholding stage as its `after` (see [Thresholding](#thresholding)).
+The `PipelineResult` has one attribute per stage (`preprocessing`, `thresholding`, `exporting`, `massing`): the Result of a stage that ran in this call, None for the others. Its `issues` are the conditions noticed during the call (see [Issues and run context](#issues-and-run-context)). A `start_from` stage that is not on the path to a produced stage raises `ValueError`; an upstream output that is missing, stale or made with another mode or voxel size raises `StageChainError`. `after` is given to the thresholding stage as its `after` (see [Thresholding](#thresholding)).
 
 ::: urbansolarcarver.api
     options:
@@ -91,7 +91,7 @@ Errors raised on purpose derive from `UrbanSolarCarverError`. `ConfigError`, `In
 | `InputError` | An input file or input data is missing or unusable: a mesh or EPW file, an empty voxel grid, no sample points. |
 | `OutlinesNotFacesError` | An `InputError`: a DXF file given as a mesh has polylines but no faces. |
 | `ViewRegionTooSmallError` | A view region is smaller than one direction cell, so the run cannot look at it. `values["region"]` is its name. |
-| `StageChainError` | A stage's upstream output is missing, unreadable or from another run: the message names the stage to re-run. |
+| `StageChainError` | A stage's upstream output is missing, unreadable, from another run, or made with another mode or voxel size than the config has: the message names the stage to re-run. |
 | `RunCancelled` | The run context was cancelled. |
 
 ::: urbansolarcarver.errors

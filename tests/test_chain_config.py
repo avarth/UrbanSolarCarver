@@ -176,3 +176,13 @@ def test_the_criterion_keys_are_the_settings_one_criterion_decides():
     assert not {"epw_path", "voxel_size", "max_volume_path", "out_dir", "context_path", "final_mesh_format",
                 "kept_volume_path"} & CRITERION_KEYS
     assert CRITERION_KEYS - {"name", "id"} <= set(UserConfig.model_fields)
+
+
+def test_an_issue_of_a_criterions_settings_names_the_criterion(tmp_path):
+    from urbansolarcarver.run_context import RunContext, run_context
+    unused = {**TILTED, "id": "slope", "threshold": 0.0, "performance_kept": 0.5}
+    path = write_yaml(tmp_path, chain_data(DAYLIGHT, unused))
+    context = RunContext()
+    with run_context(context):
+        load_chain(str(path))
+    assert [(issue.stage, issue.criterion) for issue in context.issues if "performance_kept" in issue.message] == [(None, "slope")]

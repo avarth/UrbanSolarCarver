@@ -20,7 +20,7 @@ import numpy as np
 from ..settings.archetype_defaults import ARCHETYPE_DEFAULTS, FREE_RUNNING_DEFAULTS, OPERATIONS
 from ..settings.site_location import SiteLocation
 from ..settings.weather_file import read_weather_file
-from .room_properties import HOURS, ZoneParams, check_window_opening, expand_shoebox, loss_coefficient, window_conductance
+from .room_properties import HOURS, ZoneParams, check_internal_gains, check_window_opening, expand_shoebox, loss_coefficient, window_conductance
 from .room_simulation import _conditioned_weights, _free_running_weights
 from .window_sun import _shading_factors, _summed_gains, _window_gains, sun_up_hours
 
@@ -203,6 +203,7 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
         internal_gains_w_m2 = (profile if profile is not None
                                else flat if flat is not None
                                else ARCHETYPE_DEFAULTS["internal_gains_w_m2"])
+    gains = check_internal_gains(internal_gains_w_m2)
     shading_permanent = arch.pop("shading_permanent", None)
     shading_hot = arch.pop("shading_hot", None)
     hot_months = arch.pop("hot_months", None)
@@ -229,18 +230,12 @@ def _room_weights(epw_path: str, arch: dict, internal_gains_w_m2, eps: float, ou
         f_eff = np.divide(phi_sol, unshaded,
                           out=np.ones(HOURS), where=unshaded > 0.0)
 
-    gains = np.asarray(internal_gains_w_m2, dtype=np.float64)
     if gains.ndim == 0:
         phi_int = np.full(HOURS, float(gains) * params.floor_area)
     elif gains.shape == (24,):
         phi_int = np.tile(gains, HOURS // 24) * params.floor_area
-    elif gains.shape == (HOURS,):
-        phi_int = gains * params.floor_area
     else:
-        raise ValueError(
-            "internal_gains_w_m2 must be a single value, a 24-value "
-            f"daily profile or {HOURS} hourly values, got shape {gains.shape}"
-        )
+        phi_int = gains * params.floor_area
 
     def attribution_progress(share: float) -> None:
         report(_ROOM_STEP_SHARES["windows"] + _ROOM_STEP_SHARES["attribution"] * share)

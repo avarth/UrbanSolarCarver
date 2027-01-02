@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from urbansolarcarver.check_files import run_geometry_files
+from urbansolarcarver.check_files import ground_cover_rule, run_geometry_files
 from urbansolarcarver.run_context import RunContext, run_context
 
 
@@ -13,12 +13,13 @@ def _write_manifest(folder, **fields):
 
 
 def _write_built_stage(run_folder, stage, mesh_name, upstream_run_id="thr"):
-    _write_manifest(run_folder / stage, mesh_path=mesh_name, upstream_run_id=upstream_run_id)
+    _write_manifest(run_folder / stage, mesh_path=mesh_name, upstream_run_id=upstream_run_id,
+                    upstream_manifest="../thresholding/manifest.json")
     (run_folder / stage / mesh_name).write_text("mesh", encoding="utf-8")
 
 
 def _write_analysis(run_folder, voxel_size=2.0):
-    _write_manifest(run_folder / "thresholding", run_id="thr", upstream_run_id="pre")
+    _write_manifest(run_folder / "thresholding", run_id="thr", upstream_run_id="pre", upstream_manifest="../preprocessing/manifest.json")
     _write_manifest(run_folder / "preprocessing", run_id="pre", voxel_size=voxel_size)
 
 
@@ -41,10 +42,25 @@ def test_the_envelope_comes_before_the_massing_with_the_voxel_size_of_their_anal
 def test_a_massing_with_floors_received_is_traced_with_them(tmp_path):
     _write_analysis(tmp_path)
     _write_built_stage(tmp_path, "massing", "plates.obj")
-    _write_manifest(tmp_path / "massing", mesh_path="plates.obj", standing_mesh_path="standing.obj", upstream_run_id="thr")
+    _write_manifest(tmp_path / "massing", mesh_path="plates.obj", standing_mesh_path="standing.obj", upstream_run_id="thr",
+                    upstream_manifest="../thresholding/manifest.json")
     assert run_geometry_files(tmp_path) == []       # the mesh it names is gone: not the form alone in its place
     (tmp_path / "massing" / "standing.obj").write_text("mesh", encoding="utf-8")
     assert [item.path for item in run_geometry_files(tmp_path)] == [tmp_path / "massing" / "standing.obj"]
+
+
+def test_the_voxel_size_of_a_chain_is_that_of_its_last_criterion(tmp_path):
+    _write_analysis(tmp_path / "criteria" / "2")
+    _write_manifest(tmp_path / "exporting", mesh_path="export.ply", upstream_run_id="thr",
+                    upstream_manifest="../criteria/2/thresholding/manifest.json")
+    (tmp_path / "exporting" / "export.ply").write_text("mesh", encoding="utf-8")
+    assert run_geometry_files(tmp_path, fallback_voxel_size=9.0)[0].surface_tolerance == 2.0
+
+
+@pytest.mark.parametrize(("geometry", "neighbors", "rule"), [
+    ("none", False, None), ("max_volume", False, "inside"), ("none", True, "inside, neighbors too"), ("envelope", True, "inside, neighbors too")])
+def test_every_study_with_a_building_or_neighbors_has_a_rule_for_covered_ground(geometry, neighbors, rule):
+    assert ground_cover_rule(geometry, neighbors=neighbors) == rule
 
 
 def test_the_fallback_tolerance_stands_in_when_the_manifests_do_not_chain(tmp_path):

@@ -8,7 +8,7 @@ import type { FieldErrorReply } from "./client";
 export type IssueValues = Readonly<Record<string, string | number | boolean | readonly string[]>>;
 
 export type RunEvent =
-  // criterion: the id of the criterion the stage belongs to; null for exporting and massing, and for an issue raised before any stage began.
+  // criterion: the id of the criterion the stage belongs to; null for exporting and massing. An issue about a criterion's settings has its id too, with stage null.
   // study: in a simulation (stage "simulate"), the id of the study being run; absent in a pipeline run.
   | { type: "stage_progress"; stage: string | null; criterion: string | null; study?: string | null; done: number; total: number }
   | { type: "issue"; stage: string | null; criterion: string | null; study?: string | null; code: string; message: string; values?: IssueValues }     // stage null: raised before any stage began (the config loading); values absent: none

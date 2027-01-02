@@ -357,10 +357,19 @@ def _result_state(folder: Path, request: CheckRequest, inputs_now: dict) -> Stud
     summary = read_summary(folder)
     if summary is None:
         return "not_run"
+    inputs_then = _inputs_of_summary(summary)
+    # Before 2027-01-02 a study without the ground as a test surface marked its
+    # covered points but did not record the rule. Its result is still right.
+    rule_not_recorded = (inputs_then is not None and inputs_then["ground_cover"] is None
+                         and summary.get("covered_point_count") is not None)
+
+    def matches(then, now: dict) -> bool:
+        return then == ({**now, "ground_cover": None} if rule_not_recorded else now)
+
     recorded = _read_json(folder / INPUTS_BY_CONTENT_FILE)
-    if recorded is not None and recorded.get("summary_inputs") == _inputs_of_summary(summary):
-        return "out_of_date" if recorded.get("inputs") != inputs_by_content(request) else "current"
-    return "out_of_date" if _inputs_of_summary(summary) != inputs_now else "current"
+    if recorded is not None and recorded.get("summary_inputs") == inputs_then:
+        return "current" if matches(recorded.get("inputs"), inputs_by_content(request)) else "out_of_date"
+    return "current" if matches(inputs_then, inputs_now) else "out_of_date"
 
 
 def inputs_by_content(request: CheckRequest) -> dict:
@@ -468,7 +477,7 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
             "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None,
             "face_points": FACE_POINTS_RULE if settings.sample_geometry and settings.geometry != "none" else None,
-            "ground_cover": ground_cover_rule(settings.geometry, settings.surfaces_from,
+            "ground_cover": ground_cover_rule(settings.geometry,
                                               neighbors=settings.view_from is None and request.context_path is not None)}
 
 

@@ -186,3 +186,11 @@ class TestCacheBudget:
         from urbansolarcarver.session import _nbytes
         value = (torch.zeros(10, dtype=torch.uint8), np.zeros(3), 2.0, {"k": np.zeros(2)})
         assert _nbytes(value) == 10 + 24 + 16
+
+
+@pytest.mark.parametrize("asked_for", ["auto", "AUTO", "Auto", None])
+def test_the_only_open_session_is_found_with_auto_in_any_case(monkeypatch, asked_for):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)       # so that auto alone would mean the card
+    monkeypatch.setattr("urbansolarcarver.compute_device.cuda_device_supported", lambda index=0: True)
+    with CarverSession("cpu") as session:
+        assert get_active_session(asked_for) is session

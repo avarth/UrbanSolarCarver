@@ -259,6 +259,22 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A run from `exporting` or `massing` checks the results it starts from.** `run_pipeline` and `usc run --start-from` refuse stored
+  results of another mode or voxel size than the config has, as a run from `thresholding` and a chain do. Before, they were used
+  without a message.
+- **`usc archetype` refuses values it used to drop or accept.** A value that is not a number gave a Python traceback, a negative
+  window share dropped the window, and negative internal gains were written to the file. Each now gives a message and writes nothing.
+  `usc simulate-weights` refuses negative internal gains too.
+- **`usc validate` warns about a missing file of a view target**, as it does for the other input files.
+- **`usc --quiet`** now silences Warp's start-up messages, and gives `--quiet` to the command after it. `usc ui` with a projects folder
+  that cannot be made says so instead of ending with a traceback.
+- **Choosing the graphics card in Python.** `cuda:9` on a computer with fewer cards says how many there are, and `cuda:x` names the
+  accepted values. The message about a card that PyTorch has no code for no longer says that the CPU is used when the run stops.
+  `get_active_session("AUTO")` finds the open session, as "auto" does.
+- **Warnings about the settings of a criterion name the criterion**, in the command line, in `Issue.criterion` and in the app.
+- **Simulate: a result from before the ground under a building was left out is out of date for every study with a building**, also for
+  one without the ground as a study surface. In Python, `simulate_study` on a chain finds the voxel size of its envelope and massing
+  by itself. It used 1 m if none was given.
 - **Settings that no run can use are refused when they are read.** Infinity and "not a number" in any setting, an angle of the plane
   outside 0 to 90 degrees, a corner of a site without two numbers, a date that does not exist in the settings of a study, and a config
   file that is not in UTF-8. Before, they gave an error in the middle of a run or a wrong result.

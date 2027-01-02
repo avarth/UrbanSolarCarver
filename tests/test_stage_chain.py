@@ -336,3 +336,18 @@ def test_a_pipeline_that_is_refused_leaves_the_report(tmp_path):
     with pytest.raises(StageChainError):
         run_pipeline(_config(tmp_path, voxel_size=2.0), tmp_path / "run", start_from="thresholding")
     assert report.is_file()
+
+
+@pytest.mark.parametrize("stage", ["exporting", "massing"])
+@pytest.mark.parametrize("change, message", [({"voxel_size": 2.0}, "voxel size of 1 m"), ({"mode": "tilted_plane", "tilted_plane_angle_deg": 45.0, "threshold": 0.0}, "'daylight' run")])
+def test_a_pipeline_started_late_refuses_results_of_another_mode_or_voxel_size(tmp_path, stage, change, message):
+    from urbansolarcarver import run_pipeline
+    from urbansolarcarver.errors import StageChainError
+    run = tmp_path / "run"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        run_pipeline(_config(tmp_path), run, produce=(stage,))
+        earlier = (run / stage / "manifest.json").read_bytes()
+        with pytest.raises(StageChainError, match=message):
+            run_pipeline(_config(tmp_path, **change), run, produce=(stage,), start_from=stage)
+    assert (run / stage / "manifest.json").read_bytes() == earlier       # refused before anything is deleted
