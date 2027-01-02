@@ -1,4 +1,4 @@
-"""Checking an uploaded file name and mesh before the service keeps it (shared by the mesh roles and the test surfaces)."""
+"""Check the name and the content of an uploaded mesh file."""
 from __future__ import annotations
 
 import os
@@ -18,11 +18,18 @@ FILE_NAME_SEPARATORS = re.compile(r"[\\/]")
 
 
 def sanitize_file_name(name: str) -> str:
-    """The last part of an uploaded file name with only letters of any language, digits, spaces, '-', '_', '.' and brackets kept.
+    """Return an allowed file name made from the name of an uploaded file.
 
-    Every kind of space becomes a plain one, and those around the name are dropped.
-    Raises ProjectError(422) when nothing usable is left, the name would be hidden (starts with '.') or it is a
-    Windows device name (CON, NUL, COM1, ...), also with an extension.
+    Only the part after the last slash or backslash counts. Letters of all
+    languages, digits, spaces, "-", "_", "." and round brackets stay. Special
+    spaces become plain ones, and spaces at the ends are removed. All other
+    characters are removed too.
+
+    Raises
+    ------
+    ProjectError
+        If nothing is left, if what is left starts with a dot, or if Windows
+        reserves the name for a device, such as CON or CON.ply (status 422).
     """
     last_part = FILE_NAME_SEPARATORS.split(name)[-1]
     plain_spaces = "".join(" " if unicodedata.category(character) == "Zs" else character for character in with_joined_accents(last_part))
@@ -33,7 +40,8 @@ def sanitize_file_name(name: str) -> str:
     return clean_name
 
 
-# GLB is the exception to Z up: glTF is Y-up, every GLB is turned from Y-up (io.GLTF_TO_USC), and exporters write Y-up by default.
+# The advice for GLB differs from that for the other formats. The glTF standard
+# puts the Y axis of a GLB file upwards, and the loader turns every GLB file.
 _EXPORT_A_MESH = ("export it as OBJ, PLY, STL or DXF, in metres, with Z up, or as GLB, in metres, with the exporter's default axes "
                   "(glTF is Y-up).")
 _MODEL_FORMAT = "{file} is {kind} file, which USC cannot read. E" + _EXPORT_A_MESH[1:]
@@ -41,7 +49,8 @@ _NURBS = ("{file} is a NURBS (STEP or IGES) file, which USC cannot read. Mesh it
           + _EXPORT_A_MESH)
 _GIS = ("{file} is GIS data, which USC cannot read. Build a mesh from it in projected metres (not degrees) in a GIS or "
         "modelling program, then " + _EXPORT_A_MESH)
-# Formats people often have at hand that USC does not read, and what to export instead ({file} is the uploaded name).
+# Messages for known formats that the service refuses. "{file}" stands for the
+# name of the uploaded file.
 UNREADABLE_FORMATS: dict[str, str] = {
     ".3dm": _MODEL_FORMAT.replace("{kind}", "a Rhino"),
     ".skp": _MODEL_FORMAT.replace("{kind}", "a SketchUp"),
@@ -59,9 +68,10 @@ UNREADABLE_FORMATS: dict[str, str] = {
 
 
 def mesh_extension_refusal(file_name: str) -> str | None:
-    """Why an upload named *file_name* is refused as a mesh, or None when its extension is one USC reads.
+    """Return the reason why a file is refused as a mesh, or None.
 
-    A format in UNREADABLE_FORMATS is named, with what to export instead; any other gets the list of mesh formats."""
+    Only the extension of the name is checked.
+    """
     extension = Path(file_name).suffix.lower()
     if extension in MESH_EXTENSIONS:
         return None
@@ -71,16 +81,38 @@ def mesh_extension_refusal(file_name: str) -> str | None:
 
 
 def matching_stored_name(recorded_names, clean_name: str) -> str | None:
-    """The recorded file name that *clean_name* is, letter case ignored (one name, one file on Windows); None for a new name."""
+    """Return the stored file name that equals a name, or None.
+
+    Upper and lower case count as the same, because Windows does not keep two
+    files that differ only in this.
+    """
     return next((recorded for recorded in recorded_names if recorded.lower() == clean_name.lower()), None)
 
 
 def checked_upload(folder: Path, clean_name: str, data: bytes, fix_normals: bool = True) -> tuple[Path, trimesh.Trimesh]:
-    """Write an upload to a temporary file in *folder* and read it with the engine's loader: (that file, its mesh).
+    """Write an uploaded mesh to a temporary file and read it.
 
-    The folder is made when it does not exist (a project made before the role existed has none). The caller moves the file into
-    place or removes it. ProjectError(422), and no temporary file left, when the engine's loader refuses the file; its message
-    names the file as the person knows it, *clean_name*.
+    Parameters
+    ----------
+    folder : Path
+        Folder for the temporary file. It is created if it does not exist.
+    clean_name : str
+        Name of the file, as `sanitize_file_name` returns it.
+    data : bytes
+    fix_normals : bool
+        As in `load_mesh`.
+
+    Returns
+    -------
+    Path
+        The temporary file. The caller must move or delete it.
+    trimesh.Trimesh
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be read as a mesh (status 422). No temporary file is
+        left then.
     """
     folder.mkdir(parents=True, exist_ok=True)
     descriptor, upload_name = tempfile.mkstemp(dir=folder, prefix="upload", suffix=Path(clean_name).suffix.lower())
@@ -91,7 +123,8 @@ def checked_upload(folder: Path, clean_name: str, data: bytes, fix_normals: bool
         try:
             mesh = load_mesh(str(upload_path), fix_normals=fix_normals)
         except InputError as error:
-            # the engine message names the temporary file; the person knows the file by its own name
+            # The message names the temporary file. The user knows only the name
+            # of the uploaded file.
             message = str(error).replace(repr(str(upload_path)), repr(clean_name)).replace(str(upload_path), clean_name)
             message = message.replace(upload_path.name, clean_name)
             if isinstance(error, OutlinesNotFacesError):

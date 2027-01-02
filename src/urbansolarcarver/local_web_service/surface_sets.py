@@ -1,8 +1,12 @@
-"""The surface sets of a project, and which criteria and studies use them.
+"""Add, change and remove the surface sets of a project.
 
-A surface set is a stored test surface file: uploaded, picked on the
-surroundings and the maximum volume, or drawn on the ground. A criterion or a
-study uses it as a test surface. A Views criterion can look at it as a target.
+A surface set is a file with one or more test surfaces. It is uploaded, picked
+on the context or the maximum volume, or drawn on the ground. Several criteria
+and studies can use the same set. A Views criterion can also have sets as view
+targets, which are the surfaces that must stay visible.
+
+Each criterion and study has a joined file with all its test surfaces. The
+functions here build it again when a set changes.
 """
 from __future__ import annotations
 
@@ -20,24 +24,31 @@ from .projects import ProjectError, ProjectStore, keep_removed_file
 from .studies import find_study, find_study_with_surfaces
 from .uploads import mesh_extension_refusal, sanitize_file_name
 
-# Beside a removed surface set's file, its name and picks (SurfaceSetJson), so that an undo brings the set back as it was.
+# Ending of the file that keeps the name, the picks and the outline of a removed
+# surface set. `restore_removed_input` reads it.
 SET_RECORD_SUFFIX = ".set.json"
 
 
 def _name_list(names: list[str]) -> str:
-    """'A', 'A and B', 'A, B and C'."""
+    """Return names as text: "A", "A and B" or "A, B and C"."""
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def add_criterion_test_surface(store: ProjectStore, name: str, criterion_id: str, file_name: str, data: bytes) -> CriterionEntry:
-    """Add an uploaded test surface file to the criterion *criterion_id* (test_surfaces.accept_upload says which stored file it is).
+    """Add an uploaded file to the test surfaces of a criterion.
 
-    A file with the content of a stored one is that one; a file with the name of a stored one and other content replaces
-    it in every criterion and study that uses it. The joined file of each criterion that gets another file, and of each study
-    that lists a replaced file, is built again. A criterion
-    the user did not name takes its default name from its first file. inputs_revision does not change: what goes out of date
-    is told by the fingerprint of each joined file. ProjectError: 404 for an unknown criterion, 422 for a file that is not a
-    readable mesh. Nothing on disk or in project.json changes unless the whole upload succeeds.
+    `accept_upload` decides whether the file is new, replaces a surface set or
+    is stored already. A replaced set changes for all criteria and studies that
+    use it. Their joined files are built again. If the user has not named the
+    criterion, its automatic name follows its test surfaces.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such criterion. With 422 if the file
+        cannot be read as a mesh, its name is not allowed, or the set is a view
+        target of this criterion. Also with 422 if the file must be joined with
+        another set that cannot be read. Nothing is changed in these cases.
     """
     return _add_uploaded_test_surface(
         store, name, file_name, data, lambda project_json: find_criterion(project_json, criterion_id), lambda entry: entry.id,
@@ -45,12 +56,18 @@ def add_criterion_test_surface(store: ProjectStore, name: str, criterion_id: str
 
 
 def add_study_test_surface(store: ProjectStore, name: str, study_id: str, file_name: str, data: bytes) -> StudyEntry:
-    """Add an uploaded test surface file to the study *study_id*: the upload of add_criterion_test_surface, so a stored file of
-    that name with other content is replaced for every criterion and study that lists it.
+    """Add an uploaded file to the test surfaces of a study.
 
-    The joined file of the study is built again, and so are those of the criteria and studies that list a replaced file; the
-    criteria the study does not list are left alone. ProjectError: 404 for an unknown study, 422 for a file that is not a
-    readable mesh.
+    See `add_criterion_test_surface` for what happens to the file.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such study. With 422 if the study
+        measures the faces of the new building and therefore takes no test
+        surfaces. Also with 422 if the file cannot be read as a mesh, its name
+        is not allowed, or it must be joined with another set that cannot be
+        read. Nothing is changed in these cases.
     """
     return _add_uploaded_test_surface(
         store, name, file_name, data, lambda project_json: find_study_with_surfaces(project_json, study_id), lambda entry: test_surfaces.study_key(entry.id),
@@ -58,10 +75,28 @@ def add_study_test_surface(store: ProjectStore, name: str, study_id: str, file_n
 
 
 def _add_uploaded_test_surface(store: ProjectStore, name: str, file_name: str, data: bytes, find_user, key_of, write):
-    """The upload of add_criterion_test_surface, add_study_test_surface and add_surface_set. *find_user*(project_json) is the
-    criterion or study the file goes to (None for a set only added to the project, add_surface_set, which gets the stored name
-    back), *key_of*(it) its key for build_joined_files, and *write*(project_folder, project_json, it) writes project.json once the
-    files are in place."""
+    """Store an uploaded test surface file and add it to a criterion or a study.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name, file_name : str
+    data : bytes
+    find_user : callable
+        Gets the `ProjectJson` and returns the criterion or the study. It
+        returns None if the file is only added to the project.
+    key_of : callable or None
+        Returns the key of the criterion or study for `build_joined_files`.
+    write : callable
+        Writes project.json. It gets the project folder, the `ProjectJson` and
+        the criterion or study.
+
+    Returns
+    -------
+    CriterionEntry, StudyEntry or str
+        The criterion or the study. The name of the stored file if there is
+        none.
+    """
     clean_name = sanitize_file_name(file_name)
     if (refusal := mesh_extension_refusal(clean_name)) is not None:
         raise ProjectError(refusal, status_code=422)
@@ -75,7 +110,7 @@ def _add_uploaded_test_surface(store: ProjectStore, name: str, file_name: str, d
             if isinstance(entry, CriterionEntry):
                 _refuse_target_as_test_surface(project_json, entry, stored_name)
             if uploaded_mesh is None and (entry is None or stored_name in entry.test_surface_files):
-                return entry if entry is not None else stored_name      # it already lists (or the project has) a file with this content
+                return entry if entry is not None else stored_name
             file_names = {}
             if uploaded_mesh is not None:
                 file_names = {criterion.id: criterion.test_surface_files
@@ -96,7 +131,9 @@ def _add_uploaded_test_surface(store: ProjectStore, name: str, file_name: str, d
             if upload_path is not None:
                 upload_path.unlink(missing_ok=True)
         if uploaded_mesh is not None:
-            with contextlib.suppress(OSError):          # the kept original is of the file replaced; one held open stays
+            # The copy from before surfaces were turned belongs to the file that
+            # was replaced. It stays if a program has it open.
+            with contextlib.suppress(OSError):
                 test_surfaces.original_path(project_folder, stored_name).unlink(missing_ok=True)
             recorded_names[stored_name] = len(uploaded_mesh.faces)
             record_stored_file(project_json, test_surfaces.ROLE, stored_name, test_surfaces.stored_path(project_folder, stored_name))
@@ -110,10 +147,17 @@ def _add_uploaded_test_surface(store: ProjectStore, name: str, file_name: str, d
 
 
 def use_test_surface(store: ProjectStore, name: str, criterion_id: str, file_name: str) -> CriterionEntry:
-    """Add a stored test surface file (one that another criterion uses) to the criterion *criterion_id* and build its joined file.
+    """Add a surface set of the project to the test surfaces of a criterion.
 
-    ProjectError 404 for an unknown criterion or a file that is not stored, 422 for a file the criterion looks at as a target
-    (_refuse_target_as_test_surface). A file the criterion has already changes nothing.
+    Nothing happens if the criterion uses it already.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such criterion or set. With 422 if the
+        set is a view target of this criterion. Also with 422 if this set or
+        another one of the criterion cannot be read. Nothing is changed in these
+        cases.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -135,10 +179,16 @@ def use_test_surface(store: ProjectStore, name: str, criterion_id: str, file_nam
 
 
 def remove_criterion_test_surface(store: ProjectStore, name: str, criterion_id: str, file_name: str) -> CriterionEntry:
-    """Take a test surface file out of the criterion *criterion_id* and build its joined file again (none when no file is left).
+    """Take a surface set out of the test surfaces of a criterion.
 
-    The stored file stays in the project as a surface set, used or not (delete_surface_set removes it). ProjectError 404 for an
-    unknown criterion or a file the criterion does not use. Nothing is removed unless the joined file could be built.
+    The set stays in the project, also if nothing else uses it.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such criterion, or if it does not use the
+        set. With 422 if the other sets cannot be read. Nothing is changed in
+        these cases.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -158,10 +208,17 @@ def remove_criterion_test_surface(store: ProjectStore, name: str, criterion_id: 
 
 
 def use_study_test_surface(store: ProjectStore, name: str, study_id: str, file_name: str) -> StudyEntry:
-    """Add a stored test surface file to the study *study_id* and build its joined file again.
+    """Add a surface set of the project to the test surfaces of a study.
 
-    ProjectError 404 for an unknown study or a file that is not stored. A file the study has already changes nothing. Only the
-    study changes: not inputs_revision and not the joined file of a criterion.
+    Nothing happens if the study uses it already.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such study or set. With 422 if the study
+        measures the faces of the new building and therefore takes no test
+        surfaces. Also with 422 if this set or another one of the study cannot
+        be read. Nothing is changed in these cases.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -178,11 +235,16 @@ def use_study_test_surface(store: ProjectStore, name: str, study_id: str, file_n
 
 
 def remove_study_test_surface(store: ProjectStore, name: str, study_id: str, file_name: str) -> StudyEntry:
-    """Take a test surface file out of the study *study_id* and build its joined file again (none when no file is left).
+    """Take a surface set out of the test surfaces of a study.
 
-    The stored file stays in the project even when no criterion or other study lists it: a study picks among the project's test
-    surface files and owns none (decided 2026-11-07). ProjectError 404 for an unknown study or a file the study does not list.
-    Nothing is removed unless the joined file could be built.
+    The set stays in the project, also if nothing else uses it.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such study, or if it does not use the
+        set. With 422 if the other sets cannot be read. Nothing is changed in
+        these cases.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -198,8 +260,12 @@ def remove_study_test_surface(store: ProjectStore, name: str, study_id: str, fil
 
 
 def _refuse_target_as_test_surface(project_json: ProjectJson, entry: CriterionEntry, file_name: str) -> None:
-    """ProjectError(422) when the Views criterion *entry* picks the surface set *file_name* as a target (also while it looks at
-    distant features: the picks are kept): its test points would look at themselves."""
+    """Raise an error if a surface set is a view target of the criterion.
+
+    Its test points would otherwise look at their own surface. The error is also
+    raised while the criterion looks at distant features, because its targets
+    stay stored.
+    """
     if view_features.is_views_criterion(entry) and file_name in entry.view_target_files:
         shown = picked_surfaces.shown_name(file_name, project_json.surface_sets.get(file_name))
         raise ProjectError(f"{shown} is a view target of {entry.name}: a surface set cannot be both a test surface and a view target of the "
@@ -207,13 +273,30 @@ def _refuse_target_as_test_surface(project_json: ProjectJson, entry: CriterionEn
 
 
 def set_view_targets(store: ProjectStore, name: str, criterion_id: str, look_at: str, file_names: list[str]) -> CriterionEntry:
-    """What the Views criterion *criterion_id* looks at ("features" or "targets") and the surface sets it looks at as targets, in
-    order; config.yaml is written again, with only the kind looked at (criteria.picked_view_settings). The target picks are kept
-    while it looks at distant features, as the feature picks are while it looks at targets.
+    """Set what a Views criterion looks at.
 
-    ProjectError 404 for an unknown criterion; 422 for a criterion of another mode, a file that is not a stored surface set, a file
-    given twice, or one that is a test surface of the criterion (its test points would look at themselves). Nothing changes then.
-    An empty list is stored: a run refuses a criterion that looks at no view target ("Pick at least one view target.").
+    Parameters
+    ----------
+    store : ProjectStore
+    name, criterion_id : str
+    look_at : {'features', 'targets'}
+        Distant features or surface sets. Only this kind is written to
+        config.yaml. The choice of the other kind stays in project.json.
+    file_names : list of str
+        Surface sets for the view targets, in order. They replace the stored
+        ones for both values of `look_at`. The list can be empty. A run then
+        refuses the criterion if it looks at targets.
+
+    Returns
+    -------
+    CriterionEntry
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such criterion. With 422 if its mode is
+        not Views, or if a set is unknown, named twice or a test surface of the
+        criterion. Nothing is changed in these cases.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -242,7 +325,11 @@ def set_view_targets(store: ProjectStore, name: str, criterion_id: str, look_at:
 
 
 def _write_after_test_surface_change(store: ProjectStore, name: str, project_folder: Path, project_json: ProjectJson, entry: CriterionEntry) -> None:
-    """Write project.json after the test surfaces of *entry* changed, and config.yaml too when its default name followed them."""
+    """Write project.json after the test surfaces of a criterion have changed.
+
+    config.yaml holds the name of the criterion. It is written too if the
+    automatic name changes.
+    """
     if test_surfaces.follow_default_name(entry):
         project_config.rewrite_chain(store, name, project_folder, project_json)
     else:
@@ -250,21 +337,52 @@ def _write_after_test_surface_change(store: ProjectStore, name: str, project_fol
 
 
 def add_surface_set(store: ProjectStore, name: str, file_name: str, data: bytes) -> InputFileInfo:
-    """Add an uploaded test surface file to the project as a surface set (the Test surfaces box of the Site step), used by no
-    criterion or study until it is switched on there. test_surfaces.accept_upload says which stored file it is: one with the name
-    of a stored set and other content replaces it, and the criteria and studies that use it are joined again. ProjectError 422 for
-    a file that is not a readable mesh."""
+    """Add an uploaded file to the project as a surface set.
+
+    No criterion or study uses a new set yet. `accept_upload` decides whether
+    the file is new, replaces a set or is stored already. A replaced set changes
+    for all criteria and studies that use it.
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be read as a mesh or its name is not allowed (status
+        422).
+    """
     stored = _add_uploaded_test_surface(store, name, file_name, data, lambda _project_json: None, None,
                                         lambda _project_folder, project_json, _entry: store.write_project_json(name, project_json))
     return file_info(store.read_project_json(name), test_surfaces.ROLE, stored)
 
 
 def pick_surface_set(store: ProjectStore, name: str, picks: list[SurfacePick], set_name: str | None, replace: str | None) -> InputFileInfo:
-    """Make a surface set from *picks* on the surroundings and the maximum volume: a new stored test surface file (picked_<n>.ply, named *set_name* or
-    "Picked n"), or the picked set *replace*, whose picks they become; the criteria and studies that use it are joined again.
+    """Make or change a surface set from picks on the context or maximum volume.
 
-    ProjectError 404 without what the picks lie on or for an unknown set, 422 when no pick finds a face, for a set that was not
-    picked, or a name another set has.
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    picks : list of SurfacePick
+    set_name : str or None
+        None gives a new set the name "Picked 1", "Picked 2" and so on. A set
+        that is changed then keeps its name.
+    replace : str or None
+        File name of the picked set that gets these picks. None makes a new set.
+
+    Returns
+    -------
+    InputFileInfo
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such set, or if the project has none of
+        the meshes that the picks are on. With 422 if no pick finds a face, if
+        the set to be changed was not picked, or if the name is not allowed or
+        belongs to another set.
+
+        Also with 422 if a criterion or a study uses the changed set together
+        with one that cannot be read. The file of the changed set is then
+        replaced already. project.json keeps the earlier picks.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -303,12 +421,33 @@ def pick_surface_set(store: ProjectStore, name: str, picks: list[SurfacePick], s
 
 
 def draw_surface_set(store: ProjectStore, name: str, outline: GroundOutline, set_name: str | None, replace: str | None) -> InputFileInfo:
-    """Make a surface set from *outline* drawn on the ground: a new stored test surface file
-    (ground_<n>.ply, named *set_name* or "Ground n"), or the drawn set *replace*, whose outline it becomes; the criteria and
-    studies that use it are joined again.
+    """Make or change a surface set from an outline drawn on the ground.
 
-    ProjectError 404 for an unknown set, 422 for an outline the site editor would refuse, a set that was not drawn, or a name
-    another set has.
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    outline : GroundOutline
+    set_name : str or None
+        None gives a new set the name "Ground 1", "Ground 2" and so on. A set
+        that is changed then keeps its name.
+    replace : str or None
+        File name of the drawn set that gets this outline. None makes a new set.
+
+    Returns
+    -------
+    InputFileInfo
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such set. With 422 if the outline is not
+        allowed (see `ground_mesh`), if the set to be changed was not drawn, or
+        if the name is not allowed or belongs to another set.
+
+        Also with 422 if a criterion or a study uses the changed set together
+        with one that cannot be read. The file of the changed set is then
+        replaced already. project.json keeps the earlier outline.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -341,7 +480,13 @@ def draw_surface_set(store: ProjectStore, name: str, outline: GroundOutline, set
 
 
 def surface_set_outline(store: ProjectStore, name: str, file_name: str) -> GroundOutline:
-    """The outline of a set drawn on the ground, for Edit outline; 404 for an unknown file, 422 for a set that was not drawn."""
+    """Return the outline of a surface set that was drawn on the ground.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such set, with 422 if it was not drawn.
+    """
     project_json = store.read_project_json(name)
     if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
         raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
@@ -352,7 +497,13 @@ def surface_set_outline(store: ProjectStore, name: str, file_name: str) -> Groun
 
 
 def surface_set_picks(store: ProjectStore, name: str, file_name: str) -> list[SurfacePick]:
-    """The picks of a picked set, for Edit picks; 404 for an unknown file, 422 for a set that was not picked."""
+    """Return the picks of a surface set that was picked.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such set, with 422 if it was not picked.
+    """
     project_json = store.read_project_json(name)
     if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
         raise ProjectError(f"There is no surface set '{file_name}'.", status_code=404)
@@ -363,8 +514,14 @@ def surface_set_picks(store: ProjectStore, name: str, file_name: str) -> list[Su
 
 
 def rename_surface_set(store: ProjectStore, name: str, file_name: str, set_name: str) -> InputFileInfo:
-    """Show the stored test surface file *file_name* by *set_name*; the file keeps its stored name. 404 for an unknown file, 422
-    for an empty name or one another set has."""
+    """Give a surface set another name in the app. Its file keeps its name.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such set. With 422 if the name is not
+        allowed or belongs to another set.
+    """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         if file_name not in project_json.input_files.get(test_surfaces.ROLE, {}):
@@ -376,13 +533,32 @@ def rename_surface_set(store: ProjectStore, name: str, file_name: str, set_name:
 
 
 def delete_surface_set(store: ProjectStore, name: str, file_name: str, drop_target_picks: bool = False) -> Path | None:
-    """Remove a surface set from the project, with its name and picks: its stored file moves to inputs/removed/test_surfaces/
-    (keep_removed_file), with its name and picks beside it in <file>.set.json (SET_RECORD_SUFFIX) for restore_removed_input; the path it
-    was kept at, or None.
+    """Take a surface set out of the project.
 
-    ProjectError 404 for an unknown set, 422 while a criterion or study uses it as a test surface (the reason names them): it is
-    switched off there first (decided 2026-11-09). A set that criteria pick as a target asks first: 422 naming them unless
-    *drop_target_picks*, with which the set leaves their targets and config.yaml is written again."""
+    Its file moves to inputs/removed/test_surfaces/. The name, the picks and the
+    outline are kept beside it for `restore_removed_input`.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name, file_name : str
+    drop_target_picks : bool
+        Whether the set may be a view target of a criterion. It is then taken
+        out of the targets.
+
+    Returns
+    -------
+    Path or None
+        New path of the file. None if the file was missing, or if it could not
+        be moved because a program has it open.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such set. With 422 if a criterion or a
+        study uses it as a test surface, or if it is a view target and
+        `drop_target_picks` is False.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)
@@ -413,19 +589,28 @@ def delete_surface_set(store: ProjectStore, name: str, file_name: str, drop_targ
 
 
 def _surface_set_users(project_json: ProjectJson, file_name: str) -> list[str]:
-    """The names of the criteria, then the studies, that use a surface set."""
+    """Return the names of the criteria and studies that use a surface set.
+
+    Criteria that only have it as a view target are not included.
+    """
     return [*(criterion.name for criterion in project_json.criteria if file_name in criterion.test_surface_files),
             *(study.name for study in project_json.studies if file_name in study.test_surface_files)]
 
 
 def _criteria_targeting(project_json: ProjectJson, file_name: str) -> list[CriterionEntry]:
-    """The criteria that pick a surface set as a target (whatever they look at now: the picks are kept)."""
+    """Return the criteria that have a surface set as a view target.
+
+    They are included even while they look at distant features.
+    """
     return [criterion for criterion in project_json.criteria if file_name in criterion.view_target_files]
 
 
 def _write_after_set_change(store: ProjectStore, name: str, project_folder: Path, project_json: ProjectJson, file_name: str) -> None:
-    """Write project.json after a surface set changed, and config.yaml too when a criterion picks it as a target, which config.yaml
-    names by the set's name."""
+    """Write project.json after a surface set has changed.
+
+    If the set is a view target, config.yaml is written too, because it holds
+    the names of view targets.
+    """
     if _criteria_targeting(project_json, file_name):
         project_config.rewrite_chain(store, name, project_folder, project_json)
     else:
@@ -433,10 +618,19 @@ def _write_after_set_change(store: ProjectStore, name: str, project_folder: Path
 
 
 def _keep_removed_test_surface(project_folder: Path, file_name: str) -> Path | None:
-    """Move the stored file of a surface set project.json no longer lists to inputs/removed/test_surfaces/ (keep_removed_file).
-    The original kept from a saved flip of the file is dropped: the file kept is the one the project used."""
+    """Move the file of a surface set to inputs/removed/test_surfaces/.
+
+    The copy from before its surfaces were turned is deleted.
+
+    Returns
+    -------
+    Path or None
+        New path of the file. None if it was missing or could not be moved.
+    """
     kept = None
-    with contextlib.suppress(OSError):      # a program has the file open: it stays, project.json no longer lists it
+    # The file stays in its folder if a program has it open. project.json does
+    # not list it any more.
+    with contextlib.suppress(OSError):
         kept = keep_removed_file(project_folder, test_surfaces.ROLE, test_surfaces.stored_path(project_folder, file_name), file_name)
     with contextlib.suppress(OSError):
         test_surfaces.original_path(project_folder, file_name).unlink(missing_ok=True)
@@ -444,9 +638,23 @@ def _keep_removed_test_surface(project_folder: Path, file_name: str) -> Path | N
 
 
 def rebuild_picked_sets(project_folder: Path, project_json: ProjectJson) -> list[str]:
-    """Build each picked set again from its picks on the surroundings and the maximum volume as they are now, and join again the criteria and studies
-    that use one that changed; the files that changed. A set none of whose picks finds a face keeps its file and counts them
-    all as lost."""
+    """Build all picked surface sets again from their picks.
+
+    This is needed after a change of the context or the maximum volume. A set
+    keeps its file if none of its picks finds a face. `picks_lost` counts the
+    picks without a face. The caller must write project.json.
+
+    Returns
+    -------
+    list of str
+        Files that can change a result, as from `join_test_surfaces_again`.
+
+    Raises
+    ------
+    ProjectError
+        If a criterion or study also uses a set that cannot be read (status
+        422). The files of the picked sets are replaced already then.
+    """
     picked = {file_name: surface_set for file_name, surface_set in project_json.surface_sets.items()
               if surface_set.picks and file_name in project_json.input_files.get(test_surfaces.ROLE, {})}
     if not picked:
@@ -472,7 +680,7 @@ def file_infos(project_json: ProjectJson, role: str) -> list[InputFileInfo]:
 
 
 def file_info(project_json: ProjectJson, role: str, file_name: str) -> InputFileInfo:
-    """A stored file with its triangle count; a test surface file with its name as a surface set and its picks' state."""
+    """Return the entry of an input file for the lists of the app."""
     count = project_json.input_files.get(role, {}).get(file_name, 0)
     if role != test_surfaces.ROLE:
         return InputFileInfo(name=file_name, triangle_count=count)

@@ -1,7 +1,7 @@
 """Add, remove and restore the input files of a project.
 
-They are the meshes of each role and the weather file. A test surface file is
-a surface set (surface_sets.py).
+They are the meshes of each role and the weather file. A test surface file is a
+surface set (surface_sets.py).
 """
 from __future__ import annotations
 
@@ -30,13 +30,27 @@ WEATHER_EXTENSION = ".epw"
 
 
 def add_input(store: ProjectStore, name: str, role: str, file_name: str, data: bytes) -> InputFilesReply:
-    """Store an uploaded file for a role and rebuild the joined file of a mesh role.
+    """Store an uploaded input file.
 
-    A mesh is checked with the engine's own loader and a weather file is read as an EPW with Ladybug's reader
-    before it is kept, so a file the run would refuse is refused at upload. A file with the name of an earlier upload
-    replaces it, also when the names differ only in letter case (one name, one file on Windows).
-    Nothing on disk or in project.json changes unless the whole upload, joined file included, succeeds.
-    A test surface file is a surface set of the project (add_surface_set): no criterion or study uses it until it is switched on there.
+    A file with the name of a stored one replaces it. Upper and lower case count
+    as the same. A weather file always replaces the earlier one. The joined file
+    of the role is built again. A test surface file with a new name becomes a
+    surface set that no criterion or study uses yet. If its content is stored
+    already, nothing is added (see `accept_upload`).
+
+    Raises
+    ------
+    ProjectError
+        With status 422 in these cases:
+
+        - The file cannot be read as a mesh or as a weather file.
+        - Its name or role is not allowed.
+        - Another file of the role cannot be read.
+        - It is a maximum volume file, and the project makes its maximum volume
+          from sites.
+        - A picked surface set cannot be joined again, because another test
+          surface file cannot be read. Only in this case, the uploaded file is
+          stored already. project.json is not written.
     """
     _check_role(role)
     if role == test_surfaces.ROLE:
@@ -54,15 +68,15 @@ def add_input(store: ProjectStore, name: str, role: str, file_name: str, data: b
             _store_weather_file(project_folder, clean_name, data)
             project_json.input_files[role] = {WEATHER_FILE_NAME: 0}
             record_stored_file(project_json, role, WEATHER_FILE_NAME, stored_file_path(project_folder, role, WEATHER_FILE_NAME))
-            project_config.update_optional_paths(store, project_folder, name)     # a Sun hours criterion with a typed location names the file now
+            project_config.update_optional_paths(store, project_folder, name)
         else:
             if (refusal := mesh_extension_refusal(clean_name)) is not None:
                 raise ProjectError(refusal, status_code=422)
             _add_mesh_file(project_folder, project_json, role, clean_name, data)
             if role == site_input.MAX_VOLUME_ROLE:
-                site_input.update_kept_volume(project_folder, project_json)     # a base level above the new mesh's lowest point
+                site_input.update_kept_volume(project_folder, project_json)
             if role in picked_surfaces.JOINED_MASS:
-                surface_sets.rebuild_picked_sets(project_folder, project_json)         # picked sets follow what they were picked on
+                surface_sets.rebuild_picked_sets(project_folder, project_json)
             if role in OPTIONAL_MESH_ROLES or role == site_input.MAX_VOLUME_ROLE:
                 project_config.update_optional_paths(store, project_folder, name)
         project_json.inputs_revision += 1
@@ -71,12 +85,42 @@ def add_input(store: ProjectStore, name: str, role: str, file_name: str, data: b
 
 
 def remove_input(store: ProjectStore, name: str, role: str, file_name: str, drop_target_picks: bool = False) -> InputFilesReply:
-    """Delete an uploaded file and rebuild the joined file of a mesh role; 404 when the file is not there.
+    """Take an input file out of a project.
 
-    Nothing is removed unless the joined file of the remaining files could be built. The stored file is not deleted: it moves to
-    inputs/removed/<role>/ (keep_removed_file). A test surface file is a surface set (delete_surface_set): refused while a
-    criterion or study uses it, and while criteria pick it as a target unless *drop_target_picks*. The weather file, when the site's location comes from it, leaves its location typed in the
-    settings first (_keep_weather_files_location): the site has not moved because the file left.
+    The file is not deleted. It moves to inputs/removed/<role>/, and
+    `restore_removed_input` can bring it back. If the location of the site comes
+    from the weather file, it is stored as a typed location first.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name, role, file_name : str
+    drop_target_picks : bool
+        Whether a surface set may be removed that criteria look at as a view
+        target.
+
+    Returns
+    -------
+    InputFilesReply
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such file. With 422 in these cases:
+
+        - Another file of the role cannot be read.
+        - A criterion or a study uses the surface set (see
+          `delete_surface_set`).
+        - It is a maximum volume file, and the maximum volume is made from
+          sites.
+        - A picked surface set cannot be joined again, because another test
+          surface file cannot be read. Only in this case, the file has moved
+          already. project.json still lists it.
+    OSError
+        If the file cannot be moved, for example because a program has it open.
+        The location of a weather file has then been stored already. There is no
+        error for a surface set. Its file stays in the folder, but the project
+        does not list it any more.
     """
     _check_role(role)
     if role == test_surfaces.ROLE:
@@ -116,13 +160,17 @@ def remove_input(store: ProjectStore, name: str, role: str, file_name: str, drop
 
 
 def _keep_weather_files_location(store: ProjectStore, name: str, project_folder: Path, project_json: ProjectJson) -> None:
-    """Before the weather file is removed: when the site's location comes from it (config.yaml holds none typed), write the file's
-    latitude, longitude and time zone as the typed location, with *project_json*, its time zone marked as the file's (it
-    follows a new longitude in Inputs, as one copied by the switch does). Nothing changes when a location is typed or the
-    file has no usable LOCATION line.
+    """Store the location of the weather file as a typed location.
 
-    A typed time zone is a whole number of quarter hours (the engine refuses others), so the file's is rounded to the nearest
-    quarter hour: a LOCATION line with 5.8 is kept as 5.75, which moves the sun by at most about 7 minutes."""
+    The site then keeps its location when the weather file is removed. Nothing
+    happens if a location is typed already or the file has no usable one.
+
+    Notes
+    -----
+    The engine accepts time zones only in steps of a quarter of an hour, so the
+    time zone is rounded. The sun moves by at most 7.5 minutes through this. The
+    time zone is marked as coming from the weather file (`time_zone_origin`).
+    """
     shared = project_config.stored_shared_settings(project_folder, name)
     location = project_location.weather_file_location(store, name)
     if has_typed_location(shared) or location is None:
@@ -134,8 +182,28 @@ def _keep_weather_files_location(store: ProjectStore, name: str, project_folder:
 
 
 def restore_removed_input(store: ProjectStore, name: str, role: str, kept_as: str, file_name: str) -> InputFilesReply:
-    """Add a removed input back from inputs/removed/<role>/<kept_as> as *file_name* (add_input), then drop the kept copy; a
-    surface set gets back the name and picks its removal kept beside it. 404 when there is no such kept file."""
+    """Add a removed input file again and delete the kept copy.
+
+    A surface set also gets back its name, its picks and its outline.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name, role : str
+    kept_as : str
+        Name of the file in inputs/removed/<role>/.
+    file_name : str
+        Name that the file gets in the project.
+
+    Returns
+    -------
+    InputFilesReply
+
+    Raises
+    ------
+    ProjectError
+        If there is no such removed file (status 404), or as in `add_input`.
+    """
     _check_role(role)
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -158,12 +226,19 @@ def restore_removed_input(store: ProjectStore, name: str, role: str, kept_as: st
 
 
 def removed_inputs_folder(store: ProjectStore, name: str) -> Path:
-    """inputs/removed/ of the project, where removed inputs are kept (it may not exist)."""
+    """Return the folder that keeps the removed input files of a project.
+
+    The function does not create it.
+    """
     return store.open(name) / INPUTS_FOLDER / REMOVED_INPUTS_FOLDER
 
 
 def removed_inputs_count(store: ProjectStore, name: str) -> int:
-    """How many removed inputs the project keeps, the records of surface sets not counted."""
+    """Return the number of removed files that the project keeps.
+
+    Removed base images are counted too. The files with the names, picks and
+    outlines of removed surface sets are not.
+    """
     folder = removed_inputs_folder(store, name)
     if not folder.is_dir():
         return 0
@@ -171,13 +246,21 @@ def removed_inputs_count(store: ProjectStore, name: str) -> int:
 
 
 def input_files(store: ProjectStore, name: str, role: str) -> list[InputFileInfo]:
-    """The uploaded files of a role sorted by name, with their triangle counts."""
+    """Return the input files of a role, sorted by name."""
     _check_role(role)
     return surface_sets.file_infos(store.read_project_json(name), role)
 
 
 def input_file_path(store: ProjectStore, name: str, role: str, file_name: str) -> Path:
-    """The stored file of an upload; 404 when no such upload is recorded."""
+    """Return the path of an input file.
+
+    The file itself can be missing from the folder.
+
+    Raises
+    ------
+    ProjectError
+        If project.json has no such file (status 404).
+    """
     _check_role(role)
     if file_name not in store.read_project_json(name).input_files.get(role, {}):
         raise ProjectError(f"There is no {role} file named '{file_name}'.", status_code=404)
@@ -185,10 +268,21 @@ def input_file_path(store: ProjectStore, name: str, role: str, file_name: str) -
 
 
 def input_mesh_as_ply(store: ProjectStore, name: str, role: str, file_name: str) -> bytes:
-    """The mesh of a stored file as the engine reads it, as a binary PLY in metres.
+    """Return the mesh of an input file as `load_mesh` reads it.
 
-    ProjectError 404 when no such upload is recorded or the file is gone, 422 for the weather file and for a file that
-    the engine cannot read.
+    The triangles of context and terrain face as they do in the file. A run
+    turns closed bodies outwards.
+
+    Returns
+    -------
+    bytes
+        Binary PLY, in metres.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such file. With 422 for the weather file
+        and for a file that cannot be read.
     """
     if role == WEATHER_ROLE:
         raise ProjectError("The weather file has no mesh.", status_code=422)
@@ -204,9 +298,19 @@ def input_mesh_as_ply(store: ProjectStore, name: str, role: str, file_name: str)
 
 @lru_cache(maxsize=32)
 def _mesh_as_ply(path: Path, fix_normals: bool, modified_ns: int, size: int) -> bytes:
-    """Read *path* and return its mesh as a PLY. A DXF of 48,000 triangles takes about 6 s to read, so the result is kept.
+    """Return the mesh of a file as a binary PLY.
 
-    *modified_ns* and *size* are part of the key only: a changed file is read again.
+    The results are kept, because a DXF file with 48,000 triangles takes about 6
+    seconds to read.
+
+    Parameters
+    ----------
+    path : Path
+    fix_normals : bool
+        As in `load_mesh`.
+    modified_ns, size : int
+        Not used in the function. They make sure that a changed file is read
+        again.
     """
     return test_surfaces.joined_ply_bytes([load_mesh(str(path), fix_normals=fix_normals)])
 
@@ -228,10 +332,18 @@ def _reply(store: ProjectStore, name: str, role: str, project_json: ProjectJson)
 
 
 def _store_weather_file(project_folder: Path, clean_name: str, data: bytes) -> None:
-    """Check an uploaded weather file by reading it as an EPW, then move it over the earlier one.
+    """Check an uploaded weather file and put it in place of the earlier one.
 
-    Ladybug's reader, which the engine uses for the same file, needs a LOCATION line, the eight header
-    lines and the hourly rows of a whole year. The earlier weather file stays when the new one is refused.
+    Ladybug reads it, as in the engine. The hourly rows must start at line 9 and
+    cover a whole year, with 8760 rows or 8784 in a leap year. Of the eight
+    header lines, only the location (line 1) and the line on leap years and
+    daylight saving time (line 5) must have content. The number of columns is
+    not checked.
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be read (status 422). The earlier file stays then.
     """
     from ladybug.epw import EPW
     inputs_folder = project_folder / INPUTS_FOLDER
@@ -241,8 +353,12 @@ def _store_weather_file(project_folder: Path, clean_name: str, data: bytes) -> N
         with os.fdopen(descriptor, "wb") as upload_file:
             upload_file.write(data)
         try:
-            EPW(str(upload_path)).dry_bulb_temperature      # the first hourly field loads, and so checks, the whole body
-        except Exception as error:      # the reader fails with AssertionError, IndexError or ValueError, by what is wrong
+            # Ladybug reads the hourly rows only when one of their values is
+            # needed.
+            EPW(str(upload_path)).dry_bulb_temperature
+        # The type of the error depends on the fault in the file, for example
+        # AssertionError, IndexError or ValueError.
+        except Exception as error:
             reason = "its LOCATION line, header lines or fields are missing" if isinstance(error, IndexError) else str(error)
             raise ProjectError(f"'{clean_name}' cannot be read as an EPW weather file: {reason or type(error).__name__}",
                                status_code=422) from error
@@ -252,7 +368,10 @@ def _store_weather_file(project_folder: Path, clean_name: str, data: bytes) -> N
 
 
 def _add_mesh_file(project_folder: Path, project_json: ProjectJson, role: str, clean_name: str, data: bytes) -> None:
-    """Check an uploaded mesh, build the joined file with it, then move both into place."""
+    """Store an uploaded mesh and build the joined file of its role.
+
+    No file is replaced before the joined file could be built.
+    """
     role_folder = project_folder / INPUTS_FOLDER / role
     recorded_names = project_json.input_files.setdefault(role, {})
     stored_name = uploads.matching_stored_name(recorded_names, clean_name) or clean_name

@@ -1,18 +1,35 @@
-"""Inspect's check for test surfaces facing into a mass, run only when the user asks for it.
+"""Find test surfaces that face into an existing building.
 
-A test surface that faces into the context gives a run no error, but its points are always shaded (the context drops every ray
-that meets it) and the criterion barely protects them. For each triangle of a test surface file, as ``load_mesh`` reads it (the
-triangles and surfaces Inspect shows), the point FRONT_BACK_REACH_M in front of its centre along its normal and the point as far
-behind are tested: the triangle faces into a mass when the front point is inside a mass and the back point is inside none. A
-surface is flagged when such triangles hold more than half of its area. Not flagged, since it can be meant or flipping would not
-help: a surface with both points inside (buried) or both outside, and a triangle facing up (normal z above MAX_FLAGGED_NORMAL_Z:
-ground under a building or a courtyard floor, which turned over would face down).
+An example is a facade that was drawn the wrong way round. Its test points look
+into the building and are always in shadow. A run gives no error for such a
+surface, but the criterion hardly protects it. The user starts this check in the
+Inspect workspace.
 
-The only mass is the joined context. The maximum volume is not one: it is what a run carves, so a window facing it is the usual
-case (a run cuts the volume away for it). The context's orientation is not trusted (the joined file keeps the faces as stored, and
-open bodies can face either way), so a point is inside it when the engine's winding number test
-(``solar_check.points_inside``) finds it inside the mesh or inside the mesh with its faces reversed. A reply is kept until the
-test surface file or the context file changes.
+For each triangle, one point is tested just in front of its centre and one just
+behind it. The triangle faces into a building if the front point is inside the
+context and the back point is not. A test surface is reported if this is so for
+more than half of its area. Three cases are not reported:
+
+- Both points are inside. Turning the surface would not help.
+- Both points are outside. This includes a facade that faces the building from
+  more than `FRONT_BACK_REACH_M` in front of it.
+- The normal of the triangle rises by more than about 6 degrees above the
+  horizontal. Examples are a courtyard floor and the ground below a building.
+  Turned over, they would face down. A facade that leans outwards by more than
+  this angle is not reported either if it was drawn the wrong way round.
+
+Only the context is tested. Test surfaces may face into the maximum volume,
+because a run carves it for them.
+
+Notes
+-----
+`points_inside` uses the winding number. It tells how many times a mesh encloses
+a point: 1 inside a closed body, 0 outside. Its sign depends on the direction of
+the triangles. Those of a context can face either way. The test is therefore
+done twice, for the mesh and for a copy with all triangles reversed. A point is
+inside if one of the two finds it inside. Buildings with gaps, such as a missing
+floor, still have an inside. A single wall has none. Two copies of a building
+that face opposite ways cancel each other.
 """
 from __future__ import annotations
 
@@ -31,10 +48,14 @@ from .api_models import FacingIntoMassReply
 from .criteria import OPTIONAL_SERVICE_PATHS
 from .projects import ProjectError, ProjectStore
 
+# Distance of the two tested points from the triangle.
 FRONT_BACK_REACH_M = 0.05
-MAX_FLAGGED_NORMAL_Z = 0.1          # a triangle whose normal rises more than this is never flagged: turned over it would face down
-# The masses in the order a reply names them, with the joined file of each in the project folder.
+# A triangle faces up if the z of its unit normal is above this. The normal then
+# rises by more than about 6 degrees above the horizontal.
+MAX_FLAGGED_NORMAL_Z = 0.1
+# Meshes that are tested, each with its joined file in the project folder.
 MASS_FILES = (("context", OPTIONAL_SERVICE_PATHS["context"][1]),)
+# Number of results that are kept in memory.
 KEPT_REPLY_COUNT = 16
 INSIDE_TEST_FAILED_TEXT = "The check could not run on the GPU just now. Try again in a moment."
 _log = logging.getLogger(__name__)
@@ -45,7 +66,29 @@ _kept_lock = threading.Lock()
 
 def surfaces_facing_into(mesh: trimesh.Trimesh, surface_of_face: np.ndarray, surface_count: int,
                          masses: list[trimesh.Trimesh]) -> np.ndarray:
-    """Whether each of the *surface_count* surfaces of *mesh* faces into one of *masses* (the rule of the module docstring)."""
+    """Return which surfaces of a mesh face into another mesh.
+
+    The module docstring explains the rule.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+    surface_of_face : (T,) int array
+        Number of the surface for each triangle.
+    surface_count : int
+    masses : list of trimesh.Trimesh
+        Meshes of existing buildings. Their triangles can face either way.
+
+    Returns
+    -------
+    (surface_count,) bool array
+
+    Raises
+    ------
+    ProjectError
+        If the test fails on the graphics card, for example because its memory
+        is full (status 503). Trying again can help.
+    """
     from ..envelope.solar_check import points_inside
     flagged = np.zeros(surface_count, dtype=bool)
     areas = np.asarray(mesh.area_faces, dtype=float)
@@ -61,10 +104,12 @@ def surfaces_facing_into(mesh: trimesh.Trimesh, surface_of_face: np.ndarray, sur
             reversed_mass = mass.copy()
             reversed_mass.invert()
             inside |= points_inside(points, mass) | points_inside(points, reversed_mass)
-    # A Warp or CUDA failure (memory, a driver reset) arrives as a RuntimeError (torch's out-of-memory error is one too): not the
-    # user's file, so not a 500. Any other error is a bug and stays one.
+    # Warp and torch raise a RuntimeError for a fault of the graphics card, such
+    # as full memory. The two errors here are also RuntimeErrors, but they mean
+    # a fault in the program. They must not be reported as something to try
+    # again.
     except (NotImplementedError, RecursionError):
-        raise                       # RuntimeErrors too, but bugs: not a failure to try again
+        raise
     except RuntimeError as error:
         _log.warning("The facing-into-the-context check could not run: %s", error)
         raise ProjectError(INSIDE_TEST_FAILED_TEXT, status_code=503) from error
@@ -78,9 +123,16 @@ def surfaces_facing_into(mesh: trimesh.Trimesh, surface_of_face: np.ndarray, sur
 
 
 def check_test_surface_file(store: ProjectStore, name: str, file_name: str) -> FacingIntoMassReply:
-    """The surfaces of the test surface file *file_name* that face into the context, kept until the file or the context file
-    changes. ProjectError 404 for a file that is not a recorded test surface file or not in the folder, 422 when it or a
-    mass cannot be read."""
+    """Return the test surfaces of a file that face into an existing building.
+
+    The result is kept until the file or the context changes.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such file. With 422 if it or the context
+        cannot be read. With 503 if the test fails on the graphics card.
+    """
     path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
     if not path.is_file():
         raise ProjectError(f"There is no {test_surfaces.ROLE} file named '{file_name}'.", status_code=404)
@@ -117,7 +169,10 @@ def check_test_surface_file(store: ProjectStore, name: str, file_name: str) -> F
 
 
 def _file_state(path: Path) -> tuple[str, int, int] | None:
-    """The path, size and modification time of *path*, or None when there is no such file."""
+    """Return path, size and time of the last change of a file.
+
+    None if there is no such file.
+    """
     try:
         status = path.stat()
     except OSError:

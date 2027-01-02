@@ -1,4 +1,4 @@
-"""Requests of Inspect: the face directions of the mesh files."""
+"""Answer requests of the Inspect workspace, which checks the input meshes."""
 from __future__ import annotations
 
 from typing import Union
@@ -13,7 +13,7 @@ from ..api_models import (
 )
 from .shared import ERROR_RESPONSES, NO_CACHE, ProjectsFolderInUse
 
-# A turn or a restore of a test surface file in Inspect: a run is active, or the stored file is not the version named.
+# Reply 409 for turning and restoring test surfaces.
 _STORED_FILE_CHANGED_RESPONSE = {
     "model": Union[StoredFileChangedReply, RunActiveReply],
     "description": "A run of this project is active (run_active), or the file changed in the project folder since Inspect read it (stored_file_changed).",
@@ -26,23 +26,31 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
 
     @router.get("/projects/{name}/inspect", responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, 422: ERROR_RESPONSES[422]})
     def inspect_inputs(name: str) -> InspectReply:
-        """The summary of each mesh file of the project (inspection.py); allowed while a run is active."""
+        """Return the results of the check for all mesh files of the project.
+
+        This is also possible while a run is active.
+        """
         return inspection.project_inspection(folder_in_use.store, name)
 
     @router.get("/projects/{name}/inspect/test_surfaces/{file_name}/geometry", response_class=Response,
                 responses={200: {"content": {"application/octet-stream": {}}}, 404: {"model": ErrorDetailReply, "description": "There is no such project or file."}})
     def inspect_test_surface_geometry(name: str, file_name: str) -> Response:
-        """The triangles of a test surface file with the surface of each (layout in inspection.inspection_geometry)."""
+        """Return the triangles of a test surface file in a binary format.
+
+        `inspection_geometry` in inspection.py describes the format.
+        """
         return Response(inspection.inspection_geometry(folder_in_use.store, name, file_name), media_type="application/octet-stream", headers=NO_CACHE)
 
     @router.get("/projects/{name}/inspect/test_surfaces/{file_name}/facing-into-mass",
                 responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, 422: ERROR_RESPONSES[422],
                            503: {"model": ErrorDetailReply, "description": "The check could not run on the GPU just now."}})
     def inspect_facing_into_mass(name: str, file_name: str) -> FacingIntoMassReply:
-        """Find the test surfaces of a file with their front inside a building.
+        """Find test surfaces of a file that face into an existing building.
 
-        Changed files of the context are read again first. During a run of the
-        project, the check uses the context that the run started with.
+        Input files that were changed in the project folder are built in first.
+        This is not done during a run of the project. The check then uses the
+        context that the run started with. If a context file cannot be read, the
+        check uses the context from before the change and gives no error.
         """
         folder_in_use.store.open(name)      # 404 for an unknown project, before the refresh
         folder_in_use.refresh_changed_inputs(name)
@@ -53,9 +61,12 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
                             409: _STORED_FILE_CHANGED_RESPONSE,
                             500: {"model": ErrorDetailReply, "description": "The turned file did not load as turned, so nothing was saved."}})
     def turn_test_surfaces(name: str, file_name: str, request: TurnSurfacesRequest) -> InspectedFile:
-        """Turn surfaces of a test surface file the other way and save the file, keeping its original (inspection.save_turned_surfaces).
+        """Turn surfaces of a test surface file to face the other way.
 
-        The files changed in the project folder are built in first; a stored file that is not the version named is refused (409)."""
+        A copy of the file is kept before the first change. Files that were
+        changed in the project folder are read again first. Status 409 if this
+        file is then not the version named in the request.
+        """
         with folder_in_use.writable_project(name) as store:
             return inspection.save_turned_surfaces(store, name, file_name, request.surfaces, version=request.version)
 
@@ -63,9 +74,11 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
                  responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file, or no original is kept."}, **ERROR_RESPONSES,
                             409: _STORED_FILE_CHANGED_RESPONSE})
     def restore_test_surface_original(name: str, file_name: str, request: RestoreOriginalRequest) -> InspectedFile:
-        """Put the original of a test surface file back in place of the saved one (inspection.restore_original).
+        """Put back the copy from before any surface of a file was turned.
 
-        The files changed in the project folder are built in first; a stored file that is not the version named is refused (409)."""
+        Files that were changed in the project folder are read again first.
+        Status 409 if this file is then not the version named in the request.
+        """
         with folder_in_use.writable_project(name) as store:
             return inspection.restore_original(store, name, file_name, version=request.version)
 

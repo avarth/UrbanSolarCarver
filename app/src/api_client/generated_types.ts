@@ -535,10 +535,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Input Files */
+        /**
+         * Input Files
+         * @description Return the input files of a role, sorted by name.
+         */
         get: operations["input_files"];
         put?: never;
-        /** Add Input */
+        /**
+         * Add Input
+         * @description Store an uploaded mesh or weather file.
+         *
+         *     A file with the name of a stored one replaces it. A test surface file
+         *     with a new name becomes a surface set that no criterion or study uses
+         *     yet. Status 422 if the file, or another file of the role, cannot be
+         *     read. A maximum volume file also gets status 422 if the maximum volume
+         *     is made from sites.
+         */
         post: operations["add_input"];
         delete?: never;
         options?: never;
@@ -553,14 +565,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Input File */
+        /**
+         * Input File
+         * @description Return an input file as it is stored.
+         */
         get: operations["input_file"];
         put?: never;
         post?: never;
         /**
          * Remove Input
-         * @description Take an input file out of the project; it is kept under inputs/removed/<role>/ (``kept_as``). A surface set used as a test
-         *     surface is refused (422); one that criteria pick as a target is refused (422, naming them) unless *drop_target_picks*.
+         * @description Take an input file out of the project.
+         *
+         *     The file moves to inputs/removed/<role>/ under the name in `kept_as`.
+         *     This is null if the file was missing. It is also null for a surface set
+         *     whose file a program has open. That file stays in its folder, but the
+         *     project does not list it any more.
+         *
+         *     Status 404 if the project lists no such file. Status 422 in these cases:
+         *
+         *     - A criterion or a study uses the surface set as a test surface.
+         *     - The surface set is a view target, and `drop_target_picks` is false.
+         *     - Another file of the role cannot be read.
+         *     - It is a maximum volume file, and the maximum volume is made from
+         *       sites.
+         *     - A picked surface set cannot be joined again (see `remove_input` in
+         *       input_file_changes.py).
          */
         delete: operations["remove_input"];
         options?: never;
@@ -577,8 +606,11 @@ export interface paths {
         };
         /**
          * Input File Mesh
-         * @description The mesh of an input file as the engine reads it, as a PLY in metres: what the 3D view draws of a file that it
-         *     cannot read itself (DXF).
+         * @description Return the mesh of an input file as a binary PLY in metres.
+         *
+         *     The 3D view needs it for formats that it cannot read, such as DXF.
+         *     Status 404 if there is no such file. Status 422 for the weather file and
+         *     for a file that cannot be read.
          */
         get: operations["input_file_mesh"];
         put?: never;
@@ -600,7 +632,9 @@ export interface paths {
         put?: never;
         /**
          * Restore Removed Input
-         * @description Add a removed input back from inputs/removed/<role>/ (the undo of a removal); 404 when the kept file is not there.
+         * @description Add a removed input file again.
+         *
+         *     Status 404 if it is not in inputs/removed/<role>/.
          */
         post: operations["restore_removed_input"];
         delete?: never;
@@ -618,7 +652,7 @@ export interface paths {
         };
         /**
          * Removed Inputs
-         * @description How many removed inputs the project folder keeps under inputs/removed/.
+         * @description Return the number of removed input files and base images.
          */
         get: operations["removed_inputs"];
         put?: never;
@@ -640,7 +674,9 @@ export interface paths {
         put?: never;
         /**
          * Open Removed Inputs Folder
-         * @description Open inputs/removed/ of the project in the file manager of this computer (made when missing).
+         * @description Open the folder inputs/removed/ of the project on this computer.
+         *
+         *     The folder is created if it does not exist.
          */
         post: operations["open_removed_inputs_folder"];
         delete?: never;
@@ -660,8 +696,12 @@ export interface paths {
         put?: never;
         /**
          * Pick Surface Set
-         * @description Make a surface set from picks on the surroundings: a new stored test surface file, or
-         *     the picked set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
+         * @description Make or change a surface set from picks in the 3D view.
+         *
+         *     The picks are on the context or the maximum volume.
+         *
+         *     `replace` names the picked set to change. Without it, a new set is made.
+         *     No criterion or study uses a new set yet.
          */
         post: operations["pick_surface_set"];
         delete?: never;
@@ -681,8 +721,10 @@ export interface paths {
         put?: never;
         /**
          * Draw Surface Set
-         * @description Make a surface set from an outline drawn on the ground: a new stored test surface file,
-         *     or the drawn set *replace*. The reply is the set; a criterion or study then uses it with its own PUT.
+         * @description Make or change a surface set from an outline drawn on the ground.
+         *
+         *     `replace` names the drawn set to change. Without it, a new set is made.
+         *     No criterion or study uses a new set yet.
          */
         post: operations["draw_surface_set"];
         delete?: never;
@@ -700,7 +742,9 @@ export interface paths {
         };
         /**
          * Surface Set Outline
-         * @description The outline of a set drawn on the ground (Edit outline).
+         * @description Return the outline of a surface set that was drawn on the ground.
+         *
+         *     Status 404 if there is no such set, 422 if it was not drawn.
          */
         get: operations["surface_set_outline"];
         put?: never;
@@ -721,7 +765,7 @@ export interface paths {
         get?: never;
         /**
          * Rename Surface Set
-         * @description Show a stored test surface file by another name; the file keeps its stored name.
+         * @description Give a surface set another name. Its file keeps its name.
          */
         put: operations["rename_surface_set"];
         post?: never;
@@ -740,7 +784,9 @@ export interface paths {
         };
         /**
          * Surface Set Picks
-         * @description The picks of a set picked on the surroundings (Edit picks).
+         * @description Return the picks of a surface set that was picked.
+         *
+         *     Status 404 if there is no such set, 422 if it was not picked.
          */
         get: operations["surface_set_picks"];
         put?: never;
@@ -760,19 +806,25 @@ export interface paths {
         };
         /**
          * Base Image Info
-         * @description The project's base image (a map or plan under the model in the 3D view), or an empty reply.
+         * @description Return the base image of the project, or a reply without an image.
          */
         get: operations["base_image_info"];
         put?: never;
         /**
          * Add Base Image
-         * @description Store a PNG or JPEG (at most 8,192 pixels a side and 100 MB) as the base image; a file it replaces is kept under
-         *     inputs/removed/base_image/. It is not an input: no result goes out of date.
+         * @description Store a PNG or JPEG file as the base image.
+         *
+         *     It can have at most 8,192 pixels on a side and 100 MB. An earlier base
+         *     image moves to inputs/removed/base_image/. Results stay up to date,
+         *     because the engine does not use the image.
          */
         post: operations["add_base_image"];
         /**
          * Remove Base Image
-         * @description Take the base image out of the project; its file is kept under inputs/removed/base_image/ (``kept_as``).
+         * @description Take the base image out of the project.
+         *
+         *     Its file moves to inputs/removed/base_image/ under the name in
+         *     `kept_as`. Status 404 without a base image.
          */
         delete: operations["remove_base_image"];
         options?: never;
@@ -789,7 +841,7 @@ export interface paths {
         };
         /**
          * Base Image File
-         * @description The stored image file; 404 without a base image.
+         * @description Return the image file. Status 404 without a base image.
          */
         get: operations["base_image_file"];
         put?: never;
@@ -810,7 +862,10 @@ export interface paths {
         get?: never;
         /**
          * Save Base Image Alignment
-         * @description Save where the base image lies (None: the starting placement); 404 without a base image.
+         * @description Store where the base image lies.
+         *
+         *     null removes the stored position. The app then calculates one. Status
+         *     404 without a base image.
          */
         put: operations["save_base_image_alignment"];
         post?: never;
@@ -830,7 +885,9 @@ export interface paths {
         get?: never;
         /**
          * Save Base Image Opacity
-         * @description Save the base image's opacity, 0 to 1; 404 without a base image.
+         * @description Store the opacity of the base image, from 0 to 1.
+         *
+         *     Status 404 without a base image.
          */
         put: operations["save_base_image_opacity"];
         post?: never;
@@ -851,8 +908,9 @@ export interface paths {
         put?: never;
         /**
          * Restore Base Image
-         * @description Bring a kept base image file back with the alignment and opacity given (the undo of a removal); 404 when the kept file
-         *     is not there.
+         * @description Add a removed base image again with the given alignment and opacity.
+         *
+         *     Status 404 if the file is not in inputs/removed/base_image/.
          */
         post: operations["restore_base_image"];
         delete?: never;
@@ -1795,7 +1853,9 @@ export interface paths {
         };
         /**
          * Inspect Inputs
-         * @description The summary of each mesh file of the project (inspection.py); allowed while a run is active.
+         * @description Return the results of the check for all mesh files of the project.
+         *
+         *     This is also possible while a run is active.
          */
         get: operations["inspect_inputs"];
         put?: never;
@@ -1815,7 +1875,9 @@ export interface paths {
         };
         /**
          * Inspect Test Surface Geometry
-         * @description The triangles of a test surface file with the surface of each (layout in inspection.inspection_geometry).
+         * @description Return the triangles of a test surface file in a binary format.
+         *
+         *     `inspection_geometry` in inspection.py describes the format.
          */
         get: operations["inspect_test_surface_geometry"];
         put?: never;
@@ -1835,10 +1897,12 @@ export interface paths {
         };
         /**
          * Inspect Facing Into Mass
-         * @description Find the test surfaces of a file with their front inside a building.
+         * @description Find test surfaces of a file that face into an existing building.
          *
-         *     Changed files of the context are read again first. During a run of the
-         *     project, the check uses the context that the run started with.
+         *     Input files that were changed in the project folder are built in first.
+         *     This is not done during a run of the project. The check then uses the
+         *     context that the run started with. If a context file cannot be read, the
+         *     check uses the context from before the change and gives no error.
          */
         get: operations["inspect_facing_into_mass"];
         put?: never;
@@ -1860,9 +1924,11 @@ export interface paths {
         put?: never;
         /**
          * Turn Test Surfaces
-         * @description Turn surfaces of a test surface file the other way and save the file, keeping its original (inspection.save_turned_surfaces).
+         * @description Turn surfaces of a test surface file to face the other way.
          *
-         *     The files changed in the project folder are built in first; a stored file that is not the version named is refused (409).
+         *     A copy of the file is kept before the first change. Files that were
+         *     changed in the project folder are read again first. Status 409 if this
+         *     file is then not the version named in the request.
          */
         post: operations["turn_test_surfaces"];
         delete?: never;
@@ -1882,9 +1948,10 @@ export interface paths {
         put?: never;
         /**
          * Restore Test Surface Original
-         * @description Put the original of a test surface file back in place of the saved one (inspection.restore_original).
+         * @description Put back the copy from before any surface of a file was turned.
          *
-         *     The files changed in the project folder are built in first; a stored file that is not the version named is refused (409).
+         *     Files that were changed in the project folder are read again first.
+         *     Status 409 if this file is then not the version named in the request.
          */
         post: operations["restore_test_surface_original"];
         delete?: never;

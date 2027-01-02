@@ -1,18 +1,18 @@
-"""Test surfaces picked on the existing surroundings or on the maximum volume, and the names of surface sets.
+"""Make test surfaces from picks on a mesh, and name surface sets.
 
-A **surface set** is a stored test surface file (inputs/test_surfaces/), as before; project.json's ``surface_sets`` gives it a name to
-show (none: the file name without its extension) and, for a set picked in the view, its **picks**: the point clicked on the
-surroundings and the direction of the click's ray, in the input files' coordinates.
+A pick is a point on the context or the maximum volume that the user has
+clicked. It stands for a flat piece of the mesh. This is the clicked triangle
+with all connected triangles that lie in the same plane, such as the wall of a
+building. The side that the user saw becomes the front of the test surface. The
+direction of the triangles is not used, because those of a context can face
+either way.
 
-A pick stands for the **flat piece** under the point: the triangle of the joined surroundings closest to it (within PICK_DISTANCE) and
-the triangles reached from it across shared edges whose normal is within FLAT_ANGLE of its own and whose corners lie within
-FLAT_DISTANCE of its plane. The piece is turned to face the side it was clicked from (its normal against the ray), whatever the file's
-winding: the joined surroundings keep their faces as stored. A set's file is built from its picks again whenever the surroundings
-change; a pick that finds no face any more is counted (``picks_lost``) and said in the set's row.
+The project keeps the picks. When the context or the maximum volume changes, the
+test surfaces are built from them again. A pick can then be lost, because there
+is no face at its point any more. If the maximum volume is made from sites, a
+pick moves with its site (`follow_sites`).
 
-A pick on the maximum volume works the same on the joined maximum volume: the facades and roofs a new building may have at most. While
-the maximum volume is made from the sites, such a pick follows its site (follow_sites): the wall it lies on stays picked when the site
-is moved, reshaped or given another height.
+All coordinates are those of the input files, in metres.
 """
 from __future__ import annotations
 
@@ -29,44 +29,81 @@ from ..geometry.sites import Site, all_points, hole_points, outline_points, site
 from .api_models import ProjectJson, SurfacePick, SurfaceSetJson
 from .project_names import ProjectError
 
-FLAT_ANGLE_DEG = 1.0            # the normals of one flat piece differ by no more than this
-FLAT_DISTANCE_M = 0.01          # and its corners lie this close to the clicked triangle's plane
-PICK_DISTANCE_M = 0.05          # a pick finds the triangle within this of its point
+# Largest angle between the clicked triangle and another one of its flat piece.
+FLAT_ANGLE_DEG = 1.0
+# Largest distance of a corner of the flat piece from the plane of the clicked
+# triangle.
+FLAT_DISTANCE_M = 0.01
+# Largest distance between a pick and the triangle that it finds.
+PICK_DISTANCE_M = 0.05
 PICKED_PREFIX = "picked_"
-JOINED_MASS = {"context": "inputs/joined/context.ply", "max_volume": "inputs/joined/max_volume.ply"}    # by SurfacePick.on
+# Joined file for each value of `SurfacePick.on`.
+JOINED_MASS = {"context": "inputs/joined/context.ply", "max_volume": "inputs/joined/max_volume.ply"}
 
 
 def shown_name(file_name: str, surface_set: SurfaceSetJson | None) -> str:
-    """The name a set is shown by: its own, else the file name without its extension."""
+    """Return the name of a surface set in the app.
+
+    Without a name of its own, this is the file name without the extension.
+    """
     if surface_set is not None and surface_set.name:
         return surface_set.name
     return Path(file_name).stem
 
 
-# Corners closer than this are one vertex: modelling tools repeat a vertex where faces meet, a few micrometres apart (the view merges
-# them the same way, context_pieces.ts)
-SAME_CORNER_DIGITS = 4          # 0.1 mm
+# Modelling tools can store the corner of adjacent faces as several vertices, a
+# few micrometres apart. Vertices count as one if their coordinates are equal
+# after rounding to this number of decimals, which is 0.1 mm. The app must round
+# to the same length (SAME_CORNER_M in context_pieces.ts).
+SAME_CORNER_DIGITS = 4
 
 
 def load_picked_masses(project_folder: Path, picks: list[SurfacePick]) -> dict[str, trimesh.Trimesh | None]:
-    """What *picks* lie on, by SurfacePick.on: the joined surroundings and the joined maximum volume, each only when a pick is on it."""
+    """Return the meshes that some picks are on.
+
+    Returns
+    -------
+    dict
+        Mesh for each value of `SurfacePick.on` that occurs. None if the project
+        has no such mesh.
+    """
     return {on: _load_mass(project_folder / JOINED_MASS[on]) for on in sorted({pick.on for pick in picks})}
 
 
 def _load_mass(path: Path) -> trimesh.Trimesh | None:
-    """A joined mesh, with its faces as stored and the vertices within 0.1 mm of each other merged; None without the file."""
+    """Return the mesh of a joined file, or None if there is none.
+
+    The triangles face as they do in the file.
+    """
     if not path.is_file():
         return None
     mesh = trimesh.load(str(path), force="mesh", process=True)
     if not isinstance(mesh, trimesh.Trimesh) or not len(mesh.faces):
         return None
-    mesh.merge_vertices(merge_tex=True, merge_norm=True, digits_vertex=SAME_CORNER_DIGITS)     # stored vertex normals would keep corners apart
+    # The two options merge vertices even if the file gives them different
+    # texture coordinates or normals.
+    mesh.merge_vertices(merge_tex=True, merge_norm=True, digits_vertex=SAME_CORNER_DIGITS)
     return mesh
 
 
 def flat_piece(mesh: trimesh.Trimesh, seed: int) -> np.ndarray:
-    """The faces of the flat piece of *seed*: reached from it across shared edges, within FLAT_ANGLE_DEG of its normal (either way
-    round: neighbouring faces may be wound opposite) and FLAT_DISTANCE_M of its plane."""
+    """Return the triangles of the flat piece around a triangle.
+
+    The piece grows from the triangle to its neighbours as long as they lie in
+    its plane. Neighbours share an edge that no third triangle uses. A neighbour
+    that faces the opposite way belongs to the piece too.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+    seed : int
+        Number of the first triangle.
+
+    Returns
+    -------
+    int array
+        Numbers of the triangles, in ascending order.
+    """
     normals = mesh.face_normals
     seed_normal = normals[seed]
     plane_point = mesh.triangles[seed][0]
@@ -90,8 +127,24 @@ def flat_piece(mesh: trimesh.Trimesh, seed: int) -> np.ndarray:
 
 
 def picked_mesh(masses: dict[str, trimesh.Trimesh | None], picks: list[SurfacePick]) -> tuple[trimesh.Trimesh | None, int]:
-    """The flat pieces of *picks* on *masses* (load_picked_masses), each turned to face its click (two picks of one piece count once),
-    as one mesh, and how many picks found no face; None when none did."""
+    """Return the flat pieces of some picks as one mesh.
+
+    Each piece faces the side from which it was clicked. Several picks on one
+    piece count once. If they are from both sides, the first one decides.
+
+    Parameters
+    ----------
+    masses : dict
+        From `load_picked_masses`.
+    picks : list of SurfacePick
+
+    Returns
+    -------
+    trimesh.Trimesh or None
+        None if no pick finds a face.
+    int
+        Number of picks that find no face.
+    """
     lost = 0
     parts: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
     for on in dict.fromkeys(pick.on for pick in picks):
@@ -113,7 +166,15 @@ def picked_mesh(masses: dict[str, trimesh.Trimesh | None], picks: list[SurfacePi
 
 
 def _picked_parts(context: trimesh.Trimesh, picks: list[SurfacePick]) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], int]:
-    """The vertices, faces and vertex normals of each flat piece of *picks* on one mesh, and how many picks found no face."""
+    """Return the flat pieces of the picks on one mesh.
+
+    Returns
+    -------
+    list of tuple
+        Vertices, triangles and vertex normals of each piece.
+    int
+        Number of picks that find no face.
+    """
     points = np.asarray([pick.point for pick in picks], dtype=float)
     _closest, distances, triangles = trimesh.proximity.closest_point(context, points)
     lost = 0
@@ -128,16 +189,21 @@ def _picked_parts(context: trimesh.Trimesh, picks: list[SurfacePick]) -> tuple[l
         piece = flat_piece(context, int(triangle))
         taken.update(int(face) for face in piece)
         facing = context.face_normals[int(triangle)]
-        flip = float(np.dot(facing, np.asarray(pick.ray, dtype=float))) > 0.0      # the normal points away from the viewer
+        # The ray points away from the viewer. So does the normal if the
+        # product is positive.
+        flip = float(np.dot(facing, np.asarray(pick.ray, dtype=float))) > 0.0
         faces_by_piece[int(triangle)] = (piece, flip)
-    # Each piece has corners of its own, carrying its normal: the engine's loader merges corners only where their normals agree too,
-    # so pieces that touch stay apart. Merged, they would be one surface, which the sampling skips as non-planar and whose winding
-    # the loader makes agree across the shared edge (a canopy seen from above turned down to agree with its wall seen from the east).
+    # Each piece gets its own vertices with its own normal. `load_mesh` merges
+    # vertices only if their normals are equal, so pieces that touch at an angle
+    # stay separate surfaces. Merged, they would count as one surface that is
+    # not flat, and a run would leave it out. `load_mesh` would also make them
+    # face the same way and could reverse one of them.
     parts = []
     for seed, (piece, flip) in faces_by_piece.items():
         wanted = context.face_normals[seed] * (-1.0 if flip else 1.0)
         corners = context.triangles[piece]
-        against = context.face_normals[piece] @ wanted < 0.0          # wound against its piece: turned with it
+        # Triangles that face the other way than their piece.
+        against = context.face_normals[piece] @ wanted < 0.0
         corners[against] = corners[against][:, ::-1]
         part = trimesh.Trimesh(vertices=corners.reshape(-1, 3), faces=np.arange(3 * len(corners)).reshape(-1, 3), process=True)
         parts.append((part.vertices, part.faces, np.tile(wanted, (len(part.vertices), 1))))
@@ -145,9 +211,20 @@ def _picked_parts(context: trimesh.Trimesh, picks: list[SurfacePick]) -> tuple[l
 
 
 def follow_sites(project_json: ProjectJson, before: list[Site], after: list[Site]) -> None:
-    """Move each pick that lies on a site of *before* to the same wall, or the top, of the site of that name in *after*, at the same share
-    of the wall's length and height. A pick stays where it is when the site is gone or has another number of vertices: the wall it lies on
-    may still be there (a vertex added to an edge), and else the pick is counted as lost."""
+    """Move the picks on the volumes of sites after the sites have changed.
+
+    A pick moves to the same wall, or to the roof, of the site with the same
+    name. Its position along the wall and its height stay the same in
+    proportion. A pick stays in place if its site is gone or has another number
+    of corners. The wall can still be there, for example if only a corner was
+    added elsewhere. If it is not, the pick is lost.
+
+    Parameters
+    ----------
+    project_json : ProjectJson
+        Its picks are changed in place.
+    before, after : list of Site
+    """
     after_by_name = {site.name: site for site in after}
     for surface_set in project_json.surface_sets.values():
         for index, pick in enumerate(surface_set.picks or []):
@@ -172,8 +249,16 @@ def _top_of(site: Site) -> float:
 
 
 def _place_on_site(site: Site, point: np.ndarray) -> tuple[int, int, float, float] | str | None:
-    """Where *point* lies on the site's volume, within PICK_DISTANCE: (ring, edge, share of its length, share of the height from the
-    ground to the top), "top", or None when it is not on the site."""
+    """Return where a point lies on the volume of a site.
+
+    Returns
+    -------
+    tuple, str or None
+        For a wall: number of the ring, number of the edge, position along the
+        edge and height between ground and roof, the last two from 0 to 1. Ring
+        0 is the outline, the others are holes. "top" for the roof. None if the
+        point is not within `PICK_DISTANCE_M` of a wall or the roof.
+    """
     top = _top_of(site)
     if abs(point[2] - top) <= PICK_DISTANCE_M and site_polygon(site).contains(Point(point[:2])):
         return "top"
@@ -190,7 +275,11 @@ def _place_on_site(site: Site, point: np.ndarray) -> tuple[int, int, float, floa
 
 
 def _pick_at(site: Site, place: tuple[int, int, float, float] | str) -> SurfacePick:
-    """The pick of a place (_place_on_site) on *site*, seen from outside."""
+    """Return the pick for a place on a site, as if clicked from outside.
+
+    `place` comes from `_place_on_site`. For a roof, the result is some point of
+    the roof and not the one that was clicked.
+    """
     top, polygon = _top_of(site), site_polygon(site)
     if isinstance(place, str):
         inside = polygon.representative_point()
@@ -199,21 +288,27 @@ def _pick_at(site: Site, place: tuple[int, int, float, float] | str) -> SurfaceP
     ring = _rings(site)[ring_index]
     start, end = ring[edge], ring[(edge + 1) % len(ring)]
     x, y, ground = start + share * (end - start)
-    inward = np.array([start[1] - end[1], end[0] - start[0]]) / np.hypot(*(end[:2] - start[:2]))     # left of the edge
+    # Horizontal unit vector to the left of the edge. The volume of the site is
+    # on this side for a counter-clockwise outline and for a clockwise hole.
+    inward = np.array([start[1] - end[1], end[0] - start[0]]) / np.hypot(*(end[:2] - start[:2]))
     counter_clockwise = LinearRing(ring[:, :2]).is_ccw
-    if counter_clockwise != (ring_index == 0):      # left of an edge is the building's side round a counter-clockwise outline or a clockwise hole
+    if counter_clockwise != (ring_index == 0):
         inward = -inward
     return SurfacePick(point=[float(x), float(y), float(ground + share_of_height * (top - ground))], ray=[*map(float, inward), 0.0], on="max_volume")
 
 
 def written_with_pieces_apart(path: Path) -> bool:
-    """Whether a picked set's file carries a normal per corner (write_set_file); one written before keeps touching pieces merged."""
+    """Return whether the file of a picked surface set has vertex normals.
+
+    Files of older projects have none. Pieces that touch are one surface in
+    them.
+    """
     with open(path, "rb") as ply_file:
         return b"property float nx" in ply_file.read(1024).split(b"end_header")[0]
 
 
 def next_picked_file_name(recorded_names) -> str:
-    """picked_<n>.ply with the lowest n not stored yet (letter case ignored)."""
+    """Return the first free name of picked_1.ply, picked_2.ply and so on."""
     taken = {name.lower() for name in recorded_names}
     number = 1
     while f"{PICKED_PREFIX}{number}.ply" in taken:
@@ -222,9 +317,14 @@ def next_picked_file_name(recorded_names) -> str:
 
 
 def write_set_file(path: Path, mesh: trimesh.Trimesh) -> None:
-    """Write a set's mesh, with float64 positions and a normal per corner (write_joined_ply), through a temporary file in its folder,
-    so a reader never sees a partial file."""
-    from .test_surfaces import write_joined_ply      # test_surfaces builds on this module
+    """Write the file of a surface set in one step.
+
+    Nobody can read an unfinished file, because it is written under another name
+    first. `joined_ply_bytes` describes the format.
+    """
+    # An import at the top of the file would be circular, because
+    # test_surfaces.py imports this module through criteria.py.
+    from .test_surfaces import write_joined_ply
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(dir=path.parent, prefix="picked-", suffix=".tmp.ply")
     os.close(descriptor)
@@ -236,7 +336,21 @@ def write_set_file(path: Path, mesh: trimesh.Trimesh) -> None:
 
 
 def checked_set_name(name: str, project_json: ProjectJson, own_file: str | None) -> str:
-    """*name* trimmed, refused (422) when empty, longer than 80 characters, or shown by another set already (letter case ignored)."""
+    """Check a name for a surface set and remove spaces at its ends.
+
+    Parameters
+    ----------
+    name : str
+    project_json : ProjectJson
+    own_file : str or None
+        File of the set that gets the name. None for a new set.
+
+    Raises
+    ------
+    ProjectError
+        If the name is empty, has more than 80 characters or belongs to another
+        set (status 422). Upper and lower case count as the same.
+    """
     trimmed = name.strip()
     if not trimmed:
         raise ProjectError("A surface set needs a name.", status_code=422)
@@ -250,7 +364,7 @@ def checked_set_name(name: str, project_json: ProjectJson, own_file: str | None)
 
 
 def next_picked_name(project_json: ProjectJson) -> str:
-    """"Picked n" with the lowest n no set is shown by."""
+    """Return the first free name of "Picked 1", "Picked 2" and so on."""
     from .test_surfaces import ROLE
     shown = {shown_name(file_name, project_json.surface_sets.get(file_name)).lower() for file_name in project_json.input_files.get(ROLE, {})}
     number = 1
