@@ -1,12 +1,8 @@
-"""Shared utilities for the pipeline stages (preprocessing, thresholding, exporting, massing).
+"""Help the stages with settings, files and percentages.
 
-Provides config resolution, device selection, occupancy-grid and
-thresholding-chain loading, diagnostics I/O helpers (JSON writing,
-directory creation, config snapshot), and how the messages and the run
-report write a share asked and a share that falls short of it.  Stage folders and manifests are
-handled by ``_stage_io``.
-
-Visualization helpers live in ``_diagnostics``, reporting in ``_reporting``.
+The functions load the settings, the voxel grid and the mask, and write JSON
+files. `percent_below` and `asked_percent` write shares as text for messages and
+the run report.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,12 +19,29 @@ if TYPE_CHECKING:
 
 
 def _resolve_cfg(cfg: Union[user_config, str, Path]) -> user_config:
-    """Coerce *cfg* to a :class:`user_config`, loading from path if needed."""
+    """Return the settings, read from a file if `cfg` is a path."""
     return load_config(str(cfg)) if not isinstance(cfg, user_config) else cfg
 
 
 def percent_below(share: float, percent: float) -> str:
-    """*share* (0 to 1) as a percentage with one decimal, or with as many more as it takes to read below *percent*."""
+    """Return a share as a percentage that reads as less than a given one.
+
+    A performance of 0.7996 with 80 % required rounds to "80.0", as if it were
+    reached. This function gives "79.96".
+
+    Parameters
+    ----------
+    share : float
+        From 0 to 1.
+    percent : float
+        The percentage that was not reached.
+
+    Returns
+    -------
+    str
+        With one decimal, or with as many as needed to read below `percent`. At
+        most 8 decimals, also if they do not suffice.
+    """
     for decimals in range(1, 9):
         text = f"{100 * share:.{decimals}f}"
         if float(text) < percent:
@@ -37,18 +50,29 @@ def percent_below(share: float, percent: float) -> str:
 
 
 def asked_percent(asked: float) -> str:
-    """A share asked (0 to 1) as the number of percent the user set, without a trailing zero: "80", "82.5"."""
+    """Return a required share as a percentage without trailing zeros.
+
+    Examples
+    --------
+    >>> asked_percent(0.8)
+    '80'
+    >>> asked_percent(0.825)
+    '82.5'
+    """
     return f"{100 * asked:g}"
 
 
 def ensure_diag(base_out_dir: Union[str, Path]) -> Path:
-    """Return <base_out_dir>/diagnostics/ path and ensure it exists."""
+    """Return the folder `diagnostics` of a stage and create it if needed."""
     p = Path(base_out_dir) / "diagnostics"
     p.mkdir(parents=True, exist_ok=True)
     return p
 
 def write_json(dirpath: Union[str, Path], filename: str, obj: dict) -> Path:
-    """Write obj to dirpath/filename as pretty JSON and return the path."""
+    """Write a dictionary to a JSON file and return its path.
+
+    The folder is created if needed.
+    """
     d = Path(dirpath); d.mkdir(parents=True, exist_ok=True)
     p = d / filename
     with p.open("w", encoding="utf-8") as f:
@@ -56,7 +80,10 @@ def write_json(dirpath: Union[str, Path], filename: str, obj: dict) -> Path:
     return p
 
 def device_summary(device) -> str:
-    """Human-readable device string, e.g. 'CUDA (NVIDIA RTX 3080, 10.0 GB)' or 'CPU'."""
+    """Return the name and memory of a torch device as text.
+
+    Examples are "CUDA (NVIDIA GeForce RTX 3060, 12.0 GB)" and "CPU".
+    """
     import torch
     if device.type == "cuda":
         try:
@@ -68,13 +95,23 @@ def device_summary(device) -> str:
     return "CPU"
 
 def load_occupancy(pre):
-    """Return the boolean occupancy grid (numpy) of a preprocessing run.
+    """Return the voxels of the maximum volume from a preprocessing run.
 
-    *pre* is the :class:`LoadedManifest` of the preprocessing run.  Loads
-    the persisted ``voxel_grid.npy``.  Raises StageChainError if the file is
-    gone (the grid is not rebuilt from a config, which may describe other
-    geometry) or its shape differs from the manifest's; the message names
-    the stage to re-run.
+    Parameters
+    ----------
+    pre : LoadedManifest
+        Manifest of the preprocessing run.
+
+    Returns
+    -------
+    (res, res, res) bool array
+        True for the voxels of the maximum volume that remain without context
+        and ground.
+
+    Raises
+    ------
+    StageChainError
+        If the file is missing or its shape is not that in the manifest.
     """
     import numpy as np
     vg_path = pre.resolve(pre.manifest.voxel_grid_path)
@@ -94,10 +131,23 @@ def load_occupancy(pre):
 
 
 def dump_config_snapshot(conf, diag_dir) -> Path:
-    """Write the full config to diagnostics for reproducibility.
+    """Write all settings to `config_snapshot.json` and return its path.
 
-    "None = auto" settings stay unset, so the snapshot loads back with the
-    same meaning; the thresholding manifest records what they resolved to.
+    Preprocessing writes this file, with the settings of all stages. If a later
+    stage runs again with other settings, the file does not change.
+
+    A setting that the user left empty is written as empty, and not with the
+    value that the run uses for it. The file can then be loaded as a config with
+    the same meaning, if its paths are absolute. `load_config` would look for a
+    relative path in the folder of the file.
+
+    The manifests have some of the values that were used, such as the distance
+    between the test points and the radius of the score smoothing.
+
+    Parameters
+    ----------
+    conf : user_config
+    diag_dir : Path
     """
     snapshot = conf.model_dump()
     return write_json(diag_dir, "config_snapshot.json", snapshot)
@@ -105,7 +155,21 @@ def dump_config_snapshot(conf, diag_dir) -> Path:
 
 @dataclass(frozen=True)
 class ThresholdedGrid:
-    """The thresholding chain of a run: manifests, mask and occupancy grid."""
+    """Voxel grid with the mask of a thresholding run.
+
+    Attributes
+    ----------
+    thr, pre : LoadedManifest
+        Manifests of the thresholding run and of its preprocessing run.
+    mask : (res, res, res) bool array
+        True for the voxels that are kept.
+    occupancy : (res, res, res) bool array
+        The voxels of the maximum volume (see `load_occupancy`).
+    origin : (3,) float64 array
+        Lowest corner of the grid, in the coordinates of the model.
+    voxel_size : float
+        In metres.
+    """
     thr: LoadedManifest
     pre: LoadedManifest
     mask: "np.ndarray"
@@ -115,13 +179,25 @@ class ThresholdedGrid:
 
 
 def load_thresholded_grid(threshold_manifest) -> ThresholdedGrid:
-    """Load a thresholding manifest, its preprocessing manifest, the mask and
-    the occupancy grid.  *threshold_manifest* is a ThresholdingResult or a
-    path to its folder or manifest.json.
+    """Load the mask and the voxel grid of a thresholding run.
 
-    Raises StageChainError if a manifest cannot be read, preprocessing was
-    re-run after this thresholding run, or the mask or occupancy grid is
-    missing or does not match the grid shape.
+    Parameters
+    ----------
+    threshold_manifest : ThresholdingResult, str or Path
+        The result, or the path of its folder or manifest.
+
+    Returns
+    -------
+    ThresholdedGrid
+
+    Raises
+    ------
+    StageChainError
+        If a manifest or file is missing, or if an earlier stage has been run
+        again since (see `load_upstream`). Also if the mask or the grid has
+        another shape than the manifest of preprocessing says.
+    ValueError
+        If the mask is a flat array of another length than the grid.
     """
     import numpy as np
     thr = load_upstream(threshold_manifest, "thresholding")

@@ -1,14 +1,16 @@
-"""Diagnostics for pipeline stages: summary statistics, plots and the
-writers that put a stage's diagnostics on disk.
+"""Write the numbers and plots of a run to the folder `diagnostics` of a stage.
 
-Stages compute their ``summary`` dict and hand it to
-:func:`write_preprocessing_diagnostics` or :func:`write_thresholding_diagnostics`,
-which write ``diagnostic.json`` and, when plots are on, the plot images.
+Contents
+--------
+- `write_preprocessing_diagnostics` and `write_thresholding_diagnostics` write
+  the file `diagnostic.json` and, if asked for, the plots.
+- `save_histogram`, `save_sky_patch_weights` and `save_sky_patch_comparison`
+  draw one kind of plot each.
+- `score_statistics` and `warn_score_anomalies` examine the scores.
 
-matplotlib is imported inside the plot helpers only, so importing the package
-does not load it.  Plots draw on :class:`matplotlib.figure.Figure` and save
-through the Agg canvas, so no pyplot state or interactive backend is involved
-and plots render correctly from background threads and in notebooks.
+The plots are drawn without `matplotlib.pyplot`, because a stage can run in a
+background thread. matplotlib is imported only when a plot is drawn, so that the
+package loads without it.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +23,7 @@ from ._util import write_json
 
 
 def _new_figure(**kwargs):
-    """A matplotlib Figure with the Agg canvas attached (imports matplotlib)."""
+    """Return an empty figure that can be drawn without a window."""
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     fig = Figure(**kwargs)
@@ -37,11 +39,27 @@ def save_histogram(
     title: str = "Score Distribution",
     xlabel: str = "Score",
 ) -> Optional[Path]:
-    """Save a histogram of the finite values as a PNG.
+    """Save a histogram of some values as a PNG file.
 
-    Only positive values are binned when there are any; the share of zeros
-    is written on the plot instead.  Returns the PNG path, or None if
-    matplotlib is missing or there are no finite values.
+    Zeros are left out, and the plot gives their number as text. Negative values
+    are left out too, without a message. If no value is positive, all are drawn.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        NaN and infinite values are left out.
+    out_dir : str or Path
+        Created if needed.
+    fname : str
+    threshold_line : float, optional
+        Value at which a vertical line is drawn.
+    title, xlabel : str
+
+    Returns
+    -------
+    Path or None
+        The file. None if there are no finite values or if matplotlib is
+        missing.
     """
     try:
         import matplotlib  # noqa: F401
@@ -77,16 +95,24 @@ def save_histogram(
 
 
 def warn_score_anomalies(scores: np.ndarray, context: str = "preprocessing") -> dict:
-    """Emit a warning if a score array contains NaN or Inf values.
+    """Report scores that are NaN or infinite.
 
-    Non-finite scores indicate a numerical problem upstream (degenerate
-    geometry, broken weights) and would silently corrupt thresholding:
-    ``NaN <= thr`` is False, so NaN (and +Inf) voxels are always carved
-    without any other signal to the user.
+    Such scores point to a fault in the geometry or the weights. A voxel is
+    kept if its score is at or below the cutoff. This is never true for NaN or
+    plus infinity, so such a voxel is carved at every cutoff on the scores,
+    unless it is in the kept volume.
 
-    Returns a dict with ``nan_count`` and ``inf_count`` for diagnostics.
+    Parameters
+    ----------
+    scores : np.ndarray
+    context : str
+        Name of the stage, for the message.
+
+    Returns
+    -------
+    dict
+        The numbers of both as `nan_count` and `inf_count`.
     """
-
     nan_count = int(np.isnan(scores).sum())
     inf_count = int(np.isinf(scores).sum())
     if nan_count or inf_count:
@@ -103,14 +129,22 @@ def warn_score_anomalies(scores: np.ndarray, context: str = "preprocessing") -> 
 
 
 def score_statistics(values: np.ndarray, detailed: bool = True) -> dict:
-    """Compute summary statistics for a score array.
+    """Return statistics of the scores.
 
-    Basic statistics (count, min, max, mean, nonzero counts) are cheap
-    single-pass reductions and are always included.  ``detailed=True``
-    adds median, std, and percentiles, which need sorting-like passes
-    over the full array and are noticeably slower on large score volumes.
-    The pipeline computes the detailed set only when ``cfg.diagnostics``
-    is True.  Non-finite values are excluded from all statistics.
+    Parameters
+    ----------
+    values : np.ndarray
+        NaN and infinite values are left out.
+    detailed : bool
+        Add the median, the standard deviation and the percentiles 5, 25, 75 and
+        95. These are slower for a large grid.
+
+    Returns
+    -------
+    dict
+        Number of values, minimum, maximum, mean, and the number and share of
+        the values that are not 0. Only `count`, with the value 0, if no value
+        is finite.
     """
     flat = np.asarray(values, dtype=float).ravel()
     finite = flat[np.isfinite(flat)]
@@ -145,31 +179,41 @@ def _plot_tregenza_hemisphere(
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
 ) -> Path:
-    """Render a 145-patch Tregenza hemisphere as a polar sector chart.
+    """Draw one value per sky patch on a plan of the sky.
+
+    The centre of the plan is the zenith and its edge is the horizon. The
+    distance from the edge is proportional to the altitude angle.
 
     Parameters
     ----------
-    w : ndarray, shape (145,)
-        Value per patch (weight, intensity, etc.), in Tregenza order from
-        the horizon ring up; the last entry is the zenith patch.
-    title : str
-        Figure title.
-    cbar_label : str
-        Colorbar axis label.
+    w : (145,) array
+        Values in the order of the patches (see sky_patches.py).
+    title, cbar_label : str
+        Title of the plot and label of the colour scale.
     path : Path
-        Output PNG path (parent directory must exist).
+        PNG file to write. Its folder must exist.
     cmap : str
-        Matplotlib colormap name (e.g. "RdBu_r" for signed differences).
+        Name of a colour map of matplotlib.
     vmin, vmax : float, optional
-        Color scale limits; default to the data range.
+        Ends of the colour scale. Without them, the range of `w`.
 
     Returns
     -------
-    Path to the saved PNG.
+    Path
+        The same path.
+
+    Notes
+    -----
+    N on the plot is the direction +Y of the model. It is true north only if the
+    setting `north_deg` is 0.
+
+    The first patch of each row is centred on +Y, but it is drawn from +Y to one
+    patch width clockwise. The rows therefore appear turned by half a patch: 6
+    degrees at the horizon and 30 degrees in the row below the zenith.
     """
     import matplotlib as _mpl
 
-    ring_counts = [30, 30, 24, 24, 18, 12, 6]  # patches per Tregenza ring
+    ring_counts = [30, 30, 24, 24, 18, 12, 6]  # Patches in each row.
     zenith = w[-1]
     wmin = float(w.min()) if vmin is None else float(vmin)
     wmax = float(w.max()) if vmax is None else float(vmax)
@@ -186,16 +230,15 @@ def _plot_tregenza_hemisphere(
     r_ticks = 1.0 - alt_deg / 90.0
     ax.set_rgrids(r_ticks, labels=[f"{int(a)}\u00b0" for a in alt_deg], angle=22.5)
     ax.set_rlabel_position(22.5)
-    # Faint guide circles at the Tregenza band centre altitudes
+    # Thin circles at the middle of each row.
     tregenza_alt = np.array([6, 18, 30, 42, 54, 66, 78], dtype=float)
     tt = np.linspace(0, 2 * np.pi, 361)
     for rr in 1.0 - tregenza_alt / 90.0:
         ax.plot(tt, np.full_like(tt, rr), linewidth=0.3, alpha=0.3, color="k")
-    # Sector boundaries: the seven Tregenza bands are 12° tall (edges at
-    # 0°, 12°, ..., 84°); the zenith cap covers 84°-90°.
+    # Each of the seven rows is 12 degrees high. The zenith patch covers the
+    # altitudes from 84 to 90 degrees.
     band_edges_deg = np.arange(0.0, 85.0, 12.0)
     r_edges = 1.0 - band_edges_deg / 90.0
-    # Draw sectors
     idx = 0
     for r_i, m in enumerate(ring_counts):
         r1, r2 = r_edges[r_i], r_edges[r_i + 1]
@@ -209,11 +252,10 @@ def _plot_tregenza_hemisphere(
                 color=_cmap(_norm(w[idx])),
             )
             idx += 1
-    # Zenith cap
+    # The zenith patch.
     ax.bar(x=0.0, height=r_edges[-1], width=2 * np.pi,
            bottom=0.0, align="edge", edgecolor="none",
            color=_cmap(_norm(zenith)))
-    # Colorbar
     sm = _mpl.cm.ScalarMappable(norm=_norm, cmap=_cmap)
     sm.set_array([])
     cbar = fig.colorbar(sm, ax=ax, fraction=0.046, pad=0.04)
@@ -224,7 +266,7 @@ def _plot_tregenza_hemisphere(
 
 
 def _get_tregenza_solid_angles() -> np.ndarray:
-    """Return (145,) array of Tregenza patch solid angles in steradians."""
+    """Return the solid angles of the 145 sky patches in steradians."""
     from ..sun_and_sky.sky_patches import tregenza_solid_angles
     return tregenza_solid_angles()
 
@@ -235,29 +277,27 @@ def save_sky_patch_weights(
     fname: str = "sky_patch_weights.png",
     weight_unit: str = "W/m²",
 ) -> Optional[List[Path]]:
-    """Save two hemisphere plots for Tregenza (145) sky patches.
+    """Save two plots of the weights of the sky patches.
 
-    Plot 1, **patch weight** (radiance × solid angle): what the ray
-    tracer actually uses.  Mid-altitude patches often dominate because
-    they subtend larger solid angles.  Saved as *fname*.
-
-    Plot 2, **patch intensity** (weight / solid angle = radiance): the
-    directional luminance/irradiance pattern.  For CIE overcast the
-    zenith should be brightest; for winter benefit in the northern
-    hemisphere the low southern sky usually dominates.  Saved as
-    ``<fname stem>_intensity.<ext>``.
+    The first shows the weights as they are given, before they are divided among
+    the rays of a patch or multiplied by the cosine of incidence. The second
+    shows the weights divided by the solid angles of the patches. Patches of
+    different size can only be compared in the second.
 
     Parameters
     ----------
+    patch_weights : (145,) array
+    out_dir : str or Path
+        Created if needed.
+    fname : str
+        Name of the first plot. The second has `_intensity` before the ending.
     weight_unit : str
-        Physical unit label from the mode registry (e.g. "kWh/m²", "CIE
-        overcast sky obstruction score (dimensionless)").  Used in the
-        colorbar and axis labels.
+        Unit of the weights, for the colour scale.
 
     Returns
     -------
-    List of Paths to the generated plots, or None if matplotlib is
-    unavailable.
+    list of Path or None
+        Both files. None if matplotlib is missing.
     """
     d = Path(out_dir)
     d.mkdir(parents=True, exist_ok=True)
@@ -268,14 +308,12 @@ def save_sky_patch_weights(
 
     w = np.asarray(patch_weights, dtype=float).reshape(-1)
     paths: List[Path] = []
-    # Plot 1: patch weight (what the tracer uses)
     weight_path = d / fname
     _plot_tregenza_hemisphere(
         w, title="Patch weight (radiance \u00d7 solid angle)",
         cbar_label=f"Weight [{weight_unit}]", path=weight_path,
     )
     paths.append(weight_path)
-    # Plot 2: intensity (weight / solid angle)
     omega = _get_tregenza_solid_angles()
     intensity = np.where(omega > 0, w / omega, 0.0)
     base, ext = fname.rsplit(".", 1)
@@ -296,37 +334,42 @@ def save_sky_patch_comparison(
     labels: tuple = ("A", "B"),
     fname: str = "sky_patch_comparison.png",
 ) -> Optional[tuple]:
-    """Save a difference hemisphere comparing two 145-patch weight sets.
+    """Save a plot of the difference between two sets of sky patch weights.
 
-    Both weight sets are normalized to sum to 1 first, so the plot shows
-    how the *share* of credited sky moved between the two runs per patch
-    (diverging colors: red = ``B`` weights that direction more than ``A``).
-    Useful for comparing benefit formulations, analysis periods, or
-    weight archetypes on otherwise identical runs.
+    Both sets are divided by their sums first. The plot therefore shows how the
+    share of each patch changes, and not how the total changes. Red patches have
+    a larger share in `weights_b`.
 
     Parameters
     ----------
-    weights_a, weights_b : ndarray, shape (145,)
-        Per-patch weights of the two runs (``preprocessing/patch_weights.npy``).
+    weights_a, weights_b : (145,) arrays
     out_dir : str or Path
-        Directory to write the PNG into (created if missing).
-    labels : (str, str)
-        Names for the two runs, used in the figure title.
+        Created if needed.
+    labels : tuple of str
+        Names of the two sets, for the title.
     fname : str
-        Output file name.
 
     Returns
     -------
-    (path, stats), or None if matplotlib is unavailable.  ``stats``
-    reports the redistribution in relative terms:
-    ``mass_redistributed_pct`` (share of total weight that moved),
-    ``patches_over_20pct`` (patches whose own share changed by more than
-    20 %), and ``rel_change_min_pct`` / ``rel_change_max_pct`` (extremes).
+    tuple of (Path, dict) or None
+        The file and four numbers. None if matplotlib is missing.
+
+        - `mass_redistributed_pct`: half the sum of the absolute differences of
+          the shares, in percent. This is the part of the total weight that lies
+          in other patches.
+        - `patches_over_20pct`: number of patches whose share changes by more
+          than 20 % of its value in `weights_a`.
+        - `rel_change_min_pct`, `rel_change_max_pct`: smallest and largest
+          change of a share, in percent of its value in `weights_a`. Negative
+          if the share is smaller in `weights_b`.
+
+        Patches without weight in `weights_a` have no relative change and do not
+        count in the last three.
 
     Raises
     ------
     ValueError
-        If either set does not have 145 patches or sums to zero or less.
+        If a set does not have 145 weights, or if its sum is not above 0.
     """
     try:
         import matplotlib  # noqa: F401
@@ -369,9 +412,18 @@ def save_sky_patch_comparison(
 
 @dataclass(frozen=True)
 class PreprocessingPlotInputs:
-    """What the preprocessing plots draw: the raw score volume, the sky-patch
-    weights (None for modes without them), the unit of the weights and the
-    unit of the scores."""
+    """Data for the plots of preprocessing.
+
+    Attributes
+    ----------
+    raw_scores : np.ndarray
+        Scores before smoothing, of all cells of the grid. Cells outside the
+        maximum volume have scores too, because rays cross them.
+    patch_weights : np.ndarray or None
+        Weights of the sky patches, or of the view cells or samples in the view
+        mode. None for sun hours and the angle rule.
+    weight_unit, score_unit : str
+    """
     raw_scores: np.ndarray
     patch_weights: Optional[np.ndarray]
     weight_unit: str
@@ -380,8 +432,21 @@ class PreprocessingPlotInputs:
 
 @dataclass(frozen=True)
 class ThresholdingPlotInputs:
-    """What the thresholding plot draws: the scores of the occupied voxels,
-    the threshold applied and its method, and the score unit label."""
+    """Data for the plot of thresholding.
+
+    Attributes
+    ----------
+    occupied_scores : np.ndarray
+        Values of the voxels that the criterion received. They are the scores,
+        smoothed if the mode smooths them, or heights under `view_from_height`.
+        A negative height means that no sight line crosses the voxel.
+    threshold_value : float
+        The cutoff, or the height in metres.
+    method : str
+        Name of the carving rule.
+    score_unit : str
+        Unit of the values.
+    """
     occupied_scores: np.ndarray
     threshold_value: float
     method: str
@@ -391,20 +456,31 @@ class ThresholdingPlotInputs:
 def write_preprocessing_diagnostics(summary: dict, folder: Path, settings: PreprocessingSettings,
                                     options: RunOptions,
                                     plot_inputs: PreprocessingPlotInputs) -> None:
-    """Write preprocessing's diagnostics into *folder* (its ``diagnostics`` folder).
+    """Write `diagnostic.json` and the plots of preprocessing.
 
-    Writes ``diagnostic.json`` from *summary*, plus, with
-    ``options.diagnostic_plots``, the score histogram, the sky-patch
-    weight plots (not for the view mode) and, for a benefit run with simulated weights, the plot
-    comparing them with the simple balance-point weights.  The paths of the
-    plots written are added to the ``diagnostic.json`` content.
+    With `diagnostic_plots`, these are a histogram of the scores and two plots
+    of the sky patch weights. Benefit with simulated weights has a third one
+    (see `_write_simulated_weights_comparison`). Sun hours, the angle rule and
+    the view mode have only the histogram.
+
+    Parameters
+    ----------
+    summary : dict
+        Content of `diagnostic.json`. The paths of the plots are added to a
+        copy. If matplotlib is missing, no plot is drawn, but all paths are
+        added except that of the third plot.
+    folder : Path
+        Created if needed.
+    settings : PreprocessingSettings
+    options : RunOptions
+    plot_inputs : PreprocessingPlotInputs
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     summary = dict(summary)
     if options.diagnostic_plots:
         patch_weights = plot_inputs.patch_weights
-        # The view mode's weights belong to its view cells, not to the 145 sky patches the plots draw.
+        # In the view mode, the weights are not those of the 145 sky patches.
         if patch_weights is not None and patch_weights.size > 0 and settings.mode != "view":
             summary["sky_patch_images"] = [
                 str(folder / "sky_patch_weights.png"),
@@ -421,9 +497,21 @@ def write_preprocessing_diagnostics(summary: dict, folder: Path, settings: Prepr
 
 def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: PreprocessingSettings,
                                         patch_weights: np.ndarray) -> None:
-    """Plot how the simulated weights shifted the sky relative to the simple
-    balance-point rule under the same settings.  Parses the EPW a second time to
-    get the simple weights."""
+    """Plot how simulated weights differ from those of a balance temperature.
+
+    In the mode benefit, the hours in which the sun is useful come from a
+    simulated room or from a balance temperature (see
+    `compute_EPW_based_weights`). This function computes the weights of the
+    second way with the same settings and compares the two. The path of the
+    plot and the numbers of the comparison are added to `summary`.
+
+    Raises
+    ------
+    ValueError
+        If one of the two sets of weights is all 0. An example is an analysis
+        period without an hour colder than `balance_temperature` -
+        `balance_offset`. Preprocessing then fails.
+    """
     import torch
     from ..sun_and_sky.sun import sample_period
     from ..envelope.scoring import get_weights
@@ -450,9 +538,19 @@ def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: P
 
 def write_thresholding_diagnostics(summary: dict, folder: Path, plot_inputs: ThresholdingPlotInputs,
                                    diagnostic_plots: bool) -> None:
-    """Write thresholding's diagnostics into *folder* (its ``diagnostics`` folder):
-    ``diagnostic.json`` from *summary* and, with *diagnostic_plots*, the
-    threshold histogram."""
+    """Write `diagnostic.json` and the histogram of thresholding.
+
+    Parameters
+    ----------
+    summary : dict
+        Content of `diagnostic.json`. The path of the plot is added to a copy,
+        also if matplotlib is missing and no plot is drawn.
+    folder : Path
+        Created if needed.
+    plot_inputs : ThresholdingPlotInputs
+    diagnostic_plots : bool
+        Draw the histogram.
+    """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     summary = dict(summary)

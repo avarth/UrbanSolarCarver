@@ -1,19 +1,22 @@
-"""
-Staged pipeline API of UrbanSolarCarver.
+"""Run the stages of the calculation, from the maximum volume to floor plates.
 
-The three stages live in submodules:
- - preprocessing.py: voxelize, sample test surfaces, ray-trace scores
- - thresholding.py: smooth and threshold scores into a mask
- - exporting.py: mesh the mask and write the run report
- - massing.py: stacked floor plates that follow the footprint; massing_plan.py decides which modules are built
-   (trimming to the rules, rules per site, the transfer), massing.py reads the envelope and writes the files
-Private helpers for these stages are in `_util`, `_diagnostics` and
-`_reporting`; the geometry code is in `urbansolarcarver.geometry.surface_sampling`,
-`urbansolarcarver.rays.voxelization` and `urbansolarcarver.geometry.meshing`, and the
-ray-tracing code in `urbansolarcarver.envelope.carving`.
+The Background of thresholding.py and that of envelope/carving.py explain the
+terms.
+
+Contents
+--------
+- `preprocessing.py` scores each voxel by the sun, sky or view it blocks.
+- `thresholding.py` decides which voxels are kept.
+- `exporting.py` turns the kept voxels into a mesh, the envelope.
+- `massing.py` stacks floor plates in the envelope. `massing_plan.py` decides
+  which of them are built.
+- `chain.py` carves for several criteria, one after the other.
+
+Exporting and massing also write the run report, `run_report.md`.
+
+Modules whose names begin with an underscore hold helpers of the stages.
 """
 
-# Staged API
 from .preprocessing import preprocessing, PreprocessingResult  # noqa: F401
 from .thresholding import thresholding, ThresholdingResult     # noqa: F401
 from .exporting import exporting, ExportingResult              # noqa: F401
