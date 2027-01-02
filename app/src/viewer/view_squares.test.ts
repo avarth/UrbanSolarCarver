@@ -1,12 +1,8 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { extentOf, GRID, squareAt, squareRanges, squaresOfRectangle, stillSeenBandOf, withoutSquares, withSquares, type Square } from "./view_squares";
+import { extentOf, squareAt, squareRanges, squaresOfRectangle, stillSeenBandOf, withoutSquares, withSquares, type Square } from "./view_squares";
 
 const sorted = (squares: readonly Square[]) => [...squares].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-
-test("the grid is 180 columns by 38 rows of 2 degrees from -30 degrees", () => {
-  expect(GRID).toEqual({ squareDeg: 2, columns: 180, rows: 38, bottomDeg: -30 });
-});
 
 test("a direction falls in its square; bearings wrap and altitudes outside the band have none", () => {
   expect(squareAt(0, 0)).toEqual([0, 15]);

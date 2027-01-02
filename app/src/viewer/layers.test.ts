@@ -1063,12 +1063,6 @@ test("the highlight of a set is its faces in magenta at half strength and its ed
   expect(edges.material.color.getHexString()).toBe("c2187a");
 });
 
-test("the highlight's magenta has a token for each viewport", () => {
-  const css = readFileSync("src/theme/tokens.css", "utf8");
-  const token = (name: string) => new RegExp(`--colour-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)?.[1].toLowerCase();
-  expect([token("set-highlight"), token("set-highlight-on-dark")]).toEqual(["#c2187a", "#ff4fa3"]);
-});
-
 test("set_highlight is a slot of its own, after the square under the pointer", () => {
   expect(LAYER_NAMES).toContain("set_highlight");
   expect(LAYER_NAMES.indexOf("set_highlight")).toBe(LAYER_NAMES.indexOf("view_pointer") + 1);

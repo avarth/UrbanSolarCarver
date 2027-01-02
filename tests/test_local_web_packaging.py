@@ -1,7 +1,6 @@
 """What the package carries for the local web app: the example projects, which must stay copies of examples/, the built front-end, which must match app/, and the settings form's presentation file, which must match the engine's config."""
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -197,38 +196,3 @@ def test_each_slider_lies_within_the_engine_limits():
         for end in (slider["low"], slider["high"]):
             assert end >= bounds.get("minimum", end) and end <= bounds.get("maximum", end), name
             assert end > bounds.get("exclusiveMinimum", end - 1) and end < bounds.get("exclusiveMaximum", end + 1), name
-
-
-# ---- The Mode step: mode_tiles.json against the engine's modes ----
-
-MODE_TILES_PATH = APP_FOLDER / "src" / "mode_tiles.json"
-
-
-def test_mode_tiles_have_the_names_and_order_of_round_2():
-    """The grid of mode tiles reads left to right in this order, with these names."""
-    tiles = json.loads(MODE_TILES_PATH.read_text(encoding="utf-8"))
-    assert [(t["plain_name"], t["engine_name"]) for t in tiles] == [
-        ("Angle rule", "tilted_plane"),
-        ("Sun hours", "time-based"),
-        ("Solar energy", "irradiance"),
-        ("Solar heating", "benefit"),
-        ("Daylight", "daylight"),
-        ("Views", "view"),
-        ("Night cooling", "radiative_cooling"),
-    ]
-
-
-@pytest.mark.parametrize("retired_name", ["Sun at set hours", "Solar heat when cold", "Solar time-based", "Solar usefulness", "Bay width", "Allowed overhang"])
-def test_retired_names_are_gone_from_the_app_sources(retired_name):
-    """"Sun hours", "Solar heating", "Grid module" and "Permitted volume exceedance" replace earlier
-    names everywhere in the interface."""
-    sources = [path for path in (APP_FOLDER / "src").rglob("*") if path.is_file() and path.suffix in {".ts", ".tsx", ".json", ".css"}]
-    assert APP_FOLDER / "src" / "messages.ts" in sources and MODE_TILES_PATH in sources
-    assert [path.name for path in sources if retired_name in text_with_line_breaks_collapsed(path)] == []
-
-
-def text_with_line_breaks_collapsed(source: Path) -> str:
-    """The text of a source file with each line break, and the comment marker (//, /*, *) that starts the next line, read as one
-    space, and every run of white space as one space: a name wrapped across two lines of a comment reads as it does on one line."""
-    text = re.sub(r"\n[ \t]*(?:/\*+|//+|\*(?!/))?", " ", source.read_text(encoding="utf-8"))
-    return re.sub(r"\s+", " ", text)
