@@ -1,11 +1,10 @@
 """Project folders of the local web service: names, layout and project.json.
 
-Each other subject of a project has a file of its own, with functions that take
-the store: project_config.py, criterion_changes.py, surface_sets.py and others.
+A project is a folder in the projects folder. The user gives its name. The
+service takes no path from the browser. It makes each path from a checked name.
 
-A project is a folder under the projects folder, named by the user. The
-service never takes a path from the browser, so every folder is derived from
-a validated name and checked to be a direct child of the projects folder.
+The other subjects of a project have files of their own, such as
+project_config.py and surface_sets.py. Their functions take the `ProjectStore`.
 """
 from __future__ import annotations
 
@@ -29,23 +28,25 @@ from .project_removal import check_project_folder_can_be_removed, move_to_recycl
 
 CONFIG_FILE_NAME = "config.yaml"
 RUN_FOLDER = "run"
-REQUIRED_MESH_ROLES = ("max_volume",)       # the test surfaces are required per criterion (see missing_inputs)
-OPTIONAL_MESH_ROLES = ("context", "terrain")   # existing surroundings and terrain: a run without them is a run as before
+# Test surfaces are not in this list, because each criterion needs its own (see
+# `missing_inputs` in stage_records.py).
+REQUIRED_MESH_ROLES = ("max_volume",)
+OPTIONAL_MESH_ROLES = ("context", "terrain")
 MESH_ROLES = (*REQUIRED_MESH_ROLES, test_surfaces.ROLE, *OPTIONAL_MESH_ROLES)
 WEATHER_ROLE = "weather"
 WEATHER_FILE_NAME = "weather.epw"
 INPUTS_FOLDER = "inputs"
-# Where a removed input's stored file goes, one folder per role (inputs/removed/<role>/): removing a file takes it out of the
-# project and its calculations but keeps it, so an accidental removal is undone by adding it again (decided 2026-11-09).
+# Folder in inputs/ for the files of removed inputs, with one folder for each
+# role. A file that was removed by mistake can be added again from there.
 REMOVED_INPUTS_FOLDER = "removed"
 JOINED_FOLDER = "inputs/joined"
 
 
 def is_from_example(project_json: ProjectJson, example: str, example_title: str) -> bool:
-    """Whether a project was made from the example named *example* (titled *example_title*).
+    """Return whether a project was made from an example.
 
-    project.json records the example, so a renamed project is still found. A project made before the field existed counts
-    when its name is exactly the example's title; numbered copies ("New urban block 2") stay ordinary projects.
+    The record in project.json decides. Older projects have no such record. They
+    count if their name is exactly the title of the example.
     """
     if project_json.example is None:
         return project_json.name == example_title
@@ -53,7 +54,7 @@ def is_from_example(project_json: ProjectJson, example: str, example_title: str)
 
 
 def example_of_project(project_json: ProjectJson) -> ExampleProject | None:
-    """The packaged example a project was made from (see is_from_example), None for any other project."""
+    """Return the packaged example that a project was made from, or None."""
     return next((example for example in read_examples() if is_from_example(project_json, example.name, example.title)), None)
 
 
@@ -62,9 +63,22 @@ def _utc_iso(timestamp_seconds: float) -> str:
 
 
 def keep_removed_file(project_folder: Path, role: str, stored_path: Path, file_name: str) -> Path | None:
-    """Move the stored file of a removed input to inputs/removed/<role>/<file_name>, where it can be found and added again; the
-    path it got, or None when there was no file. A name already there gets " (2)", " (3)" and so on. OSError when it cannot move
-    (a program has it open), and the file stays."""
+    """Move the file of a removed input to inputs/removed/<role>/.
+
+    If there is already a file of this name, the new one gets " (2)", " (3)" and
+    so on.
+
+    Returns
+    -------
+    Path or None
+        New path of the file. None if there was no file.
+
+    Raises
+    ------
+    OSError
+        If the file cannot be moved, for example because a program has it open.
+        It then stays where it is.
+    """
     if not stored_path.is_file():
         return None
     folder = project_folder / INPUTS_FOLDER / REMOVED_INPUTS_FOLDER / role
@@ -78,7 +92,11 @@ def keep_removed_file(project_folder: Path, role: str, stored_path: Path, file_n
 
 
 def picture_files(project_folder: Path) -> list[Path]:
-    """The project's picture (project_pictures.py), oldest first: one, or two for the moment one replaces another."""
+    """Return the pictures in the folder of a project, the oldest first.
+
+    Normally there is at most one. There are two while `save_picture` replaces
+    it, and afterwards if the old one could not be deleted.
+    """
     return sorted(project_folder.glob("picture-*.jpg"), key=lambda path: path.stat().st_mtime)
 
 
@@ -88,7 +106,7 @@ def _picture_fingerprint(project_folder: Path) -> str | None:
 
 
 def write_bytes_atomically(target_path: Path, data: bytes) -> None:
-    """Write *data* so that a reader never sees a partial file."""
+    """Write a file in one step, so that nobody reads an unfinished one."""
     descriptor, temporary_path = tempfile.mkstemp(dir=target_path.parent, prefix=target_path.stem, suffix=".tmp")
     try:
         with os.fdopen(descriptor, "wb") as temporary_file:
@@ -100,11 +118,16 @@ def write_bytes_atomically(target_path: Path, data: bytes) -> None:
 
 
 def read_config_file(config_path: Path, name: str) -> dict:
-    """The settings a config.yaml holds as a dict; ProjectError(422) when the file cannot be read or is not UTF-8.
+    """Return the settings in a config.yaml.
 
-    An empty file, one that holds no mapping, or one with a YAML syntax error (a hand edit) gives an empty
-    dict: it sets no setting, so it fails validation like any other config without a mode, the project
-    still opens with every completed stage out of date, and the next save replaces the file.
+    The result is empty if the file is empty, is not valid YAML or holds no
+    settings. The project can still be opened after such an edit by hand. Its
+    results are out of date, and the next save replaces the file.
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be read or is not in UTF-8 (status 422).
     """
     try:
         config_text = config_path.read_text(encoding="utf-8")
@@ -118,7 +141,7 @@ def read_config_file(config_path: Path, name: str) -> dict:
 
 
 class ProjectStore:
-    """The projects under one projects folder."""
+    """Projects in one projects folder."""
 
     def __init__(self, projects_folder: Path, device: str = "auto"):
         self._projects_folder = Path(projects_folder)
@@ -132,15 +155,16 @@ class ProjectStore:
 
     @property
     def device(self) -> str:
-        """The compute device that config.yaml names."""
+        """Return the compute device that is written to config.yaml."""
         return self._device
 
     def project_lock(self, name: str) -> threading.RLock:
-        """The lock that serializes changes to one project.
+        """Return the lock for changes to one project.
 
-        The HTTP layer runs requests in a thread pool, so two requests can change the same project
-        at once. Every read-modify-write of project.json (and the files it describes) holds this
-        lock; it is re-entrant, so a caller may hold it around several store calls.
+        The service answers several requests at the same time, each in its own
+        thread. Two of them could change the same project. Code that reads
+        project.json, changes it and writes it back must hold the lock for the
+        whole time. A thread that holds the lock can take it again.
         """
         lock_key = project_key(name)
         with self._project_locks_guard:
@@ -148,10 +172,11 @@ class ProjectStore:
 
     @contextlib.contextmanager
     def project_locks(self, *names: str):
-        """Hold the locks of several projects at once, taken in one order (by lower-case name, each once).
+        """Hold the locks of several projects, for example the old and new name.
 
-        A request that needs two projects (a rename needs the old and the new name) must take them through this, so that
-        two requests that name the same projects in opposite order cannot each hold one lock and wait for the other.
+        The locks are always taken in the same order. Otherwise two requests for
+        the same two projects could each hold one lock and wait forever for the
+        other.
         """
         with contextlib.ExitStack() as held_locks:
             for lock_key in sorted({project_key(name) for name in names}):
@@ -159,14 +184,25 @@ class ProjectStore:
             yield
 
     def project_folder(self, name: str) -> Path:
-        """The folder of a project with a valid name, guaranteed to lie directly in the projects folder."""
+        """Return the folder of a project. The folder need not exist.
+
+        Raises
+        ------
+        ProjectError
+            If the name is not allowed, or if the folder would not lie directly
+            in the projects folder (status 422).
+        """
         project_folder = (self._projects_folder / validate_project_name(name)).resolve()
         if project_folder.parent != self._projects_folder.resolve():
             raise ProjectError("The project name does not name a folder of the projects folder.", status_code=422)
         return project_folder
 
     def mode_chosen(self, name: str) -> None:
-        """The user chose the mode of a new project's first criterion (saved with its settings): the app stops asking."""
+        """Record that the user has chosen the mode of a new project.
+
+        The app then no longer asks. The mode itself is saved with the settings
+        of the first criterion.
+        """
         with self.project_lock(name):
             self.open(name)
             project_json = self.read_project_json(name)
@@ -174,20 +210,26 @@ class ProjectStore:
             self.write_project_json(name, project_json)
 
     def open(self, name: str) -> Path:
-        """The folder of an existing project."""
+        """Return the folder of an existing project.
+
+        Raises
+        ------
+        ProjectError
+            If there is no such project (status 404) or the name is not allowed
+            (422).
+        """
         project_folder = self.project_folder(name)
         if not (project_folder / PROJECT_JSON_FILE_NAME).is_file():
             raise ProjectError(f"There is no project named '{name.strip(' ')}'.", status_code=404)
         return project_folder
 
     def list(self) -> list[ProjectSummary]:
-        """The projects sorted by name.
+        """Return the projects, sorted by name.
 
-        A folder is skipped, not reported as an error, when it is not a project this service
-        could have made: no project.json, a name the service would not accept, or a project.json
-        or config.yaml that cannot be read. One bad folder must not hide the other projects.
-        A config.yaml with a YAML syntax error is read as holding no settings, so its project is listed without a mode.
-        A project saved by a newer version is listed without a mode too: opening it says that it needs that version.
+        A folder is left out if it has no project.json, if its name is not
+        allowed, or if project.json or config.yaml cannot be read. The other
+        projects are still listed. A project of a newer version is listed
+        without its mode. The user learns about the version when opening it.
         """
         if not self._projects_folder.is_dir():
             return []
@@ -206,15 +248,16 @@ class ProjectStore:
         return summaries
 
     def folders_not_listed(self) -> list[str]:
-        """The sorted names of the folders that hold a project but have a name that a project may not have."""
+        """Return the folders with a project whose name is not allowed."""
         if not self._projects_folder.is_dir():
             return []
         return sorted(folder.name for folder in self._projects_folder.iterdir()
                       if not is_project_name(folder.name) and (folder / PROJECT_JSON_FILE_NAME).is_file())
 
     def summary(self, name: str) -> ProjectSummary:
-        """The list row of one existing project."""
-        with self.project_lock(name):   # config.yaml is read here too, and a save replaces it
+        """Return the entry of a project in the list of projects."""
+        # No save may replace config.yaml while it is read here.
+        with self.project_lock(name):
             project_json = self.read_project_json(name)
             project_folder = self.open(name)
             example = example_of_project(project_json)
@@ -228,15 +271,30 @@ class ProjectStore:
             )
 
     def rename_project(self, name: str, new_name: str) -> Path:
-        """Rename the project folder and the name in its project.json; the new folder.
+        """Rename the folder of a project and the name in its project.json.
 
-        ProjectError: 422 for a bad new name, 404 for an unknown project, 409 when a project (or any folder) already has the
-        new name, also in another letter case (folder names ignore it on Windows), with its own message when the new name
-        differs from the old one only in letter case, and 422 when the folder cannot be moved (a program has a file of it
-        open). Nothing changes then.
+        An older project.json does not record the example that the project was
+        made from. Only the name shows it (see `is_from_example`). The example
+        is therefore recorded before the name changes.
 
-        A project made before project.json recorded the example counts as from an example only while its name is the
-        example's title (see is_from_example), so the example is recorded with the new name and the link survives the rename.
+        Returns
+        -------
+        Path
+            New folder.
+
+        Raises
+        ------
+        ProjectError
+            With status 404 if there is no such project. With 409 if a folder
+            has the new name already, the one of this project included. Upper
+            and lower case count as the same. With 422 if a name is not allowed,
+            if project.json cannot be read, or if the folder cannot be renamed,
+            for example because a program has one of its files open. Nothing is
+            changed in these cases. With 500 if project.json cannot be written
+            and the folder cannot get its old name back.
+        OSError
+            If project.json cannot be written, but the folder has got its old
+            name back.
         """
         old_name, new_name = validate_project_name(name), new_project_name(new_name)
         with self.project_locks(old_name, new_name):
@@ -269,17 +327,32 @@ class ProjectStore:
             return new_folder
 
     def delete_project(self, name: str) -> None:
-        """Move the project folder to the recycle bin when the guardrails of project_removal allow it; ProjectError otherwise, and nothing changes.
+        """Move the folder of a project to the recycle bin.
 
-        The caller makes sure no run of the project is active.
+        The caller makes sure that no run of the project is active.
+
+        Raises
+        ------
+        ProjectError
+            If `check_project_folder_can_be_removed` refuses the folder, or if
+            it cannot be moved. Nothing is changed then.
         """
         with self.project_lock(name):
             move_to_recycle_bin(check_project_folder_can_be_removed(self._projects_folder, name))
 
     def projects_of_examples(self, example_titles: dict[str, str]) -> dict[str, str | None]:
-        """For each example (name -> title) the project made from it (see is_from_example), in one pass over the projects.
+        """Return the name of the project that was made from each example.
 
-        When several projects come from one example the most recently modified one is named; None when there is none.
+        Parameters
+        ----------
+        example_titles : dict
+            Title of each example, by its name.
+
+        Returns
+        -------
+        dict
+            Name of the project, by the name of the example. If there are
+            several, the one that was changed last. None if there is none.
         """
         newest_by_example: dict[str, ProjectSummary] = {}
         for summary in self.list():
@@ -294,18 +367,28 @@ class ProjectStore:
         return {example: newest_by_example[example].name if example in newest_by_example else None for example in example_titles}
 
     def project_of_example(self, example: str, example_title: str) -> str | None:
-        """The name of the project made from one example (see projects_of_examples), None when there is none."""
+        """Return the name of the project made from one example, or None.
+
+        See `projects_of_examples`.
+        """
         return self.projects_of_examples({example: example_title})[example]
 
     def read_project_json(self, name: str) -> ProjectJson:
-        """project.json of a project, read under the project lock.
+        """Return the content of project.json.
 
-        The project's name is the name of its folder. The name in the file is an old one when the folder was renamed or
-        copied outside the app; the next write replaces it.
+        `name` in the result is always the name of the folder. The name in the
+        file is wrong if the folder was renamed or copied outside the app.
 
-        On Windows a file that is open cannot be replaced, so a read without the lock can make a concurrent
-        write_project_json fail with PermissionError (for example the record a finished run writes).
-        ProjectFromNewerVersion when a later version saved it: its file is not touched.
+        The lock of the project is held while the file is open, because Windows
+        cannot replace an open file. A save at the same time would fail.
+
+        Raises
+        ------
+        ProjectFromNewerVersion
+            If a newer version has saved the project.
+        ProjectError
+            If there is no such project (status 404) or the file cannot be read
+            (422).
         """
         with self.project_lock(name):
             project_folder = self.open(name)
@@ -317,8 +400,11 @@ class ProjectStore:
             return project_json
 
     def write_project_json(self, name: str, data: ProjectJson) -> None:
-        """Write project.json, in the format of this version, through a temporary file in the same folder, so a reader never sees
-        a partial file."""
+        """Write project.json in the format of this version.
+
+        The file is replaced in one step, so that nobody reads an unfinished
+        one.
+        """
         data.format_version = PROJECT_FORMAT
         project_folder = self.project_folder(name)
         descriptor, temporary_path = tempfile.mkstemp(dir=project_folder, prefix=PROJECT_JSON_FILE_NAME, suffix=".tmp")
@@ -331,11 +417,11 @@ class ProjectStore:
             raise
 
     def criteria(self, name: str) -> list[CriterionEntry]:
-        """The criteria of a project in carving order, bypassed ones included."""
+        """Return all criteria of a project, in carving order."""
         return self.read_project_json(name).criteria
 
     def weather_file_path(self, name: str) -> Path | None:
-        """The project's weather file; None when none was added."""
+        """Return the weather file of a project, or None."""
         weather_path = self.open(name) / INPUTS_FOLDER / WEATHER_FILE_NAME
         return weather_path if weather_path.is_file() else None
 
@@ -347,8 +433,11 @@ class ProjectStore:
 
     @staticmethod
     def _mode(project_folder: Path, project_json: ProjectJson) -> str:
-        """The mode of the project's first criterion that is on (the first one when none is); "" without a config.yaml or one that
-        sets no mode (a hand edit)."""
+        """Return the mode of the first criterion that is not bypassed.
+
+        If all are bypassed, the first one counts. The result is empty if
+        config.yaml is missing or has no criteria.
+        """
         config_path = project_folder / CONFIG_FILE_NAME
         if not config_path.is_file():
             return ""

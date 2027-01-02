@@ -103,7 +103,9 @@ export interface paths {
         put?: never;
         /**
          * Choose Projects Folder
-         * @description Show the folder picker on this computer and switch to the folder chosen; the browser sends no path.
+         * @description Show the folder picker on this computer and use the chosen folder.
+         *
+         *     The reply comes when the user has closed the picker.
          */
         post: operations["choose_projects_folder"];
         delete?: never;
@@ -123,7 +125,9 @@ export interface paths {
         put?: never;
         /**
          * Move Projects
-         * @description Move the projects of the folder used before the last change to the folder in use; one whose name is taken there stays.
+         * @description Move the projects of the folder that was used before to the new one.
+         *
+         *     A project stays if the new folder has one of the same name.
          */
         post: operations["move_projects"];
         delete?: never;
@@ -176,7 +180,7 @@ export interface paths {
         };
         /**
          * Example Picture
-         * @description The picture of a packaged example on the start screen.
+         * @description Return the picture of a packaged example.
          */
         get: operations["example_picture"];
         put?: never;
@@ -198,7 +202,7 @@ export interface paths {
         put?: never;
         /**
          * Create Example Project
-         * @description A new project named *name* with the mode and the input files of a packaged example.
+         * @description Create a project from a packaged example.
          */
         post: operations["create_example_project"];
         delete?: never;
@@ -218,7 +222,10 @@ export interface paths {
         put?: never;
         /**
          * Rename Project
-         * @description Rename the project and its folder; 409 when the new name exists in any letter case or a run of the project is active.
+         * @description Rename a project and its folder.
+         *
+         *     The new name is refused if a project already has it, in upper or lower
+         *     case. A change of only upper and lower case is refused too.
          */
         post: operations["rename_project"];
         delete?: never;
@@ -236,14 +243,18 @@ export interface paths {
         };
         /**
          * Open Project
-         * @description The project with the shared settings and those of its first criterion; 404 for an unknown project.
+         * @description Return a project.
+         *
+         *     Its settings are the shared ones and those of its first criterion.
          */
         get: operations["open_project"];
         put?: never;
         post?: never;
         /**
          * Delete Project
-         * @description Move the project folder to the recycle bin; *confirm_name* must be the project's name as stored (else 422).
+         * @description Move the folder of a project to the recycle bin.
+         *
+         *     `confirm_name` must be the name of the project.
          */
         delete: operations["delete_project"];
         options?: never;
@@ -262,7 +273,9 @@ export interface paths {
         put?: never;
         /**
          * Reset Project To Example
-         * @description Replace a project made from an example by a fresh copy of it; the old folder goes to the recycle bin.
+         * @description Replace a project by a new copy of the example that it was made from.
+         *
+         *     The old folder goes to the recycle bin.
          */
         post: operations["reset_project_to_example"];
         delete?: never;
@@ -282,7 +295,9 @@ export interface paths {
         put?: never;
         /**
          * Open Project Folder
-         * @description Open the project's folder in the file manager of this computer; also while a run of the project is active (it changes nothing).
+         * @description Open the folder of a project in the file manager of this computer.
+         *
+         *     This is also possible during a run.
          */
         post: operations["open_project_folder"];
         delete?: never;
@@ -300,7 +315,11 @@ export interface paths {
         };
         /**
          * Project Stage Status
-         * @description The state of each stage, with the stored input files changed in the project folder (built into the joined files first) or missing from it.
+         * @description Return the state of each stage.
+         *
+         *     The reply also names input files that were changed in the project folder
+         *     or are missing there. Changed files are read again first, but not during
+         *     a run of the project.
          */
         get: operations["project_stage_status"];
         put?: never;
@@ -323,7 +342,10 @@ export interface paths {
         post?: never;
         /**
          * Dismiss Input Changes
-         * @description Forget the notices of stored input files changed in the project folder; a missing file stays listed until it is back or removed.
+         * @description Remove the messages about input files changed in the project folder.
+         *
+         *     The message about a missing file stays until the file is back or its
+         *     input is removed.
          */
         delete: operations["dismiss_input_changes"];
         options?: never;
@@ -341,8 +363,9 @@ export interface paths {
         get?: never;
         /**
          * Set Carving Updates
-         * @description Whether the app reruns the carving as its settings change (Settings > Carving). A choice of the page's, not of a result: it is
-         *     stored during a run too.
+         * @description Store whether the app carves again when a carving rule changes.
+         *
+         *     The choice can also be stored during a run.
          */
         put: operations["set_carving_updates"];
         post?: never;
@@ -362,8 +385,10 @@ export interface paths {
         get?: never;
         /**
          * Set Report View
-         * @description The view of the project report's 3D pictures (Outputs > Report); null: the standard one. A choice of the page's, not of a
-         *     result: it is stored during a run too.
+         * @description Store the view for the 3D pictures of the report.
+         *
+         *     null stands for the standard view. The view can also be stored during a
+         *     run.
          */
         put: operations["set_report_view"];
         post?: never;
@@ -384,8 +409,10 @@ export interface paths {
         put?: never;
         /**
          * Inspect Prompt Answered
-         * @description The user answered the prompt to check face directions in Inspect: it is not shown again in this project. A choice of the
-         *     page's, not of a result: it is stored during a run too.
+         * @description Record that the user answered the question about surface directions.
+         *
+         *     The app asks it once per project. The answer can also be stored during a
+         *     run.
          */
         post: operations["inspect_prompt_answered"];
         delete?: never;
@@ -405,7 +432,9 @@ export interface paths {
         put?: never;
         /**
          * Mode Chosen
-         * @description The user chose the mode of a new project; the mode itself is saved with the criterion's settings.
+         * @description Record that the user has chosen the mode of a new project.
+         *
+         *     The mode itself is saved with the settings of the criterion.
          */
         post: operations["mode_chosen"];
         delete?: never;
@@ -423,7 +452,9 @@ export interface paths {
         };
         /**
          * Project Picture
-         * @description The project's picture on the start screen; 404 before it has one.
+         * @description Return the picture of a project on the start screen.
+         *
+         *     Status 404 if it has none yet.
          */
         get: operations["project_picture"];
         put?: never;
@@ -444,8 +475,11 @@ export interface paths {
         get?: never;
         /**
          * Save Project Picture
-         * @description Store the picture the app drew of the project (a JPEG), with the fingerprint of what it shows. It is no input and no setting:
-         *     nothing goes out of date and the project does not count as changed.
+         * @description Store the picture that the app has drawn of a project, as a JPEG.
+         *
+         *     `fingerprint` is a code made from what the picture shows, with 8 to 64
+         *     digits from 0-9 and a-f. The picture has at most 2 MB and 2048 pixels a
+         *     side. It changes neither a result nor the date of the last change.
          */
         put: operations["save_project_picture"];
         post?: never;
@@ -464,7 +498,9 @@ export interface paths {
         };
         /**
          * Download Config
-         * @description The project's config.yaml as stored, for the Export step's settings download; 404 when the project has none.
+         * @description Return the config.yaml of a project.
+         *
+         *     Status 404 if the file is missing.
          */
         get: operations["download_config"];
         put?: never;
@@ -1178,8 +1214,11 @@ export interface paths {
         };
         /**
          * Criterion Settings
-         * @description The settings of one criterion with the shared ones, without the paths and device the service owns. It reads the stored
-         *     settings only: the test surface files are not looked at, so it answers at once (the project detail looks at them for the stage status).
+         * @description Return the settings of one criterion and the shared ones.
+         *
+         *     Settings that the service makes itself are missing, such as paths, the
+         *     compute device and what a Views criterion looks at. The input files are
+         *     not checked, so the reply is fast.
          */
         get: operations["criterion_settings"];
         put?: never;
@@ -1200,9 +1239,11 @@ export interface paths {
         get?: never;
         /**
          * Save Shared Settings
-         * @description Save the settings shared by the criteria (voxel size, north, ...); no mode is needed. A key that is a criterion's setting is
-         *     refused (422, the fields named); a value that makes any criterion that is on invalid is refused too. The reply holds the shared
-         *     settings as stored and the grid plan.
+         * @description Save settings that all criteria share, such as the voxel size.
+         *
+         *     Settings that are not sent stay. A setting of one criterion is refused.
+         *     So is a value that makes a criterion invalid. Bypassed criteria are
+         *     checked only if all are bypassed.
          */
         put: operations["save_shared_settings"];
         post?: never;
@@ -1223,7 +1264,9 @@ export interface paths {
         put?: never;
         /**
          * Add Criterion
-         * @description Add a criterion of a mode at the end of the chain, with the mode's starting values and no test surfaces.
+         * @description Add a criterion at the end of the list.
+         *
+         *     It has the starting values of its mode and no test surfaces.
          */
         post: operations["add_criterion"];
         delete?: never;
@@ -1244,19 +1287,21 @@ export interface paths {
         post?: never;
         /**
          * Delete Criterion
-         * @description Remove a criterion with its results and its joined test surface file; its id is not used again. The only criterion of a
-         *     project is not removed (422).
+         * @description Delete a criterion with its results.
+         *
+         *     Its surface sets stay in the project. The only criterion of a project
+         *     cannot be deleted.
          */
         delete: operations["delete_criterion"];
         options?: never;
         head?: never;
         /**
          * Update Criterion
-         * @description Change the name, colour, bypass, settings or Which hours count (energy_weighted) of a criterion; what is not sent stays.
+         * @description Change a criterion. What is not sent stays.
          *
-         *     *values* replace the criterion's settings on top of the starting values of their mode. The shared settings
-         *     among them are ignored: they are saved with PUT /projects/{name}/shared-settings. A bad name or colour is 422 with a
-         *     message; settings that do not validate are 422 with the fields. Nothing changes then.
+         *     `values` replaces all its settings. Shared settings in it are ignored
+         *     (see `/projects/{name}/shared-settings`). A misspelt name is ignored
+         *     too, without an error. Nothing is changed after an error.
          */
         patch: operations["update_criterion"];
         trace?: never;
@@ -1272,7 +1317,7 @@ export interface paths {
         put?: never;
         /**
          * Duplicate Criterion
-         * @description Add a copy of a criterion, with its settings and test surfaces, at the end of the chain.
+         * @description Add a copy of a criterion at the end of the list.
          */
         post: operations["duplicate_criterion"];
         delete?: never;
@@ -1291,7 +1336,7 @@ export interface paths {
         get?: never;
         /**
          * Reorder Criteria
-         * @description Put the criteria in the order of *ids*, which names each criterion once (else 422).
+         * @description Put the criteria in the order of `ids`, which names each one once.
          */
         put: operations["reorder_criteria"];
         post?: never;
@@ -1312,7 +1357,10 @@ export interface paths {
         put?: never;
         /**
          * Add Criterion Test Surface
-         * @description Add an uploaded test surface file to a criterion (multipart, as the inputs upload).
+         * @description Upload a file with test surfaces for a criterion.
+         *
+         *     It replaces a stored file of the same name for every criterion and study
+         *     that uses it. Upper and lower case count as the same.
          */
         post: operations["add_criterion_test_surface"];
         delete?: never;
@@ -1331,13 +1379,17 @@ export interface paths {
         get?: never;
         /**
          * Use Test Surface
-         * @description Let a criterion use a test surface file that is stored already (404 when it is not).
+         * @description Give a criterion a surface set that the project already has.
+         *
+         *     Status 404 if the project has no such criterion or no such set.
          */
         put: operations["use_test_surface"];
         post?: never;
         /**
          * Remove Criterion Test Surface
-         * @description Take a test surface file out of a criterion; the stored file is deleted when no criterion uses it any more.
+         * @description Take a surface set out of a criterion.
+         *
+         *     The set stays in the project.
          */
         delete: operations["remove_criterion_test_surface"];
         options?: never;
@@ -1355,7 +1407,10 @@ export interface paths {
         get?: never;
         /**
          * Pick View Features
-         * @description The view features a Views criterion keeps in view, in order; 422 for a criterion of another mode or an id without a feature.
+         * @description Set the distant features that a Views criterion keeps in view.
+         *
+         *     A criterion of another mode is refused. So is a feature that is unknown
+         *     or named twice.
          */
         put: operations["pick_view_features"];
         post?: never;
@@ -1375,9 +1430,12 @@ export interface paths {
         get?: never;
         /**
          * Set View Targets
-         * @description What a Views criterion looks at (distant features or targets) and the surface sets it looks at as targets, in order; both
-         *     kinds of picks are kept, config.yaml gets the kind looked at. 422 for a criterion of another mode, a file that is not a stored
-         *     surface set, a file given twice, or a test surface of the criterion.
+         * @description Set what a Views criterion looks at: distant features or targets.
+         *
+         *     Targets are surface sets that it keeps in view. `files` replaces the
+         *     stored targets even if `look_at` is "features". The chosen features stay
+         *     stored. A criterion of another mode is refused. So is a set that is
+         *     unknown, named twice, or also a test surface of the criterion.
          */
         put: operations["set_view_targets"];
         post?: never;

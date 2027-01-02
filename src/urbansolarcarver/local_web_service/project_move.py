@@ -1,9 +1,15 @@
-"""Moving projects from the projects folder used before to the one in use, after Change folder.
+"""Move the projects to the new projects folder after Change folder.
 
-A project moves whole or stays whole. On one disk its folder is renamed into place in one step. To another disk it is copied under a
-name no project can have, the copy is compared with the original, and only then does it take the project's name and the original go to
-the recycle bin (on a drive without one the original stays, as with Delete). A project whose name is taken in the new folder stays
-where it is: nothing is ever overwritten.
+Each project is moved as a whole or stays as a whole. On the same disk its
+folder is only renamed. On another disk it is moved in three steps:
+
+1. The folder is copied under a temporary name.
+2. If the copy has the same files with the same sizes, it gets the name of the
+   project.
+3. The original goes to the recycle bin. On a drive without one it stays.
+
+A project also stays if the new folder has one of the same name. Nothing is
+overwritten.
 """
 from __future__ import annotations
 
@@ -18,15 +24,22 @@ from .api_models import MoveProjectsReply, ProjectNotMoved
 from .project_names import ProjectError
 from .projects import ProjectStore
 
-_WINDOWS_NOT_SAME_DEVICE = 17       # ERROR_NOT_SAME_DEVICE, the winerror of a rename to another disk
+# Windows error when a folder is renamed to a place on another disk
+# (ERROR_NOT_SAME_DEVICE).
+_WINDOWS_NOT_SAME_DEVICE = 17
 
 
 class _Stays(Exception):
-    """A project that cannot be moved, with the reason."""
+    """Error for a project that cannot be moved, with the reason."""
 
 
 def move_projects(source: ProjectStore, target: ProjectStore) -> MoveProjectsReply:
-    """Move every project of *source* to *target*; the ones moved, and those that stayed or left something behind, each with the reason."""
+    """Move the projects that `source` lists to `target`.
+
+    A project that cannot be moved does not stop the others. `MoveProjectsReply`
+    explains the result. A project that `ProjectStore.list` leaves out, for
+    example because its project.json is damaged, stays without a message.
+    """
     moved, problems = [], []
     for name in [summary.name for summary in source.list()]:
         try:
@@ -41,7 +54,18 @@ def move_projects(source: ProjectStore, target: ProjectStore) -> MoveProjectsRep
 
 
 def _move_project(source: ProjectStore, target: ProjectStore, name: str) -> str | None:
-    """Move one project; what was left behind, or None. _Stays (or a ProjectError of the checks) when it stays."""
+    """Move one project.
+
+    Returns
+    -------
+    str or None
+        Message if the project was copied but its original could not be removed.
+
+    Raises
+    ------
+    _Stays, ProjectError
+        If the project cannot be moved. Nothing is changed then.
+    """
     with source.project_lock(name), target.project_lock(name):
         folder = source.open(name)
         target_folder = target.projects_folder.resolve()
@@ -65,16 +89,26 @@ def _move_project(source: ProjectStore, target: ProjectStore, name: str) -> str 
 
 
 def _copy_whole(folder: Path, destination: Path) -> None:
-    """Copy *folder* to *destination*, which appears only once the copy is complete; _Stays when it cannot be, and nothing is left of it."""
+    """Copy a folder. `destination` appears only when the copy is complete.
+
+    Raises
+    ------
+    _Stays
+        If it cannot be copied. The unfinished copy is removed then.
+    ProjectRemovalRefused
+        If the folder contains a link (see `check_nothing_is_a_link`).
+    """
     project_removal.check_nothing_is_a_link(folder)
-    unfinished = destination.parent / f".moving-{uuid.uuid4().hex}"     # no project name starts with a dot, so it is never listed
+    # No project name starts with a dot, so `ProjectStore.list` leaves this
+    # folder out. `folders_not_listed` returns it as long as it exists.
+    unfinished = destination.parent / f".moving-{uuid.uuid4().hex}"
     try:
         shutil.copytree(folder, unfinished)
         if _file_sizes(unfinished) != _file_sizes(folder):
             raise OSError("the copy is not the same as the original")
         os.rename(unfinished, destination)
-    except OSError as error:        # shutil.Error is one
-        shutil.rmtree(unfinished, ignore_errors=True)       # made by this call; the original is untouched
+    except OSError as error:  # Includes shutil.Error
+        shutil.rmtree(unfinished, ignore_errors=True)
         raise _Stays(f"It cannot be copied to the new folder: {error}") from error
 
 

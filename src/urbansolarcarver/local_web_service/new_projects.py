@@ -18,12 +18,34 @@ NEW_PROJECT_MODULE_M = 10.0
 
 
 def create_project(store: ProjectStore, name: str, mode: str, example: str | None = None, mode_to_choose: bool = False, settings: dict | None = None) -> Path:
-    """Make the project folder with its layout, project.json (recording the *example* it comes from) and the first config.yaml of the mode.
+    """Create a project with its folders, project.json and config.yaml.
 
-    The project starts with one criterion, "1", in that mode (see write_config_from_values), with *settings* on top of the
-    mode's starting values when given (an example's own, such as its angle).
+    It has one criterion.
 
-    Raises ConfigError, and leaves no folder behind, when the mode is not one the engine knows.
+    Parameters
+    ----------
+    mode : str
+        Mode of the criterion.
+    example : str, optional
+        Name of the example that the project is made from. It is only recorded.
+        `create_example_project` adds the content.
+    mode_to_choose : bool
+        Whether the app asks the user for the mode.
+    settings : dict, optional
+        Settings that replace the starting values of the mode.
+
+    Returns
+    -------
+    Path
+        Folder of the project.
+
+    Raises
+    ------
+    ProjectError
+        If the name is not allowed (status 422) or already exists (409).
+    ConfigError
+        If the mode is unknown or a setting is not valid. The folder is removed
+        again.
     """
     project_name = new_project_name(name)
     project_folder = store.project_folder(project_name)
@@ -37,24 +59,32 @@ def create_project(store: ProjectStore, name: str, mode: str, example: str | Non
     store.write_project_json(project_name, ProjectJson(name=project_name, created=created, example=example, mode_to_choose=mode_to_choose,
                                                        heights=HeightsJson.model_validate(NEW_PROJECT_HEIGHTS)))
     try:
-        # A 10 m module: floor modules of 8 to 12 m read as rooms and flats;
-        # the engine's default for the CLI and Python stays 3 m.
+        # Side of the square modules that floors are built from. Modules of 8 to
+        # 12 m can be read as rooms and flats. The engine uses 3 m if a config
+        # does not name this setting.
         project_config.write_config_from_values(store, project_name, {"mode": mode, "min_plate_dimension": NEW_PROJECT_MODULE_M, **(settings or {})})
     except BaseException:
-        shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
+        shutil.rmtree(project_folder, ignore_errors=True)  # Made by this call
         raise
     return project_folder
 
 
 def create_example_project(store: ProjectStore, name: str, example: ExampleProject, example_files: list[tuple[str, str, bytes]]) -> Path:
-    """Make the project *name* with the criteria and the input files (role, file name, content) of *example*, and record the example.
+    """Create a project from a packaged example.
 
-    The first criterion has the example's mode, settings and test surfaces; each of ``more_criteria`` follows with its own. A
-    test surface file that several criteria name is stored once. ``max_height_m`` and ``base_height_m`` become the heights of all
-    sites, and the maximum volume is made from ``drawn_sites`` when there are any. Each of ``drawn_test_surfaces`` becomes a set
-    drawn on the ground, and each of ``picked_test_surfaces`` a picked set, used by the criteria it names. Each of ``distant_features`` is stored and picked by the Views criteria it
-    names. Each of ``studies`` is a study like one of the criteria. The project is complete before another request can reach it. A
-    folder made by this call is removed again when it fails.
+    `ExampleProject` describes what an example contains. Requests that open or
+    change the project wait until everything is stored. A download does not
+    wait. If an error occurs, the new folder is removed again.
+
+    Parameters
+    ----------
+    example_files : list of tuple
+        Input role, file name and content of each file.
+
+    Returns
+    -------
+    Path
+        Folder of the project.
     """
     name = new_project_name(name)
     with store.project_lock(name):
@@ -97,7 +127,9 @@ def create_example_project(store: ProjectStore, name: str, example: ExampleProje
                 drawn_file = surface_sets.draw_surface_set(store, name, outline, drawn.name, None).name
                 for position in drawn.criteria:
                     surface_sets.use_test_surface(store, name, surfaces_of_criterion[position - 1][0], drawn_file)
-            for picked_set in example.picked_test_surfaces:         # after the sites, whose walls they may be
+            # After the sites, because the surfaces can be walls of the maximum
+            # volume that is made from the sites.
+            for picked_set in example.picked_test_surfaces:
                 picked_file = surface_sets.pick_surface_set(store, name, picked_set.picks, picked_set.name, None).name
                 for position in picked_set.criteria:
                     surface_sets.use_test_surface(store, name, surfaces_of_criterion[position - 1][0], picked_file)
@@ -114,7 +146,9 @@ def create_example_project(store: ProjectStore, name: str, example: ExampleProje
                     picked = [number for number, feature in enumerate(example.distant_features, start=1) if position in feature.criteria]
                     if picked:
                         view_feature_changes.pick_view_features(store, name, criterion_id, picked)
-            for study in example.studies:       # after the test surfaces: a study copies those of its criterion
+            # After the test surfaces, because a study copies those of its
+            # criterion.
+            for study in example.studies:
                 entry = (study_changes.add_study(store, name, metric=study.metric) if study.criterion is None
                          else study_changes.add_study(store, name, from_criterion=surfaces_of_criterion[study.criterion - 1][0]))
                 if study.settings or study.name:
@@ -129,16 +163,23 @@ def create_example_project(store: ProjectStore, name: str, example: ExampleProje
                 project_json.report_view = example.report_view
                 store.write_project_json(name, project_json)
         except BaseException:
-            shutil.rmtree(project_folder, ignore_errors=True)   # the folder was made by this call, so no earlier project is lost
+            shutil.rmtree(project_folder, ignore_errors=True)  # Made by this call
             raise
         return project_folder
 
 
 def reset_project_to_example(store: ProjectStore, name: str, example: ExampleProject, example_files: list[tuple[str, str, bytes]]) -> None:
-    """Replace a project made from *example* by a fresh copy of it under the same name; the old folder goes to the recycle bin.
+    """Replace a project by a new copy of the example that it was made from.
 
-    ProjectError 422 when the project is not from *example* or the guardrails refuse (see delete_project); nothing changes then.
-    When the move succeeds but the new project cannot be made, the error (500) says the old content is in the recycle bin.
+    The old folder goes to the recycle bin.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the project was not made from `example`, or if its
+        folder must not or cannot be moved to the recycle bin. Nothing is
+        changed then. With status 500 if the new project cannot be made. The old
+        one is then in the recycle bin.
     """
     with store.project_lock(name):
         project_json = store.read_project_json(name)

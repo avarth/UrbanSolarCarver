@@ -1,11 +1,18 @@
-"""The program that shows the folder picker: ``python -I -X utf8 folder_picker_child.py <initial folder>``.
+"""Program that shows the folder picker in a process of its own.
 
-``folder_picker.choose_folder`` starts it as a short-lived child process, so the service never loads Tcl/Tk: a Tk root must
-be created, used and freed on one thread (the main thread on macOS), and a service thread cannot promise that. This file
-imports nothing but the standard library, because it runs as a plain script.
+folder_picker.py gives the reason and starts the program with this command::
 
-The result is the exit code: ``EXIT_CHOSEN`` with ``{"folder": "<path>"}`` as JSON on stdout (JSON keeps a non-ASCII path
-intact whatever the console code page is), ``EXIT_CANCELLED``, or ``EXIT_UNAVAILABLE`` with the reason on stderr.
+    python -I -X utf8 folder_picker_child.py <initial folder>
+
+It runs as a script and not as a part of the package, so relative imports fail
+here. It imports only the standard library.
+
+The exit code gives the result:
+
+- `EXIT_CHOSEN`: the output is {"folder": "<path>"} as JSON. JSON keeps letters
+  outside ASCII intact, whatever the encoding of the console is.
+- `EXIT_CANCELLED`: the user has cancelled.
+- `EXIT_UNAVAILABLE`: the error output gives the reason.
 """
 import json
 import sys
@@ -17,13 +24,20 @@ DIALOG_TITLE = "Choose the projects folder"
 
 
 class PickerUnavailable(Exception):
-    """tkinter is missing, or there is no display."""
+    """Error for a missing tkinter or a missing display."""
 
 
 def choose_folder_in_this_process(initial_folder: str) -> str | None:
-    """Show the folder picker above the other windows, starting in *initial_folder*; None when the user cancels.
+    """Show the folder picker above all other windows.
 
-    A hidden, topmost Tk root is created for the dialog and destroyed after it, on the calling thread.
+    Returns
+    -------
+    str or None
+        Path of the folder. None if the user cancels.
+
+    Raises
+    ------
+    PickerUnavailable
     """
     try:
         import tkinter
@@ -40,7 +54,8 @@ def choose_folder_in_this_process(initial_folder: str) -> str | None:
         chosen = filedialog.askdirectory(parent=root, initialdir=initial_folder, title=DIALOG_TITLE, mustexist=False)
     finally:
         root.destroy()
-    return str(chosen) if chosen else None     # a cancelled dialog gives "" (or an empty tuple on some platforms)
+    # After a cancel, `chosen` is "", or an empty tuple on some systems.
+    return str(chosen) if chosen else None
 
 
 def main(arguments: list[str]) -> int:
@@ -52,7 +67,8 @@ def main(arguments: list[str]) -> int:
     except PickerUnavailable as error:
         sys.stderr.write(str(error))
         return EXIT_UNAVAILABLE
-    except Exception as error:      # a Tk error inside the dialog: one readable line, not a traceback on the start screen
+    except Exception as error:
+        # The start screen shows this text, so it is one line and no traceback.
         sys.stderr.write(f"The folder picker failed: {error}")
         return EXIT_UNAVAILABLE
     if chosen is None:

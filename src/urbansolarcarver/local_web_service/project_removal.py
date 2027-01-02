@@ -1,10 +1,8 @@
-"""The guardrails for removing a project folder, and the move to the recycle bin.
+"""Check that a project folder may be removed, and move it to the recycle bin.
 
-Deleting or resetting a project must never remove anything but that one project folder. A folder is
-removed only when the checks below pass, and then it is moved to the recycle bin (Windows) or trash (macOS, Linux)
-with the ``send2trash`` package, not deleted for good, so a mistake can be undone. The check that no run of the
-project is active belongs to the caller, which holds the project lock. The folder
-of a removed study goes the same way (discard_folder).
+Deleting or resetting a project must remove nothing but its own folder. The
+folder goes to the recycle bin (Windows) or the trash (macOS, Linux), so that
+the user can undo a mistake.
 """
 from __future__ import annotations
 
@@ -23,27 +21,37 @@ from .project_file import parse_project_json
 from .project_names import PROJECT_JSON_FILE_NAME, ProjectError, validate_project_name
 
 
-DRIVE_FIXED = 3     # the GetDriveTypeW result of a volume that has a recycle bin; every other kind (removable, network, CD, RAM disk) has none
+# Result of the Windows function GetDriveTypeW for a fixed disk. The service
+# expects a recycle bin only there.
+DRIVE_FIXED = 3
 
 
 class ProjectRemovalRefused(ProjectError):
-    """A project folder that must not be removed, or that could not be moved to the recycle bin; the status is 422."""
+    """Error for a project folder that must not or cannot be removed."""
 
     def __init__(self, message: str):
         super().__init__(message, status_code=422)
 
 
 def _is_link(path: Path | str) -> bool:
-    """Whether *path* is a symbolic link or, on Windows, any reparse point (a junction, a mount point, ...), not followed."""
+    """Return whether a path is a link to another place.
+
+    On Windows, junctions and mounted volumes count as links too.
+    """
     if os.path.islink(path):
         return True
-    # Every reparse point is refused, not only the junction and symlink kinds: a reparse point may lead outside the project.
-    # OneDrive placeholders do not show the attribute through os.lstat since Python 3.8, so they are not refused by it.
+    # Windows marks links, junctions and mounted volumes as reparse points. Each
+    # of them can lead outside the project. Files that OneDrive keeps online are
+    # reparse points too. They do not count as links here, because `os.lstat`
+    # does not report their mark since Python 3.8.
     return bool(getattr(os.lstat(path), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def _windows_volume_root(path: str) -> str:
-    """The root of the volume *path* is on: a drive letter's root, or the folder a volume is mounted at."""
+    """Return the root of the volume that holds a path.
+
+    This is the root of a drive, or a folder where another volume is mounted.
+    """
     buffer = ctypes.create_unicode_buffer(1024)
     if not ctypes.windll.kernel32.GetVolumePathNameW(path, buffer, len(buffer)):
         raise ctypes.WinError()
@@ -55,11 +63,18 @@ def _windows_drive_type(volume_root: str) -> int:
 
 
 def _check_folder_has_a_recycle_bin(project_folder: Path) -> None:
-    """On Windows, raise ProjectRemovalRefused unless the folder is on a fixed volume.
+    """Refuse a folder on Windows that is not on a fixed disk.
 
-    send2trash asks the shell to recycle the folder without a confirmation, and the shell then deletes for good what it
-    cannot recycle, which is everything on a network share or a USB stick. UNC paths count as network. The volume is
-    found with GetVolumePathNameW, so a removable or network volume mounted into a folder of a fixed drive is seen as what it is.
+    Windows deletes for good what it cannot put into the recycle bin, for
+    example on a network drive or a USB stick. It would ask the user first, but
+    send2trash switches this question off. A network or removable volume that is
+    mounted in a folder of a fixed disk is refused too.
+
+    A fixed disk is accepted even if the user has switched off its recycle bin.
+
+    Raises
+    ------
+    ProjectRemovalRefused
     """
     if sys.platform != "win32":
         return
@@ -67,7 +82,7 @@ def _check_folder_has_a_recycle_bin(project_folder: Path) -> None:
         on_a_fixed_volume = not ntpath.splitdrive(str(project_folder))[0].startswith("\\\\") and (
             _windows_drive_type(_windows_volume_root(str(project_folder))) == DRIVE_FIXED)
     except OSError:
-        on_a_fixed_volume = False   # a volume that cannot be asked about is not trusted to have a recycle bin
+        on_a_fixed_volume = False
     if not on_a_fixed_volume:
         raise ProjectRemovalRefused(
             f"The folder {project_folder} is not on a fixed disk of this computer (it is on a network, removable or other drive), which has "
@@ -75,10 +90,15 @@ def _check_folder_has_a_recycle_bin(project_folder: Path) -> None:
 
 
 def check_nothing_is_a_link(project_folder: Path) -> None:
-    """Raise ProjectRemovalRefused for the first link at or below *project_folder*; links are never followed.
+    """Refuse a folder that is a link or contains one.
 
-    ``os.walk`` goes into a folder only when the caller asks for the next entry, so a link to a folder is refused
-    here before the walk could enter it.
+    A link can lead to files outside the project. No link is followed in this
+    check: `os.walk` enters a folder only after the loop below has checked it.
+
+    Raises
+    ------
+    ProjectRemovalRefused
+        Also if a folder cannot be read.
     """
     try:
         if _is_link(project_folder):
@@ -98,11 +118,25 @@ def _raise_unreadable_folder(error: OSError) -> None:
 
 
 def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Path:
-    """The resolved folder of project *name* when it may be removed; ProjectError otherwise (404 when there is none, 422 when refused).
+    """Return the folder of a project if it may be removed.
 
-    Checks: the name passes the project-name rule; the folder is a direct child of the projects folder after resolving
-    every link, and not the projects folder itself; it holds a project.json that reads as a project; neither
-    it nor anything inside it is a symbolic link or a junction; on Windows the folder is not on a network or removable drive.
+    All of these must be true:
+
+    - The name is allowed.
+    - The folder lies directly in the projects folder.
+    - It has a project.json that can be read.
+    - It is no link and contains none.
+    - On Windows, it is on a fixed disk.
+
+    The caller checks that no run of the project is active.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such project (status 404). If the name is not allowed or
+        a newer version of the program has saved the project (422).
+    ProjectRemovalRefused
+        If another condition is not met (status 422).
     """
     project_name = validate_project_name(name)
     real_projects_folder = Path(projects_folder).resolve()
@@ -123,9 +157,18 @@ def check_project_folder_can_be_removed(projects_folder: Path, name: str) -> Pat
 
 
 def discard_folder(path: Path) -> None:
-    """Move a folder to the recycle bin or trash, or delete it on a drive that has none (where a project folder would be left in
-    place, see _check_folder_has_a_recycle_bin); nothing for a folder that is not there. OSError when neither works (the folder
-    then stays)."""
+    """Move a folder to the recycle bin, or delete it on a drive without one.
+
+    Use this function only for folders with results, such as that of a removed
+    study. It is not safe for a project folder, because it does not check for
+    links. Nothing happens if the folder does not exist.
+
+    Raises
+    ------
+    OSError
+        If the folder cannot be removed. On a drive without a recycle bin, some
+        of its files can be deleted already.
+    """
     if not path.is_dir():
         return
     try:
@@ -137,14 +180,26 @@ def discard_folder(path: Path) -> None:
 
 
 def recycle_folder(folder: Path) -> None:
-    """Move *folder* to the recycle bin or trash; ProjectRemovalRefused, with the reason, where there is none or it fails (the folder then stays)."""
+    """Move a folder to the recycle bin if its drive has one.
+
+    Raises
+    ------
+    ProjectRemovalRefused
+        If there is no recycle bin or the folder cannot be moved. It then stays.
+    """
     _check_folder_has_a_recycle_bin(folder)
     move_to_recycle_bin(folder)
 
 
 def move_to_recycle_bin(folder: Path) -> None:
-    """Move *folder* to the recycle bin or trash; ProjectRemovalRefused, with the reason, when that fails (the folder then stays)."""
+    """Move a folder to the recycle bin without a check of its drive.
+
+    Raises
+    ------
+    ProjectRemovalRefused
+        If the folder cannot be moved. It then stays.
+    """
     try:
         send2trash.send2trash(str(folder))
-    except OSError as error:        # send2trash's TrashPermissionError is an OSError
+    except OSError as error:  # Includes TrashPermissionError of send2trash
         raise ProjectRemovalRefused(f"The folder {folder} could not be moved to the recycle bin: {error}") from error

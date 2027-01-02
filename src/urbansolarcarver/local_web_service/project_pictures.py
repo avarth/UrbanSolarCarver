@@ -1,9 +1,12 @@
-"""The picture of a project on its tile of the start screen, and those of the packaged examples.
+"""Pictures of the projects and of the packaged examples on the start screen.
 
-The app draws a project's picture by itself while the project is open and sends it here with the fingerprint of what it shows, so it
-draws a new one only when that changed. The project folder holds one, ``picture-<fingerprint>.jpg``: the name carries the fingerprint, so
-storing a picture writes neither ``project.json`` nor ``config.yaml`` and the project does not count as changed. An example's picture is
-``picture.jpg`` in its packaged folder.
+The app draws the picture of a project while the project is open. It sends a
+fingerprint with it: a code made from what the picture shows. A new picture is
+drawn only if the fingerprint has changed.
+
+The fingerprint is part of the file name, picture-<fingerprint>.jpg. Saving a
+picture therefore changes neither project.json nor config.yaml, and the date of
+the last change stays. The picture of an example is picture.jpg in its folder.
 """
 from __future__ import annotations
 
@@ -23,7 +26,21 @@ _FINGERPRINT = re.compile(r"[0-9a-f]{8,64}")
 
 
 def save_picture(store: ProjectStore, name: str, fingerprint: str, data: bytes) -> None:
-    """Store *data* (a JPEG) as the project's picture, in place of the one before. Call with the project's lock held."""
+    """Store the picture of a project and remove the one before.
+
+    The caller holds the lock of the project.
+
+    Parameters
+    ----------
+    data : bytes
+        Content of a JPEG file.
+
+    Raises
+    ------
+    ProjectError
+        If the fingerprint is not valid, or if the picture is too large or no
+        JPEG (status 422).
+    """
     if _FINGERPRINT.fullmatch(fingerprint) is None:
         raise ProjectError("The fingerprint of a picture is 8 to 64 hexadecimal digits.", status_code=422)
     if len(data) > MAX_FILE_BYTES:
@@ -41,7 +58,13 @@ def save_picture(store: ProjectStore, name: str, fingerprint: str, data: bytes) 
 
 
 def picture_path(store: ProjectStore, name: str) -> Path:
-    """The project's picture; ProjectError(404) without one."""
+    """Return the picture of a project.
+
+    Raises
+    ------
+    ProjectError
+        If it has none (status 404).
+    """
     pictures = picture_files(store.open(name))
     if not pictures:
         raise ProjectError(f"The project '{name}' has no picture.", status_code=404)
@@ -53,6 +76,9 @@ def example_picture_path(example: str) -> Path:
 
 
 def example_picture_fingerprint(example: str) -> str | None:
-    """The fingerprint of an example's picture, which changes with the file; None when the example has none."""
+    """Return a code made from the content of the picture of an example.
+
+    None if the example has no picture.
+    """
     path = example_picture_path(example)
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16] if path.is_file() else None
