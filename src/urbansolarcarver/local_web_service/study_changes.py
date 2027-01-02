@@ -1,6 +1,6 @@
-"""List, add, change, copy, order and delete the studies of a project.
+"""Change the studies of a project and save them.
 
-studies.py holds the rules about studies that need no stored project.
+studies.py explains what a study is.
 """
 from __future__ import annotations
 
@@ -23,8 +23,12 @@ from .studies import (
 
 
 def studies(store: ProjectStore, name: str) -> list[StudyEntry]:
-    """The studies of a project in the order shown. A study the user did not name is given its default name as the metric's
-    label reads now, so a renamed metric ("Useful solar energy" became "Useful solar gains") renames it too."""
+    """Return the studies of a project in their order.
+
+    Studies that the user has not named get their present default name. It can
+    differ from the stored one, for example after a distant feature got a new
+    name.
+    """
     project_json = store.read_project_json(name)
     feature_names = feature_names_of(project_json)
     for study in project_json.studies:
@@ -35,13 +39,31 @@ def studies(store: ProjectStore, name: str) -> list[StudyEntry]:
 
 def add_study(store: ProjectStore, name: str, *, metric: str | None = None, from_criterion: str | None = None,
               view_from: str | None = None) -> StudyEntry:
-    """Add a study at the end of the list: of *metric* with its default period and settings and no test surface files, or like
-    the criterion *from_criterion* (study_from_criterion; no link to it is kept), or a view study of the kind *view_from*
-    (default_view_settings).
+    """Add a study at the end of the list.
 
-    Named by its metric and period, and given a palette colour no other study has. A study with test surface files gets its joined file
-    (inputs/joined/study_surfaces_<id>.ply). Otherwise only project.json changes: not the criteria, config.yaml, inputs_revision
-    or a stage record. ProjectError: 422 for an unknown metric or unless exactly one argument is given, 404 for an unknown criterion.
+    Results of the carving do not change. If the study has test surfaces, they
+    are joined into one file.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    metric : str or None
+        Metric of the group "sun" or "sky", for a study with default settings
+        and without test surfaces.
+    from_criterion : str or None
+        Id of a criterion, for a study on the same test surfaces with the metric
+        that suits the criterion (see `study_from_criterion`).
+    view_from : {'surfaces', 'building'} or None
+        For a view study (see `default_view_settings`).
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such project or criterion. With 422
+        unless exactly one of the three is given. Also with 422 if the metric or
+        a setting is not valid or a test surface file cannot be read. No study
+        is added then.
     """
     if [metric, from_criterion, view_from].count(None) != 2:
         raise ProjectError("Give one of a metric, a criterion to copy and a kind of view study.", status_code=422)
@@ -64,9 +86,16 @@ def add_study(store: ProjectStore, name: str, *, metric: str | None = None, from
 
 def update_study(store: ProjectStore, project: str, study_id: str, /, *, name: str | None = None, metric: str | None = None,
                  values: dict | None = None, target: object = NOT_SENT, target_max: object = NOT_SENT) -> StudyEntry:
-    """Change a study of the project *project*; what is not given stays (change_study says how). ProjectError 404 for an
-    unknown study, 422 for a name that is empty, an unknown metric, or settings that are not valid for the metric; nothing
-    changes then."""
+    """Change a study.
+
+    See `change_study` for the parameters and for what else changes.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such project or study. With 422 if a
+        value is not valid. Nothing is changed then.
+    """
     with store.project_lock(project):
         project_json = store.read_project_json(project)
         entry = find_study(project_json, study_id)
@@ -77,9 +106,18 @@ def update_study(store: ProjectStore, project: str, study_id: str, /, *, name: s
 
 
 def delete_study(store: ProjectStore, name: str, study_id: str) -> None:
-    """Remove a study, its joined test surface file and its results folder (simulate/<id>, to the recycle bin); 404 for an unknown
-    one. Its id is not used again. Its test surface files stay in the project: a study owns none (decided 2026-11-07). A folder that
-    cannot be moved (a program has it open) stays, and the study is gone from the list all the same."""
+    """Delete a study.
+
+    Its results go to the recycle bin. On a drive without one they are deleted
+    for good. If this fails, for example because another program has a file
+    open, the folder stays. The test surface files stay in the project. The id
+    is not used again.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such project or study.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)
@@ -92,8 +130,17 @@ def delete_study(store: ProjectStore, name: str, study_id: str) -> None:
 
 
 def duplicate_study(store: ProjectStore, name: str, study_id: str) -> StudyEntry:
-    """Add a copy of a study at the end of the list: its metric, settings, test surface files and target, named by copy_name
-    (a name of the user's, so it stays when the copy's settings change), with the next number and a free colour; not its results."""
+    """Add a copy of a study at the end of the list.
+
+    The copy has a name such as "Sun hours copy", which counts as a name from
+    the user. It has no results.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such project or study. With 422 if its
+        stored metric or settings are not valid. No study is added then.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)
@@ -110,7 +157,14 @@ def duplicate_study(store: ProjectStore, name: str, study_id: str) -> StudyEntry
 
 
 def reorder_studies(store: ProjectStore, name: str, ids: list[str]) -> None:
-    """Put the studies in the order of *ids*, which names each study once; ProjectError 422 otherwise."""
+    """Put the studies in a new order.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such project. With 422 unless `ids` has
+        the id of each study once.
+    """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         by_id = {study.id: study for study in project_json.studies}

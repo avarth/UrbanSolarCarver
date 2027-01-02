@@ -1,12 +1,25 @@
-"""Running the studies of the Simulate workspace: their settings and engine requests, their state, and the values the 3D view draws.
+"""Prepare the simulation of studies and read their results.
 
-A simulation is a job of the run worker (``RunWorker.start_simulation``) of one stage, ``simulate``, outside the pipeline's stages:
-it sends one ``check`` request per study that can run and never reads or writes a stage record. A study's result is in
-``simulate/<id>`` (``check_points.npz``, ``check_values.npz`` and, written last, ``check_summary.json``); the summary records the
-files and settings it was computed from (``solar_check.simulate_study``), which ``study_state`` compares with the files now. A study
-the engine refused leaves ``refusal.json`` there instead, with the message and the same record of what it was given.
-The file names and the lookup of a run's geometries are ``check_files``'s, which the engine uses too; this module does not import
-``solar_check``, which imports torch.
+studies.py explains what a study is. `RunWorker.start_simulation` runs the
+studies. The engine gets one `CheckRequest` for each study and writes its result
+to the folder simulate/<id> of the project.
+
+Background
+----------
+Result
+    The test points, their values and a summary, each in a file of its own. The
+    names of the files are in check_files.py. The summary also records the
+    settings and the size and time of each input file.
+Refusal
+    Reason why a study cannot run with its inputs. `refusal_of` finds missing
+    inputs before a run. The engine finds others, for example too many test
+    points. A refusal by the engine is stored in the folder of the result, with
+    the inputs that led to it. A result from an earlier run stays beside it.
+State
+    A result is current while the recorded inputs are the same as the present
+    ones (see `study_state`).
+
+The module must not import solar_check.py, because that imports torch.
 """
 from __future__ import annotations
 
@@ -33,71 +46,84 @@ from .studies import (FEATURES_METRIC, GEOMETRY, PERSON_SETTING_KEYS, SAMPLE_GEO
                       joined_study_surfaces_path, study_folder)
 from .view_features import regions_of_picks, sky_obstacles_of
 
-SIMULATE_STAGE = "simulate"     # the one stage of a simulation, not one of PIPELINE_STAGES
-REFUSAL_FILE = "refusal.json"   # in simulate/<id>: the engine refused the study with these inputs
-# In simulate/<id>, beside the engine's summary: what the files of the result held (record_inputs_by_content), so a file written
-# again with the same bytes, as an undo does, leaves the result current
+# Name of the only stage of a simulation. It is not a stage of the carving.
+SIMULATE_STAGE = "simulate"
+REFUSAL_FILE = "refusal.json"
+# Digests of the contents of the input files. A file that is written again with
+# the same content, for example by an undo, has a new time. The digests show
+# that the result is still current.
 INPUTS_BY_CONTENT_FILE = "inputs_by_content.json"
-OPEN_COLUMN = "open"            # the column without any geometry; the others are geometries
-HEADER_ALIGNMENT_BYTES = 4      # the values header is padded so the float32 arrays after it start aligned
-# The check settings that come from the project's shared settings; the spacing comes from voxel_size and grid_step. The site's
-# location is there only when it is typed (with the weather file's location the check reads the file's, as it always did).
+# Name of the values on the empty site.
+OPEN_COLUMN = "open"
+# The app can read the float32 numbers in place only if they start at a
+# multiple of 4 bytes.
+HEADER_ALIGNMENT_BYTES = 4
+# Settings of the project that each study uses. The location is there only if
+# the user has typed it. Otherwise the engine reads that of the weather file.
 SHARED_SETTING_KEYS = ("north_deg", "ray_length", "latitude", "longitude", "time_zone", "max_study_points")
-# The rays per sky patch when the project has no criterion to take them from.
 DEFAULT_RAYS_PER_PATCH = CheckSettings.model_fields["rays_per_patch"].default
-# The input files a result records by key (fingerprints in the summary), besides the geometries of the run.
 RECORDED_FILE_KEYS = ("test_surface", "max_volume", "weather", "context", "terrain")
+# Reasons why a study cannot run, as the app shows them.
 ADD_STUDY_SURFACES = "Add study surfaces"
 ADD_MAX_VOLUME = "Add a maximum volume"
-# A study that samples the surroundings (its settings' surfaces_from) waits for the project's file of that role.
 ADD_SOURCE_FILE = {"context": "Add context"}
 ADD_WEATHER_FILE = "Add a weather file"
-# A metric that reads only the sun positions asks for the location, which a typed one or the file gives.
 SET_LOCATION = "Set the location in Inputs"
-# A study on the envelope or the massing waits until Envelope (or Develop) has built it.
 BUILD_ENVELOPE = "Build the envelope first, in Envelope"
 BUILD_MASSING = "Build the massing in Develop"
 BUILD_GEOMETRY = {"envelope": BUILD_ENVELOPE, "massing": BUILD_MASSING}
-# A study that traces the base volume waits for a base height.
 SET_BASE_HEIGHT = "Set a base height in Project settings"
-# A study of distant features in view waits for one that is painted, and picked.
 PAINT_FEATURE, PICK_FEATURE = "Paint a distant feature first", "Pick a distant feature"
-# A view study waits until the user says where the view is taken from.
 CHOOSE_VIEWPOINT = "Choose where the view is taken from"
-# The share of the scene's longer plan side that is the radius of the compass ring and the ground disc (app: viewer/sky_dome.ts,
-# HEMISPHERE_RADIUS_SHARE); the radius is at least the scene's height.
+# Radius of the compass ring as a share of the longer side of the plan. It must
+# be the same as `HEMISPHERE_RADIUS_SHARE` in sky_dome.ts of the app.
 SCENE_RADIUS_SHARE = 0.75
 TEST_SURFACES_ROLE = "test_surfaces"
 NO_STUDY = "Add a study to run."
 
 
 def _rays_criterion(store: ProjectStore, name: str) -> str | None:
-    """The criterion whose settings a study reads the shared ones with: the first that is on, the first when none is, None without one.
-    The rays per sky patch are shared (chain_config.SHARED_MODE_SETTINGS); a project that stored them in a criterion gives that of this
-    one (criteria.with_lifted_settings)."""
+    """Return the id of the criterion to read with the project settings.
+
+    It is the first one that is not bypassed, or the first if all are. None if
+    the project has no criterion.
+    """
     criteria = store.criteria(name)
     chosen = (active_criteria(criteria) or criteria or [None])[0]
     return chosen.id if chosen is not None else None
 
 
 def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSettings:
-    """The check settings of a study: north, ray length, the typed location, the most test points and the rays per sky patch from the shared settings (4
-    without one), the standing person's height and slope limit, the test point spacing of the carving, the study's metric and
-    settings (the period, its time basis, the mode settings, the regions of the distant features it looks for), and the weather file when the metric reads one and the project has
-    it. The lowest sun altitude is CheckSettings' default.
+    """Return all settings that the engine needs for a study.
 
-    Raises ConfigError, naming the fields, when they are not valid (a metric that needs the weather file and has none among them).
+    They are those of the study and these of the project:
+
+    - the direction of north, the ray length and a typed location
+    - the height of a standing person and the steepest slope to stand on
+    - the limit on the number of test points
+    - the rays per sky patch
+    - the distance between the test points of the carving, unless the study has
+      its own
+    - the weather file, if the metric uses it
+    - the distant features that block sun and sky, if the metric uses them
+    - the squares of the distant features that a view study looks at
+
+    Raises
+    ------
+    ConfigError
+        If a setting is not valid, or if the metric needs a weather file and the
+        project has none. For sun hours, a typed location is enough.
     """
     criterion_id = _rays_criterion(store, name)
     project_settings = project_config.read_settings(store, name, criterion_id)
     voxel_size = float(project_settings.get("voxel_size") or UserConfig.model_fields["voxel_size"].default)
     values = {key: project_settings[key] for key in SHARED_SETTING_KEYS if project_settings.get(key) is not None}
-    # The rays per sky patch are the project's: a criterion's settings leave them out when its mode traces no sky patch (the
-    # angle rule, sun hours), so they are read from the shared settings, then from the criterion (a project that stored them there).
+    # The settings of a criterion contain the rays per sky patch only if its
+    # mode uses sky patches. Old projects have the number only there.
     shared = project_config.stored_shared_settings(store.open(name), name)
-    values.update({key: shared[key] for key in PERSON_SETTING_KEYS if shared.get(key) is not None})      # the same person in every study
+    values.update({key: shared[key] for key in PERSON_SETTING_KEYS if shared.get(key) is not None})
     values["rays_per_patch"] = shared.get("rays_per_patch") or project_settings.get("rays_per_patch") or DEFAULT_RAYS_PER_PATCH
-    values["sample_spacing"] = resolve_grid_step(project_settings.get("grid_step"), voxel_size)     # unless the study has its own
+    values["sample_spacing"] = resolve_grid_step(project_settings.get("grid_step"), voxel_size)
     spec = CHECK_METRICS.get(study.metric)
     weather_path = store.weather_file_path(name)
     if spec is not None and spec.needs_epw and weather_path is not None:
@@ -113,15 +139,17 @@ def study_settings(store: ProjectStore, name: str, study: StudyEntry) -> CheckSe
     return build_check_settings(values)
 
 
-# The bounds of each file input_bounds read, by its path, size and time: the list of studies asks for the circle of every study that
-# samples the ground at each read, and the files rarely change.
+# Bounds of each file, by path, size and time. They are kept because the list of
+# studies needs them at each request.
 _FILE_BOUNDS: dict[tuple[str, int, int], np.ndarray | None] = {}
 
 
 def _file_bounds(path: Path) -> np.ndarray | None:
-    """The bounds of the mesh file at *path*, None when it cannot be read or has no vertices; read again only when it changed.
+    """Return the bounds of a mesh file.
 
-    Read with the engine's loader, so a GLB is turned from Y-up as the engine and the view turn it."""
+    None if the file cannot be read or has no vertices. The mesh is loaded like
+    in the engine, which turns the axes of a GLB file.
+    """
     state = _file_state(path)
     if state is None:
         return None
@@ -130,15 +158,18 @@ def _file_bounds(path: Path) -> np.ndarray | None:
         try:
             mesh = load_mesh(str(path), fix_normals=False)
             _FILE_BOUNDS[key] = np.asarray(mesh.bounds, dtype=float) if len(getattr(mesh, "vertices", ())) else None
-        except Exception:           # unreadable: the view does not draw it either
+        except Exception:
             _FILE_BOUNDS[key] = None
     return _FILE_BOUNDS[key]
 
 
 def input_bounds(store: ProjectStore, name: str) -> list[list[float]] | None:
-    """The bounds of the maximum volume and every file of the test surfaces role together, as the 3D view loads them for its compass
-    ring (app: ProjectWorkspace.tsx, boundsOf([maxVolume, testSurfaces])); None without a maximum volume. A file that cannot be read
-    is left out, as the view leaves out a file it cannot draw. Each file is read once while it does not change (_file_bounds)."""
+    """Return the bounds of the maximum volume with all test surface files.
+
+    None if there is no maximum volume or it cannot be read. Test surface files
+    that cannot be read are left out. The app uses the same bounds for its
+    compass ring.
+    """
     max_volume = _file_bounds(store.open(name) / SERVICE_PATHS["max_volume_path"])
     if max_volume is None:
         return None
@@ -151,9 +182,21 @@ def input_bounds(store: ProjectStore, name: str) -> list[list[float]] | None:
 
 
 def scene_circle(store: ProjectStore, name: str) -> tuple[float, float, float] | None:
-    """The centre (x, y) and radius of the compass ring, which the ground disc of a study follows: the middle of the plan of
-    input_bounds, and SCENE_RADIUS_SHARE times their longer plan side, at least their height (app: viewer/sky_dome.ts,
-    sceneHemisphere). None without a maximum volume."""
+    """Return the circle in which a study of the ground places test points.
+
+    It is the compass ring that the app draws around the model. Its centre is
+    the middle of the plan of `input_bounds`. The radius is `SCENE_RADIUS_SHARE`
+    of the longer side of the plan, but at least the height of the bounds.
+
+    Returns
+    -------
+    (x, y, radius) or None
+        None if there is no maximum volume or it cannot be read.
+
+    Notes
+    -----
+    `sceneHemisphere` in sky_dome.ts of the app has the same rule.
+    """
     bounds = input_bounds(store, name)
     if bounds is None:
         return None
@@ -163,8 +206,12 @@ def scene_circle(store: ProjectStore, name: str) -> tuple[float, float, float] |
 
 
 def tracing_voxel_size(store: ProjectStore, name: str) -> float:
-    """The surface tolerance of the envelope and the massing when the run folder's manifests do not tell it: the voxel size the
-    envelope on disk was built with, the project's voxel size when that is not known."""
+    """Return the voxel size with which the envelope was built.
+
+    If it is not known, return that of the settings. The engine needs it for the
+    envelope and the massing if the manifests of the run do not give it (see
+    `EXACT_SURFACE_TOLERANCE` in check_files.py).
+    """
     built = envelope_voxel_size(store, name)
     if built is not None:
         return float(built)
@@ -172,10 +219,12 @@ def tracing_voxel_size(store: ProjectStore, name: str) -> float:
 
 
 def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
-    """Why the study cannot run, as the label the app shows; None when it can. A study samples its files, the sources of its
-    surfaces_from, the faces of its geometry (sample_geometry, not for none), or several: it needs one of them, the project's file
-    of each source it names, and its geometry built when that is the envelope or the massing. A metric that needs the weather file
-    waits for it, unless it reads only the sun positions and the site has a typed location."""
+    """Return the reason why a study cannot run, or None if it can.
+
+    The reason is a text for the user, such as "Add a maximum volume". Only
+    missing inputs and settings that are not valid are found here. The engine
+    can still refuse the study.
+    """
     project_folder = store.open(name)
     sources = study.settings.get(SURFACES_FROM) or []
     geometry = study.settings.get(GEOMETRY, "max_volume")
@@ -213,38 +262,65 @@ def refusal_of(store: ProjectStore, name: str, study: StudyEntry) -> str | None:
     return None
 
 
-# The slope and area of the faces of each file steep_share read, by its path, size, time and how it is sampled (_file_slopes).
+# Slopes and areas of the faces of each file, by path, size, time and `source`.
 _FILE_SLOPES: dict[tuple[str, int, int, str], tuple[np.ndarray, np.ndarray] | None] = {}
 
 
 def _file_slopes(path: Path, source: str) -> tuple[np.ndarray, np.ndarray] | None:
-    """The slope from level (degrees) and the area of each face a study samples of the mesh file at *path*, None when it cannot be
-    read: *source* "files" for a test surface file (every face), "bodies" for the context or the new building (bodies that face
-    out, without the faces that face down), as solar_check.study_surfaces reads them."""
+    """Return the slopes and the areas of the faces of a mesh file.
+
+    Parameters
+    ----------
+    path : Path
+    source : {'files', 'bodies'}
+        "files" for test surfaces, of which all faces count. "bodies" for closed
+        bodies such as the context, of which the faces that face down do not
+        count.
+
+    Returns
+    -------
+    tuple of two (F,) arrays, or None
+        Slope in degrees, from 0 for a face that looks up to 180 for one that
+        looks down, and area. None if the file cannot be read.
+    """
     state = _file_state(path)
     if state is None:
         return None
     key = (str(path), state[0], state[1], source)
     if key not in _FILE_SLOPES:
         for older in [each for each in _FILE_SLOPES if each[0] == key[0] and each[3] == source]:
-            del _FILE_SLOPES[older]         # the file as it was before it was written again
+            del _FILE_SLOPES[older]
         try:
             mesh = load_mesh(str(path), fix_normals=source == "bodies")
             normals, areas = np.asarray(mesh.face_normals, dtype=float), np.asarray(mesh.area_faces, dtype=float)
             kept = normals[:, 2] > DOWNWARD_NORMAL_Z if source == "bodies" else np.ones(len(areas), dtype=bool)
             _FILE_SLOPES[key] = slopes_of(normals[kept]), areas[kept]
-        except Exception:       # unreadable: the run says so
+        except Exception:
             _FILE_SLOPES[key] = None
     return _FILE_SLOPES[key]
 
 
-# The same of the terrain within the circle a study samples, by its path, size, time and the circle.
+# Slopes and areas of the terrain in a circle, by path, size, time and circle.
 _TERRAIN_SLOPES: dict[tuple, tuple[np.ndarray, np.ndarray] | None] = {}
 
 
 def _terrain_slopes(path: Path, circle: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray] | None:
-    """The slope (degrees) of each triangle of the terrain at *path* and its area in plan within *circle* (centre x, centre y, radius),
-    which is how solar_check.terrain_points counts it; None when it cannot be read."""
+    """Return the slopes and the areas of the terrain in a circle.
+
+    There is one value for each triangle near the circle that is not vertical.
+    The area is that of its part inside the circle, in plan, because the test
+    points on the terrain have equal distances in plan.
+
+    Parameters
+    ----------
+    path : Path
+    circle : (x, y, radius)
+
+    Returns
+    -------
+    tuple of two (F,) arrays, or None
+        Slope in degrees, and area. None if the file cannot be read.
+    """
     import shapely
     state = _file_state(path)
     if state is None:
@@ -259,18 +335,28 @@ def _terrain_slopes(path: Path, circle: tuple[float, float, float]) -> tuple[np.
             near = np.all((corners[:, :, :2].max(axis=1) >= [x - radius, y - radius]) & (corners[:, :, :2].min(axis=1) <= [x + radius, y + radius]), axis=1)
             normals = np.asarray(mesh.face_normals, dtype=float)
             normals = np.where(normals[:, 2:3] < 0.0, -normals, normals)
-            kept = near & (normals[:, 2] > 1e-6)            # a wall has no area in plan
+            # A vertical triangle has no area in plan.
+            kept = near & (normals[:, 2] > 1e-6)
             within = shapely.intersection(shapely.polygons(corners[kept][:, :, :2]), shapely.Point(x, y).buffer(radius))
             _TERRAIN_SLOPES[key] = slopes_of(normals[kept]), shapely.area(within)
-        except Exception:       # unreadable: the run says so
+        except Exception:
             _TERRAIN_SLOPES[key] = None
     return _TERRAIN_SLOPES[key]
 
 
 def steep_share(store: ProjectStore, name: str, study: StudyEntry, settings: CheckSettings | None = None) -> float | None:
-    """The share (0 to 1) of the area of a view study's surfaces that is steeper than its standing_max_slope_deg, read from the files
-    before a run: its test surface file, the sources of surfaces_from and the faces of its geometry. None for another study, with
-    settings that are not valid or without a surface."""
+    """Return the steep share of the surfaces of a view study, before it runs.
+
+    It is the area that is too steep to stand on (`standing_max_slope_deg`)
+    divided by the whole area. The app uses it to warn that the chosen viewpoint
+    does not suit the surfaces.
+
+    Returns
+    -------
+    float or None
+        From 0 to 1. None if the study is not a view study, if it has no
+        surfaces that can be read, or if a setting is not valid.
+    """
     if study.view_from is None:
         return None
     if settings is None:
@@ -302,8 +388,12 @@ def steep_share(store: ProjectStore, name: str, study: StudyEntry, settings: Che
 
 
 def shown_steep_share(store: ProjectStore, name: str, study: StudyEntry, state: StudyState) -> float | None:
-    """The steep share the page shows: the one the result counted while it is current, without the ground under buildings and the
-    covered faces; before a run, the one read from the files (steep_share)."""
+    """Return the steep share that the app shows.
+
+    If the result is current and has a steep share, this one is used, otherwise
+    `steep_share`. The two can differ, because the engine counts test points and
+    leaves out the ground under buildings.
+    """
     if study.view_from is not None and state == "current":
         counted = (read_summary(study_folder(store.open(name), study.id)) or {}).get("steep_share")
         if counted is not None:
@@ -312,11 +402,15 @@ def shown_steep_share(store: ProjectStore, name: str, study: StudyEntry, state: 
 
 
 def study_request(store: ProjectStore, name: str, study: StudyEntry, device: str = "auto") -> CheckRequest:
-    """The engine request that runs the study into simulate/<id>: its joined test surface file (None when it has no files), the
-    joined maximum volume, the run folder (whose envelope or massing a study on it traces, current in Carve or not), the context and
-    terrain when they exist, and the circle of ground (scene_circle) when the study samples the ground.
+    """Return the request with which the engine runs a study.
 
-    Raises ConfigError when the study's settings are not valid (refusal_of says so first).
+    The envelope or massing of the study is the one in the run folder, even if
+    it is out of date.
+
+    Raises
+    ------
+    ConfigError
+        As in `study_settings`.
     """
     project_folder = store.open(name)
     optional_paths = {key: str(project_folder / path) for key, path in OPTIONAL_SERVICE_PATHS.values() if (project_folder / path).is_file()}
@@ -332,13 +426,28 @@ def study_request(store: ProjectStore, name: str, study: StudyEntry, device: str
 
 
 def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[StudyState, str | None]:
-    """The state of a study and, when it is refused, why.
+    """Return the state of a study.
 
-    ``refused`` when refusal_of says so, or when the engine refused it with the inputs it would be given now (refusal.json);
-    ``not_run`` without a result; ``out_of_date`` when a file the result was computed from changed, appeared or went (the envelope or
-    the massing built or removed), when its settings changed, or when the surface tolerance of a geometry did; else ``current``. A
-    view study none of whose surfaces suits its viewpoint runs like any other: the page warns that nothing is counted. A file is compared by its content when the service recorded what the files held beside this summary (INPUTS_BY_CONTENT_FILE), else
-    by its size and time, as the engine's summary records them.
+    Returns
+    -------
+    state : str
+        - "refused" if the study cannot run, or if the engine refused it with
+          the present inputs
+        - "not_run" if there is no complete result
+        - "out_of_date" if a setting or an input of the result has changed. A
+          file that was added or removed counts as a change. `settings_digest`
+          in check_settings.py lists the settings that do not count, such as
+          `viewpoint`. All others count, even if the metric does not use them.
+        - "current" in all other cases
+    reason : str or None
+        Only for "refused".
+
+    Notes
+    -----
+    The files of a result are compared by their digests if
+    `INPUTS_BY_CONTENT_FILE` belongs to it, otherwise by size and time. Those of
+    a refusal are always compared by size and time. A file that is written again
+    with the same content therefore ends the refusal.
     """
     reason = refusal_of(store, name, study)
     if reason is not None:
@@ -353,13 +462,25 @@ def study_state(store: ProjectStore, name: str, study: StudyEntry) -> tuple[Stud
 
 
 def _result_state(folder: Path, request: CheckRequest, inputs_now: dict) -> StudyState:
-    """Whether the result in *folder* is the one of *request* (study_state)."""
+    """Return the state of the result in a folder for a request.
+
+    It is "not_run", "out_of_date" or "current" (see `study_state`).
+
+    Parameters
+    ----------
+    folder : Path
+    request : CheckRequest
+    inputs_now : dict
+        Result of `_inputs_of_request`.
+    """
     summary = read_summary(folder)
     if summary is None:
         return "not_run"
     inputs_then = _inputs_of_summary(summary)
     # Before 2027-01-02 a study without the ground as a test surface marked its
-    # covered points but did not record the rule. Its result is still right.
+    # covered points but did not record the rule. Its result stays current. This
+    # is wrong only for a study of sun or sky with a context from before
+    # 2026-12-20, which did not mark ground under a neighbour.
     rule_not_recorded = (inputs_then is not None and inputs_then["ground_cover"] is None
                          and summary.get("covered_point_count") is not None)
 
@@ -373,13 +494,26 @@ def _result_state(folder: Path, request: CheckRequest, inputs_now: dict) -> Stud
 
 
 def inputs_by_content(request: CheckRequest) -> dict:
-    """What a result of *request* would be computed from, as _inputs_of_request gives it but with each file by its content digest."""
+    """Return the inputs of a request with a digest for each file.
+
+    The form is that of `_inputs_of_request`.
+    """
     return _inputs_of_request(request, test_surfaces.cached_content_digest)
 
 
 def record_inputs_by_content(request: CheckRequest, by_content: dict) -> None:
-    """Keep, beside the summary the engine has just written for *request*, *by_content* (inputs_by_content, taken before the engine
-    ran) with the inputs that summary records: study_state reads it only with that summary, never with another one."""
+    """Store the digests of the input files beside a new result.
+
+    The inputs in the summary are stored too. They show later whether the
+    digests belong to the same result.
+
+    Parameters
+    ----------
+    request : CheckRequest
+    by_content : dict
+        Result of `inputs_by_content` from before the engine ran. A file that
+        changes during the run then makes the result out of date.
+    """
     folder = Path(request.out_dir)
     summary = read_summary(folder)
     if summary is None:
@@ -389,26 +523,32 @@ def record_inputs_by_content(request: CheckRequest, by_content: dict) -> None:
 
 
 def _inputs_of_refusal(request: CheckRequest, inputs: dict) -> dict:
-    """What a refusal of *request* depends on: *inputs* (_inputs_of_request) and the limit on the test points, which no result depends on."""
+    """Return the inputs on which a refusal depends.
+
+    The limit on the number of test points is one of them. A result does not
+    depend on it.
+    """
     return {**inputs, "max_study_points": CheckSettings(**request.settings).max_study_points}
 
 
 def record_refusal(request: CheckRequest, message: str) -> None:
-    """Keep the engine's refusal of a study with what it was given, so study_state shows it until one of those changes."""
+    """Store the refusal of a study: the message and the inputs."""
     folder = Path(request.out_dir)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / REFUSAL_FILE).write_text(json.dumps({"message": message, "inputs": _inputs_of_refusal(request, _inputs_of_request(request))}), encoding="utf-8")
 
 
 def forget_refusal(request: CheckRequest) -> None:
-    """Remove the refusal of a study the engine has now run."""
+    """Delete the stored refusal of a study."""
     (Path(request.out_dir) / REFUSAL_FILE).unlink(missing_ok=True)
 
 
 def result_geometries(store: ProjectStore, name: str, study_id: str) -> list[str]:
-    """The geometries of the study's last result: the one geometry the study accounted for (max_volume, base_volume, envelope or
-    massing; the study's ``geometry`` setting), none when it accounted for nothing and none without a result. The maximum volume
-    that a study on another geometry traces for comparison is not one of them."""
+    """Return the building that the last result of a study is about.
+
+    The list is empty for a study on the empty site or without a result. It does
+    not contain the maximum volume if this was calculated only for comparison.
+    """
     summary = read_summary(study_folder(store.open(name), study_id))
     if summary is None:
         return []
@@ -426,14 +566,20 @@ def _read_json(path: Path) -> dict | None:
 
 
 def read_summary(folder: Path) -> dict | None:
-    """The summary of the result in *folder*; None when one of its three files is missing or the summary cannot be read."""
+    """Return the summary of a result.
+
+    None if one of its three files is missing or the summary cannot be read.
+    """
     if not all((folder / file_name).is_file() for file_name in (POINTS_FILE, VALUES_FILE, SUMMARY_FILE)):
         return None
     return _read_json(folder / SUMMARY_FILE)
 
 
 def _file_state(path: str | Path | None) -> list[int] | None:
-    """The size and modification time of a file, None when there is no path or no file (a list, as JSON reads it back)."""
+    """Return the size and the modification time of a file.
+
+    None if there is no file. The result is a list, because JSON has no tuples.
+    """
     if path is None:
         return None
     try:
@@ -444,18 +590,28 @@ def _file_state(path: str | Path | None) -> list[int] | None:
 
 
 def _recorded_state(fingerprint) -> list[int] | None:
-    """The size and time a summary recorded for a file (check_files.file_fingerprint), None for none. The path is left out, so
-    moving the project's folder keeps a result current."""
+    """Return the size and the time of a file from the summary of a result.
+
+    The path is not compared, so that results stay current when the project
+    folder is moved.
+    """
     if not isinstance(fingerprint, dict):
         return None
     return [fingerprint.get("size"), fingerprint.get("modified_ns")]
 
 
 def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
-    """What a result of *request* would be computed from, in the form _inputs_of_summary gives (plain JSON values): the settings
-    digest, the state of each input file, and of each geometry the run folder has built with its surface tolerance, found as the
-    engine finds them (check_files.run_geometry_files). The state of a file is *file_state* of its path: its size and time (as the
-    engine records them), or its content digest (inputs_by_content)."""
+    """Return everything on which the result of a request would depend.
+
+    The result has the same form as that of `_inputs_of_summary`, so that the
+    two can be compared.
+
+    Parameters
+    ----------
+    request : CheckRequest
+    file_state : callable
+        Gives for a path what is compared: size and time, or a digest.
+    """
     settings = CheckSettings(**request.settings)
     paths = {"test_surface": request.test_surface_path, "max_volume": request.max_volume_path,
              "weather": settings.epw_path if settings.spec.needs_epw else None,
@@ -464,7 +620,7 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
                   if settings.geometry in BUILD_GEOMETRY else [])
     states = {geometry.name: file_state(geometry.path) for geometry in geometries}
     tolerances = {geometry.name: float(geometry.surface_tolerance) for geometry in geometries}
-    if settings.geometry == "base_volume" and request.base_volume_path is not None:     # recorded as the engine records it
+    if settings.geometry == "base_volume" and request.base_volume_path is not None:
         states["base_volume"] = file_state(request.base_volume_path)
         tolerances["base_volume"] = float(EXACT_SURFACE_TOLERANCE)
     return {"settings_digest": settings_digest(settings),
@@ -472,9 +628,10 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
             "geometries": states,
             "surface_tolerances": tolerances,
             "ground_disc": _rounded_disc(request.ground_disc),
-            # The ground is the terrain where there is one, else a flat disc
             "ground_on": "terrain" if "ground" in settings.surfaces_from and request.terrain_path is not None else None,
-            # Sampling the faces of the envelope or the massing, clipped by the maximum volume (FACE_CLIP_RULE)
+            # The rules say how the engine places points on the building and
+            # which ground it counts as covered. A result from an older rule is
+            # out of date.
             "face_clip": FACE_CLIP_RULE if settings.sample_geometry and settings.geometry in BUILD_GEOMETRY else None,
             "face_points": FACE_POINTS_RULE if settings.sample_geometry and settings.geometry != "none" else None,
             "ground_cover": ground_cover_rule(settings.geometry,
@@ -482,12 +639,19 @@ def _inputs_of_request(request: CheckRequest, file_state=_file_state) -> dict:
 
 
 def _rounded_disc(disc) -> list[float] | None:
-    """A ground disc (centre x, centre y, radius) rounded to a millimetre as the engine records it; None for none."""
+    """Return a circle on the ground, rounded to millimetres.
+
+    `simulate_study` records it with the same rounding. The two must agree, or
+    each study of the ground is out of date.
+    """
     return None if disc is None else [round(float(value), 3) for value in disc]
 
 
 def _inputs_of_summary(summary: dict) -> dict | None:
-    """What the result of *summary* was computed from, as _inputs_of_request gives it; None when the summary does not record it."""
+    """Return everything on which the result with a summary depended.
+
+    None if the summary does not record it.
+    """
     fingerprints = summary.get("fingerprints")
     columns = summary.get("columns")
     if not isinstance(fingerprints, dict) or not isinstance(fingerprints.get("geometries"), dict) or not isinstance(columns, dict):
@@ -505,32 +669,75 @@ def _inputs_of_summary(summary: dict) -> dict | None:
 
 
 def study_values(folder: Path, known_points_key: str | None = None) -> bytes | None:
-    """The patches and values of the result in *folder* for the 3D view, all numbers little-endian; None without a result.
+    """Return the test points and values of a result in a binary format.
 
-    The patches are left out when *known_points_key* is the result's ``points_key``: the page already holds them (a study keeps its
-    points between runs, solar_check._points_key), and they are most of the bytes (48 a point, against 4 a point per column).
+    Parameters
+    ----------
+    folder : Path
+    known_points_key : str, optional
+        `points_key` of the test points that the app has already. If the result
+        has the same key, their squares are left out. A square takes 48 bytes, a
+        value only 4.
 
-    * ``uint32`` length n of the header in bytes;
-    * the header as UTF-8 JSON (``frame``: world coordinates the corners are relative to, ``point_count``, ``columns``: the column
-      names in the order of the value arrays, ``unit``, ``geometry``: the geometry the result accounts for ("none" for nothing),
-      ``geometry_point_count``: how many of the points, the last ones, are on the faces of that geometry, ``sun_day_step``: a quick
-      sun hours result sampled the sun on every that many days, 1 otherwise, ``points_key``: what the points were made from, None
-      for a result that does not record it, ``quads``: whether the patches follow, ``covered``: whether the marks of the covered points
-      follow the values, ``ground_on_terrain``: whether the study measured the ground and that is the project's terrain), padded with spaces to a multiple of 4;
-    * ``float32`` the four corners of each point's patch, x y z each, relative to ``frame``, unless ``quads`` is false;
-    * ``float32`` one value per point for each column;
-    * with ``standing`` (view studies), ``float32`` one value per point for each column again, of a standing person; the values
-      before them are those from the surface;
-    * with ``covered``, ``uint8`` 1 for each point on ground under the study's building or a neighbor (solar_check.covered_points), else 0;
-    * with ``left_out`` (view studies), ``uint8`` per point: 1 on ground inside a neighbor, 2 on a surface that faces none of the
-      study's distant features, else 0 (solar_check.left_out_points), then ``uint8`` 1 for each point on a surface too steep for a
-      standing person, else 0 (solar_check.steep_points).
+    Returns
+    -------
+    bytes or None
+        None if there is no complete result. A damaged file of points or values
+        gives None or raises `EOFError` or `zipfile.BadZipFile`.
 
-    The header of a view study also has ``view_from`` ("surfaces" or "building"), ``below_horizon_open`` (nothing in the project
-    blocks below the horizon), ``on_neighbors`` (surfaces that face up stand on a neighbor's roof, so their case without neighbors
-    says nothing about the neighbors), ``unsupported_slope_count`` (sloped points with nothing under them, whose slope blocks nothing),
-    ``method`` (the rules and tolerances of the calculation, solar_check._method) and ``features`` (the mean view of each distant feature, solar_check._feature_means; None for
-    another metric).
+    Notes
+    -----
+    A column has the values of all test points for one case of what blocks the
+    rays, such as the empty site or the maximum volume. Each test point stands
+    for a square of the surface. All numbers are little-endian. The parts are,
+    in this order:
+
+    1. uint32: length of the header in bytes.
+    2. Header as JSON in UTF-8, with spaces at the end up to a multiple of 4
+       bytes.
+    3. float32, if `quads`: x, y and z of the four corners of each square.
+    4. float32: a value for each point, column after column.
+    5. float32, if `standing`: the same for a standing person. Part 4 then has
+       the values from the surface itself.
+    6. uint8, if `covered`: 1 for ground under the building of the study,
+       otherwise 0. In a study of sun or sky, ground under a neighbour is
+       marked too.
+    7. uint8, if `left_out`: 1 for ground under a neighbour, 2 for a surface
+       that faces none of the distant features, otherwise 0.
+    8. uint8, if `standing`: 1 for a surface too steep to stand on, otherwise 0.
+
+    Header of all results:
+
+    - `frame`: point of the model from which the corners are measured.
+    - `point_count`, `unit`.
+    - `points_key`: hash of everything that the test points depend on. None for
+      an old result without one. Its squares are always sent.
+    - `columns`: names of the columns in their order.
+    - `geometry`: building of the study, or "none".
+    - `geometry_point_count`: number of points on this building. They are the
+      last ones.
+    - `sun_day_step`: the sun hours were counted on every n-th day.
+    - `quads`, `covered`: whether these parts follow.
+    - `ground_on_terrain`: whether there are test points on the terrain.
+
+    Further entries for a view study:
+
+    - `view_from`: as in `StudyEntry`.
+    - `left_out`, `standing`: whether these parts follow.
+    - `below_horizon_open`: whether the metric is `view_band` or `view_sphere`
+      and there is no terrain to block the view below the horizon. False for
+      distant features, also if they are below the horizon.
+    - `on_neighbors`: whether some points are on the roof of a neighbour. The
+      column "without_context", if there is one, is the empty site without its
+      neighbours. These points then have nothing under them. The column cannot
+      show how much view the neighbours take away.
+    - `unsupported_slope_count`: two numbers of points on a slope with nothing
+      under it (see `unsupported_slopes` in solar_check.py). "suitable" counts
+      those that are not too steep to stand on, "all" also the steeper ones.
+      Ground under a building is not counted.
+    - `method`: rules and tolerances of the calculation.
+    - `features`: mean view of each distant feature (see `_feature_means` in
+      solar_check.py). None for other metrics.
     """
     summary = read_summary(folder)
     if summary is None:
@@ -567,8 +774,13 @@ def study_values(folder: Path, known_points_key: str | None = None) -> bytes | N
 
 
 def study_sky_patches(folder: Path) -> SkyDome | None:
-    """The 145 Tregenza patches with the value each carried in the result in *folder* (its check_sky.json), drawn as Design's
-    sky dome is; None for a sun hours study."""
+    """Return the weight of each of the 145 Tregenza sky patches in a result.
+
+    The weight is for example the radiation from the patch in the period. It
+    does not depend on the building or the context.
+
+    None if the metric does not use the sky patches.
+    """
     try:
         weights = json.loads((folder / SKY_FILE).read_text(encoding="utf-8"))["weights"]
     except (OSError, ValueError, KeyError, TypeError):
@@ -582,8 +794,15 @@ def study_sky_patches(folder: Path) -> SkyDome | None:
 
 
 def nothing_to_run_message(studies: list[StudyEntry], refusals: list[tuple[StudyEntry, str]]) -> str:
-    """The refusal of a simulation of *studies* that leaves none to run: that there is no study, each study that cannot run
-    with its reason (*refusals*), or that every result is up to date."""
+    """Return the message for a simulation that has nothing to run.
+
+    Parameters
+    ----------
+    studies : list of StudyEntry
+        Studies that the user wanted to run.
+    refusals : list of (StudyEntry, str)
+        Those that cannot run, and why.
+    """
     if not studies:
         return NO_STUDY
     if refusals:

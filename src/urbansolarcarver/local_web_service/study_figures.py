@@ -1,8 +1,29 @@
-"""The figures of a study's result as the app's result card shows them, for ``usc simulate``.
+"""Figures of the result of a study, for the command `usc simulate`.
 
-The app counts them in the browser from the values it draws (``app/src/simulate/study_card.ts`` and ``view_study_card.ts``); this module
-follows the same rules: the points on the faces of the study's geometry are apart from the others, ground under a building is left out,
-and a view study counts the surfaces that suit its viewpoint (``tests/data/study_figure_cases.json`` holds both to the same figures). The statistics of ``check_summary.json`` are over all points together.
+The app shows the same figures. It calculates them itself from the values, in
+study_card.ts and view_study_card.ts. The cases in
+tests/data/study_figure_cases.json test that both give the same.
+
+The statistics in check_summary.json can differ. In a study of sun or sky they
+count all test points together, with those on the building of the study and the
+ground under buildings. In a view study they never count surfaces that do not
+suit the viewpoint.
+
+Background
+----------
+Case
+    What stands on the site: nothing ("open"), the maximum volume or the
+    building of the study. A result has a value for each test point in each
+    case. Of these cases, a study on the empty site has only "open", and a view
+    study from the building only that of the building.
+    The app also shows the case of a site without its neighbours
+    ("without_context"), which has no figures here.
+Counted points
+    Ground under a building is left out. In a view study, surfaces that do not
+    suit the viewpoint are left out too, unless the user includes them. A
+    surface suits a standing person up to a limit of its slope, and the
+    viewpoint of the surface itself above it. From the surface itself, points
+    that face none of the chosen distant features are always left out.
 """
 from __future__ import annotations
 
@@ -16,27 +37,60 @@ from .api_models import StudyEntry
 from .simulation import OPEN_COLUMN, read_summary
 
 MAX_VOLUME = "max_volume"
-FACES = "faces"     # the row of the faces of the study's geometry
+# Row for the test points on the building itself.
+FACES = "faces"
 
 
 @dataclass(frozen=True)
 class StudyFigure:
-    """One row: *case* is a column of the result ("open" is the empty site) or FACES."""
+    """Figures of one case over the counted test points.
+
+    The points on the building of the study have a row of their own, `FACES`.
+    The other rows leave them out.
+
+    Attributes
+    ----------
+    case : str
+        "open", the name of a building, or `FACES` for the points on the
+        building of the study.
+    mean : float
+    lost : float or None
+        Share of the mean on the empty site that is lost in this case, from 0 to
+        1. It is negative if the mean is higher. None for the empty site itself
+        and for `FACES`, or if the mean on the empty site is 0.
+    at_target : float or None
+        Share of the points that reach the target of the study, from 0 to 1.
+        None without a target or for a target of 0, which every point reaches.
+    """
     case: str
     mean: float
-    lost: float | None      # the share (0 to 1) of the empty site's mean that the case takes away; None where nothing is compared
-    at_target: float | None     # the share (0 to 1) of points at or above the study's target; None without one
+    lost: float | None
+    at_target: float | None
 
 
 @dataclass(frozen=True)
 class StudyFigures:
+    """Figures of a study.
+
+    Attributes
+    ----------
+    unit : str
+    geometry : str
+        Building of the study: max_volume, base_volume, envelope, massing or
+        none.
+    rows : list of StudyFigure
+        Empty if no test point counts.
+    """
     unit: str
-    geometry: str       # what stands on the site: max_volume, base_volume, envelope, massing or none
-    rows: list[StudyFigure]     # none when the study has no point to count
+    geometry: str
+    rows: list[StudyFigure]
 
 
 def study_figures(folder: Path, study: StudyEntry) -> StudyFigures | None:
-    """The figures of the result in *folder*; None without a result."""
+    """Return the figures of the result in a folder.
+
+    None if there is no complete result.
+    """
     summary = read_summary(folder)
     if summary is None:
         return None
@@ -74,7 +128,7 @@ def study_figures(folder: Path, study: StudyEntry) -> StudyFigures | None:
             rows.append(figure(FACES, arrays[prefix + own_column][others]))
         else:
             cases = [case for case in dict.fromkeys((OPEN_COLUMN, MAX_VOLUME, own_column)) if prefix + case in arrays]
-            if own_column == OPEN_COLUMN:       # a study on nothing has no maximum volume to compare
+            if own_column == OPEN_COLUMN:
                 cases = [OPEN_COLUMN]
             empty_mean = figure(OPEN_COLUMN, arrays[prefix + OPEN_COLUMN][:split][others]).mean
             rows += [figure(case, arrays[prefix + case][:split][others], None if case == OPEN_COLUMN else empty_mean) for case in cases]

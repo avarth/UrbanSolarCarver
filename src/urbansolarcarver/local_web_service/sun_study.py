@@ -1,8 +1,9 @@
-"""Simulate's sun tool: the sun path of the year and of a chosen day, and the sun at chosen times, at the project's site.
+"""Paths and positions of the sun at the site, for the workspace Simulate.
 
-The sun is computed as the engine computes it (sun.get_sun_vectors: Ladybug's sunpath at the site's location, typed or the weather
-file's, and the project's North), from clock times in the time basis asked for: the site's local standard time, daylight saving time
-(an hour ahead on every date, as the engine reads it) or true solar time. The vectors point from the model toward the sun, in model coordinates.
+Ladybug calculates the position of the sun from the location and the time, as
+for the carving (see sun.py, which also explains standard time, daylight saving
+time and true solar time). The results are unit vectors that point to the sun in
+the axes of the model.
 """
 from __future__ import annotations
 
@@ -14,13 +15,14 @@ from ..settings.site_location import SiteLocation, ladybug_location
 from .api_models import SunChart, SunChartDay, SunHourLine, SunPosition, SunPositions
 from .project_names import ProjectError
 
-# The days the year's sun path shows: the March equinox (21 September's arc lies within a fraction of a degree of it) and the
-# two solstices.
+# March equinox, June solstice and December solstice. The September equinox is
+# left out, because its path is nearly the same as that in March.
 KEY_DATES = ((3, 21), (6, 21), (12, 21))
 DAY_PATH_STEP_MINUTES = 5
-# The hour lines (analemmas) are sampled every week of the year.
 HOUR_LINE_STEP_DAYS = 7
-# The most sun positions one request gives: a longer period is sampled on every second, third... day.
+# If a range has more times than this, only every n-th day is used. Times at
+# night count too. There can still be more positions, because the number of days
+# is rounded up and the times of a day are never reduced.
 MAX_POSITIONS = 240
 DAYS_OF_MONTH = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 MINUTES_PER_DAY = 24 * 60
@@ -28,8 +30,20 @@ NO_LOCATION_MESSAGE = "The project has no location: set it in Inputs or add a we
 
 
 class SunSite(NamedTuple):
-    """Where and how the sun is computed: the project's weather file (None without one), its North (north_deg), the clock the
-    times are read in (sun.TIME_BASES), and the site's location (None: the weather file's)."""
+    """Location, direction of north and time basis for the sun.
+
+    Attributes
+    ----------
+    epw_path : str or None
+        Weather file. Its location is used if `site` is None.
+    north_deg : float
+        Direction of north in degrees, clockwise from the +Y axis of the model.
+    time_basis : {'standard', 'daylight_saving', 'solar'}
+        Clock on which the times are read. With "daylight_saving", it is one
+        hour ahead of standard time on every date, in winter too.
+    site : SiteLocation or None
+        Location for which the sun is calculated. None means that of `epw_path`.
+    """
     epw_path: Optional[str]
     north_deg: float
     time_basis: str = "standard"
@@ -37,12 +51,19 @@ class SunSite(NamedTuple):
 
 
 def days_of_year() -> list[tuple[int, int]]:
-    """The 365 (month, day) pairs of a year without 29 February, the year of the weather file."""
+    """Return month and day of the 365 days of a year without 29 February."""
     return [(month, day) for month, days in enumerate(DAYS_OF_MONTH, start=1) for day in range(1, days + 1)]
 
 
 def parse_date(text: str) -> tuple[int, int]:
-    """("MM-DD") -> (month, day); ProjectError 422 for anything else, 29 February included."""
+    """Return month and day of a date such as "06-21".
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the text is not a date of this form, or for 29
+        February.
+    """
     try:
         month_text, day_text = text.split("-")
         month, day = int(month_text), int(day_text)
@@ -54,8 +75,14 @@ def parse_date(text: str) -> tuple[int, int]:
 
 
 def _sunpath(site: SunSite):
-    """Ladybug's sunpath at the site's location (site.site, else the weather file's) with the project's North; ProjectError 404
-    without either."""
+    """Return the sun path of Ladybug for a site.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is neither a typed location nor a weather file.
+        With 422 if the time basis does not exist.
+    """
     from ..sun_and_sky.sun import TIME_BASES, _initialize_sunpath
     if site.time_basis not in TIME_BASES:
         raise ProjectError(f"The time basis must be one of {', '.join(TIME_BASES)}.", status_code=422)
@@ -67,7 +94,10 @@ def _sunpath(site: SunSite):
 
 
 def _sun(sunpath, month: int, day: int, minute: int, time_basis: str):
-    """The sun at *minute* of the day, a clock time in *time_basis* (sun.get_sun_vectors reads the clocks the same way)."""
+    """Return the sun of Ladybug at a minute of a day.
+
+    The minute is read on the clock of `time_basis`, as in `get_sun_vectors`.
+    """
     from ladybug.dt import DateTime
     from ..sun_and_sky.sun import _one_hour_earlier
     date_time = DateTime(month, day, minute // 60, minute % 60)
@@ -77,12 +107,17 @@ def _sun(sunpath, month: int, day: int, minute: int, time_basis: str):
 
 
 def _vector(sun) -> list[float]:
+    """Return the unit vector that points to the sun."""
     reversed_vector = sun.sun_vector_reversed
     return [reversed_vector.x, reversed_vector.y, reversed_vector.z]
 
 
 def _runs_above_horizon(suns) -> list[list[list[float]]]:
-    """The vectors of the suns above the horizon, split where the sun is below it."""
+    """Return the parts of a path that are above the horizon.
+
+    Each part is a list of vectors. A part with only one position is left out,
+    because it gives no line.
+    """
     runs: list[list[list[float]]] = []
     previous_above = False
     for sun in suns:
@@ -96,13 +131,23 @@ def _runs_above_horizon(suns) -> list[list[list[float]]]:
 
 
 def _day(sunpath, month: int, day: int, time_basis: str) -> SunChartDay:
+    """Return the path of the sun on one day."""
     suns = [_sun(sunpath, month, day, minute, time_basis) for minute in range(0, MINUTES_PER_DAY, DAY_PATH_STEP_MINUTES)]
     return SunChartDay(date=f"{month:02d}-{day:02d}", runs=_runs_above_horizon(suns))
 
 
 def sun_chart(site: SunSite, month: int, day: int) -> SunChart:
-    """The arcs of the key days and of the day *month*/*day*, and for each whole hour the sun's place at that hour through the
-    year (its analemma, the year closed back to 1 January)."""
+    """Return the sun path of the year and of one day.
+
+    For the year there are the paths on `KEY_DATES` and the analemmas. An
+    analemma is the line through the positions of the sun at the same hour
+    throughout the year.
+
+    Raises
+    ------
+    ProjectError
+        As in `_sunpath`.
+    """
     sunpath = _sunpath(site)
     year = days_of_year()
     sampled_days = year[::HOUR_LINE_STEP_DAYS] + [year[0]]
@@ -118,10 +163,33 @@ def sun_chart(site: SunSite, month: int, day: int) -> SunChart:
 
 def sun_positions(site: SunSite, first: tuple[int, int], last: tuple[int, int], start_minute: int, end_minute: int,
                   step_minutes: int) -> SunPositions:
-    """The sun above the horizon on the days from *first* to *last* (over the new year when *last* comes before *first*), every
-    *step_minutes* from *start_minute* to *end_minute* of each day (over midnight, within the same date, when the end comes before
-    the start). More than MAX_POSITIONS times are sampled on every n-th day (*day_step*); *days_sampled* says on how many days, so
-    that a sum over the positions divided by it is a mean per day."""
+    """Return the positions of the sun above the horizon in a range of time.
+
+    Parameters
+    ----------
+    site : SunSite
+    first, last : (int, int)
+        Month and day. If `last` is before `first`, the range runs over the new
+        year.
+    start_minute, end_minute : int
+        Minutes of the day, from 0 to 1440. They apply to each day of the range.
+        1440 is the end of the day and gives no position itself. If the end is
+        before the start, both ends of the same day are used: from midnight to
+        the end, and from the start to midnight.
+    step_minutes : int
+
+    Returns
+    -------
+    SunPositions
+        If the range has more than `MAX_POSITIONS` times, only every
+        `day_step`-th day is used.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if a minute is outside the day or the step is less than
+        1. See `_sunpath` for the other errors.
+    """
     if not (0 <= start_minute <= MINUTES_PER_DAY and 0 <= end_minute <= MINUTES_PER_DAY):
         raise ProjectError("The times of the range must lie within the day (0 to 1440 minutes).", status_code=422)
     if step_minutes < 1:

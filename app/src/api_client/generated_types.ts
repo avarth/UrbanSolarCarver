@@ -1585,14 +1585,19 @@ export interface paths {
         };
         /**
          * Typical Building Library
-         * @description The library of typical buildings, apart from projects: the examples (read-only, in groups named by the source of their
-         *     values), then the user's own entries by name.
+         * @description Return the library of typical buildings.
+         *
+         *     The examples come first, then the buildings that the user has saved,
+         *     sorted by name.
          */
         get: operations["typical_building_library"];
         put?: never;
         /**
          * Add Typical Building Library Entry
-         * @description Save a new own entry (Save as new); 422 with the field for a value or the name, 409 for a name in use.
+         * @description Save a new building in the library.
+         *
+         *     Status 409 if the name is in use. Status 422 if the name or a value is
+         *     not valid.
          */
         post: operations["add_typical_building_library_entry"];
         delete?: never;
@@ -1611,14 +1616,20 @@ export interface paths {
         get?: never;
         /**
          * Update Typical Building Library Entry
-         * @description Rename an own entry or change its values (Save to library); 409 for an example or a name in use. The projects that copied the
-         *     entry keep their copies (they read as changed when they differ).
+         * @description Change the name or the values of a building in the library.
+         *
+         *     Projects that have a copy of the values do not change. Status 404 if
+         *     there is no such building. Status 409 if it is an example or if the name
+         *     is in use. Status 422 if the name or a value is not valid.
          */
         put: operations["update_typical_building_library_entry"];
         post?: never;
         /**
          * Delete Typical Building Library Entry
-         * @description Delete an own entry; 409 for an example. The projects that copied it keep their copies and the entry's name.
+         * @description Delete a building from the library.
+         *
+         *     Projects keep their copy of its values. Status 404 if there is no such
+         *     building. Status 409 if it is an example.
          */
         delete: operations["delete_typical_building_library_entry"];
         options?: never;
@@ -1635,15 +1646,19 @@ export interface paths {
         };
         /**
          * Get Typical Building
-         * @description The project's typical building (no values and the state not_chosen until one is chosen from the library), the entry it
-         *     came from, and the state of its weights.
+         * @description Return the typical building of a project with its weights' state.
+         *
+         *     Without a building, the reply has no values and the state is
+         *     "not_chosen".
          */
         get: operations["get_typical_building"];
         /**
          * Save Typical Building
-         * @description Save the typical building's values and, when library_id is sent, the library entry they came from (choosing an entry sends
-         *     its values and id; null: from none); a value that is not valid is 422 with its field (a window share as "wwr.<side>"), and
-         *     nothing changes then. The weights are not calculated again here.
+         * @description Store the typical building of a project.
+         *
+         *     The weights are not calculated again. Status 409 if a run of the project
+         *     is active. Status 422 if a value is not valid or if the library has no
+         *     building `library_id`.
          */
         put: operations["save_typical_building"];
         post?: never;
@@ -1664,9 +1679,11 @@ export interface paths {
         put?: never;
         /**
          * Calculate Typical Building
-         * @description Calculate the hourly weights of the stored typical building with the project's weather file (about 7 s; GET
-         *     .../progress tells how far it has come); 404 without a building or a weather file, 409 while a run of the project is
-         *     active.
+         * @description Calculate the hourly weights of the typical building.
+         *
+         *     The reply comes when the calculation is complete. Status 404 if the
+         *     project has no building or no weather file. Status 409 if a run of the
+         *     project is active. Status 422 if the calculation fails.
          */
         post: operations["calculate_typical_building"];
         delete?: never;
@@ -1684,8 +1701,10 @@ export interface paths {
         };
         /**
          * Typical Building Progress
-         * @description How far the calculation of the typical building's weights has come (Calculate's or a run's), which the app asks while
-         *     Calculate waits; share_done is null when none is under way.
+         * @description Return how much of the calculation of the weights is done.
+         *
+         *     `share_done` is null if no calculation is running. The calculation can
+         *     also be part of a carving run.
          */
         get: operations["typical_building_progress"];
         put?: never;
@@ -1705,8 +1724,10 @@ export interface paths {
         };
         /**
          * Typical Building Weights
-         * @description The hourly benefit and harm weights of the last calculation and its hours with the sun up, 8,760 each; 404 before the first
-         *     one.
+         * @description Return the weights of the typical building for each hour of the year.
+         *
+         *     They are those of the last calculation, also if they are out of date.
+         *     Status 404 if there are none.
          */
         get: operations["typical_building_weights"];
         put?: never;
@@ -1726,15 +1747,22 @@ export interface paths {
         };
         /**
          * List Studies
-         * @description The studies of the project in order, and the metrics a study can show (those that need the weather file are not available
-         *     without one).
+         * @description Return the studies of a project with their states, and all metrics.
+         *
+         *     A metric is not available if it needs a weather file, a location or a
+         *     distant feature that the project does not have. Other missing inputs,
+         *     such as the maximum volume, are reported in the state of each study.
          */
         get: operations["list_studies"];
         put?: never;
         /**
          * Add Study
-         * @description Add a study from a metric (its default period and settings, no test surface files), like a criterion (its metric, period,
-         *     mode settings and test surface file names), or a view study of a kind. None or more than one is 422.
+         * @description Add a study at the end of the list.
+         *
+         *     The request has a metric, a criterion to copy from or the kind of a view
+         *     study. Status 404 if there is no such criterion. Status 422 unless
+         *     exactly one of the three is given. Also 422 if the metric or a setting
+         *     is not valid, or if a test surface file cannot be read.
          */
         post: operations["add_study"];
         delete?: never;
@@ -1753,7 +1781,9 @@ export interface paths {
         get?: never;
         /**
          * Reorder Studies
-         * @description Put the studies in the order of *ids*, which names each study once (else 422).
+         * @description Put the studies in a new order.
+         *
+         *     Status 422 unless `ids` has the id of each study once.
          */
         put: operations["reorder_studies"];
         post?: never;
@@ -1775,15 +1805,22 @@ export interface paths {
         post?: never;
         /**
          * Delete Study
-         * @description Remove a study and move its results folder to the recycle bin; its id is not used again.
+         * @description Delete a study.
+         *
+         *     Its results go to the recycle bin. On a drive without one they are
+         *     deleted for good. Its test surface files stay in the project.
          */
         delete: operations["delete_study"];
         options?: never;
         head?: never;
         /**
          * Update Study
-         * @description Change the name, metric, settings or target of a study; what is not sent stays. A new metric resets the settings to its
-         *     defaults (the keys both have keep their values); *values* then change settings. A target of null removes the target.
+         * @description Change the name, the metric, the settings or the target of a study.
+         *
+         *     What is not sent stays, with two exceptions. A new metric changes the
+         *     settings. `target` and `target_max` are removed if the metric or a
+         *     setting that affects the result changes. `UpdateStudyRequest` says it in
+         *     detail. Status 422 if a value is not valid.
          */
         patch: operations["update_study"];
         trace?: never;
@@ -1799,7 +1836,7 @@ export interface paths {
         put?: never;
         /**
          * Duplicate Study
-         * @description Add a copy of a study (its metric, settings and test surface files, not its results) at the end of the list.
+         * @description Add a copy of a study, without results, at the end of the list.
          */
         post: operations["duplicate_study"];
         delete?: never;
@@ -1819,7 +1856,11 @@ export interface paths {
         put?: never;
         /**
          * Add Study Test Surface
-         * @description Add an uploaded test surface file to a study (multipart, as a criterion's); a stored file of that name is replaced.
+         * @description Add an uploaded file to the test surfaces of a study.
+         *
+         *     A stored file with the same name is replaced, for all criteria and
+         *     studies that use it. Status 422 if the file cannot be read, or if the
+         *     study looks from the new building and takes no test surfaces.
          */
         post: operations["add_study_test_surface"];
         delete?: never;
@@ -1838,13 +1879,19 @@ export interface paths {
         get?: never;
         /**
          * Use Study Test Surface
-         * @description Let a study use a test surface file that is stored already (404 when it is not).
+         * @description Add a surface set of the project to the test surfaces of a study.
+         *
+         *     A surface set is a stored file of test surfaces. Status 404 if there is
+         *     no such study or set. Status 422 if a set of the study cannot be read,
+         *     or if the study looks from the new building and takes no test surfaces.
          */
         put: operations["use_study_test_surface"];
         post?: never;
         /**
          * Remove Study Test Surface
-         * @description Take a test surface file out of a study; the stored file goes to the recycle bin when no criterion or study lists it.
+         * @description Take a surface set out of the test surfaces of a study.
+         *
+         *     It stays in the project. Status 404 if the study does not use it.
          */
         delete: operations["remove_study_test_surface"];
         options?: never;
@@ -1861,9 +1908,12 @@ export interface paths {
         };
         /**
          * Study Values
-         * @description The test point patches of the study's last result and the values of each column (layout in simulation.study_values);
-         *     the patches are left out when *points_key* is the result's (the page holds them already). 404 for an unknown study or one
-         *     without a result.
+         * @description Return the test points of the last result of a study, and the values.
+         *
+         *     `study_values` in simulation.py explains the binary format. If
+         *     `points_key` is that of the result, the reply leaves out the squares of
+         *     the test points, because the app has them already. Status 404 if there
+         *     is no such study or no result.
          */
         get: operations["study_values"];
         put?: never;
@@ -1883,8 +1933,10 @@ export interface paths {
         };
         /**
          * Study Sky Patches
-         * @description The sky patches of the study's last result with the value each carried for its metric; null for a result without them, or a
-         *     sun hours study (its directions are sun positions); 404 for an unknown study or one without a result.
+         * @description Return the weight of each sky patch in the last result of a study.
+         *
+         *     Null for a metric that does not use the sky patches, such as sun hours
+         *     or a view. Status 404 if there is no such study or no result.
          */
         get: operations["study_sky_patches"];
         put?: never;
@@ -1906,9 +1958,14 @@ export interface paths {
         put?: never;
         /**
          * Simulate
-         * @description Run the studies that need a run (no result, or one out of date), one job of the run worker (stage "simulate"); its
-         *     events are read as a run's. With *study_id*, only that study. 409 while any run or simulation is active, 422 when none is
-         *     left to run (the message names each study that cannot run and why, or says that the results are up to date).
+         * @description Start the studies that have no result or one that is out of date.
+         *
+         *     With `study_id`, only this study is considered. The progress is reported
+         *     like that of a carving run. Status 404 if there is no such project or
+         *     study. Status 409 if a run or a simulation of any project is active.
+         *     Status 422 if there is no study, or if each one is up to date or cannot
+         *     run. Also 422 if an input file is missing or cannot be read. The message
+         *     gives the reason.
          */
         post: operations["simulate"];
         delete?: never;
