@@ -1,16 +1,37 @@
-"""View features: sets of 2 degree squares on a grid of bearing and altitude, and how the engine reads them.
+"""Distant features, and the form in which the engine reads them.
 
-The grid has 180 columns (column c covers bearings 2c to 2c + 2 degrees clockwise from true north) and 38 rows (row r covers
-altitudes -30 + 2r to -28 + 2r degrees); a square is ``(column, row)``. The engine cuts a region from outlines, so a feature is
-written for it as rectangles, one outline each (``region_of_feature``), and a typed region is read back as squares
-(``squares_inside``).
+A distant feature is something far away, such as the sea or a mountain. In the
+app, the user paints it on the wall of a cylinder around the model. A Views
+criterion or a view study can look at it. The user can also let it block sun and
+sky.
 
-The features belong to the project (``ProjectJson.view_features``, saved whole by view_feature_changes.py); a Views criterion picks
-some (``CriterionEntry.view_feature_ids``) and config.yaml gives it their regions as ``view_regions``
-(``criteria.engine_settings``). A feature the person ticks as blocking sun and sky is also written once at the top of config.yaml,
-in ``sky_obstacles`` (``sky_obstacles_of``), whatever criteria pick it, and a study takes the same list. Projects made on the
-branch of the Views mode stored typed regions in their criteria; ``features_from_typed_regions`` turns them into features when the
-project is opened.
+Conventions
+-----------
+A direction has a bearing, clockwise from true north, and an altitude above the
+horizon, both in degrees. The wall of the cylinder is divided into a grid of 180
+columns and 38 rows. Each square of the grid is a range of directions, 2 by 2
+degrees. The square in column c and row r, both counted from 0, covers:
+
+    bearings   2c to 2c + 2
+    altitudes  2r - 30 to 2r - 28
+
+Only these directions are stored. They are the same for every test point,
+because the feature is far away. The radius of the cylinder matters only for the
+drawing.
+
+Background
+----------
+View region
+    A range of directions to keep in view, in the setting `view_regions`. Each
+    feature with squares that a criterion or a study looks at becomes one.
+Sky obstacle
+    An object that blocks sun and sky in the same directions at every test
+    point, in the setting `sky_obstacles`. It blocks no view. Each feature with
+    squares and `blocks_sun_and_sky` becomes one, even if no criterion looks at
+    it.
+
+The engine reads outlines and not squares. The squares of a feature are
+therefore joined into rectangles, and each rectangle becomes one outline.
 """
 from __future__ import annotations
 
@@ -28,25 +49,39 @@ SQUARE_DEG = 2
 COLUMNS = 180
 ROWS = 38
 BOTTOM_DEG = -30
-# The engine reads each corner of an outline within 180 degrees of the one before; a corner every 90 keeps a wide edge safe.
+# Largest difference in bearing between one corner of an outline and the next,
+# in degrees. The engine takes the shorter way between them. Above 180 degrees,
+# this is the wrong way.
 _WIDEST_STEP = 90
-# How near a cell's recomputed centre lies to a square's edge, in degrees, for squares_of_cells to read it as on the edge.
+# Distance in degrees up to which the centre of a view cell counts as on the
+# edge of a square (see `squares_of_cells`).
 EDGE_TOLERANCE_DEG = 1e-9
 VIEW_MODE = "view"
-# The setting a refusal about a criterion's features names, so the app's link opens the criterion's features.
+# Name of the setting in an error about the distant features of a criterion.
+# With it, the app can open the right part of the settings.
 VIEW_FEATURES_SETTING = "view_features"
 NO_REGION_SENTENCE = "A Views criterion needs at least one feature with painted squares."
-# The setting a refusal about a criterion's targets names, and the refusal of a criterion that looks at targets and picks none.
+# The same for the view targets of a criterion.
 VIEW_TARGETS_SETTING = "view_targets"
 NO_TARGET_SENTENCE = "Pick at least one view target."
-# The colours the app's typed region list showed for a region without its own, by position: a typed region read as a feature keeps
-# the colour it was seen in. The app's palette for new features is now in app/src/view_features/new_feature.ts; this copy serves only
-# the reading of old projects and must not follow later changes of that palette.
+# Colours for view regions that were stored without a colour in older projects.
+# The position of the region in its criterion decides which one it gets. The app
+# showed the regions in these colours. They must stay the same if the colours
+# for new features change (new_feature.ts).
 TYPED_REGION_COLOURS = ("#e07a5f", "#3d85c6", "#81b29a", "#f2cc8f", "#9b72aa", "#e9c46a", "#5aa9a3", "#b5838d")
 
 
 def refused_features(entries: list[ViewFeatureJson]) -> list[str]:
-    """One plain sentence for each problem that stops *entries* from being stored; empty when they can be."""
+    """Return one sentence for each reason why distant features cannot be saved.
+
+    The reasons are:
+
+    - An id is below 1, or two features have the same id.
+    - Two features have the same name, apart from upper and lower case.
+    - A colour is not written as # and six hexadecimal digits.
+    - A square is outside the grid, or a feature has the same square twice.
+    - A square belongs to two features.
+    """
     problems: list[str] = []
     seen_ids: set[int] = set()
     seen_names: set[str] = set()
@@ -79,7 +114,15 @@ def refused_features(entries: list[ViewFeatureJson]) -> list[str]:
 
 
 def _runs_of_columns(columns: set[int]) -> list[tuple[int, int]]:
-    """The runs of neighbouring columns as (first column, length); a run may pass column 179 to column 0."""
+    """Return the groups of neighbouring columns.
+
+    Column 179 and column 0 are neighbours too, because they meet at north.
+
+    Returns
+    -------
+    list of (int, int)
+        First column and number of columns of each group.
+    """
     if len(columns) == COLUMNS:
         return [(0, COLUMNS)]
     runs = []
@@ -94,10 +137,23 @@ def _runs_of_columns(columns: set[int]) -> list[tuple[int, int]]:
 
 
 def rectangles_of_squares(squares: Sequence[tuple[int, int]]) -> list[tuple[float, float, float, float]]:
-    """The squares as rectangles ``(from_deg, to_deg, bottom_deg, top_deg)``, ``0 <= from < 360`` and ``from < to <= from + 360``.
+    """Return rectangles that together cover the same area as some squares.
 
-    Each run of neighbouring columns in a row is one rectangle; equal runs on rows one above the other are joined. Sorted by
-    bottom, then from.
+    Neighbouring squares in a row are joined. Groups with the same columns in
+    rows directly above each other are then joined too.
+
+    Parameters
+    ----------
+    squares : sequence of (int, int)
+        Column and row of each square.
+
+    Returns
+    -------
+    list of (float, float, float, float)
+        First bearing, last bearing, lowest altitude and highest altitude, in
+        degrees. If a rectangle crosses north, its last bearing is above 360.
+        The lowest rectangle comes first, and at equal height the one with the
+        smallest first bearing.
     """
     rows: dict[int, set[int]] = {}
     for column, row in squares:
@@ -121,9 +177,11 @@ def rectangles_of_squares(squares: Sequence[tuple[int, int]]) -> list[tuple[floa
 
 
 def outline_of_rectangle(from_deg: float, to_deg: float, bottom_deg: float, top_deg: float) -> list[list[float]]:
-    """The bottom edge forward, then the top edge back, with a corner at least every 90 degrees on both edges.
+    """Return the corners of a rectangle as bearing and altitude in degrees.
 
-    A *to_deg* that is a different number from *from_deg* but the same bearing (0 and 360) is the whole horizon.
+    They go clockwise along the lower edge and back along the upper edge, with a
+    corner at least every 90 degrees (see `_WIDEST_STEP`). If the two bearings
+    differ by 360, the rectangle covers the whole horizon.
     """
     turn = round((to_deg - from_deg) % 360, 10)
     width = 360.0 if turn == 0 and to_deg != from_deg else turn
@@ -134,13 +192,16 @@ def outline_of_rectangle(from_deg: float, to_deg: float, bottom_deg: float, top_
 
 
 def outlines_of_feature(feature: ViewFeatureJson) -> list[list[list[float]]]:
-    """One outline for each rectangle of the squares of *feature*; the engine cuts a view region and a sky obstacle from these."""
+    """Return the outlines of a feature, one per rectangle of its squares."""
     return [outline_of_rectangle(*rectangle) for rectangle in rectangles_of_squares(feature.squares)]
 
 
 def region_of_feature(feature: ViewFeatureJson) -> dict[str, Any] | None:
-    """The engine's view region of *feature* (one outline per rectangle, no "starts at" and no level: a feature is taken as far
-    away), or None for a feature without squares."""
+    """Return the view region of a feature, or None if it has no squares.
+
+    `starts_at_m` and `level_m` (see `ViewCells` in view_regions.py) are left
+    out, because the feature is far away from all test points.
+    """
     if not feature.squares:
         return None
     return {
@@ -151,15 +212,33 @@ def region_of_feature(feature: ViewFeatureJson) -> dict[str, Any] | None:
 
 
 def sky_obstacles_of(features: Sequence[ViewFeatureJson]) -> list[dict[str, Any]]:
-    """The band obstacles the engine reads from *features*: one for each ticked feature that has squares, in the order of the
-    features, with its name and one outline per rectangle. Empty when no feature is ticked."""
+    """Return the sky obstacles for the features that block sun and sky.
+
+    Features without squares are left out.
+    """
     return [{"name": feature.name,
              "outlines": outlines_of_feature(feature)}
             for feature in features if feature.blocks_sun_and_sky and feature.squares]
 
 
 def regions_of_picks(features: list[ViewFeatureJson], ids: list[int]) -> tuple[list[dict[str, Any]], list[int]]:
-    """The regions of the picked features that have squares, in the order of *ids*, and the ids they came from."""
+    """Return the view regions of the chosen features.
+
+    Parameters
+    ----------
+    features : list of ViewFeatureJson
+        All distant features of the project.
+    ids : list of int
+        Ids of the chosen ones.
+
+    Returns
+    -------
+    regions : list of dict
+        In the order of `ids`. Features without squares are left out, and so are
+        ids of deleted features, which a study can still have.
+    used : list of int
+        Id of the feature of each region.
+    """
     by_id = {feature.id: feature for feature in features}
     regions: list[dict[str, Any]] = []
     used: list[int] = []
@@ -173,7 +252,7 @@ def regions_of_picks(features: list[ViewFeatureJson], ids: list[int]) -> tuple[l
 
 
 def squares_inside(outline: Sequence[Sequence[float]]) -> list[tuple[int, int]]:
-    """The grid squares whose centre lies inside *outline*, each corner taken within 180 degrees of the one before."""
+    """Return the squares of the grid with their centre inside an outline."""
     column_centres = (np.arange(COLUMNS) + 0.5) * SQUARE_DEG
     row_centres = BOTTOM_DEG + (np.arange(ROWS) + 0.5) * SQUARE_DEG
     mask = outline_mask(outline, column_centres, row_centres)
@@ -181,21 +260,37 @@ def squares_inside(outline: Sequence[Sequence[float]]) -> list[tuple[int, int]]:
 
 
 def is_views_criterion(entry: CriterionEntry) -> bool:
+    """Return whether the mode of a criterion is Views."""
     return entry.settings.get("mode") == VIEW_MODE
 
 
 def lacks_view_regions(settings: Mapping[str, Any]) -> bool:
-    """Whether *settings* (a criterion's, as config.yaml gives them to the engine) are of a Views criterion that has nothing to look
-    at: no region and no target. config.yaml gives a criterion only the kind it looks at (criteria.picked_view_settings), so one
-    looking at targets that has them lacks nothing."""
+    """Return whether a Views criterion has nothing to look at.
+
+    This is so if its settings in config.yaml have neither view regions nor view
+    targets. The result is False for other modes.
+    """
     return (settings.get("mode") == VIEW_MODE
             and not settings.get("view_regions") and not settings.get("view_targets"))
 
 
 def refuse_views_without_regions(settings: Mapping[str, Any], looks_at: str = "features") -> None:
-    """ConfigError when *settings* are of a Views criterion with nothing to look at (lacks_view_regions): for one that *looks_at*
-    distant features it names the setting view_features, for one that looks at view targets view_targets ("Pick at least one view target.").
-    Said by the service before the engine's own validation, whose message names no setting the app shows."""
+    """Refuse a Views criterion that has nothing to look at.
+
+    The engine would refuse it too, but its error names no setting that the app
+    shows.
+
+    Parameters
+    ----------
+    settings : mapping
+        Settings of the criterion in config.yaml.
+    looks_at : {'features', 'targets'}
+        Decides which setting the error names.
+
+    Raises
+    ------
+    ConfigError
+    """
     if not lacks_view_regions(settings):
         return
     if looks_at == "targets":
@@ -204,9 +299,17 @@ def refuse_views_without_regions(settings: Mapping[str, Any], looks_at: str = "f
 
 
 def refuse_target_among_test_surfaces(project_json: ProjectJson, entry: CriterionEntry) -> None:
-    """ConfigError naming the setting view_targets when the Views criterion *entry* looks at targets and one of them is also among
-    its test surfaces: its test points would look at themselves. Saves refuse that pairing, but a criterion of another mode keeps its
-    target picks and may take one as a test surface, so the run start checks again."""
+    """Refuse a surface set that is both test surface and view target.
+
+    The test points would lie on the target itself. The app does not allow this
+    choice in a Views criterion. A criterion can still get it in another mode
+    and then change to Views.
+
+    Raises
+    ------
+    ConfigError
+        Names the setting `view_targets`.
+    """
     if not is_views_criterion(entry) or entry.view_look_at != "targets":
         return
     both = [file_name for file_name in entry.view_target_files if file_name in entry.test_surface_files]
@@ -217,8 +320,20 @@ def refuse_target_among_test_surfaces(project_json: ProjectJson, entry: Criterio
 
 
 def written_view_feature_ids(project_json: ProjectJson, criterion_id: str) -> list[int] | None:
-    """The ids of the features whose regions config.yaml gives the criterion *criterion_id*, in order (regions_of_picks); None for a
-    criterion of another mode, one that looks at targets (its run writes no region), or none."""
+    """Return the ids of the features that are view regions in config.yaml.
+
+    Parameters
+    ----------
+    project_json : ProjectJson
+    criterion_id : str
+
+    Returns
+    -------
+    list of int or None
+        One id for each view region of the criterion. None if there is no such
+        criterion, or if it does not look at distant features. A bypassed
+        criterion also gives its ids, although config.yaml does not have it.
+    """
     entry = next((criterion for criterion in project_json.criteria if criterion.id == criterion_id), None)
     if entry is None or not is_views_criterion(entry) or entry.view_look_at == "targets":
         return None
@@ -226,8 +341,25 @@ def written_view_feature_ids(project_json: ProjectJson, criterion_id: str) -> li
 
 
 def region_names_now(run_names: list[str], feature_ids: list[int] | None, features: list[ViewFeatureJson]) -> list[str]:
-    """The names of a run's regions as the app shows them: each region by the current name of the feature at its position in
-    *feature_ids* (the features the run wrote), its name in the run when that feature is gone or the run recorded none."""
+    """Return the present names of the view regions of a run.
+
+    The user can rename a feature after the run.
+
+    Parameters
+    ----------
+    run_names : list of str
+        Names of the regions in the run.
+    feature_ids : list of int or None
+        Id of the feature of each region. None if the run has not stored them.
+    features : list of ViewFeatureJson
+        Present features of the project.
+
+    Returns
+    -------
+    list of str
+        A region keeps its name from the run if its feature is deleted or not
+        known.
+    """
     if feature_ids is None:
         return list(run_names)
     names_now = {feature.id: feature.name for feature in features}
@@ -236,8 +368,23 @@ def region_names_now(run_names: list[str], feature_ids: list[int] | None, featur
 
 
 def _square_and_neighbour(position: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For *position* in squares along one axis: the square of its floor, the square across the nearest edge when it lies within
-    EDGE_TOLERANCE_DEG of an edge (else the same square), and whether it does."""
+    """Return the columns, or the rows, in which some positions lie.
+
+    Parameters
+    ----------
+    position : (n,) array
+        Distance in squares from north, or from the lower edge of the grid.
+
+    Returns
+    -------
+    square : (n,) int array
+        Column or row of each position.
+    neighbour : (n,) int array
+        For a position on an edge, the column or row on the other side of it.
+        Otherwise the same as `square`.
+    on_edge : (n,) bool array
+        Whether the position is closer than `EDGE_TOLERANCE_DEG` to an edge.
+    """
     square = np.floor(position).astype(np.int64)
     edge = np.rint(position)
     on_edge = np.abs(position - edge) * SQUARE_DEG < EDGE_TOLERANCE_DEG
@@ -246,20 +393,57 @@ def _square_and_neighbour(position: np.ndarray) -> tuple[np.ndarray, np.ndarray,
 
 
 def _square_key(column: np.ndarray, row: np.ndarray) -> np.ndarray:
-    """One number per square, rows below and above the band included (an altitude of -90 to 90 degrees is row -30 to 60)."""
+    """Return one number for each square, which no other square has.
+
+    Rows outside the grid are allowed. Altitudes from -90 to 90 degrees are the
+    rows -30 to 60.
+    """
     return column * 1000 + row + 500
 
 
 def squares_of_cells(az_low_deg, az_high_deg, altitude_low_deg, altitude_high_deg, region_of_cell, open_empty, open_now,
                      north_deg: float) -> list[dict[str, Any]]:
-    """Per region of a Views run (by its index in *region_of_cell*), the squares that hold its cells and the share of each still seen.
+    """Return the view kept of each square of the distant features in a run.
 
-    A cell belongs to the square that holds the centre of its bearings (the model azimuths less *north_deg*, wrapped) and altitudes;
-    a cell above or below the band belongs to none. A centre within EDGE_TOLERANCE_DEG of a square's edge lies on it as the engine
-    saw it but may land a hair across once recomputed here, so its cell goes to whichever square on the two sides of that edge the
-    region's other cells already fill (the square of the floor when both or neither do). A square's share is the open weight now over the open weight on an empty site of
-    its cells, clipped to 0 to 1 (rounding can put it a hair above 1), and None when the empty site's is not above 0. Each region is
-    ``{"squares": [[column, row], ...], "still_seen": [share or None, ...]}``, its squares in column, then row order.
+    The engine divides each view region into view cells. The open weight of a
+    cell is the total weight of the sight lines that reach it. An empty site is
+    the site without the maximum volume, but with its surroundings. The view
+    kept of a square compares the weights with those on an empty site:
+
+        view kept = sum of `open_now` / sum of `open_empty`
+
+    Both sums are over the cells with their centre in the square.
+
+    Parameters
+    ----------
+    az_low_deg, az_high_deg : (n,) arrays
+        First and last azimuth of each cell in the model, in degrees.
+    altitude_low_deg, altitude_high_deg : (n,) arrays
+    region_of_cell : (n,) int array
+        Number of the view region of each cell.
+    open_empty, open_now : (n,) arrays
+        Open weight of each cell on the empty site and after carving.
+    north_deg : float
+        Direction of north in degrees, clockwise from the +Y axis of the model.
+        The azimuths are measured from this axis too. An azimuth minus
+        `north_deg` is a bearing.
+
+    Returns
+    -------
+    list of dict
+        One for each region, up to the last one with cells. `squares` has the
+        column and row of each square with cells. `still_seen` has the view kept
+        of each. It is limited to the range from 0 to 1, because rounding can
+        put it slightly above 1. It is None if no sight line reaches the square
+        on the empty site.
+
+    Notes
+    -----
+    Rounding can put a centre that lies on the edge between two squares on
+    either side. Such a cell goes to the square in which other cells of its
+    region lie. Only cells with their centre off all edges count for this. If
+    both squares have such cells, or none has, the calculated side counts. Cells
+    above or below the grid are left out.
     """
     bearing = ((np.asarray(az_low_deg, dtype=float) + np.asarray(az_high_deg, dtype=float)) / 2 - north_deg) % 360
     altitude = (np.asarray(altitude_low_deg, dtype=float) + np.asarray(altitude_high_deg, dtype=float)) / 2
@@ -292,18 +476,29 @@ def squares_of_cells(az_low_deg, az_high_deg, altitude_low_deg, altitude_high_de
 
 
 def features_reply(project_json: ProjectJson) -> ViewFeaturesReply:
+    """Return all distant features of a project, with the id for a new one."""
     return ViewFeaturesReply(features=project_json.view_features, eye_height_m=project_json.view_eye_height_m,
                              next_id=project_json.next_view_feature_id)
 
 
 def features_from_typed_regions(project_json: ProjectJson) -> bool:
-    """Turn the typed view_regions stored in the Views criteria of *project_json* into view features the criteria pick, in place.
+    """Turn the view regions of an older project into distant features.
 
-    Each region becomes a feature: the squares whose centre lies inside its outlines, its name (made unique with a number when
-    taken) and colour (the one the app showed when it had none); a "starts at" and a level it had are left behind. A region with the
-    squares of a feature made before is that feature, so one region typed in two criteria is one feature both pick; squares that belong to another feature
-    stay with it (a square belongs to one feature). The regions leave the criterion's settings, so a second call changes nothing.
-    True when anything changed."""
+    Projects from the development of the Views mode have view regions in the
+    settings of their criteria. Each region of a Views criterion becomes a
+    feature that the criterion looks at, and the setting is removed.
+    `starts_at_m` and `level_m` are lost.
+
+    Parameters
+    ----------
+    project_json : ProjectJson
+        Is changed in place.
+
+    Returns
+    -------
+    bool
+        Whether a Views criterion had the setting, even without a region in it.
+    """
     changed = False
     for criterion in project_json.criteria:
         if not is_views_criterion(criterion) or "view_regions" not in criterion.settings:
@@ -318,7 +513,24 @@ def features_from_typed_regions(project_json: ProjectJson) -> bool:
 
 
 def _feature_of_typed_region(project_json: ProjectJson, region: Mapping[str, Any], position: int) -> ViewFeatureJson:
-    """The feature of one typed region (features_from_typed_regions): one made before that is the same, or a new one added."""
+    """Return the feature for a view region of an older project.
+
+    It has the squares with their centre inside the region. A small region, or
+    one outside the grid, can have none.
+
+    If a feature already has exactly these squares, it is used and keeps its own
+    name and colour. Otherwise a new one is added. Its name gets a number if
+    another feature has the same. Squares of other features are left out,
+    because a square belongs to one feature only.
+
+    Parameters
+    ----------
+    project_json : ProjectJson
+    region : mapping
+    position : int
+        Position of the region in its criterion. It decides the colour if the
+        region has none.
+    """
     outlines = region.get("outlines") or ([region["outline"]] if region.get("outline") else [])
     squares = sorted({square for outline in outlines for square in squares_inside(outline)})
     for feature in project_json.view_features:

@@ -940,13 +940,19 @@ export interface paths {
         };
         /**
          * Sites
-         * @description What the maximum volume is made from (the mesh files or the sites), the sites, and the joined max volume's bounds and grid.
+         * @description Return the sites and heights of a project.
+         *
+         *     The reply also has the overlaps, and the bounds and the voxel grid of
+         *     the maximum volume.
          */
         get: operations["sites"];
         /**
          * Save Sites
-         * @description Store the whole list of sites; while the maximum volume is made from them, it is built again (the criteria go out of date).
-         *     422 names every site that cannot make a volume, and nothing is stored.
+         * @description Replace all sites of a project.
+         *
+         *     If the maximum volume is made from the sites and the change affects it,
+         *     it is built again. Status 422 if no volume can be made of a site or if
+         *     the change makes two sites overlap.
          */
         put: operations["save_sites"];
         post?: never;
@@ -965,7 +971,9 @@ export interface paths {
         };
         /**
          * Joined Max Volume
-         * @description The joined max volume the engine carves (built from the mesh files or from the sites); 404 before there is one.
+         * @description Return the mesh of the maximum volume as the engine reads it.
+         *
+         *     Status 404 if the project has none.
          */
         get: operations["joined_max_volume"];
         put?: never;
@@ -985,7 +993,10 @@ export interface paths {
         };
         /**
          * Base Volume
-         * @description The part of the maximum volume below the base heights, which the view draws solid; 404 without a base height.
+         * @description Return the mesh of the base volume.
+         *
+         *     This is the part of the maximum volume below the base heights. Status
+         *     404 if there is none.
          */
         get: operations["base_volume"];
         put?: never;
@@ -1006,8 +1017,11 @@ export interface paths {
         get?: never;
         /**
          * Set Heights
-         * @description Store the max height and the base height of the sites, each one for all sites or each site's own.
-         *     422 names every site the heights refuse, and nothing is stored. A base height change puts thresholding out of date only.
+         * @description Replace the maximum height and the base height of a project.
+         *
+         *     A new base height puts thresholding and the later stages out of date. A
+         *     new maximum height of the sites puts all results out of date. Status 422
+         *     if no volume can be made of a site with these heights.
          */
         put: operations["set_heights"];
         post?: never;
@@ -1027,7 +1041,10 @@ export interface paths {
         get?: never;
         /**
          * Set Max Volume Source
-         * @description Make the maximum volume from the mesh files or from the sites; the other input's data is kept.
+         * @description Take the maximum volume from the mesh files or from the sites.
+         *
+         *     The data of the other source is kept. Status 422 if no volume can be
+         *     made of a site or if a mesh file cannot be read.
          */
         put: operations["set_max_volume_source"];
         post?: never;
@@ -1048,8 +1065,12 @@ export interface paths {
         put?: never;
         /**
          * Read Outlines
-         * @description Read the closed polylines of a DXF or OBJ file as outlines placed in the model and keep the file in
-         *     inputs/sites/; no site is added (the page adds them with PUT sites). 422 for a file with none, or that cannot be read.
+         * @description Return the closed polylines of a DXF or OBJ file as outlines.
+         *
+         *     The outlines are moved up or down together to the level of the stored
+         *     sites (see Placing in site_import.py). The file is kept in
+         *     inputs/sites/, but no site is added. Status 422 if the file cannot be
+         *     read or has no outline that can be a site.
          */
         post: operations["read_outlines"];
         delete?: never;
@@ -1069,8 +1090,10 @@ export interface paths {
         put?: never;
         /**
          * Terrain Heights
-         * @description The height of the top of the project's terrain at each plan point (Place on terrain); null where there is none. 404 without
-         *     terrain. Reads only.
+         * @description Return the elevation of the terrain at points in plan.
+         *
+         *     It is null for a point outside the terrain. Status 404 if the project
+         *     has no terrain.
          */
         post: operations["terrain_heights"];
         delete?: never;
@@ -1088,13 +1111,16 @@ export interface paths {
         };
         /**
          * Context Blocks List
-         * @description The drawn context blocks, and whether their mesh can be read.
+         * @description Return the drawn blocks of the context.
          */
         get: operations["context_blocks_list"];
         /**
          * Save Context Blocks
-         * @description Store the whole list of drawn context blocks; the joined context is built again with the context files, which are never
-         *     written (the criteria go out of date). 422 names every block that is refused (overlaps, names, outlines), and nothing is stored.
+         * @description Replace all drawn blocks of the context.
+         *
+         *     The joined context is built again, except after a change of names alone.
+         *     Status 422 if no volume can be made of a block, if two blocks have the
+         *     same name, if two blocks overlap, or if a context file cannot be read.
          */
         put: operations["save_context_blocks"];
         post?: never;
@@ -1113,7 +1139,9 @@ export interface paths {
         };
         /**
          * Context Blocks Mesh
-         * @description The drawn blocks alone as one mesh, for the 3D view; 404 without blocks.
+         * @description Return the mesh of the drawn blocks without the context files.
+         *
+         *     Status 404 if there are no blocks.
          */
         get: operations["context_blocks_mesh"];
         put?: never;
@@ -1133,14 +1161,17 @@ export interface paths {
         };
         /**
          * View Features List
-         * @description The project's view features, the eye height of the window that paints them, and the id a new feature takes.
+         * @description Return the distant features of a project.
          */
         get: operations["view_features_list"];
         /**
          * Save View Features
-         * @description Store the whole list of view features and the eye height; the Views criteria that pick a changed feature go out of date
-         *     (a rename or a colour change dates none), and a deleted feature leaves the picks. 422 names every problem, and nothing is
-         *     stored.
+         * @description Replace all distant features of a project, and the eye height.
+         *
+         *     `save_view_features` in view_feature_changes.py says which results are
+         *     then out of date. A deleted feature is also removed from the criteria.
+         *     Status 422 if a feature is not valid (see `refused_features` in
+         *     view_features.py), or if a new feature has an id below `next_id`.
          */
         put: operations["save_view_features"];
         post?: never;
@@ -1159,7 +1190,14 @@ export interface paths {
         };
         /**
          * Sun Path
-         * @description The sun path of a criterion's stored settings (default: the first criterion that is on, the first one when none is).
+         * @description Return the sun path on the first and last day of an analysis period.
+         *
+         *     The period is that of a sun hours criterion. The reply has no days if
+         *     the criterion has another mode, or if the period or the location is
+         *     missing.
+         *
+         *     Without `criterion`, the first criterion that is not bypassed is used.
+         *     If all are bypassed, the first one is used.
          */
         get: operations["sun_path"];
         put?: never;
@@ -1179,8 +1217,15 @@ export interface paths {
         };
         /**
          * Sun Chart
-         * @description Simulate's sun path: the arcs of the March equinox and the solstices, an hour line for each whole hour through the year, and
-         *     the arc of *date*, in the weather file's local standard time; 404 without a weather file.
+         * @description Return the sun path of the year and of one day, for Simulate.
+         *
+         *     For the year, the reply has the paths on the March equinox and the two
+         *     solstices. It also has a line for each whole hour with sun, which joins
+         *     the positions at this hour throughout the year (analemma).
+         *
+         *     Status 404 if the project has neither a typed location nor a weather
+         *     file. Status 422 if `date`, `time_basis` or a stored setting is not
+         *     valid.
          */
         get: operations["sun_chart"];
         put?: never;
@@ -1200,8 +1245,17 @@ export interface paths {
         };
         /**
          * Sun Positions
-         * @description The sun above the horizon every *step* minutes from *start* to *end* on each day from *from* to *to* (local standard
-         *     time), sampled on every n-th day when that would give more than 240 times; 404 without a weather file.
+         * @description Return the positions of the sun during a range of days and hours.
+         *
+         *     Only positions above the horizon are returned. If `end` is before
+         *     `start`, the hours run over midnight. If the range has more than 240
+         *     times, only every second day is used, or every third and so on. The
+         *     times of a day are never reduced. A small step can therefore give more
+         *     than 240 positions.
+         *
+         *     Status 404 if the project has neither a typed location nor a weather
+         *     file. Status 422 if a date, a time, the step, `time_basis` or a stored
+         *     setting is not valid.
          */
         get: operations["sun_positions"];
         put?: never;
@@ -1221,7 +1275,13 @@ export interface paths {
         };
         /**
          * Cold Period
-         * @description The cold period of the weather file for a base temperature; the page sends balance_temperature - balance_offset as shown.
+         * @description Return the cold period in the weather file of a project.
+         *
+         *     This is the longest part of the year in which the temperature, averaged
+         *     over 31 days, is below `base_temperature` in °C (see cold_period.py).
+         *     For the benefit mode, the app sends `balance_temperature` -
+         *     `balance_offset`. Status 422 if the weather file cannot be read. If
+         *     there is none, the reply says so and is not an error.
          */
         get: operations["cold_period"];
         put?: never;
@@ -1241,9 +1301,9 @@ export interface paths {
         };
         /**
          * Cities
-         * @description The cities the Location section finds by name, as location_data/cities.json holds them (location_data.py): no network and
-         *     no geocoding. Each row is name, country, latitude, longitude, time zone (hours from UTC, standard time), population and the
-         *     other names it is searched by; the largest city first.
+         * @description Return the list of cities in which the app searches for a name.
+         *
+         *     location_data.py explains the file.
          */
         get: operations["cities"];
         put?: never;
@@ -1263,8 +1323,9 @@ export interface paths {
         };
         /**
          * World Outline
-         * @description The outlines of the countries for the Location section's world map, as location_data/world_outline.json holds them: rings
-         *     of longitude, latitude, longitude, latitude, ... in degrees.
+         * @description Return the outlines of the countries for the map of the world.
+         *
+         *     location_data.py explains the file.
          */
         get: operations["world_outline"];
         put?: never;

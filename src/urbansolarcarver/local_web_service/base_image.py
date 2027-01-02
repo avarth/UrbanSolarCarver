@@ -1,10 +1,12 @@
-"""The base image: the user's own map or plan image, lying flat under the model in the 3D view.
+"""Map or plan that the app shows flat under the model.
 
-One PNG or JPEG per project, stored as inputs/base_image/<file name> with its record in ``ProjectJson.base_image``. It is not an
-input role: adding, replacing or removing it never changes ``inputs_revision`` and dates no result. A replaced or removed file is
-kept under inputs/removed/base_image/ (``projects.keep_removed_file``), so that an undo can bring it back. The app places the image
-(``BaseImageAlignment``); the service stores the placement and the opacity and checks the file's size from its header, before any
-decoding.
+A project has at most one base image, a PNG or JPEG file in inputs/base_image/.
+No result depends on it. The app calculates where the image lies. The service
+stores the position and the opacity. It reads only the size in pixels from the
+file and does not decode the image.
+
+A file that is removed or replaced moves to inputs/removed/base_image/. The user
+can therefore undo the change.
 """
 from __future__ import annotations
 
@@ -24,20 +26,30 @@ from .uploads import sanitize_file_name
 ROLE = "base_image"
 MAX_SIDE_PX = 8192
 MAX_FILE_BYTES = 100 * 1024 * 1024
-# How much of a stored file is read to compare its size with the record: enough for a PNG header and for a JPEG's segments (EXIF,
-# an embedded profile) before its frame header.
+# Number of bytes read from a stored file to find its size in pixels. In a JPEG
+# file, the size comes after the data on the camera and the colour profile.
 _HEADER_READ_BYTES = 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-# The JPEG markers that start a frame and carry its size: C0 to CF except the Huffman table (C4), the reserved JPG (C8) and the
-# arithmetic coding conditioning (CC).
+# A JPEG file is a sequence of segments, each with a marker of two bytes at its
+# start. The second byte gives the kind. These kinds contain the size of the
+# image. C4, C8 and CC have other uses.
 _FRAME_MARKERS = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
-# Markers with no length after them: TEM, the restarts and the start and end of the image.
+# Kinds without content. In all other segments, the length follows the marker.
 _MARKERS_WITHOUT_LENGTH = frozenset({0x01, *range(0xD0, 0xDA)})
 _NOT_AN_IMAGE = "The base image must be a PNG or JPEG file."
 
 
 def _png_size(data: bytes) -> tuple[int, int]:
-    # The first chunk is IHDR: 4 bytes of length, 4 of the name, then width and height as big-endian 32-bit integers.
+    """Return the width and height in the header of a PNG file, in pixels.
+
+    The header is always the first part of the file, named IHDR. Its content
+    starts at byte 16 with the width and the height, as integers of 4 bytes.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the header is missing.
+    """
     if len(data) < 24 or data[12:16] != b"IHDR":
         raise ProjectError(_NOT_AN_IMAGE, status_code=422)
     width, height = struct.unpack(">II", data[16:24])
@@ -45,12 +57,22 @@ def _png_size(data: bytes) -> tuple[int, int]:
 
 
 def _jpeg_size(data: bytes) -> tuple[int, int]:
+    """Return the width and height of a JPEG file in pixels.
+
+    Goes from segment to segment until one contains the size.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if no segment before the image data contains it.
+    """
     position = 2
     while position + 4 <= len(data):
         if data[position] != 0xFF:
             break
         marker = data[position + 1]
-        if marker == 0xFF:                      # fill byte before a marker
+        # An extra FF can stand before a marker.
+        if marker == 0xFF:
             position += 1
             continue
         if marker in _MARKERS_WITHOUT_LENGTH:
@@ -58,21 +80,29 @@ def _jpeg_size(data: bytes) -> tuple[int, int]:
             continue
         (length,) = struct.unpack(">H", data[position + 2:position + 4])
         if marker in _FRAME_MARKERS:
-            # The frame's payload: precision (1 byte), height (2), width (2).
+            # 1 byte for the bits per colour, then 2 for the height and 2 for
+            # the width.
             payload = data[position + 4:position + 9]
             if len(payload) < 5:
                 break
             _precision, height, width = struct.unpack(">BHH", payload)
             return width, height
-        if marker == 0xDA:                      # the scan starts without a frame header before it
+        # The image data start here.
+        if marker == 0xDA:
             break
         position += 2 + length
     raise ProjectError("The base image's JPEG header could not be read.", status_code=422)
 
 
 def image_size(data: bytes) -> tuple[Literal["png", "jpeg"], int, int]:
-    """The format, width and height of a PNG or JPEG file, read from its header; ProjectError(422) for any other file or a header
-    that cannot be read."""
+    """Return the format, width and height of an image file.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the data are not a PNG or JPEG file, or if the header
+        cannot be read.
+    """
     if data.startswith(PNG_SIGNATURE):
         width, height = _png_size(data)
         return "png", width, height
@@ -83,11 +113,15 @@ def image_size(data: bytes) -> tuple[Literal["png", "jpeg"], int, int]:
 
 
 def _stored_path(project_folder: Path, file_name: str) -> Path:
+    """Return the path of a base image in the project folder."""
     return project_folder / INPUTS_FOLDER / ROLE / file_name
 
 
 def _info(project_folder: Path, record: BaseImageJson) -> BaseImageInfo | None:
-    """The record with the version of its stored file, or None when the file is not there."""
+    """Return the stored data of the base image with the version of its file.
+
+    None if the file is missing.
+    """
     path = _stored_path(project_folder, record.file_name)
     try:
         stat = path.stat()
@@ -97,7 +131,11 @@ def _info(project_folder: Path, record: BaseImageJson) -> BaseImageInfo | None:
 
 
 def _stored_size(path: Path) -> tuple[int, int] | None:
-    """The width and height in the stored file's header, or None when the file cannot be read as an image."""
+    """Return the width and height of a stored image in pixels.
+
+    None if the file cannot be read or is not an image. None also if the size is
+    not in the first `_HEADER_READ_BYTES` bytes.
+    """
     try:
         with path.open("rb") as stored:
             header = stored.read(_HEADER_READ_BYTES)
@@ -108,11 +146,20 @@ def _stored_size(path: Path) -> tuple[int, int] | None:
 
 
 def base_image_reply(store: ProjectStore, name: str, kept_as: str | None = None) -> BaseImageReply:
-    """The project's base image, or an empty reply when it has none.
+    """Return the base image of a project.
 
-    The stored file is compared with the record, because the user may have saved a file over it or deleted it. A file of another
-    size in pixels makes the record that size with no alignment (the placement no longer fits it); a missing file clears the record.
-    Either is written to project.json.
+    The user can also replace or delete the file in the project folder. If the
+    file is missing, the project has no base image any more. If the size in
+    pixels is different, the new size is stored and the position is removed,
+    because it does not fit the new image. If the size cannot be read, nothing
+    is changed.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name : str
+    kept_as : str or None
+        Goes into the reply unchanged (see `BaseImageReply`).
     """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
@@ -134,7 +181,16 @@ def base_image_reply(store: ProjectStore, name: str, kept_as: str | None = None)
 
 
 def _change_record(store: ProjectStore, name: str, **changes: BaseImageAlignment | float | None) -> BaseImageReply:
-    """Set fields of the base image's record; 404 ProjectError without one."""
+    """Change stored values of the base image.
+
+    The file is compared with project.json afterwards (see `base_image_reply`).
+    The reply can therefore be without an image or without the new position.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if the project has no base image.
+    """
     with store.project_lock(name):
         project_json = store.read_project_json(name)
         record = project_json.base_image
@@ -147,17 +203,30 @@ def _change_record(store: ProjectStore, name: str, **changes: BaseImageAlignment
 
 
 def save_alignment(store: ProjectStore, name: str, alignment: BaseImageAlignment | None) -> BaseImageReply:
-    """Save where the base image lies; None goes back to the starting placement. 404 without a base image."""
+    """Store the position of the base image.
+
+    With None, the app calculates a position again. Raises the error of
+    `_change_record`.
+    """
     return _change_record(store, name, alignment=alignment)
 
 
 def save_opacity(store: ProjectStore, name: str, opacity: float) -> BaseImageReply:
-    """Save the base image's opacity (0 to 1). 404 without a base image."""
+    """Store the opacity of the base image, from 0 to 1.
+
+    Raises the error of `_change_record`.
+    """
     return _change_record(store, name, opacity=opacity)
 
 
 def base_image_path(store: ProjectStore, name: str) -> Path:
-    """The stored file of the base image; 404 ProjectError without one."""
+    """Return the file of the base image.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if the project has no base image or its file is missing.
+    """
     record = store.read_project_json(name).base_image
     path = None if record is None else _stored_path(store.open(name), record.file_name)
     if path is None or not path.is_file():
@@ -166,7 +235,14 @@ def base_image_path(store: ProjectStore, name: str) -> Path:
 
 
 def _check_file(file_name: str, data: bytes) -> tuple[int, int]:
-    """The width and height of an image that may be a base image; ProjectError(422) says why not."""
+    """Return the width and height of an image that is allowed as a base image.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if it is not a PNG or JPEG file, if it is larger than
+        `MAX_FILE_BYTES` or `MAX_SIDE_PX`, or if its width or height is 0.
+    """
     if len(data) > MAX_FILE_BYTES:
         megabytes = math.ceil(len(data) / (1024 * 1024))
         raise ProjectError(f"{file_name} is {megabytes} MB; a base image can be at most 100 MB.", status_code=422)
@@ -178,8 +254,28 @@ def _check_file(file_name: str, data: bytes) -> tuple[int, int]:
 
 
 def _store_image(store: ProjectStore, name: str, file_name: str, data: bytes) -> str | None:
-    """Store *data* as the base image, keeping a file it replaces; the name the old file was kept under, or None. The new file is
-    written beside its place and moved there last, so that a failure leaves the old image as it was."""
+    """Store an image as the base image of a project.
+
+    The image keeps the opacity of the one that it replaces. It keeps the
+    position too if both have the same size in pixels.
+
+    Returns
+    -------
+    str or None
+        Name of the earlier file in inputs/removed/base_image/. None if there
+        was none.
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the image is not allowed or if the earlier file
+        cannot be moved. Nothing is changed then.
+    OSError
+        If the new file cannot be written. It is first written under a temporary
+        name. If only the change to its final name fails, the earlier file is
+        already in inputs/removed/base_image/. The project then has no base
+        image.
+    """
     width, height = _check_file(file_name, data)
     clean_name = sanitize_file_name(file_name)
     with store.project_lock(name):
@@ -209,23 +305,33 @@ def _store_image(store: ProjectStore, name: str, file_name: str, data: bytes) ->
         new_record = BaseImageJson(file_name=clean_name, width_px=width, height_px=height,
                                    alignment=old.alignment if same_size else None)
         if old is not None:
-            new_record.opacity = old.opacity        # the opacity is the project's, not the file's
+            new_record.opacity = old.opacity
         project_json.base_image = new_record
         store.write_project_json(name, project_json)
         return kept_as
 
 
 def add_base_image(store: ProjectStore, name: str, file_name: str, data: bytes) -> BaseImageReply:
-    """Store an uploaded PNG or JPEG as the project's base image (422 for another file, a side over 8,192 pixels or a file over
-    100 MB, and nothing changes). A file it replaces is kept under inputs/removed/base_image/ (``kept_as``); the alignment stays
-    when the new image has the old one's size in pixels, and starts empty otherwise."""
+    """Store an uploaded image as the base image of a project.
+
+    Raises the errors of `_store_image`.
+    """
     with store.project_lock(name):
         kept_as = _store_image(store, name, file_name, data)
         return base_image_reply(store, name, kept_as)
 
 
 def remove_base_image(store: ProjectStore, name: str) -> BaseImageReply:
-    """Take the base image out of the project, keeping its file under inputs/removed/base_image/ (``kept_as``); 404 without one."""
+    """Take the base image out of a project.
+
+    Its file moves to inputs/removed/base_image/.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if the project has no base image. With 422 if the file
+        cannot be moved.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)
@@ -242,8 +348,18 @@ def remove_base_image(store: ProjectStore, name: str) -> BaseImageReply:
 
 
 def restore_base_image(store: ProjectStore, name: str, request: RestoreBaseImageRequest) -> BaseImageReply:
-    """Bring a kept file back as the base image with the alignment and opacity of the request (the undo of a removal or a
-    replacement), then drop the kept copy; 404 when there is no such kept file."""
+    """Use a removed or replaced image as the base image again.
+
+    It gets the position and opacity in the request. Its file is deleted from
+    inputs/removed/base_image/. If the project has a base image now, this one is
+    replaced.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if the file is not in inputs/removed/base_image/. See
+        `_store_image` for the other errors.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         kept = project_folder / INPUTS_FOLDER / REMOVED_INPUTS_FOLDER / ROLE / request.kept_as

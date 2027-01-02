@@ -1,6 +1,10 @@
-"""Where the sun's location of a project comes from, and its cold period.
+"""Location of a project for the sun, and the cold period of its weather file.
 
-The location is typed in the settings, or comes from the weather file.
+The position of the sun depends on the latitude, the longitude and the time
+zone. The user can type these three values. Otherwise they come from the first
+line of the weather file, which starts with LOCATION. This line has the city in
+field 1, the country in field 3 and the three values in fields 6 to 8, counted
+from 0.
 """
 from __future__ import annotations
 
@@ -16,13 +20,24 @@ from .projects import ProjectError, ProjectStore
 
 
 def cold_period(store: ProjectStore, name: str, base_temperature: float) -> ColdPeriodReply:
-    """The cold period of the project's weather file for *base_temperature* (cold_period.py)."""
+    """Return the cold period in the weather file of a project.
+
+    This is the longest part of the year in which the temperature, averaged over
+    31 days, is below `base_temperature` in °C (see cold_period.py).
+
+    Raises
+    ------
+    ProjectError
+        With status 422 if the weather file cannot be read.
+    """
     weather_path = store.weather_file_path(name)
     if weather_path is None:
         return ColdPeriodReply(status="no_weather_file")
     try:
         period = cold_period_from_weather_file(str(weather_path), base_temperature)
-    except Exception as error:      # Ladybug's reader fails with AssertionError, IndexError or ValueError, by what is wrong
+    except Exception as error:
+        # OSError if Ladybug cannot read the file. ValueError if the file has
+        # no temperatures.
         raise ProjectError(f"The weather file cannot be read: {error}", status_code=422) from error
     if period is None:
         return ColdPeriodReply(status="none")
@@ -30,7 +45,10 @@ def cold_period(store: ProjectStore, name: str, base_temperature: float) -> Cold
 
 
 def _weather_location_fields(store: ProjectStore, name: str) -> list[str] | None:
-    """The comma-separated fields of the weather file's LOCATION line; None without a file or that line."""
+    """Return the fields of the first line of the weather file.
+
+    None if there is no file or if the line does not start with LOCATION.
+    """
     weather_path = store.weather_file_path(name)
     if weather_path is None:
         return None
@@ -40,7 +58,11 @@ def _weather_location_fields(store: ProjectStore, name: str) -> list[str] | None
 
 
 def weather_location(store: ProjectStore, name: str) -> str | None:
-    """'<city>, <country>' from the LOCATION line of the weather file; None without a usable file."""
+    """Return the city and the country in the weather file.
+
+    An example is "Athens, GRC". None if there is no file, or if its first line
+    is too short or does not start with LOCATION.
+    """
     location_fields = _weather_location_fields(store, name)
     if location_fields is None or len(location_fields) < 4:
         return None
@@ -49,7 +71,10 @@ def weather_location(store: ProjectStore, name: str) -> str | None:
 
 
 def weather_latitude(store: ProjectStore, name: str) -> float | None:
-    """Degrees north (negative south) from field 6 of the LOCATION line; None without a usable file or number."""
+    """Return the latitude in the weather file in degrees.
+
+    None if there is no file or no valid latitude in it.
+    """
     location_fields = _weather_location_fields(store, name)
     if location_fields is None or len(location_fields) < 7:
         return None
@@ -61,8 +86,12 @@ def weather_latitude(store: ProjectStore, name: str) -> float | None:
 
 
 def weather_file_location(store: ProjectStore, name: str) -> SiteLocation | None:
-    """The latitude, longitude and time zone of the weather file's LOCATION line (fields 6 to 8, as Ladybug reads them); None without
-    a file, or when one of them is not a number in its range (the ranges of the typed settings)."""
+    """Return the location in the weather file.
+
+    None if there is no file or if its first line does not start with LOCATION.
+    None also if one of the three values is missing, is not a number or is out
+    of its range. The ranges are those of the typed values.
+    """
     location_fields = _weather_location_fields(store, name)
     if location_fields is None or len(location_fields) < 9:
         return None
@@ -76,10 +105,13 @@ def weather_file_location(store: ProjectStore, name: str) -> SiteLocation | None
 
 
 def typed_site_location(store: ProjectStore, name: str) -> SiteLocation | None:
-    """The location typed in the settings: latitude, longitude and time_zone at the top of config.yaml; None when they are not set.
+    """Return the location that the user has typed.
 
-    Also None when one of them is not a number (a config.yaml edited by hand): the project still opens, and the engine's own
-    check of the settings reports the value."""
+    None if one of the three values is missing or is not a number, for example
+    after a wrong edit of config.yaml by hand. The project can then still be
+    opened. The ranges are not checked here. The engine reports a wrong value
+    when it checks the settings.
+    """
     shared = stored_shared_settings(store.open(name), name)
     if not has_typed_location(shared):
         return None
@@ -90,16 +122,26 @@ def typed_site_location(store: ProjectStore, name: str) -> SiteLocation | None:
 
 
 def site_location(store: ProjectStore, name: str) -> SiteLocation | None:
-    """The site's location that sets the sun: the typed one when config.yaml has it, else the weather file's, else None."""
+    """Return the location for which the sun is calculated.
+
+    This is the typed location if there is one, otherwise that of the weather
+    file. None if there is neither.
+    """
     typed = typed_site_location(store, name)
     return typed if typed is not None else weather_file_location(store, name)
 
 
 def site_location_fields(store: ProjectStore, name: str, project_json: ProjectJson) -> dict:
-    """The site_location, weather_distance_km and weather_time_zone of the input-files and project replies.
+    """Return the fields on the location for the reply on a project.
 
-    The source is derived, not stored: "typed" when config.yaml holds the three values, else "weather_file" when the project has a
-    weather file with a usable LOCATION line. The distance is from the typed location to the file's, so it needs both."""
+    Returns
+    -------
+    dict
+        `site_location` is a `SiteLocationReply` or None. `weather_distance_km`
+        is the distance from the typed location to that of the weather file. It
+        is None if one of them is missing. `weather_time_zone` is the time zone
+        of the weather file or None.
+    """
     typed = typed_site_location(store, name)
     from_file = weather_file_location(store, name)
     if typed is not None:
