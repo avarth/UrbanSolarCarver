@@ -1,5 +1,5 @@
 @echo off
-rem Sets up UrbanSolarCarver in this folder. Unzip the whole repository first, run
+rem Sets up UrbanSolarCarver in this folder. Unzip the whole release first, run
 rem this once, then start the app with start-urbansolarcarver.bat. Run it again to
 rem repair or update.
 rem

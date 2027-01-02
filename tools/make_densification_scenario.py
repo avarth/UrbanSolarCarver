@@ -1,23 +1,46 @@
-"""Write the files of the example "Densification scenario" from real buildings of the 3DBAG, the open 3D model of
-every building of the Netherlands (© 3DBAG by tudelft3d and 3DGI, CC BY 4.0, https://docs.3dbag.nl/en/copyright/).
+"""Write the files of the example "Densification scenario".
 
-The example is anonymous: this script does not name the place. It is given the box to fetch and the point and angle to turn
-the buildings about, so the files can be made again by whoever knows them (they are kept with the project's notes).
+The buildings are real ones from the 3DBAG, an open 3D model of all buildings of
+the Netherlands. Credit: © 3DBAG by tudelft3d and 3DGI, CC BY 4.0,
+https://docs.3dbag.nl/en/copyright/.
 
-What is changed from the 3DBAG data: joined houses with a pitched roof are drawn as one body with a gable roof, from the eaves
-and ridge heights of the data and with the ridge in the middle, and their narrow extensions as low blocks; every other building
-is its outline drawn up to its roof height. The buildings are turned and moved to the origin, set on level ground at z = 0 and
-drawn 2 cm smaller so that neighbors stay separate closed bodies, and their identifiers and attributes are dropped. The row
-that gets the storeys is not in the files: its outline is printed, for the site drawn in examples.json (drawn_sites).
+The example is anonymous, so this script does not name the place. The user gives
+the area to download, and the point and angle that place the scene. These
+numbers are not in the repository. They are kept with the project's notes.
 
-Two steps, each with the project's Python:
-    .venv/Scripts/python.exe tools/make_densification_scenario.py fetch <folder> <min x>,<min y>,<max x>,<max y>
-        asks the 3DBAG web feature service for the outlines in a box (EPSG:28992, meters) and writes <folder>/outlines.json
-    .venv/Scripts/python.exe tools/make_densification_scenario.py build <folder> <centre x> <centre y> <angle in degrees>
-        writes the example's files to examples/test_inputs/densification_scenario and their copies in the package
+    .venv/Scripts/python.exe tools/make_densification_scenario.py fetch
+        <folder> <min x>,<min y>,<max x>,<max y>
 
-After the turn the row runs along x, with gardens on its +y and on its -y side. The numbers below are in that frame, in
-meters from the centre.
+downloads the outlines of the buildings in an area to <folder>/outlines.json.
+The coordinates are in metres, in the Dutch system EPSG:28992.
+
+    .venv/Scripts/python.exe tools/make_densification_scenario.py build
+        <folder> <centre x> <centre y> <angle in degrees>
+
+writes the files of the example to `SOURCE` and `PACKAGED`.
+
+Notes
+-----
+The scene is changed compared with the 3DBAG:
+
+- It is turned around the centre, which becomes the origin.
+- All buildings stand on level ground at z = 0.
+- Joined houses with a pitched roof are one body with a gable roof. Its eaves
+  and ridge have the median heights of the houses. Narrow extensions are low
+  blocks.
+- All other buildings are blocks with a flat top. Its height is the 70th
+  percentile of the heights of the roof, so it can be below the ridge.
+- Each building is 2 cm smaller on all sides, so that neighbours stay separate
+  closed bodies.
+- Names and other data of the buildings are left out.
+
+The example adds storeys to one row of houses, the one nearest to the origin.
+The script leaves this row out of the files. It prints the outline of the row,
+moved 6 cm inwards. This outline is drawn as a site in examples.json.
+
+Lengths are in metres. The angle must turn the scene so that this row runs along
+x, with gardens on both sides. North is then not along y. Its direction is the
+setting `north_deg` in examples.json, which must fit the angle.
 """
 
 import json
@@ -34,25 +57,46 @@ from shapely.affinity import rotate, translate
 from shapely.geometry import LineString, Point, Polygon, shape
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples/test_inputs/densification_scenario"                        # the example's files
-PACKAGED = ROOT / "src/urbansolarcarver/example_projects/densification_scenario"     # their copy in the package
+# Folder of the example and of its copy in the package.
+SOURCE = ROOT / "examples/test_inputs/densification_scenario"
+PACKAGED = ROOT / "src/urbansolarcarver/example_projects/densification_scenario"
 SERVICE = "https://data.3dbag.nl/api/BAG3D/wfs"
 
-SCENE = (-120.0, 120.0, -100.0, 100.0)  # the buildings kept: x from, to, y from, to of their centres
-EXTENSION_WIDTH_M, EXTENSION_HEIGHT_M = 7.0, 3.0    # a part of a row of houses narrower than this is an extension, drawn this high
-MIN_ROOF_RISE_M = 1.5       # from eaves to ridge; less is a flat roof
-MAX_GABLE_DEPTH_M = 13.0    # deeper buildings are not rows of houses, and are drawn as blocks
-HOUSE_MIN_HEIGHT_M = 4.5    # lower buildings are sheds and garages: they block, but are not protected
-NEAR_M = 60.0               # the protected walls are at most this far from the row
-BESIDE_M = 25.0             # the protected roofs are of the houses with a protected wall, and of those within this distance of the row
-CONTEXT_INSET_M = 0.02      # each building is drawn this much smaller, so neighbors do not share faces
-SURFACE_OFFSET_M = 0.05     # a protected wall or roof stands this far off the building it belongs to
-LONG_WALL = 0.85            # a wall runs along its row of houses when the cosine between them is above this; the others are gable ends
-LOOKS_AT = 0.17             # a wall looks at a point less than 80 degrees from straight ahead
-SEEN_SHARE = 0.25           # a side of a row is protected, whole, when at least this share of its length sees the row
+# Smallest and largest x, then smallest and largest y, of the middle of a
+# building. Others are left out.
+SCENE = (-120.0, 120.0, -100.0, 100.0)
+# A part of a row of houses that is narrower than this is an extension. All
+# extensions are drawn with the same height.
+EXTENSION_WIDTH_M, EXTENSION_HEIGHT_M = 7.0, 3.0
+# A roof that rises less than this from eaves to ridge is flat.
+MIN_ROOF_RISE_M = 1.5
+# A deeper building is not a row of houses and is drawn as a block.
+MAX_GABLE_DEPTH_M = 13.0
+# Lower buildings are sheds and garages. They block rays but are not protected.
+HOUSE_MIN_HEIGHT_M = 4.5
+# Largest distance from which a wall counts as seeing the row with the new
+# storeys. The protected side of a row of houses can extend further (see
+# `SEEN_SHARE`).
+NEAR_M = 60.0
+# A roof is protected if a wall of the same row of houses is, or if that row is
+# at most this far from the row with the new storeys.
+BESIDE_M = 25.0
+CONTEXT_INSET_M = 0.02
+# Distance of a protected wall or roof from its building.
+SURFACE_OFFSET_M = 0.05
+# A wall is a long side of its row if the cosine between the two directions is
+# at least this. Other walls are gable ends.
+LONG_WALL = 0.85
+# A wall looks at a point that is less than 80 degrees from its normal. This is
+# the cosine.
+LOOKS_AT = 0.17
+# A side of a row is protected if at least this share of its length sees the row
+# with the new storeys.
+SEEN_SHARE = 0.25
 
 
 def fetch(folder: Path, box: str) -> None:
+    """Download the outlines in the area `box` to outlines.json in `folder`."""
     query = {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": "BAG3D:lod12", "outputFormat": "application/json",
              "srsName": "EPSG:28992", "bbox": f"{box},EPSG:28992"}
     request = urllib.request.Request(f"{SERVICE}?{urllib.parse.urlencode(query)}", headers={"User-Agent": "python-urllib"})
@@ -64,17 +108,35 @@ def fetch(folder: Path, box: str) -> None:
 
 
 def _parts(area) -> list[Polygon]:
+    """Return the polygons of a shape that are larger than 0.5 m²."""
     return [part for part in getattr(area, "geoms", [area]) if part.geom_type == "Polygon" and part.area > 0.5]
 
 
 def _body(outline, height: float) -> trimesh.Trimesh:
+    """Return a block with an outline and a height."""
     mesh = trimesh.creation.extrude_polygon(outline, height)
     assert mesh.is_watertight
     return mesh
 
 
 class Gable:
-    """A row of houses with one ridge along the middle of its length."""
+    """Row of houses under one gable roof.
+
+    The ridge runs along the middle of the row.
+
+    Attributes
+    ----------
+    outline : Polygon
+        Outline in plan.
+    eaves, ridge : float
+        Heights above the ground.
+    middle : (2,) array
+        Middle of the row in plan.
+    along, across : (2,) arrays
+        Unit vectors in the direction of the ridge and at a right angle to it.
+    half_depth : float
+        Distance from the ridge to the eaves in plan.
+    """
 
     def __init__(self, outline: Polygon, eaves: float, ridge: float):
         corners = np.array(outline.minimum_rotated_rectangle.exterior.coords)[:4]
@@ -87,11 +149,20 @@ class Gable:
         self.outline, self.eaves, self.ridge = outline, eaves, ridge
 
     def height_at(self, points: np.ndarray) -> np.ndarray:
+        """Return the height of the roof at points in plan."""
         off = np.abs((np.asarray(points)[:, :2] - self.middle) @ self.across) / self.half_depth
         return self.ridge - (self.ridge - self.eaves) * np.clip(off, 0, 1)
 
     def _roof(self, outline: Polygon) -> tuple[np.ndarray, np.ndarray]:
-        """The two slopes over *outline*: corners in plan and triangles that turn counterclockwise."""
+        """Return the two slopes of the roof over an outline, in plan.
+
+        Returns
+        -------
+        points : (N, 2) array
+            Corners of the triangles.
+        faces : (T, 3) array
+            Rows of `points` for each triangle, counterclockwise.
+        """
         line = LineString([self.middle - self.along * 500, self.middle + self.along * 500])
         points, faces = [], []
         for half in _parts(shapely.ops.split(outline, line)):
@@ -105,6 +176,7 @@ class Gable:
         return points, faces
 
     def body(self, inset: float) -> trimesh.Trimesh:
+        """Return the row as a closed body, smaller by `inset` metres."""
         points, faces = self._roof(self.outline.buffer(-inset, join_style="mitre"))
         points, index = np.unique(points.round(6), axis=0, return_inverse=True)
         faces, count = index.reshape(-1)[faces], len(points)
@@ -118,8 +190,12 @@ class Gable:
         return mesh
 
     def roof(self) -> trimesh.Trimesh:
-        """The two slopes, each moved off the house along its own normal: slopes that shared the ridge would be one bent surface,
-        which cannot be a test surface."""
+        """Return the two slopes as test surfaces.
+
+        Each is moved away from the house along its own normal, so that they do
+        not touch at the ridge. Together they would be one bent surface, and a
+        test surface must be flat.
+        """
         points, faces = self._roof(self.outline.buffer(-CONTEXT_INSET_M, join_style="mitre"))
         mesh = trimesh.Trimesh(np.column_stack([points, self.height_at(points)]), faces, process=False)
         corners = mesh.triangles + mesh.face_normals[:, None, :] * SURFACE_OFFSET_M
@@ -127,7 +203,19 @@ class Gable:
 
 
 def build(folder: Path, centre: tuple[float, float], angle_deg: float) -> None:
-    blocks, houses = [], []         # (outline, height), and the houses to be joined into rows
+    """Write the files of the example.
+
+    Parameters
+    ----------
+    folder : Path
+        Folder with outlines.json.
+    centre : (float, float)
+        Point that becomes the origin, in EPSG:28992.
+    angle_deg : float
+        Angle by which the scene is turned, counterclockwise.
+    """
+    # A block is an outline and a height. The houses are joined into rows later.
+    blocks, houses = [], []
     for feature in json.loads((folder / "outlines.json").read_text(encoding="utf-8"))["features"]:
         properties = feature["properties"]
         ground = properties["b3_h_maaiveld"]
@@ -166,15 +254,25 @@ def build(folder: Path, centre: tuple[float, float], angle_deg: float) -> None:
     footprint = np.array(row.outline.exterior.segmentize(4.0).coords)[:-1]
 
     def sees_the_row(point: np.ndarray, outward: np.ndarray, own: Gable) -> bool:
-        """Whether a wall at *point* that faces *outward* has a part of the row in front of it that no other row of houses hides."""
+        """Return whether a wall sees the row with the new storeys.
+
+        This is so if a point on the outline of that row is near and in front of
+        the wall, with no other row of houses between them. `outward` is the
+        normal of the wall and `own` the row to which it belongs.
+        """
         toward = footprint - point
         distance = np.hypot(*toward.T)
         in_view = footprint[(distance <= NEAR_M) & (toward @ outward > LOOKS_AT * distance)]
         return any(not any(LineString([point, target]).intersects(r.outline) for r in others if r is not own) for target in in_view)
 
     def walls(r: Gable, side: float) -> list:
-        """The triangles of the long walls of *r* on one *side* of its ridge, under its eaves, SURFACE_OFFSET_M off the house: all of
-        them, or none when too little of that side sees the row. Of a wall that an extension or a shed hides, only the part above it."""
+        """Return the triangles of the protected walls on one side of a row.
+
+        `side` is 1 for the side to which `r.across` points and -1 for the other
+        side. The list is empty if too little of this side sees the row with the
+        new storeys. Otherwise it has the whole side, up to the eaves. Behind an
+        extension or a shed, only the part above it is included.
+        """
         ring = np.array(shapely.geometry.polygon.orient(r.outline).exterior.coords)
         pieces, sees = [], []
         for start, end in zip(ring[:-1], ring[1:]):
@@ -184,7 +282,8 @@ def build(folder: Path, centre: tuple[float, float], angle_deg: float) -> None:
             outward = np.array([(end - start)[1], -(end - start)[0]]) / length
             if (outward @ r.across) * side < 0:
                 continue
-            steps = np.linspace(start, end, max(1, round(length)) + 1)      # about 1 m each
+            # Pieces of about 1 m.
+            steps = np.linspace(start, end, max(1, round(length)) + 1)
             pieces += [(a, b, outward) for a, b in zip(steps[:-1], steps[1:])]
             sees += [sees_the_row((a + b) / 2, outward, r) for a, b in zip(steps[:-1], steps[1:])]
         if not sees or np.mean(sees) < SEEN_SHARE:

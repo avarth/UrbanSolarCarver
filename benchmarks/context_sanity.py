@@ -1,42 +1,64 @@
-"""Context and terrain: sanity checks against independent references, on synthetic typology scenes.
+"""Check the effect of context and terrain on the carving.
 
-Not a test suite: a check to run after changing how context or terrain affect the carving. Each scene
-(courtyard, rows, lshape from tests/typologies.py, daylight unless said) runs on the CPU with three
-context sets:
+The context is the buildings and trees around the plot. Run this script after a
+change in the way they block rays or limit the maximum volume. It carves small
+artificial scenes and compares the results with separate calculations. It is not
+part of the test suite and takes a few minutes, on the processor.
 
-    neighbours    the four 12 m neighbour masses behind the neighbour facades (the test surfaces)
-    tall south    the same, with the south mass 30 % taller (15.6 m)
-    full          the neighbours, a 30 m chimney inside the plot, a tree crown above the max volume (the
-                  columns under either leave the max volume; on rows and lshape the crown's stand right
-                  behind the plot's edge, which leaves the sliver named below),
-                  and a sloping terrain patch through the bottom of the plot (where it rises above the ground, it
-                  buries the plot's own facade points sampled at their foot, z = 0: they show up as fully blocked
-                  test points and the test_points_blocked warning)
+    python benchmarks/context_sanity.py [--out <folder>] [--cases <names>]
 
-and compares them with independent references that share no code with the engine's context path:
+The results are written to results.json and summary.md in the folder, by default
+runs/context_sanity. The exit code is 1 if a check fails.
 
-    occupancy     the reduced voxel grid against trimesh point-in-mesh tests (column rule) and trimesh
-                  downward rays (ground heights)
-    ray drop      the rays dropped against trimesh ray-mesh intersection
-    scoring       the scores against the CPU reference march of tests/oracle.py, fed the rays the engine
-                  kept (so it checks the scoring of what is kept, not the ray test again)
+Notes
+-----
+The scenes are courtyard, rows and lshape of tests/typologies.py. Their test
+surfaces are the facades of four neighbours and the lowest 6 m of the facades on
+the plot itself. Each scene is carved for daylight with three sets of context:
 
-The rays of both are the ones the engine traces: rays_per_patch jittered sub-rays in each sky patch (4 unless a
-run says otherwise), of which a test point has those its surface faces. tests/oracle.sky_rays builds them from
-the NumPy definition in sky_patches. One ray per patch centre is another set of rays: the engine counts about
-four times as many, and its scores differ from a march of the centres.
+neighbours
+    Four buildings of 12 m behind the facades of the neighbours.
+tall south
+    The same, with the south building 30 % taller.
+full
+    The neighbours, a chimney in the plot, a tree crown above the maximum
+    volume, and sloping terrain that rises above the ground in the east.
 
-and checks the properties the method promises: at the same score cutoff nothing is lost; no score
-rises (except next to columns the context removed, where a sliver of the max volume can be left
-standing alone: with the columns behind it gone, a strip in front of the plot's own facade obstructs that
-facade's test points, its scores rise, and a voxel of it can pass the cutoff and be lost); a taller south neighbour keeps more only on the south side of the plot (daylight and
-sun hours on 21 Dec: all of it; daylight, an even overcast sky: most of it, since the low southern rays it
-now blocks start at the north facades and cross the whole plot); a context that blocks nothing changes nothing, bit for bit; a canopy blocks
-exactly the rays that reach it within the ray length.
+Three results are compared with a reference:
 
-    python benchmarks/context_sanity.py [--out runs/context_sanity] [--cases courtyard,rows,lshape]
+occupancy
+    The voxels that are left of the maximum volume. The reference is calculated
+    with trimesh, a Python library for meshes. A column is removed if the middle
+    of one of its voxels is inside a body of the context, at any height. Voxels
+    with their middle below the terrain are removed too.
+rays dropped
+    The number of rays that the context blocks. The reference uses trimesh.
+scores
+    The reference is the calculation in tests/oracle.py. It gets only the rays
+    that the engine keeps, so it does not check the blocked rays again. Only
+    scores that are too low fail. The reference misses voxels that a ray clips
+    at a corner, so higher scores are expected and only printed.
 
-Writes <out>/results.json and <out>/summary.md; exits 1 if a check fails. Takes a few minutes.
+The references use the same rays as the engine (see `sky_rays`). The occupancy
+is compared only for the full set. The rays and the scores are compared for the
+neighbours and the full set.
+
+The script also checks what must be true of every result:
+
+- With context, no score is higher than without it. At the same cutoff, the
+  carving then removes no further voxel, apart from the columns that the context
+  itself removes. Voxels next to columns that the context removed are an
+  exception. A thin strip of the maximum volume can be left there, in front of a
+  facade of the plot. It blocks the test points of that facade, so its scores
+  rise.
+- If the south building is taller, it blocks more rays and the carving keeps
+  more voxels. Most of the additional ones are in the southern half of the plot.
+  For the sun on 21 December, nearly all of them are there. Under an overcast
+  sky, low rays from the south also cross the whole plot to the facades in the
+  north.
+- Context that blocks no ray changes nothing.
+- A large roof 150 m above the ground blocks exactly the rays that reach it
+  within their length of 200 m.
 """
 import argparse
 import json
@@ -60,13 +82,17 @@ from urbansolarcarver.geometry.io import _export_ply_double  # noqa: E402
 from urbansolarcarver.sun_and_sky.sky_patches import fetch_tregenza_patch_directions  # noqa: E402
 
 EPW = str(REPO / "examples" / "weather" / "USA_CO_Golden-NREL.724666_TMY3.epw")
-RAY_LENGTH = 200.0          # cases.config
+# Length of the rays in metres, as in `cases.config`.
+RAY_LENGTH = 200.0
+# Height of the taller south building, as a multiple of the others.
 SOUTH_FACTOR = 1.3
-# The rule of the runs whose cutoff is not given; the others take the cutoff of the first.
+# Carving rule of the daylight runs without a cutoff. The other daylight runs
+# take the cutoff that the first run found. Sun hours are carved with cutoff 0.
 KEEPING = dict(threshold="performance_kept", performance_kept=0.9, performance_readout=True)
 
 
 def box(lo, hi):
+    """Return a box from its lowest and its highest corner."""
     lo, hi = np.asarray(lo, float), np.asarray(hi, float)
     mesh = trimesh.creation.box(extents=hi - lo)
     mesh.apply_translation((lo + hi) / 2)
@@ -74,16 +100,32 @@ def box(lo, hi):
 
 
 def patch(x0, x1, y0, y1, z_of):
+    """Return a rectangle in plan as a surface.
+
+    `z_of` returns the height of a corner from its x and y.
+    """
     corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     return trimesh.Trimesh([(x, y, z_of(x, y)) for x, y in corners], [[0, 1, 2], [0, 2, 3]], process=False)
 
 
 def combined(*meshes):
+    """Return meshes joined to one. None is ignored."""
     return trimesh.util.concatenate([mesh for mesh in meshes if mesh is not None])
 
 
 class Scene:
-    """One typology scene and its context sets."""
+    """One of the scenes with its sets of context.
+
+    Attributes
+    ----------
+    scene : typologies.Scene
+        Maximum volume and test surfaces.
+    chimney, crown, terrain : trimesh.Trimesh
+        Chimney through the whole height of the maximum volume, tree crown above
+        the maximum volume, and sloping ground.
+    neighbours, tall_south : trimesh.Trimesh
+        The four neighbours, as they are and with a taller south building.
+    """
 
     def __init__(self, typology):
         self.typology = typology
@@ -99,10 +141,13 @@ class Scene:
         h = self.spec.max_h
         self.crown = box((px + dx - 1.7, py + dy - 2.3, h + 1.1), (px + dx + 1.7, py + dy + 2.3, h + 4.3))
         plot = self.spec.plot + 2
-        # Ground rising to the east, at most 0.7 m: it takes the lowest voxels on the east side, and buries the own facade
-        # points sampled at their foot (z = 0) there.
+        # At most 0.7 m above the ground at the east side. This is below the
+        # centres of the lowest voxels, so no voxel is removed. Test points at
+        # the foot of the facades are covered and lose some or all of their
+        # rays.
         self.terrain = patch(-plot, plot, -plot, plot, lambda x, y: 0.1 * x - 1.5)
-        masses = neighbour_masses(self.spec)         # north, south, east, west (rotation 0: +y is north)
+        # In the order north, south, east, west.
+        masses = neighbour_masses(self.spec)
         south = masses[1].copy()
         v = south.vertices.copy()
         v[v[:, 2] > self.spec.neigh_h - 1e-6, 2] = SOUTH_FACTOR * self.spec.neigh_h
@@ -111,6 +156,21 @@ class Scene:
         self.tall_south = combined(masses[0], south, masses[2], masses[3])
 
     def run(self, root, name, mode, context=None, terrain=None, **over):
+        """Carve the scene and return the result.
+
+        Parameters
+        ----------
+        root : Path
+            Folder for the results of all scenes.
+        name : str
+            Name of the run, used for its folder.
+        mode : str
+            Carving mode.
+        context, terrain : trimesh.Trimesh, optional
+            What blocks rays besides the maximum volume.
+        **over
+            Settings that replace those of `cases.config`.
+        """
         folder = root / self.typology / name
         for key, mesh in (("context_path", context), ("terrain_path", terrain)):
             if mesh is not None:
@@ -124,7 +184,12 @@ class Scene:
 
 
 def first_hits(mesh, origins, normals, dirs, ray_length=RAY_LENGTH):
-    """Distance along each ray (from origin + 1 cm along the normal) to its first hit beyond 1 mm; inf for none."""
+    """Return the distance along each ray to the first hit on a mesh.
+
+    It is infinite if the ray hits nothing within `ray_length`. As in the
+    engine, a ray starts 1 cm in front of its surface, and hits within 1 mm are
+    ignored.
+    """
     starts = origins + 0.01 * normals
     locations, ray_index, _ = mesh.ray.intersects_location(starts, dirs, multiple_hits=True)
     first = np.full(len(origins), np.inf)
@@ -136,8 +201,18 @@ def first_hits(mesh, origins, normals, dirs, ray_length=RAY_LENGTH):
 
 
 def sky_rays(run):
-    """The sky sub-rays the engine traces for *run*: origins, normals, unit directions and weights, one row per sub-ray
-    a test point's surface faces."""
+    """Return the rays to the sky of a run, before the context blocks any.
+
+    The engine divides each sky patch and sends several rays to it, 4 by
+    default. Rays behind the test surface are left out.
+
+    Returns
+    -------
+    origins, normals, directions : (R, 3) arrays
+        Test point, normal of its surface and unit vector of each ray.
+    weights : (R,) array
+        Share of the patch weight.
+    """
     dirs = fetch_tregenza_patch_directions(torch.device("cpu")).numpy().astype(float)
     patch_weights = np.load(run.pre / "patch_weights.npy").astype(float)
     o, n, d, w = oracle.sky_rays(run, dirs, patch_weights)
@@ -145,7 +220,10 @@ def sky_rays(run):
 
 
 def reference_scores(run, keep):
-    """The CPU reference scores of the sky rays in *keep*."""
+    """Return the reference scores of a run.
+
+    `keep` is True for the rays that the context does not block.
+    """
     o, n, d, w = sky_rays(run)
     scores, own = oracle.march(run, o[keep], n[keep], d[keep], weights=w[keep], ray_length=RAY_LENGTH)
     area = float(json.loads((run.pre / "manifest.json").read_text())["grid_step"]) ** 2
@@ -153,20 +231,34 @@ def reference_scores(run, keep):
 
 
 def cutoff(run):
+    """Return the cutoff with which a run carved."""
     return json.loads((run.thr / "diagnostics" / "diagnostic.json").read_text())["threshold_value"]
 
 
 def context_report(run):
+    """Return what a run reports on its context."""
     return json.loads((run.pre / "diagnostics" / "diagnostic.json").read_text())["context"]
 
 
 def column_centres(run):
+    """Return x and y of the middle of each column of voxels."""
     R = run.occ.shape[0]
     c = run.origin[:2, None] + (np.arange(R) + 0.5)[None, :] * run.vs
     return np.meshgrid(c[0], c[1], indexing="ij")
 
 
 def check_scene(s, root, results):
+    """Carve one scene and add the result of each check to `results`.
+
+    Parameters
+    ----------
+    s : Scene
+        The scene.
+    root : Path
+        Folder for the results.
+    results : list of dict
+        Gets a record for each check, with `ok` and a text with the numbers.
+    """
     def add(name, ok, detail):
         results.append({"scene": s.typology, "check": name, "ok": bool(ok) if ok is not None else None, "detail": detail})
         print(f"{'PASS' if ok else ('INFO' if ok is None else 'FAIL'):4}  {s.typology}: {name}: {detail}", flush=True)
@@ -182,7 +274,8 @@ def check_scene(s, root, results):
     blockers = {"neighbours": s.neighbours, "tall south": s.tall_south,
                 "full": combined(s.neighbours, s.chimney, s.crown, s.terrain)}
 
-    # Occupancy of the full set against trimesh: point-in-mesh for the column rule, downward rays for the ground.
+    # Voxels that should be left with the full set. trimesh tells which middles
+    # of voxels are inside a body, and finds the ground with rays from above.
     full = runs["full"]
     occ0 = plain.occ
     R = occ0.shape[0]
@@ -218,7 +311,7 @@ def check_scene(s, root, results):
         hit = np.isfinite(first_hits(blockers[name], o, n, d))
         add(f"{name}: rays dropped vs trimesh", abs(rep["rays_dropped"] - int(hit.sum())) <= 0.001 * len(o),
             f"engine {rep['rays_dropped']}, trimesh {int(hit.sum())} of {len(o)} (differences: exact edge grazes)")
-        # The reference fed the rays the engine keeps (its own any-hit, as the engine runs it).
+        # The function of the engine tells which rays it keeps.
         from urbansolarcarver.rays.context_geometry import build_blocking_mesh
         from urbansolarcarver.rays.ray_tracing import mesh_blocks_rays
         frame = np.asarray(s.scene.volume.bounds[0])
@@ -243,8 +336,8 @@ def check_scene(s, root, results):
         beside_removed = ndi.binary_dilation(removed, structure=np.ones((3, 3, 3), bool))
         rises = run.occ & (run.scores > plain.scores * (1 + 1e-5) + 1e-9)
         far = rises & ~beside_removed
-        # A voxel whose own score rose beside a removed column can pass the cutoff and go: that loss comes with the rise
-        # the method allows there. A voxel lost for any other reason fails the check.
+        # Beside a removed column, the score of a voxel can rise above the
+        # cutoff. The loss of such a voxel is correct.
         lost_with_rise = lost & rises & beside_removed
         lost_otherwise = lost & ~lost_with_rise
         rep = context_report(run)
@@ -256,7 +349,6 @@ def check_scene(s, root, results):
             f"{100 * (1 - run.scores[run.occ].sum() / plain.scores[run.occ].sum()):.1f}% lower; "
             f"test points fully blocked {rep['test_points_fully_blocked']}")
 
-    # A taller south neighbour keeps more, only on the south side, in daylight and in sun hours.
     tb_plain = s.run(root, "tb_plain", "time-based")
     pairs = {"daylight": (runs["neighbours"], runs["tall south"]),
              "sun hours 21 Dec": (s.run(root, "tb_neighbours", "time-based", context=s.neighbours),
@@ -271,13 +363,11 @@ def check_scene(s, root, results):
             f"south half (y < 0; at least {100 * least:.0f}% expected)")
     del tb_plain
 
-    # A context that blocks nothing (below everything, outside the grid columns): bit for bit.
     buried = s.run(root, "buried", "daylight", context=box((-300, -300, -50), (300, 300, -30)), **KEEPING)
     same = np.array_equal(plain.scores, buried.scores) and np.array_equal(plain.occ, buried.occ)
     add("context that blocks nothing: bit for bit", same and context_report(buried)["rays_dropped"] == 0,
         f"identical {same}, rays dropped {context_report(buried)['rays_dropped']}")
 
-    # A canopy 150 m up: it blocks exactly the rays steep enough to reach it within the 200 m ray length.
     canopy = s.run(root, "canopy", "daylight", context=box((-2000, -2000, 150), (2000, 2000, 151)), **KEEPING)
     o, n, d, _w = sky_rays(canopy)
     reach = int(((150.0 - (o[:, 2] + 0.01 * n[:, 2])) / np.maximum(d[:, 2], 1e-12) <= RAY_LENGTH).sum())
@@ -286,6 +376,7 @@ def check_scene(s, root, results):
 
 
 def main(argv=None):
+    """Check the scenes and write the results. Return 1 if a check failed."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=str(REPO / "runs" / "context_sanity"))
     ap.add_argument("--cases", default="courtyard,rows,lshape")

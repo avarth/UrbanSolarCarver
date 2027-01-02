@@ -1,27 +1,48 @@
-"""Write the files of the example "Tower beside a park" from real buildings of PLATEAU, the open 3D city models of Japan
-(Ministry of Land, Infrastructure, Transport and Tourism, https://www.mlit.go.jp/plateau/, used under its site policy,
-https://www.mlit.go.jp/plateau/site-policy/, and the Public Data License 1.0,
-https://www.digital.go.jp/resources/open_data/public_data_license_v1.0).
+"""Write the files of the example "Tower beside a park".
 
-The example is anonymous: this script does not name the place. It is given the box to fetch and the point and angle to turn
-the buildings about, so the files can be made again by whoever knows them (they are kept with the project's notes).
+The buildings are real ones from PLATEAU, the open 3D city models of Japan, by
+the Ministry of Land, Infrastructure, Transport and Tourism
+(https://www.mlit.go.jp/plateau/). They are used under its site policy
+(https://www.mlit.go.jp/plateau/site-policy/) and the Public Data License 1.0
+(https://www.digital.go.jp/resources/open_data/public_data_license_v1.0).
 
-What is changed from the PLATEAU data: the buildings are turned and moved to the origin, each is set on level ground at z = 0
-and drawn 2 cm smaller so that buildings sharing a wall stay separate closed bodies, the two sheds on the vacant block are
-removed, small and distant buildings are left out, and identifiers and attributes are dropped. The level of detail is 2 (roof
-shapes) where the data has it as a closed body, else 1 (a block as high as the building). The site is drawn here, on a block the
-data shows vacant; it is not part of the PLATEAU data. The park is drawn in the app (examples.json gives its first outline).
-The facades around the block are the walls toward it of the buildings within 90 m of its outline. The far sides of those
-streets are drawn here from the street widths below, which were measured on the road
-polygons of the same data; the road polygons themselves are not read by this script.
+The example is anonymous, so this script does not name the place. The user gives
+the area to download, and the point and angle that place the scene. These
+numbers are not in the repository. They are kept with the project's notes.
 
-Two steps, each with the project's Python:
-    .venv/Scripts/python.exe tools/make_tower_by_a_park.py fetch <folder> <min lon>,<min lat>,<max lon>,<max lat>
-        asks the PLATEAU file API which building tiles cover the box and downloads them to <folder> (about 110 MB)
-    .venv/Scripts/python.exe tools/make_tower_by_a_park.py build <folder> <centre lat> <centre lon> <angle in degrees>
-        writes the example's files to examples/test_inputs/tower_by_a_park and their copies in the package
+    .venv/Scripts/python.exe tools/make_tower_by_a_park.py fetch
+        <folder> <min lon>,<min lat>,<max lon>,<max lat>
 
-After the turn the vacant block runs north to south. The numbers below are in that frame, in meters from its middle.
+downloads the files with the buildings of an area to <folder> (about 110 MB).
+
+    .venv/Scripts/python.exe tools/make_tower_by_a_park.py build
+        <folder> <centre lat> <centre lon> <angle in degrees>
+
+writes the files of the example to `SOURCE` and `PACKAGED`.
+
+Notes
+-----
+The scene is changed compared with PLATEAU:
+
+- It is turned around the centre, which becomes the origin.
+- All buildings stand on level ground at z = 0.
+- Each building is about 2 cm smaller, so that neighbours stay separate closed
+  bodies.
+- The two sheds on the vacant block are left out, and so are small and distant
+  buildings.
+- Names and other data of the buildings are left out.
+
+A building has the shape of its roof (level of detail 2) if the data have it as
+a closed body. Otherwise it is a block with the height of the building (level
+1).
+
+Some surfaces are not in the data. The site is drawn on the vacant block. The
+park is drawn in the app, from its outline in examples.json. The far sides of
+the four streets follow from `STREET_WIDTH_M`.
+
+Lengths are in metres. The angle must turn the scene so that the long side of
+the vacant block runs along y. This turns the real north too. The example
+ignores that and takes y as north.
 """
 
 import json
@@ -36,31 +57,60 @@ import trimesh
 from shapely.geometry import box
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples/test_inputs/tower_by_a_park"                       # the example's files
-PACKAGED = ROOT / "src/urbansolarcarver/example_projects/tower_by_a_park"     # their copy in the package
+# Folder of the example and of its copy in the package.
+SOURCE = ROOT / "examples/test_inputs/tower_by_a_park"
+PACKAGED = ROOT / "src/urbansolarcarver/example_projects/tower_by_a_park"
 API = "https://api.plateauview.mlit.go.jp/datacatalog/citygml/r:"
 BLDG, GML = "{http://www.opengis.net/citygml/building/2.0}", "{http://www.opengis.net/gml}"
 
-SCENE_M = 330.0                              # buildings whose middle is within this of the block's middle, along x and y, are kept
-BLOCK = (-58.0, 58.0, -88.0, 88.0)           # the vacant block: what stands on it is removed
-PLOT = (-52.0, 52.0, -82.0, 82.0)             # the site: the block, 6 m inside its outline; x from, to, y from, to
+# Buildings are kept if the x and y of their middle are at most this far from
+# the middle of the block.
+SCENE_M = 330.0
+# The vacant block: smallest and largest x, then smallest and largest y.
+BLOCK = (-58.0, 58.0, -88.0, 88.0)
+# The site, 6 m inside the outline of the block.
+PLOT = (-52.0, 52.0, -82.0, 82.0)
 PLOT_HEIGHT_M = 150.0
-STREET_WIDTH_M = {"north": 19.0, "east": 40.0, "south": 31.0, "west": 33.0}   # from the block's outline to the far side
-STREET_INSET_M = 0.5                         # the drawn far side of a street stands this far inside the street
-AROUND_M = 90.0                              # a building this close to the block's outline has its walls toward the block protected
-AROUND_FACING = 0.3                          # such a wall faces the block when the cosine to the nearest point of the block is above this
-STRIP_HEIGHT_M = 3.0                         # height of the strip a slant plane starts from; the plane starts at its foot
-GROUND_M = 0.1                               # the strips lie and stand this far above the ground
-# The towers whose facades toward the plot keep their view: a point inside each, and the direction its protected walls face
+# Distance from the outline of the block to the far side of each street. The
+# widths were measured on the road polygons of PLATEAU. The east street is drawn
+# 2 m narrower than measured, because a building reaches into it.
+STREET_WIDTH_M = {"north": 19.0, "east": 40.0, "south": 31.0, "west": 33.0}
+# The far side of a street is drawn this much closer to the block.
+STREET_INSET_M = 0.5
+# Buildings up to this distance from the block have their walls toward it
+# protected.
+AROUND_M = 90.0
+# Such a wall faces the block if the cosine between its normal and the direction
+# to the nearest point of the block is above this.
+AROUND_FACING = 0.3
+# The far side of a street is a vertical strip of this height. The Angle rule
+# draws its plane from the lower edge of the strip.
+STRIP_HEIGHT_M = 3.0
+# Height of the lower edge of the strips above the ground.
+GROUND_M = 0.1
+# Two towers keep their view from the facades toward the plot. Each has a point
+# inside the tower and the direction that these facades face.
 TOWERS = (((144.0, 47.0), (-1.0, 0.0)), ((36.0, 175.0), (0.0, -1.0)))
-SMALL_AREA_M2, SMALL_HEIGHT_M = 60.0, 4.0    # a building smaller and lower than both is left out
-CONTEXT_INSET_M = 0.02                       # each building is drawn about this much smaller, so neighbors do not share faces
-SURFACE_OFFSET_M = 0.05                      # a protected face stands this far off the building it belongs to
-FACING = 0.5                                 # a wall faces a direction when the cosine between them is above this
-LAT_M = 110_940.0                            # meters in a degree of latitude here; of longitude, this by the cosine below
+# A building is left out if both its area and its height are smaller than this.
+# The area is that of the rectangle around it, parallel to x and y.
+SMALL_AREA_M2, SMALL_HEIGHT_M = 60.0, 4.0
+CONTEXT_INSET_M = 0.02
+# Distance of a protected wall from its building.
+SURFACE_OFFSET_M = 0.05
+# A wall faces a direction if the cosine between it and the normal of the wall
+# is above this.
+FACING = 0.5
+# Length of one degree of latitude at the place, in metres.
+LAT_M = 110_940.0
 
 
 def fetch(folder: Path, lon_lat_box: str) -> None:
+    """Download the files with the buildings of an area.
+
+    The service lists the data by city and year. Only the newest entry is taken,
+    so the area must lie in one city. `lon_lat_box` has the smallest longitude
+    and latitude, then the largest.
+    """
     with urllib.request.urlopen(API + lon_lat_box, timeout=120) as response:
         cities = json.loads(response.read())["cities"]
     folder.mkdir(parents=True, exist_ok=True)
@@ -73,7 +123,11 @@ def fetch(folder: Path, lon_lat_box: str) -> None:
 
 
 def _rings(polygon: ET.Element) -> list[np.ndarray]:
-    """The rings of a gml:Polygon as (n, 3) arrays of latitude, longitude, height, without the closing point."""
+    """Return the outline of a gml:Polygon and its holes.
+
+    Each is an (N, 3) array of latitude, longitude and height. The last point,
+    which repeats the first, is left out.
+    """
     rings = []
     for ring in [polygon.find(GML + "exterior"), *polygon.findall(GML + "interior")]:
         values = np.array(ring.find(".//" + GML + "posList").text.split(), dtype=float).reshape(-1, 3)
@@ -82,7 +136,16 @@ def _rings(polygon: ET.Element) -> list[np.ndarray]:
 
 
 def _units(tile: Path):
-    """Each building or building part of a tile that holds geometry of its own: its polygons at level 2 and at level 1."""
+    """Yield the surfaces of each building in a file of PLATEAU.
+
+    If a building is divided into parts, each part is given on its own.
+
+    Yields
+    ------
+    level_2, level_1 : list of polygons
+        Surfaces at the two levels of detail, each as in `_rings`. A list is
+        empty if the data do not have that level.
+    """
     for _, element in ET.iterparse(tile, events=("end",)):
         if element.tag != BLDG + "Building":
             continue
@@ -98,7 +161,28 @@ def _units(tile: Path):
 
 
 def _triangles(rings: list[np.ndarray]) -> np.ndarray | None:
-    """One flat polygon with holes as triangles ((n, 3, 3)), cut in its own plane; None for a polygon without area."""
+    """Return a flat polygon as triangles, or None if it has no area.
+
+    Parameters
+    ----------
+    rings : list of (N, 3) array
+        Corners of the outline, followed by those of each hole.
+
+    Returns
+    -------
+    (T, 3, 3) array or None
+        Corners of each triangle.
+
+    Notes
+    -----
+    The polygon is projected onto its own plane and divided there. The normal of
+    this plane is a sum over the edges of the outline (Newell's method):
+
+        normal_x = sum((y1 - y2) * (z1 + z2))
+
+    Here 1 and 2 are the ends of an edge. The other two components follow by
+    exchanging x, y and z in turn.
+    """
     outer, following = rings[0], np.roll(rings[0], -1, axis=0)
     normal = np.array([((outer[:, 1] - following[:, 1]) * (outer[:, 2] + following[:, 2])).sum(),
                        ((outer[:, 2] - following[:, 2]) * (outer[:, 0] + following[:, 0])).sum(),
@@ -115,7 +199,11 @@ def _triangles(rings: list[np.ndarray]) -> np.ndarray | None:
 
 
 def _body(polygons: list[list[np.ndarray]]) -> trimesh.Trimesh | None:
-    """The polygons as one closed body on level ground, drawn a little smaller toward its middle; None when they do not close."""
+    """Return polygons as one closed body that stands on z = 0.
+
+    The body is made slightly smaller, towards its middle. The result is None if
+    the polygons do not form a closed body.
+    """
     found = [triangles for rings in polygons if (triangles := _triangles(rings)) is not None]
     if not found:
         return None
@@ -134,10 +222,30 @@ def _body(polygons: list[list[np.ndarray]]) -> trimesh.Trimesh | None:
 
 
 def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
+    """Write the files of the example.
+
+    Parameters
+    ----------
+    folder : Path
+        Folder with the files from `fetch`.
+    lat, lon : float
+        Point that becomes the origin, in degrees.
+    angle_deg : float
+        Angle of the x axis of the example, counterclockwise from east.
+
+    Notes
+    -----
+    Near the origin, the Earth is treated as flat. A difference in longitude or
+    latitude then is a distance in metres:
+
+        east  = (longitude - lon) * 111320 * cos(lat)
+        north = (latitude - lat) * 110940
+    """
     angle, lon_m = np.radians(angle_deg), LAT_M * 111_320.0 / 110_940.0 * np.cos(np.radians(lat))
     to_x, to_y = np.array([np.cos(angle), np.sin(angle)]), np.array([-np.sin(angle), np.cos(angle)])
 
     def placed(ring: np.ndarray) -> np.ndarray:
+        """Return points in the coordinates of the example."""
         east_north = np.column_stack([(ring[:, 1] - lon) * lon_m, (ring[:, 0] - lat) * LAT_M])
         return np.column_stack([east_north @ to_x, east_north @ to_y, ring[:, 2]])
 
@@ -168,13 +276,19 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
     max_volume = trimesh.creation.extrude_polygon(box(PLOT[0], PLOT[2], PLOT[1], PLOT[3]), PLOT_HEIGHT_M)
 
     def facade(inside: tuple[float, float], toward: tuple[float, float]) -> trimesh.Trimesh:
-        """The walls of the highest building that holds the point *inside* that face *toward*."""
+        """Return the walls of a tower that face a direction.
+
+        The tower is the tallest building around the point `inside`.
+        """
         holding = [b for b in bodies if (b.bounds[0][:2] < inside).all() and (b.bounds[1][:2] > inside).all()]
         return walls(max(holding, key=lambda b: b.bounds[1][2]), toward)
 
     def walls(body: trimesh.Trimesh, toward: tuple[float, float] | None) -> trimesh.Trimesh:
-        """The walls of a building that face *toward*, or with None the block (each wall the nearest point of the block),
-        SURFACE_OFFSET_M off the building. A face that would stand inside another building is left out."""
+        """Return the walls of a building that face a direction.
+
+        If `toward` is None, they are the walls that face the block. Parts of a
+        wall that are inside another building are left out.
+        """
         normals, triangles = body.face_normals, body.triangles
         if toward is None:
             middles = body.triangles_center[:, :2]
@@ -190,13 +304,14 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
         return surface
 
     def quad(corners: list[tuple[float, float, float]], toward: tuple[float, float, float]) -> trimesh.Trimesh:
-        """Four corners in order as two triangles whose normal points *toward*."""
+        """Return a surface with four corners that faces `toward`."""
         points = np.array(corners, dtype=float)
         if np.cross(points[1] - points[0], points[2] - points[0]) @ np.array(toward) < 0:
             points = points[::-1]
         return trimesh.Trimesh(points, [[0, 1, 2], [0, 2, 3]], process=False)
 
-    # The far side of each street: a point on it, the direction along it, the direction from it to the block, its half length
+    # For each street: middle of its far side, direction along it, direction to
+    # the block, and half its length.
     far_sides = (
         ((0.0, BLOCK[3] + STREET_WIDTH_M["north"]), (1.0, 0.0), (0.0, -1.0), (BLOCK[1] - BLOCK[0]) / 2),
         ((BLOCK[1] + STREET_WIDTH_M["east"], 0.0), (0.0, 1.0), (-1.0, 0.0), (BLOCK[3] - BLOCK[2]) / 2),
@@ -211,7 +326,6 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
         lines.append(quad([(*a, GROUND_M), (*b, GROUND_M), (*b, GROUND_M + STRIP_HEIGHT_M), (*a, GROUND_M + STRIP_HEIGHT_M)],
                           (*inward, 0.0)))
 
-    # The buildings around the block: within AROUND_M of its outline, also across a corner. Of each, the walls that face the block
     block_low, block_high = np.array([BLOCK[0], BLOCK[2]]), np.array([BLOCK[1], BLOCK[3]])
     for body in bodies:
         gap = np.maximum(np.maximum(body.bounds[0][:2] - block_high, block_low - body.bounds[1][:2]), 0.0)
@@ -227,9 +341,11 @@ def build(folder: Path, lat: float, lon: float, angle_deg: float) -> None:
     }
     for target in (SOURCE, PACKAGED):
         target.mkdir(parents=True, exist_ok=True)
+        # Every other PLY file is deleted. Earlier versions of this script wrote
+        # files with other names.
         for old_file in target.glob("*.ply"):
             if old_file.name not in files:
-                old_file.unlink()       # a file of an earlier version of this script
+                old_file.unlink()
     print(f"{len(bodies)} buildings kept ({detailed} with roof shapes), {removed} removed from the block, "
           f"highest {context.bounds[1][2]:.0f} m")
     for file_name, mesh in files.items():

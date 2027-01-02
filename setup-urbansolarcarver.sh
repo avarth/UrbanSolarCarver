@@ -104,7 +104,8 @@ if ! "$runtime/exec-check" 2>/dev/null; then
        "Move this folder into your home folder, for example" "  \"$suggested\"" "and run setup again."
 fi
 rm -f "$runtime/exec-check"
-# The environment's python is a symbolic link; some drives (and older stat versions that do not name them) cannot hold one.
+# The environment's python is a symbolic link, which some drives cannot hold. Tested here too, because an older stat
+# does not name every such drive in the check above.
 rm -f "$runtime/link-check"
 if ! ln -s write-check "$runtime/link-check" 2>/dev/null || [ ! -L "$runtime/link-check" ]; then
   rm -f "$runtime/link-check"

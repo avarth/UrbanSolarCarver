@@ -1,12 +1,16 @@
-"""Write the context of the model examples/test_inputs/new_building: its neighbours as closed masses.
+"""Write the neighbours of the test model new_building as closed bodies.
 
-The model has the neighbours only as test surfaces (their roofs and their windows), so before this file they blocked
-nothing. Each neighbour here is the outline of its roofs seen from above, extruded from the ground to its lowest eave: a closed
-body, as context should be, under its roof test surfaces and behind its windows (which lie 5 to 14 cm outside the roof
-outlines). The pitched part of a roof above the eave is left out, so the masses block a little less sky than the buildings would.
-
-It writes the file beside the others. Run with the project's Python:
     .venv/Scripts/python.exe tools/make_new_building_context.py
+
+The model has only the roofs and windows of its neighbours, as test surfaces.
+Test surfaces do not block rays. This script makes the buildings that do. Each
+is the outline of a roof in plan, drawn up from the ground to the lowest eave.
+
+Notes
+-----
+The part of a pitched roof above the eave is left out. The bodies therefore
+block slightly less sky than real buildings. The windows lie 5 to 14 cm in
+front of the bodies.
 """
 
 from pathlib import Path
@@ -18,10 +22,13 @@ from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "examples/test_inputs/new_building"
-WELD_M = 0.01           # roof pieces closer than this in plan are one building
+# Pieces of a roof are enlarged by this much on all sides, joined and made
+# smaller again. Gaps of up to twice this width disappear.
+WELD_M = 0.01
 
 
 def neighbour_masses(roofs: trimesh.Trimesh) -> list[trimesh.Trimesh]:
+    """Return a closed body for each building that has a roof in `roofs`."""
     triangles = [(Polygon(triangle[:, :2]), triangle[:, 2].min()) for triangle in roofs.triangles]
     triangles = [(polygon, z) for polygon, z in triangles if polygon.area > 1e-6]
     outlines = unary_union([polygon.buffer(WELD_M) for polygon, _ in triangles]).buffer(-WELD_M)
@@ -36,6 +43,7 @@ def neighbour_masses(roofs: trimesh.Trimesh) -> list[trimesh.Trimesh]:
 
 
 def main() -> None:
+    """Write neighbors_context.ply in the folder of the model."""
     roofs = trimesh.load(SOURCE / "neighbor_roofs.ply", force="mesh")
     masses = neighbour_masses(roofs)
     context = trimesh.util.concatenate(masses)
