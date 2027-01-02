@@ -1777,9 +1777,10 @@ export interface paths {
         };
         /**
          * Inspect Facing Into Mass
-         * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
-         *     only when Inspect asks, on the user's press; allowed while a run is active. A context replaced in the
-         *     project folder is built into the joined context first.
+         * @description Find the test surfaces of a file with their front inside a building.
+         *
+         *     Changed files of the context are read again first. During a run of the
+         *     project, the check uses the context that the run started with.
          */
         get: operations["inspect_facing_into_mass"];
         put?: never;
@@ -2035,8 +2036,20 @@ export interface components {
     schemas: {
         /**
          * AddStudyRequest
-         * @description The body of a request to add a study: from a metric (its defaults), like a criterion (its metric, period, mode settings and files),
-         *     or a view study of one kind.
+         * @description New study.
+         *
+         *     Exactly one field must be given.
+         *
+         *     Attributes
+         *     ----------
+         *     metric : str or None
+         *         Key of a sun or sky metric in `CHECK_METRICS`. The study gets the
+         *         default settings of the metric.
+         *     from_criterion : str or None
+         *         Id of a criterion. The study gets the metric that fits its mode, its
+         *         test surfaces and those of its settings that the metric reads.
+         *     view_from : {'surfaces', 'building'} or None
+         *         Kind of a view study, as in `StudyEntry`.
          */
         AddStudyRequest: {
             /** Metric */
@@ -2048,7 +2061,16 @@ export interface components {
         };
         /**
          * BaseImageAlignment
-         * @description Where the base image lies: its centre on the ground plane, the size of a pixel and the turn about its centre.
+         * @description Position of the base image on the ground plane.
+         *
+         *     Attributes
+         *     ----------
+         *     centre_x, centre_y : float
+         *         Centre of the image in metres.
+         *     metres_per_pixel : float
+         *     turn_deg : float
+         *         Rotation about the centre in degrees, clockwise from the y axis, seen
+         *         from above.
          */
         BaseImageAlignment: {
             /** Centre X */
@@ -2060,13 +2082,19 @@ export interface components {
             /** Turn Deg */
             turn_deg: number;
         };
-        /** BaseImageAlignmentRequest */
+        /**
+         * BaseImageAlignmentRequest
+         * @description New position of the base image. If None, the app calculates one.
+         */
         BaseImageAlignmentRequest: {
             alignment: components["schemas"]["BaseImageAlignment"] | null;
         };
         /**
          * BaseImageInfo
-         * @description The base image as the app reads it; version changes when the stored file does (the app's cache key).
+         * @description Base image together with the version of its file.
+         *
+         *     `version` changes with the stored file. The browser then loads the new
+         *     image.
          */
         BaseImageInfo: {
             /** File Name */
@@ -2084,12 +2112,26 @@ export interface components {
             /** Version */
             version: string;
         };
-        /** BaseImageOpacityRequest */
+        /**
+         * BaseImageOpacityRequest
+         * @description New opacity of the base image.
+         */
         BaseImageOpacityRequest: {
             /** Opacity */
             opacity: number;
         };
-        /** BaseImageReply */
+        /**
+         * BaseImageReply
+         * @description Base image of a project.
+         *
+         *     Attributes
+         *     ----------
+         *     image : BaseImageInfo or None
+         *         None if the project has none.
+         *     kept_as : str or None
+         *         After the image was removed or replaced, name of the old file in
+         *         inputs/removed/base_image/.
+         */
         BaseImageReply: {
             image: components["schemas"]["BaseImageInfo"] | null;
             /** Kept As */
@@ -2127,7 +2169,9 @@ export interface components {
         };
         /**
          * CancelRunReply
-         * @description Whether the run was stopped by this request; False when it had already ended.
+         * @description Reply to a request to stop a run.
+         *
+         *     `cancelled` is False if the run had already ended.
          */
         CancelRunReply: {
             /** Cancelled */
@@ -2135,12 +2179,27 @@ export interface components {
         };
         /**
          * CarvingChainStep
-         * @description One "carve further" of a version before 2026-10-26: the exported envelope of a run became the project's maximum
-         *     volume. No version writes it now (chained criteria replaced carve further); a project that has one keeps it, and the app
-         *     names the modes under the maximum volume file.
+         * @description Use of an exported envelope as the new maximum volume.
          *
-         *     The files it replaced are kept in inputs/earlier_max_volumes/<step>/, so the chain can be traced back to the
-         *     maximum volume the user uploaded.
+         *     Versions before 2026-10-26 had the command "carve further" for this. Chains
+         *     of criteria have replaced it. Only old projects contain such records. The
+         *     app shows their modes.
+         *
+         *     Attributes
+         *     ----------
+         *     step : int
+         *         Number of the step, from 1.
+         *     mode : str
+         *         Mode that the envelope was carved with.
+         *     settings : dict
+         *         Settings that the envelope was carved with.
+         *     carved_on : str
+         *         Time at which the envelope became the maximum volume.
+         *     earlier_max_volume_files : list of str
+         *         Files of the maximum volume before this step. They are kept in
+         *         inputs/earlier_max_volumes/<step>/.
+         *     max_volume_file : str
+         *         Name of the envelope among the files of the maximum volume.
          */
         CarvingChainStep: {
             /** Step */
@@ -2160,7 +2219,32 @@ export interface components {
         };
         /**
          * CarvingSummary
-         * @description The numbers thresholding reports for the run summary of the carving screen.
+         * @description Result of thresholding for one criterion.
+         *
+         *     Attributes
+         *     ----------
+         *     threshold_value : float
+         *         Cutoff that was used. For the rule `view_from_height`, its height in
+         *         metres above the lowest test point.
+         *     voxels_occupied : int
+         *         Voxels that the criterion received.
+         *     voxels_max_volume : int or None
+         *         Voxels of the maximum volume. None for a run of an older version.
+         *     voxels_kept, voxels_removed : int
+         *     retention_pct : float
+         *         `voxels_kept` as a percentage of `voxels_occupied`.
+         *     carve_above_extra_voxels_removed, slope_limit_extra_voxels_removed : int
+         *         Voxels that `carve_above` removed after the cutoff, and voxels that the
+         *         slope limit removed after both.
+         *     kept_volume : KeptVolumeSummary or None
+         *         Only with a base height.
+         *     view : ViewKeptSummary or None
+         *         Only for Views.
+         *     performance : PerformanceSummary or None
+         *         Only for the other modes that measure a performance.
+         *     performance_measure_missing : bool
+         *         Whether preprocessing must run again before the performance can be
+         *         given.
          */
         CarvingSummary: {
             /** Threshold Value */
@@ -2191,7 +2275,7 @@ export interface components {
         };
         /**
          * CarvingUpdatesRequest
-         * @description Whether the app reruns the carving as its settings change.
+         * @description New value of `ProjectJson.carving_updates_itself`.
          */
         CarvingUpdatesRequest: {
             /** On */
@@ -2199,7 +2283,19 @@ export interface components {
         };
         /**
          * ChainSummary
-         * @description What the chain of criteria that are on kept, from the volumes of the criteria.
+         * @description Volumes that the criteria leave one after the other.
+         *
+         *     Attributes
+         *     ----------
+         *     volume_after_each_m3 : list of float
+         *         Volume that each criterion kept, in the order of carving.
+         *     share_of_max_volume_kept : float or None
+         *         Volume after the last criterion as a share of the maximum volume. None
+         *         if the maximum volume has no voxels.
+         *     max_volume_m3 : float or None
+         *         Volume of the voxels of the maximum volume. For a run of an older
+         *         version, the volume that the first criterion received. It is too small
+         *         if another criterion came before it in that run.
          */
         ChainSummary: {
             /** Volume After Each M3 */
@@ -2211,7 +2307,10 @@ export interface components {
         };
         /**
          * ColdPeriodDates
-         * @description Start and end of the cold period (inclusive); start after end wraps across the new year.
+         * @description First and last day of the cold period, both included.
+         *
+         *     If the period runs over the new year, the first day is later in the calendar
+         *     than the last day.
          */
         ColdPeriodDates: {
             /** Start Month */
@@ -2225,7 +2324,10 @@ export interface components {
         };
         /**
          * ColdPeriodReply
-         * @description The cold period of the project's weather file for a base temperature (cold_period.py).
+         * @description Longest part of the year that is cold according to the weather file.
+         *
+         *     `status` is "none" if no day counts as cold. cold_period.py explains when a
+         *     day does.
          */
         ColdPeriodReply: {
             /**
@@ -2237,7 +2339,15 @@ export interface components {
         };
         /**
          * ConfigErrorReply
-         * @description The body of a rejected settings save.
+         * @description Reply if settings are not valid.
+         *
+         *     Attributes
+         *     ----------
+         *     field_errors : list of FieldErrorReply
+         *     grid_plan : GridPlanReply or None
+         *         The grid, if it has too many voxels.
+         *     criterion : str or None
+         *         Id of the criterion whose settings have the fault.
          */
         ConfigErrorReply: {
             /** Field Errors */
@@ -2248,7 +2358,14 @@ export interface components {
         };
         /**
          * ConfigReply
-         * @description The settings of a project after a save, without the paths and device the service owns.
+         * @description Settings after they were saved.
+         *
+         *     Attributes
+         *     ----------
+         *     settings : dict
+         *         Without the paths and the device. The service sets these itself.
+         *     grid_plan : GridPlanReply or None
+         *         None without a maximum volume.
          */
         ConfigReply: {
             /** Settings */
@@ -2259,7 +2376,7 @@ export interface components {
         };
         /**
          * ConfigValuesRequest
-         * @description The body of a settings save: the settings as the browser holds them.
+         * @description Settings to save, by name.
          */
         ConfigValuesRequest: {
             /** Values */
@@ -2269,8 +2386,18 @@ export interface components {
         };
         /**
          * ContextBlockJson
-         * @description A drawn context block: a closed outline whose vertices carry the ground's elevation, in the input
-         *     files' coordinates, extruded to a flat top at its lowest vertex plus *height*; its holes are left out (a courtyard building).
+         * @description Existing building drawn in the app as a block with a flat top.
+         *
+         *     Attributes
+         *     ----------
+         *     name : str
+         *     points : list of list of float
+         *         Corners of the outline. Their z is the elevation of the ground.
+         *     height : float
+         *         Height of the top in metres above the lowest corner, those of the holes
+         *         included.
+         *     holes : list of HoleRing
+         *         Courtyards.
          */
         ContextBlockJson: {
             /** Name */
@@ -2284,7 +2411,9 @@ export interface components {
         };
         /**
          * ContextBlocksReply
-         * @description The drawn context blocks, and whether their mesh can be read (GET context-blocks/mesh).
+         * @description Drawn blocks of the context.
+         *
+         *     `has_mesh` says whether the file with their mesh exists.
          */
         ContextBlocksReply: {
             /** Blocks */
@@ -2294,7 +2423,7 @@ export interface components {
         };
         /**
          * ContextBlocksRequest
-         * @description The whole list of a project's drawn context blocks, as it is to be stored.
+         * @description All drawn blocks of the context, to replace the stored ones.
          */
         ContextBlocksRequest: {
             /** Blocks */
@@ -2302,7 +2431,9 @@ export interface components {
         };
         /**
          * CreateCriterionRequest
-         * @description The body of a request to add a criterion: its mode, and optionally its name (default: from the mode and its test surface files).
+         * @description New criterion.
+         *
+         *     If `name` is None, it is named after its mode.
          */
         CreateCriterionRequest: {
             /** Mode */
@@ -2312,7 +2443,10 @@ export interface components {
         };
         /**
          * CreateProjectRequest
-         * @description The body of a request to create a project.
+         * @description New project.
+         *
+         *     If `mode` is None, the user chooses the mode later (see
+         *     `ProjectJson.mode_to_choose`).
          */
         CreateProjectRequest: {
             /** Name */
@@ -2322,9 +2456,23 @@ export interface components {
         };
         /**
          * CriterionCarvingSummary
-         * @description What one criterion that is on reports for the run summary: its carving, and the volume it started with and kept.
+         * @description Results of one criterion.
          *
-         *     A criterion whose thresholding has no output is listed too, with its numbers None, so the app can say it has not run yet.
+         *     Attributes
+         *     ----------
+         *     id, name, colour, mode : str
+         *     carving : CarvingSummary or None
+         *         None if thresholding has no result. `voxels_at_start` and the volumes
+         *         are then None too.
+         *     voxels_at_start : int or None
+         *         Voxels that the criterion received.
+         *     volume_kept_m3, volume_removed_m3 : float or None
+         *         Also None if preprocessing has no result, for example because it was
+         *         cancelled when it ran again.
+         *     view_cells : ViewCellsSummary or None
+         *         Only for a Views criterion that looks at distant features.
+         *     view_targets : ViewTargetsSummary or None
+         *         Only for one that looks at targets.
          */
         CriterionCarvingSummary: {
             /** Id */
@@ -2347,7 +2495,41 @@ export interface components {
         };
         /**
          * CriterionEntry
-         * @description One criterion of a project's chain, as project.json keeps it. config.yaml is generated from these.
+         * @description Demand for sun, sky or view at the test surfaces.
+         *
+         *     It consists of a mode, test surfaces and settings. For example, the facades
+         *     across the street must keep 80 % of the daylight that they have on an empty
+         *     site. The service writes the criteria to config.yaml for the engine.
+         *
+         *     Attributes
+         *     ----------
+         *     id : str
+         *         Digits, because the id is also the name of a folder with results. An id
+         *         is never used again.
+         *     name : str
+         *     named_by_user : bool
+         *         False if the name is made from the mode and the surface sets.
+         *     colour : str
+         *     bypassed : bool
+         *     test_surface_files : list of str
+         *         File names of its surface sets.
+         *     settings : dict
+         *         Its own settings, without those that all criteria share and without the
+         *         paths. In older projects it can still hold some shared ones (see
+         *         `LIFTED_TO_SHARED` in criteria.py). If config.yaml lacks one of these,
+         *         the value in the first criterion that is not bypassed is used.
+         *     energy_weighted : bool
+         *         If True, each hour counts with its weight from the typical building. If
+         *         False, the outdoor temperature decides which hours count (setting
+         *         `balance_temperature`). Only Solar heating uses it.
+         *     view_feature_ids : list of int
+         *         Distant features to keep in view, in their order. Only Views uses them.
+         *     view_look_at : {'features', 'targets'}
+         *         What a Views criterion looks at. The choices for the other kind stay
+         *         stored for a later switch.
+         *     view_target_files : list of str
+         *         File names of the surface sets that are its view targets, in their
+         *         order.
          */
         CriterionEntry: {
             /** Id */
@@ -2390,7 +2572,7 @@ export interface components {
         };
         /**
          * CriterionOrderRequest
-         * @description The body of a reorder: the id of every criterion once, in the new carving order.
+         * @description Ids of all criteria in the new order.
          */
         CriterionOrderRequest: {
             /** Ids */
@@ -2398,7 +2580,13 @@ export interface components {
         };
         /**
          * CriterionSettingsReply
-         * @description The settings of one criterion with the shared ones, without the paths and device the service owns.
+         * @description Settings of one criterion together with the shared ones.
+         *
+         *     Attributes
+         *     ----------
+         *     criterion_id : str
+         *     settings : dict
+         *         As in `ConfigReply`.
          */
         CriterionSettingsReply: {
             /** Criterion Id */
@@ -2410,8 +2598,15 @@ export interface components {
         };
         /**
          * DrawnSurfaceRequest
-         * @description An outline drawn on the ground to make a surface set from: a new set (*replace* None), named *name* or "Ground n", or the
-         *     drawn set stored as *replace*, whose outline it becomes.
+         * @description Outline on the ground to make a surface set from.
+         *
+         *     Attributes
+         *     ----------
+         *     outline : GroundOutline
+         *     name : str or None
+         *         Name of a new set. None for "Ground" with a number.
+         *     replace : str or None
+         *         File name of a drawn set that gets this outline. None for a new set.
          */
         DrawnSurfaceRequest: {
             outline: components["schemas"]["GroundOutline"];
@@ -2422,7 +2617,14 @@ export interface components {
         };
         /**
          * EnvelopeSummary
-         * @description What exporting left for the envelope part of the envelope and massing screen and for Export.
+         * @description Result of exporting.
+         *
+         *     Attributes
+         *     ----------
+         *     mesh_file : str
+         *     envelope_volume_m3 : float or None
+         *         Volume of the voxels that the mesh was made from. None if their size is
+         *         not known.
          */
         EnvelopeSummary: {
             /** Mesh File */
@@ -2432,7 +2634,7 @@ export interface components {
         };
         /**
          * ErrorDetailReply
-         * @description The body of a request the service refuses with a message.
+         * @description Message with which the service refuses a request.
          */
         ErrorDetailReply: {
             /** Detail */
@@ -2440,7 +2642,20 @@ export interface components {
         };
         /**
          * ExampleInfo
-         * @description One example as the start screen lists it.
+         * @description Example in the list of the start screen.
+         *
+         *     Attributes
+         *     ----------
+         *     name, title, description : str
+         *     modes : list of str
+         *         Modes of its criteria that are not bypassed, each once.
+         *     needs_weather_file : bool
+         *         Whether the user must add a weather file before a run.
+         *     picture : str or None
+         *         As in `ProjectSummary`.
+         *     project : str or None
+         *         Existing project that was made from this example. The one that was
+         *         changed last if there are several.
          */
         ExampleInfo: {
             /** Name */
@@ -2460,8 +2675,27 @@ export interface components {
         };
         /**
          * FacingIntoMassReply
-         * @description The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out only when the user asks
-         *     for it.
+         * @description Test surfaces with their front inside an existing building.
+         *
+         *     An example is a facade that was drawn the wrong way round. Its test points
+         *     are always in shadow. A surface is listed if, for more than half of its
+         *     area, the front is inside a building and the back is not. Areas that face up
+         *     are not checked.
+         *
+         *     Attributes
+         *     ----------
+         *     file_name : str
+         *     version : str
+         *         `InspectedFile.version` of the file that was checked.
+         *     surface_count : int
+         *         All surfaces of the file.
+         *     surfaces : list of int
+         *         Positions in the file of those with this fault, from 0, in ascending
+         *         order.
+         *     area_m2 : float
+         *         Total area of those with this fault.
+         *     masses : list of str
+         *         The meshes that were checked. Empty if the project has no context.
          */
         FacingIntoMassReply: {
             /** File Name */
@@ -2479,7 +2713,9 @@ export interface components {
         };
         /**
          * FieldErrorReply
-         * @description One invalid setting, read from an errors.ConfigFieldError.
+         * @description Fault in the settings.
+         *
+         *     `ConfigFieldError` explains the attributes.
          */
         FieldErrorReply: {
             /** Field */
@@ -2506,7 +2742,24 @@ export interface components {
         };
         /**
          * GridPlanReply
-         * @description The voxel grid a max volume and a voxel size would give, and the engine's limit for it.
+         * @description Size of the cubic voxel grid around a maximum volume.
+         *
+         *     Attributes
+         *     ----------
+         *     resolution : int
+         *         Voxels along each side.
+         *     voxel_size : float
+         *         Metres.
+         *     total_voxels : int
+         *     extent : float
+         *         Length of a side in metres.
+         *     budget_voxels : int
+         *         Largest number of voxels that preprocessing accepts.
+         *     last_scoring_seconds, last_scoring_voxels : float, int, or None
+         *         Duration of the last preprocessing in seconds and number of voxels in
+         *         its grid. The duration is the sum over the criteria that are not
+         *         bypassed. The app uses both to estimate the duration for another grid.
+         *         None unless all these criteria have results.
          */
         GridPlanReply: {
             /** Resolution */
@@ -2526,8 +2779,13 @@ export interface components {
         };
         /**
          * GroundOutline
-         * @description A test surface drawn on flat ground: a closed outline at one elevation, in the input
-         *     files' coordinates, and its holes; the surface faces up.
+         * @description Outline of a horizontal test surface that faces up.
+         *
+         *     Attributes
+         *     ----------
+         *     points : list of list of float
+         *         Corners, all at the same elevation.
+         *     holes : list of HoleRing
          */
         GroundOutline: {
             /** Points */
@@ -2542,7 +2800,7 @@ export interface components {
         };
         /**
          * HealthReply
-         * @description The version of the running service and the state of the device preparation.
+         * @description Version of the service and state of the compute device.
          */
         HealthReply: {
             /** Version */
@@ -2551,8 +2809,14 @@ export interface components {
         };
         /**
          * HeightSetting
-         * @description One of the two heights of the sites: the same for all sites (*value*, in m) or each site's own. A base
-         *     height of 0 is no lower limit, as none is.
+         * @description Maximum height or base height of the sites.
+         *
+         *     Attributes
+         *     ----------
+         *     for_all_sites : bool
+         *         False if each site has a height of its own (see `SiteJson`).
+         *     value : float or None
+         *         Height for all sites, in metres.
          */
         HeightSetting: {
             /** For All Sites */
@@ -2562,9 +2826,18 @@ export interface components {
         };
         /**
          * HeightsJson
-         * @description The max height and the base height of the sites. The max height is each site's own by default (as before there was a choice);
-         *     the base height is one for all sites, with no value: no lower limit. A project with a mesh maximum volume reads only the base
-         *     height's value, as one level above the mesh's lowest point.
+         * @description Maximum height and base height of the sites.
+         *
+         *     The part of the maximum volume below the base height is never carved.
+         *
+         *     Attributes
+         *     ----------
+         *     max : HeightSetting
+         *     base : HeightSetting
+         *         If it is for all sites, a `value` of None or 0 means that there is no
+         *         base height. A maximum volume from mesh files uses only `base.value`,
+         *         also if `for_all_sites` is False. This height is measured from the
+         *         lowest point of the mesh.
          */
         HeightsJson: {
             max?: components["schemas"]["HeightSetting"];
@@ -2572,8 +2845,23 @@ export interface components {
         };
         /**
          * ImportedOutline
-         * @description A closed outline of an imported file, placed in the model: its name ("" for none), its
-         *     points [[x, y, z], ...] in the input files' coordinates, its plan area (m²) and its rise (m, its highest vertex above its lowest).
+         * @description Closed outline from an imported file that can be a site.
+         *
+         *     Attributes
+         *     ----------
+         *     name : str
+         *         Empty if the file gives none.
+         *     points : list of list of float
+         *         Corners. All outlines of the file are moved up or down together, to the
+         *         lowest level of the stored sites. Without sites, to that of the context
+         *         and the terrain.
+         *     area : float
+         *         Area in plan without the holes, in square metres.
+         *     rise : float
+         *         Height of the highest corner above the lowest, in metres.
+         *     holes : list
+         *         Outlines of the file that lie inside this one. An outline inside a hole
+         *         is a separate site.
          */
         ImportedOutline: {
             /** Name */
@@ -2589,7 +2877,14 @@ export interface components {
         };
         /**
          * InputFileChange
-         * @description A stored input file changed in the project folder (a notice not dismissed yet) or missing from it.
+         * @description Input file that was changed in the project folder or is missing from it.
+         *
+         *     Attributes
+         *     ----------
+         *     role, file_name : str
+         *     state : {'changed', 'missing'}
+         *     noticed : str or None
+         *         Time at which the service found the change. None for a missing file.
          */
         InputFileChange: {
             /** Role */
@@ -2606,7 +2901,25 @@ export interface components {
         };
         /**
          * InputFileInfo
-         * @description One uploaded input file as listed in the file lists of the inputs screen.
+         * @description Input file in the lists of the app.
+         *
+         *     Attributes
+         *     ----------
+         *     name : str
+         *     triangle_count : int
+         *         0 for the weather file.
+         *     shown_name : str or None
+         *         Name of a surface set. None for other roles.
+         *     picked : bool or None
+         *         True for a surface set from picks, otherwise None.
+         *     picks_lost : int or None
+         *         As in `SurfaceSetJson`. None in place of 0.
+         *     drawn : bool or None
+         *         True for a surface set drawn on the ground, otherwise None.
+         *     used_by : list of str or None
+         *         Names of the criteria and then the studies whose test surfaces include
+         *         the set. Criteria that only look at it as a view target are not named.
+         *         None for other roles.
          */
         InputFileInfo: {
             /** Name */
@@ -2626,7 +2939,30 @@ export interface components {
         };
         /**
          * InputFilesReply
-         * @description The files of one input role after an upload or a removal.
+         * @description Files of one role after a file was added or removed.
+         *
+         *     Attributes
+         *     ----------
+         *     role : str
+         *     files : list of InputFileInfo
+         *         Sorted by name.
+         *     joined_bounds : list of list of float or None
+         *         Bounds of the joined maximum volume, also if `role` is another one. None
+         *         without a maximum volume.
+         *     weather_location : str or None
+         *         City and country in the weather file.
+         *     weather_latitude : float or None
+         *         Degrees, positive to the north.
+         *     site_location : SiteLocationReply or None
+         *         None without a typed location and without a weather file.
+         *     weather_distance_km : float or None
+         *         Distance between the typed location and that of the weather file. None
+         *         unless there are both.
+         *     weather_time_zone : float or None
+         *         Time zone in the weather file, in hours from UTC.
+         *     kept_as : str or None
+         *         Name of a removed file in inputs/removed/<role>/.
+         *         `RestoreRemovedInputRequest` needs it to undo the removal.
          */
         InputFilesReply: {
             /** Role */
@@ -2649,7 +2985,10 @@ export interface components {
         };
         /**
          * InspectReply
-         * @description The mesh files of a project in the order max volume, test surfaces, context, terrain, then by file name.
+         * @description Input meshes of a project.
+         *
+         *     They are sorted by role (maximum volume, test surfaces, context, terrain)
+         *     and then by file name.
          */
         InspectReply: {
             /** Files */
@@ -2657,7 +2996,39 @@ export interface components {
         };
         /**
          * InspectedFile
-         * @description What the Inspect workspace shows of one input mesh file (inspection.py).
+         * @description Properties of an input mesh that the workspace Inspect shows.
+         *
+         *     A body is a group of triangles that are connected by shared edges. In a file
+         *     of test surfaces, each body is a test surface.
+         *
+         *     Attributes
+         *     ----------
+         *     role, file_name : str
+         *     triangle_count : int
+         *     area_m2 : float
+         *     bounds : list of list of float
+         *     body_count : int
+         *     closed_body_count : int
+         *         Bodies without an open edge.
+         *     surface_count : int or None
+         *         Number of test surfaces. None for other roles.
+         *     flippable : bool
+         *         Whether the user can turn its surfaces to face the other way. False for
+         *         other roles. Also False for a mesh that is closed as a whole, because
+         *         the engine always turns its faces outward.
+         *     original_kept : bool
+         *         Whether a copy from before the surfaces were turned is kept.
+         *     made_in_app : {'picked', 'drawn'} or None
+         *         Origin of a set that was made in the app. Its surfaces cannot be turned,
+         *         because the file is always built from the picks or the outline.
+         *     not_flat_count, no_area_count, overlapping_count : int or None
+         *         Test surfaces that a run leaves out because they are not flat, have no
+         *         area or have triangles that overlap. None for other roles.
+         *     problem : str or None
+         *         Reason why the file cannot be read. The numbers are then 0 or None.
+         *     version : str
+         *         SHA-256 of the file. A request to change the file names this version and
+         *         is refused if the file has changed. Empty if the file cannot be opened.
          */
         InspectedFile: {
             /** Role */
@@ -2704,7 +3075,22 @@ export interface components {
         };
         /**
          * KeptVolumeSummary
-         * @description What a base height kept (thresholding's kept_volume): never carved, and what the carving decided above it.
+         * @description Figures of the kept volume and of the volume above it.
+         *
+         *     In the app, the kept volume is the part of the maximum volume below the base
+         *     height. Studies call this part the base volume.
+         *
+         *     Attributes
+         *     ----------
+         *     volume_m3 : float
+         *         Kept volume.
+         *     score_mass_share : float
+         *         Sum of the scores of the voxels in the kept volume, as a share of the
+         *         sum over all voxels that the criterion received.
+         *     decided_volume_m3 : float
+         *         Volume above the base height that the criterion received.
+         *     decided_volume_kept_m3 : float
+         *         Part of `decided_volume_m3` that is left after carving.
          */
         KeptVolumeSummary: {
             /** Volume M3 */
@@ -2718,7 +3104,9 @@ export interface components {
         };
         /**
          * MassingSummary
-         * @description The numbers massing reports for the run summary of the envelope and massing screen, and its mesh file for Export.
+         * @description Result of massing.
+         *
+         *     `export_mesh_file` is the file name of the mesh with the floors.
          */
         MassingSummary: {
             /** Export Mesh File */
@@ -2730,7 +3118,10 @@ export interface components {
             /** Storeys Built */
             storeys_built: number;
         };
-        /** MaxVolumeSourceRequest */
+        /**
+         * MaxVolumeSourceRequest
+         * @description New value of `ProjectJson.max_volume_source`.
+         */
         MaxVolumeSourceRequest: {
             /**
              * Source
@@ -2740,7 +3131,25 @@ export interface components {
         };
         /**
          * MetricInfo
-         * @description One metric the Simulate workspace can show, with what the page needs to offer it.
+         * @description Metric that a study can measure.
+         *
+         *     Attributes
+         *     ----------
+         *     name, label, unit : str
+         *     needs_epw, sun_position_only : bool
+         *         As in `CheckMetric`.
+         *     available : bool
+         *         Whether the project has the inputs that the metric needs.
+         *     default_settings : dict
+         *         Settings of a new study with this metric. A view study can get further
+         *         ones that depend on `view_from` or on the distant features of the
+         *         project.
+         *     criterion_label : str or None
+         *         Name in the app of the mode that carves for the same quantity. None
+         *         unless exactly one mode does and its name differs from `label`.
+         *     group : {'sun', 'sky', 'view'}
+         *     ladybug_name : str or None
+         *         As in `CheckMetric`.
          */
         MetricInfo: {
             /** Name */
@@ -2771,7 +3180,13 @@ export interface components {
         };
         /**
          * MissingInputsReply
-         * @description The body of a run request that lacks input files.
+         * @description Reply if inputs for a run are missing.
+         *
+         *     Attributes
+         *     ----------
+         *     missing_inputs : list of str
+         *         Any of these: "max_volume", "weather", "criteria" (all are bypassed),
+         *         "test_surfaces:<criterion id>" and "typical_building".
          */
         MissingInputsReply: {
             /** Detail */
@@ -2781,7 +3196,19 @@ export interface components {
         };
         /**
          * ModeInfo
-         * @description One carving mode as the new-project and settings screens describe it.
+         * @description Carving mode: what a carving protects, such as sun hours or a view.
+         *
+         *     Attributes
+         *     ----------
+         *     name, description : str
+         *     needs_epw, needs_period, sun_position_only, experimental : bool
+         *         As in `ModeSpec`.
+         *     score_kind, weight_unit, score_unit : str
+         *         As in `ModeSpec`.
+         *     starting_values : dict
+         *         Settings of a new criterion with this mode.
+         *     ignored_settings : list of str
+         *         Settings that only other modes read.
          */
         ModeInfo: {
             /** Name */
@@ -2814,7 +3241,13 @@ export interface components {
         };
         /**
          * MoveProjectsReply
-         * @description The projects moved from the projects folder used before, and what went wrong for others.
+         * @description Result of moving the projects to the new projects folder.
+         *
+         *     Attributes
+         *     ----------
+         *     moved : list of str
+         *     problems : list of ProjectNotMoved
+         *         A project that left its original behind is in both lists.
          */
         MoveProjectsReply: {
             /** Moved */
@@ -2824,7 +3257,9 @@ export interface components {
         };
         /**
          * NearestCityReply
-         * @description The listed city nearest to the site (location_data.py), which the app names the site after.
+         * @description City near the location of the project, from the list of the package.
+         *
+         *     The app shows its name beside the coordinates.
          */
         NearestCityReply: {
             /** Name */
@@ -2836,7 +3271,7 @@ export interface components {
         };
         /**
          * NewLibraryEntryRequest
-         * @description The body of Save as new: the name of the new own entry and its values.
+         * @description New building for the library.
          */
         NewLibraryEntryRequest: {
             /** Name */
@@ -2848,9 +3283,20 @@ export interface components {
         };
         /**
          * OutlinesReply
-         * @description What an outline file holds: the file as kept (inputs/sites/), the unit it was read in, its outlines that can be sites, what was
-         *     left out (one text each: "2 open polylines", "Plot 7: the outline crosses itself"), and, when the outlines lie more than 1 km
-         *     from the other inputs in plan, how far (m); None otherwise.
+         * @description Outlines in an imported file that can be sites.
+         *
+         *     Attributes
+         *     ----------
+         *     file : str
+         *         Name of the file in inputs/sites/.
+         *     unit : str
+         *         Unit in which the file was read.
+         *     outlines : list of ImportedOutline
+         *     left_out : list of str
+         *         One text for the user per item that was left out.
+         *     distance_from_inputs : float or None
+         *         Distance in plan to the other inputs in metres. None if it is 1 km or
+         *         less, or if there are no other inputs.
          */
         OutlinesReply: {
             /** File */
@@ -2866,7 +3312,17 @@ export interface components {
         };
         /**
          * PerformanceCurve
-         * @description The performance and the volume at each candidate cutoff, ascending, and the cutoff taken, which can lie between two of them.
+         * @description Performance and volume at a series of cutoffs.
+         *
+         *     Attributes
+         *     ----------
+         *     points : list of PerformanceCurvePoint
+         *         In ascending order of the cutoff.
+         *     chosen_cutoff : float
+         *         Cutoff that was used. It can lie between two points. If the user gave
+         *         it, it can also lie outside the curve.
+         *     includes_slope_limit : bool
+         *         False if the curve leaves out the effect of the slope limit.
          */
         PerformanceCurve: {
             /** Points */
@@ -2876,7 +3332,16 @@ export interface components {
             /** Includes Slope Limit */
             includes_slope_limit: boolean;
         };
-        /** PerformanceCurvePoint */
+        /**
+         * PerformanceCurvePoint
+         * @description Performance and volume at one cutoff.
+         *
+         *     Attributes
+         *     ----------
+         *     cutoff : float
+         *     performance, volume : float
+         *         As in `PerformanceSummary`.
+         */
         PerformanceCurvePoint: {
             /** Cutoff */
             cutoff: number;
@@ -2887,7 +3352,35 @@ export interface components {
         };
         /**
          * PerformanceSummary
-         * @description What thresholding reports for a weighted criterion: what reaches the test surfaces and the volume left. The shares are 0 to 1.
+         * @description Sun or sky that reaches the test surfaces before and after carving.
+         *
+         *     Attributes
+         *     ----------
+         *     metric : str
+         *         Key of `CHECK_METRICS`.
+         *     unit : str
+         *         Unit of `empty`, `before` and `now`.
+         *     empty, before, now : float
+         *         Mean over the test points in three cases: on an empty site, before this
+         *         criterion carves, and after it.
+         *     performance, performance_before : float
+         *         `now` and `before` as shares of `empty`.
+         *     asked : float or None
+         *         Performance that the user asked for. None if the user gave a cutoff or
+         *         if the run is of an older version.
+         *     outcome : {'reached', 'already_there', 'not_reached'} or None
+         *         Whether the performance was reached, with a tolerance of 0.1 percentage
+         *         points. "already_there" means that the cutoff did not have to carve.
+         *         None if `asked` is None.
+         *     volume, volume_of_received : float
+         *         Voxels that are kept, as a share of the maximum volume and of those that
+         *         this criterion received.
+         *     slope_limit_volume : float or None
+         *         Voxels that the slope limit carved, as a share of the maximum volume.
+         *         None for a run of an older version.
+         *     points : int
+         *         Number of test points.
+         *     curve : PerformanceCurve or None
          */
         PerformanceSummary: {
             /** Metric */
@@ -2920,8 +3413,15 @@ export interface components {
         };
         /**
          * PickedSurfacesRequest
-         * @description Picks on the surroundings to make a surface set from: a new set (*replace* None), named *name* or "Picked n", or the picked set
-         *     stored as *replace*, whose picks they become.
+         * @description Picks to make a surface set from.
+         *
+         *     Attributes
+         *     ----------
+         *     picks : list of SurfacePick
+         *     name : str or None
+         *         Name of a new set. None for "Picked" with a number.
+         *     replace : str or None
+         *         File name of a picked set that gets these picks. None for a new set.
          */
         PickedSurfacesRequest: {
             /** Picks */
@@ -2933,7 +3433,29 @@ export interface components {
         };
         /**
          * ProjectDetail
-         * @description Everything the browser needs when it opens a project.
+         * @description Settings, inputs and state of a project that the app opens.
+         *
+         *     Attributes
+         *     ----------
+         *     name, created, modified, example, picture
+         *         As in `ProjectSummary`.
+         *     settings : dict
+         *         Shared settings and those of the first criterion, as in `ConfigReply`.
+         *     inputs : dict
+         *         List of `InputFileInfo` for every role.
+         *     joined_bounds, weather_location, weather_latitude, site_location
+         *         As in `InputFilesReply`.
+         *     weather_distance_km, weather_time_zone
+         *         As in `InputFilesReply`.
+         *     stage_status : StageStatusReply
+         *     grid_plan : GridPlanReply or None
+         *         As in `SitesReply`.
+         *     carving_chain, criteria
+         *         As in `ProjectJson`.
+         *     criterion_status : dict
+         *         The same as `stage_status.criteria`.
+         *     mode_to_choose, carving_updates_itself, inspect_prompt_answered, report_view
+         *         As in `ProjectJson`.
          */
         ProjectDetail: {
             /** Name */
@@ -2996,7 +3518,10 @@ export interface components {
         };
         /**
          * ProjectNotMoved
-         * @description A project that stayed in the earlier projects folder, or whose original did, and why.
+         * @description Project that could not be moved completely to the new projects folder.
+         *
+         *     Either the project stayed in the old folder, or it was copied and its
+         *     original could not be removed.
          */
         ProjectNotMoved: {
             /** Name */
@@ -3006,7 +3531,22 @@ export interface components {
         };
         /**
          * ProjectSummary
-         * @description One row of the start screen's project list.
+         * @description Project in the list of the start screen.
+         *
+         *     Attributes
+         *     ----------
+         *     name : str
+         *     created : str
+         *     modified : str
+         *         Time of the last change of project.json or config.yaml.
+         *     mode : str
+         *         Mode of the first criterion that is not bypassed. If all are bypassed,
+         *         the mode of the first one. Empty if it cannot be read, for example in a
+         *         project of a newer version.
+         *     example : str or None
+         *         Example that the project was made from.
+         *     picture : str or None
+         *         Identifier of the picture of the project. None without one.
          */
         ProjectSummary: {
             /** Name */
@@ -3024,7 +3564,15 @@ export interface components {
         };
         /**
          * ProjectsFolderChoiceReply
-         * @description The answer to Change folder: the folder changed, the user cancelled, or the folder picker cannot open here.
+         * @description Result of the dialog in which the user chooses the projects folder.
+         *
+         *     Attributes
+         *     ----------
+         *     status : {'changed', 'cancelled', 'unavailable'}
+         *     path : str
+         *         Folder that is used after the request.
+         *     problem : str or None
+         *         Reason why the dialog is unavailable.
          */
         ProjectsFolderChoiceReply: {
             /**
@@ -3039,7 +3587,17 @@ export interface components {
         };
         /**
          * ProjectsFolderReply
-         * @description The folder the projects live in, where that choice came from, and whether the browser may change it now.
+         * @description Folder that contains the projects.
+         *
+         *     Attributes
+         *     ----------
+         *     path : str
+         *     source : {'command_line', 'preference', 'default'}
+         *         Where the choice of the folder came from.
+         *     can_change : bool
+         *         False during a run.
+         *     folders_not_listed : list of str
+         *         Folders with a project but with a name that is not allowed.
          */
         ProjectsFolderReply: {
             /** Path */
@@ -3056,7 +3614,7 @@ export interface components {
         };
         /**
          * RemovedInputsReply
-         * @description How many removed inputs the project folder keeps under inputs/removed/.
+         * @description Number of removed files that are kept in inputs/removed/.
          */
         RemovedInputsReply: {
             /** Count */
@@ -3064,7 +3622,7 @@ export interface components {
         };
         /**
          * RenameProjectRequest
-         * @description The body of a request to rename a project.
+         * @description New name of a project.
          */
         RenameProjectRequest: {
             /** New Name */
@@ -3072,7 +3630,7 @@ export interface components {
         };
         /**
          * ReorderStudiesRequest
-         * @description The body of a reorder of the studies: the id of every study once, in the new order.
+         * @description Ids of all studies in the new order.
          */
         ReorderStudiesRequest: {
             /** Ids */
@@ -3080,7 +3638,12 @@ export interface components {
         };
         /**
          * ReportViewJson
-         * @description The camera of the project report's 3D pictures, chosen in Outputs: where it stands and what it looks at, in the model's coordinates (m).
+         * @description Camera for the 3D pictures of the project report.
+         *
+         *     Attributes
+         *     ----------
+         *     position, target : tuple of float
+         *         Place of the camera and the point that it looks at.
          */
         ReportViewJson: {
             /** Position */
@@ -3096,11 +3659,26 @@ export interface components {
                 number
             ];
         };
-        /** ReportViewRequest */
+        /**
+         * ReportViewRequest
+         * @description New camera for the report. None for the standard view.
+         */
         ReportViewRequest: {
             view: components["schemas"]["ReportViewJson"] | null;
         };
-        /** RestoreBaseImageRequest */
+        /**
+         * RestoreBaseImageRequest
+         * @description Removed or replaced base image to use again.
+         *
+         *     Attributes
+         *     ----------
+         *     kept_as : str
+         *         As in `BaseImageReply`.
+         *     file_name : str
+         *         Name that the image gets again.
+         *     alignment : BaseImageAlignment or None
+         *     opacity : float
+         */
         RestoreBaseImageRequest: {
             /** Kept As */
             kept_as: string;
@@ -3112,7 +3690,9 @@ export interface components {
         };
         /**
          * RestoreOriginalRequest
-         * @description The version of the stored test surface file (InspectedFile.version) that the kept original is to replace.
+         * @description Request to undo the turning of test surfaces.
+         *
+         *     `version` is the `InspectedFile.version` of the file to replace.
          */
         RestoreOriginalRequest: {
             /** Version */
@@ -3120,7 +3700,14 @@ export interface components {
         };
         /**
          * RestoreRemovedInputRequest
-         * @description A removed input to add back: its name under inputs/removed/<role>/ and the name it is listed by again.
+         * @description Removed input file to add again.
+         *
+         *     Attributes
+         *     ----------
+         *     kept_as : str
+         *         As in `InputFilesReply`.
+         *     file_name : str
+         *         Name that the file gets again.
          */
         RestoreRemovedInputRequest: {
             /** Kept As */
@@ -3130,9 +3717,10 @@ export interface components {
         };
         /**
          * RunActiveReply
-         * @description The body of a request refused because a run is active (409).
+         * @description Reply if a request is refused because of an active run.
          *
-         *     Other conflicts are 409 as well. They do not have `run_active`.
+         *     Its status code is 409. Other conflicts have the same code. Only this reply
+         *     has the field `run_active`.
          */
         RunActiveReply: {
             /** Detail */
@@ -3146,9 +3734,21 @@ export interface components {
         };
         /**
          * RunSummary
-         * @description What the finished stages of a run report; a part is None when its stage has no output.
+         * @description Results of all stages.
          *
-         *     ``carving`` describes the last criterion that is on; ``criteria`` has every criterion that is on, in chain order.
+         *     A field is None if its stage has no result.
+         *
+         *     Attributes
+         *     ----------
+         *     carving : CarvingSummary or None
+         *         That of the last criterion that is not bypassed.
+         *     envelope : EnvelopeSummary or None
+         *     massing : MassingSummary or None
+         *     criteria : list of CriterionCarvingSummary
+         *         All criteria that are not bypassed, in the order of carving.
+         *     chain : ChainSummary or None
+         *         None if `volume_kept_m3` of one of these criteria is None, or if all
+         *         criteria are bypassed.
          */
         RunSummary: {
             carving: components["schemas"]["CarvingSummary"] | null;
@@ -3160,8 +3760,24 @@ export interface components {
         };
         /**
          * SiteJson
-         * @description A site (sites.py): a closed outline whose vertices carry the ground's elevation, in the input files' coordinates, and its
-         *     height above its lowest vertex.
+         * @description Piece of land with a height limit for the building volume on it.
+         *
+         *     Attributes
+         *     ----------
+         *     name : str
+         *     points : list of list of float
+         *         Corners of the outline. Their z is the elevation of the ground.
+         *     height : float
+         *         Maximum height of this site in metres above its lowest corner, those of
+         *         the holes included. Used if the sites have separate maximum heights (see
+         *         `HeightsJson`).
+         *     base_height : float or None
+         *         Base height of this site in metres above its lowest corner. Used if the
+         *         sites have separate base heights. None and 0 mean that there is none.
+         *     original : SiteOriginal or None
+         *         None for a site that was drawn in the app.
+         *     holes : list of HoleRing
+         *         Areas inside the outline that do not belong to the site.
          */
         SiteJson: {
             /** Name */
@@ -3178,8 +3794,20 @@ export interface components {
         };
         /**
          * SiteLocationReply
-         * @description The site's location that sets the sun, and where it comes from: typed in Inputs (config.yaml holds the three values) or the
-         *     weather file's LOCATION line (config.yaml holds none and the project has a file).
+         * @description Location for which the positions of the sun are calculated.
+         *
+         *     Attributes
+         *     ----------
+         *     latitude, longitude : float
+         *         Degrees, positive to the north and to the east.
+         *     time_zone : float
+         *         Difference between standard time and UTC in hours, positive to the east.
+         *     source : {'typed', 'weather_file'}
+         *         A typed location takes precedence over that of the weather file.
+         *     time_zone_origin : str
+         *         See `TimeZoneOrigin`. "weather_file" if `source` is the weather file.
+         *     nearest_city : NearestCityReply or None
+         *         None if no city of the list lies within 25 km.
          */
         SiteLocationReply: {
             /** Latitude */
@@ -3202,8 +3830,15 @@ export interface components {
         };
         /**
          * SiteOriginal
-         * @description The outline an imported site had when it was imported, kept so the user can go back to it: the file
-         *     it came from (kept in inputs/sites/) and its points as placed then.
+         * @description Outline of an imported site before any change.
+         *
+         *     The user can return to it.
+         *
+         *     Attributes
+         *     ----------
+         *     file : str
+         *         File in inputs/sites/ that the outline came from.
+         *     points, holes : list
          */
         SiteOriginal: {
             /** File */
@@ -3215,8 +3850,15 @@ export interface components {
         };
         /**
          * SiteOverlap
-         * @description Two sites whose areas in plan share more than a line: their indices in the list of sites, and whether
-         *     the first lies wholly inside the second (so it could be the second's hole).
+         * @description Two sites that overlap in plan.
+         *
+         *     Attributes
+         *     ----------
+         *     first, second : int
+         *         Their positions in the list of sites, from 0.
+         *     inside : bool
+         *         Whether the first site lies completely inside the second. It could then
+         *         be a hole of the second.
          */
         SiteOverlap: {
             /** First */
@@ -3228,7 +3870,20 @@ export interface components {
         };
         /**
          * SitesReply
-         * @description What the maximum volume is made from, the sites, what the joined max volume came out as, and the sites that overlap.
+         * @description Sites of a project and the maximum volume.
+         *
+         *     Attributes
+         *     ----------
+         *     source : {'mesh', 'sites'}
+         *         As `ProjectJson.max_volume_source`.
+         *     sites : list of SiteJson
+         *     joined_bounds : list of list of float or None
+         *         Bounds of the joined maximum volume. None without one.
+         *     grid_plan : GridPlanReply or None
+         *         Voxel grid for the stored settings. None without a maximum volume or
+         *         with settings that are not valid.
+         *     heights : HeightsJson
+         *     overlaps : list of SiteOverlap
          */
         SitesReply: {
             /**
@@ -3247,7 +3902,7 @@ export interface components {
         };
         /**
          * SitesRequest
-         * @description The whole list of a project's sites, as it is to be stored.
+         * @description All sites of a project, to replace the stored ones.
          */
         SitesRequest: {
             /** Sites */
@@ -3255,7 +3910,16 @@ export interface components {
         };
         /**
          * SkippedSurface
-         * @description A test surface the sampling left out.
+         * @description Test surface that a run left out.
+         *
+         *     Attributes
+         *     ----------
+         *     reason : str
+         *         "degenerate": it has no area. "non-planar": it is not flat.
+         *         "overlapping": its triangles lie on each other. "no samples": it got no
+         *         test point.
+         *     vertices : list of list of float
+         *         Three per triangle.
          */
         SkippedSurface: {
             /**
@@ -3268,7 +3932,9 @@ export interface components {
         };
         /**
          * SkippedSurfaces
-         * @description The test surfaces of a criterion's run that protect nothing, and how many there were in all.
+         * @description Test surfaces that a run left out for one criterion.
+         *
+         *     `surface_count` is the number of all its test surfaces.
          */
         SkippedSurfaces: {
             /** Surface Count */
@@ -3278,7 +3944,16 @@ export interface components {
         };
         /**
          * SkyDome
-         * @description The 145 Tregenza sky patches with the weight the run gave each.
+         * @description Values of the 145 sky patches of Tregenza.
+         *
+         *     Attributes
+         *     ----------
+         *     directions : list of list of float
+         *         Unit vectors to the centres of the patches.
+         *     solid_angles : list of float
+         *         Steradians.
+         *     weights : list of float
+         *         Weight of each patch in a run, or its value in a study.
          */
         SkyDome: {
             /** Directions */
@@ -3290,7 +3965,20 @@ export interface components {
         };
         /**
          * StageStatusReply
-         * @description Whether each pipeline stage of a project has output that matches the settings and inputs now.
+         * @description State of the results of a project.
+         *
+         *     Attributes
+         *     ----------
+         *     stages : dict
+         *         State of each stage. Preprocessing and thresholding get the worst state
+         *         of all criteria that are not bypassed. If all are bypassed, these two
+         *         stages are "missing". From worst to best, the states are "missing",
+         *         "out_of_date" and "current".
+         *     criteria : dict
+         *         State of preprocessing and thresholding for each criterion that is not
+         *         bypassed, by criterion id and stage.
+         *     input_changes : list of InputFileChange
+         *         The changed files come first.
          */
         StageStatusReply: {
             /** Stages */
@@ -3308,7 +3996,19 @@ export interface components {
         };
         /**
          * StartRunReply
-         * @description The answer to a request to run: a run started, or every stage asked for is already current.
+         * @description Reply to a request for a carving run or a simulation.
+         *
+         *     Attributes
+         *     ----------
+         *     status : {'started', 'up_to_date'}
+         *     run_id : str or None
+         *         None if nothing has to run.
+         *     stages : list of str
+         *         Stages that will run. For a simulation only "simulate".
+         *     criterion_stages : dict
+         *         Stages that will run for each criterion that is not bypassed. The list
+         *         of a criterion can be empty. The dictionary is empty for a simulation or
+         *         if nothing has to run.
          */
         StartRunReply: {
             /**
@@ -3327,7 +4027,10 @@ export interface components {
         };
         /**
          * StartRunRequest
-         * @description The body of a request to run: the stages whose results are wanted.
+         * @description Request for a carving run.
+         *
+         *     `produce` names the stages whose results are wanted. Massing is not included
+         *     by default, because the user starts it in the workspace Develop.
          */
         StartRunRequest: {
             /** Produce */
@@ -3335,7 +4038,10 @@ export interface components {
         };
         /**
          * StoredFileChangedReply
-         * @description The body of a turn or a restore refused because the stored file is no longer the version Inspect read (409).
+         * @description Reply if a file is not the version that the user saw in Inspect.
+         *
+         *     Its status code is 409. It answers requests to turn test surfaces or to
+         *     restore the original file.
          */
         StoredFileChangedReply: {
             /** Detail */
@@ -3349,7 +4055,7 @@ export interface components {
         };
         /**
          * StudiesReply
-         * @description The studies of a project with their state, and the metrics a study can show.
+         * @description Studies of a project and the metrics that a study can measure.
          */
         StudiesReply: {
             /** Studies */
@@ -3359,7 +4065,36 @@ export interface components {
         };
         /**
          * StudyEntry
-         * @description One study of the Simulate workspace, as project.json keeps it: a metric on test surfaces over a period, apart from the criteria.
+         * @description Simulation that measures sun, sky or view at the test points.
+         *
+         *     The test points lie on the surfaces that the user chooses. A study can
+         *     compare the empty site with a building on it. The results are in the folder
+         *     simulate/<id>.
+         *
+         *     Attributes
+         *     ----------
+         *     id : str
+         *         Digits. An id is never used again.
+         *     name : str
+         *     named_by_user : bool
+         *         False if the name is made from the settings of the study.
+         *     colour : str
+         *     metric : str
+         *         Quantity that the study measures, such as the sun hours or the sky view
+         *         factor. Key of `CHECK_METRICS` in check_settings.py.
+         *     view_from : {'surfaces', 'building'} or None
+         *         Surfaces from which a view study looks. "surfaces" are the test surfaces
+         *         and, if chosen, the context and the ground. "building" are the faces of
+         *         the new building. None for a study of sun or sky. The value is fixed
+         *         when the study is created.
+         *     settings : dict
+         *         Settings among `STUDY_SETTING_KEYS` in studies.py.
+         *     target, target_max : float or None
+         *         Lower and upper end of the colour scale, in the unit of the metric. They
+         *         are not view targets. None for an end that the app chooses. The app also
+         *         shows the share of the test points that reach `target`.
+         *     test_surface_files : list of str
+         *         File names of its surface sets.
          */
         StudyEntry: {
             /** Id */
@@ -3390,7 +4125,22 @@ export interface components {
         };
         /**
          * StudyWithState
-         * @description A study with the state of its last result (simulation.study_state).
+         * @description Study with the state of its result.
+         *
+         *     Attributes
+         *     ----------
+         *     entry : StudyEntry
+         *     state : {'current', 'out_of_date', 'not_run', 'refused'}
+         *         "refused" means that the study cannot run.
+         *     reason : str or None
+         *         Reason for "refused".
+         *     steep_share : float or None
+         *         Share of the area of its test surfaces that is too steep for a person to
+         *         stand on. Only for a view study.
+         *     geometries : list of str
+         *         Building that stood on the site in the last result: max_volume,
+         *         base_volume, envelope or massing. Results of older versions can have
+         *         several. Empty without a result or if it is only for the empty site.
          */
         StudyWithState: {
             entry: components["schemas"]["StudyEntry"];
@@ -3408,7 +4158,15 @@ export interface components {
         };
         /**
          * SunChart
-         * @description Simulate's sun path: the arcs of the equinox and the solstices, the hour lines, and the arc of the chosen day.
+         * @description Diagram of the path of the sun for the workspace Simulate.
+         *
+         *     Attributes
+         *     ----------
+         *     key_days : list of SunChartDay
+         *         The March equinox and the two solstices.
+         *     hour_lines : list of SunHourLine
+         *     day : SunChartDay
+         *         The day that the user chose.
          */
         SunChart: {
             /** Key Days */
@@ -3419,7 +4177,10 @@ export interface components {
         };
         /**
          * SunChartDay
-         * @description The sun's arc over one day of Simulate's sun path, above the horizon.
+         * @description Path of the sun on one day of the year.
+         *
+         *     `runs` are the parts of the path above the horizon, as unit vectors to the
+         *     sun in steps of 5 minutes.
          */
         SunChartDay: {
             /** Date */
@@ -3429,7 +4190,10 @@ export interface components {
         };
         /**
          * SunHourLine
-         * @description Where the sun stands at one whole hour of local standard time through the year (its analemma), above the horizon.
+         * @description Positions of the sun at the same hour throughout the year (analemma).
+         *
+         *     `runs` are the parts of the line above the horizon, as unit vectors to the
+         *     sun in steps of 7 days. The hour is read in the time basis of the request.
          */
         SunHourLine: {
             /** Hour */
@@ -3439,7 +4203,10 @@ export interface components {
         };
         /**
          * SunMarker
-         * @description The sun at one whole hour of the analysis period.
+         * @description Direction of the sun at a full hour.
+         *
+         *     `hour` is read in the time basis of the settings. `vector` is a unit vector
+         *     to the sun in the axes of the model.
          */
         SunMarker: {
             /** Hour */
@@ -3449,7 +4216,10 @@ export interface components {
         };
         /**
          * SunPath
-         * @description The first and the last day of the analysis period; empty when the settings give no sun path.
+         * @description Path of the sun on the first and the last day of the analysis period.
+         *
+         *     One entry if they are the same day. Empty if the mode is not sun hours, or
+         *     if the period or the location is missing.
          */
         SunPath: {
             /** Days */
@@ -3457,7 +4227,23 @@ export interface components {
         };
         /**
          * SunPathDay
-         * @description The sun path of one day of the analysis period.
+         * @description Path of the sun on one day of the analysis period.
+         *
+         *     The paths are lists of unit vectors to the sun.
+         *
+         *     Attributes
+         *     ----------
+         *     date : str
+         *     day_path : list of list of float
+         *         From sunrise to sunset in steps of 10 minutes. The first and the last
+         *         point lie on the horizon. If the sun does not set, the whole day. Empty
+         *         if it does not rise.
+         *     period_path : list of list of float
+         *         The hours of the analysis period in steps of 5 minutes, without those in
+         *         which the sun is below the minimum altitude.
+         *     markers : list of SunMarker
+         *         Every 2 hours of the period, or every 3 hours if it is longer than 8
+         *         hours per day. Also without those below the minimum altitude.
          */
         SunPathDay: {
             /** Date */
@@ -3471,7 +4257,19 @@ export interface components {
         };
         /**
          * SunPosition
-         * @description The sun at one time, above the horizon.
+         * @description Position of the sun above the horizon at one time.
+         *
+         *     Attributes
+         *     ----------
+         *     date : str
+         *     minute : int
+         *         Minute of the day in the time basis of the request.
+         *     vector : list of float
+         *         Unit vector to the sun in the axes of the model.
+         *     altitude : float
+         *         Degrees above the horizon.
+         *     azimuth : float
+         *         Degrees clockwise from true north.
          */
         SunPosition: {
             /** Date */
@@ -3487,7 +4285,18 @@ export interface components {
         };
         /**
          * SunPositions
-         * @description The sun above the horizon at the times of a range; a long range is sampled on every *day_step*-th day.
+         * @description Positions of the sun during a range of days and hours.
+         *
+         *     Attributes
+         *     ----------
+         *     positions : list of SunPosition
+         *     days_sampled : int
+         *         Number of days that were used. A sum over `positions` divided by it is a
+         *         mean per day.
+         *     day_step : int
+         *         1 if every day was used, 2 for every second day, and so on. It limits
+         *         the number of positions.
+         *     step_minutes : int
          */
         SunPositions: {
             /** Positions */
@@ -3501,8 +4310,18 @@ export interface components {
         };
         /**
          * SurfacePick
-         * @description A pick of a flat piece of the surroundings or of the maximum volume: the point clicked, in
-         *     the input files' coordinates, the direction of the click's ray (the piece faces against it), and which of the two was clicked.
+         * @description Flat part of the context or the maximum volume, chosen with a click.
+         *
+         *     Attributes
+         *     ----------
+         *     point : list of float
+         *         Point that was clicked. A point on the volume of a site moves with it
+         *         when the site is changed.
+         *     ray : list of float
+         *         Direction from the viewer to the point. The side of the surface that the
+         *         user saw becomes its front.
+         *     on : {'context', 'max_volume'}
+         *         Mesh that was clicked.
          */
         SurfacePick: {
             /** Point */
@@ -3516,19 +4335,27 @@ export interface components {
              */
             on: "context" | "max_volume";
         };
-        /** SurfacePicksReply */
+        /**
+         * SurfacePicksReply
+         * @description Picks that a surface set is built from.
+         */
         SurfacePicksReply: {
             /** Picks */
             picks: components["schemas"]["SurfacePick"][];
         };
-        /** SurfaceSetNameRequest */
+        /**
+         * SurfaceSetNameRequest
+         * @description New name of a surface set.
+         */
         SurfaceSetNameRequest: {
             /** Name */
             name: string;
         };
         /**
          * TerrainHeightsReply
-         * @description The height of the top of the terrain at each point asked for; None where no terrain lies under it.
+         * @description Elevation of the terrain at each point of the request, in metres.
+         *
+         *     None for a point outside the terrain in plan.
          */
         TerrainHeightsReply: {
             /** Heights */
@@ -3536,7 +4363,7 @@ export interface components {
         };
         /**
          * TerrainHeightsRequest
-         * @description Plan points [[x, y], ...] whose terrain heights are asked for.
+         * @description Points in plan at which to read the elevation of the terrain.
          */
         TerrainHeightsRequest: {
             /** Points */
@@ -3544,8 +4371,15 @@ export interface components {
         };
         /**
          * TurnSurfacesRequest
-         * @description The surfaces of a test surface file to turn the other way and save (their numbers in the geometry of the file), and the
-         *     version of the file they were turned on (InspectedFile.version).
+         * @description Test surfaces to turn so that they face the other way.
+         *
+         *     Attributes
+         *     ----------
+         *     surfaces : list of int
+         *         Their positions in the file, from 0, in the order of their first
+         *         triangles.
+         *     version : str
+         *         `InspectedFile.version` of the file that the user saw.
          */
         TurnSurfacesRequest: {
             /** Surfaces */
@@ -3555,7 +4389,19 @@ export interface components {
         };
         /**
          * TypicalBuildingLibraryEntry
-         * @description A building of the typical building library: a built-in example (read-only) or one of the user's own.
+         * @description Building in the library of typical buildings.
+         *
+         *     Attributes
+         *     ----------
+         *     id, name : str
+         *     group : str or None
+         *         Heading for the buildings from the same source. None for a building of
+         *         the user.
+         *     read_only : bool
+         *         True for the buildings of the package.
+         *     source : str or None
+         *         Publication that the values come from. None for a building of the user.
+         *     values : dict
          */
         TypicalBuildingLibraryEntry: {
             /** Id */
@@ -3575,7 +4421,9 @@ export interface components {
         };
         /**
          * TypicalBuildingProgressReply
-         * @description How far the calculation of the typical building's weights has come, from Calculate or from a run.
+         * @description Progress of the calculation of the weights.
+         *
+         *     `share_done` is None if no calculation is running.
          */
         TypicalBuildingProgressReply: {
             /** Share Done */
@@ -3583,7 +4431,33 @@ export interface components {
         };
         /**
          * TypicalBuildingReply
-         * @description The typical building and the state of its weights; the numbers come from the weights file and are None without one.
+         * @description Typical building of a project and the results of its calculation.
+         *
+         *     Attributes
+         *     ----------
+         *     values : dict or None
+         *         None until a building is chosen, or if the stored values are not valid
+         *         in this version.
+         *     library_id, library_name : str or None
+         *         Entry of the library that the values came from. The name is the present
+         *         one, or the stored one if the entry was deleted.
+         *     changed : bool
+         *         Whether the values differ from those of the entry. False if there is no
+         *         entry or if it was deleted.
+         *     state : {'current', 'out_of_date', 'missing', 'not_chosen'}
+         *         State of the weights. "missing" means that they were not calculated or
+         *         that their file cannot be read.
+         *     heating_kwh_m2, cooling_kwh_m2 : float or None
+         *         Energy demand per year and floor area. Only for weights of an older
+         *         version. They come from a room with heating and cooling.
+         *     underheating_kh, overheating_kh : float or None
+         *         Degree-hours per year below and above the comfort band, in K·h. The band
+         *         lies between the two set points of the room. Only for weights from a
+         *         room without heating and cooling.
+         *     hours_below, hours_above : int or None
+         *         Hours per year below and above the comfort band, for the same room.
+         *     counted_hours : int or None
+         *         Hours with the sun above the horizon and a benefit weight above 0.01.
          */
         TypicalBuildingReply: {
             /** Values */
@@ -3618,8 +4492,14 @@ export interface components {
         };
         /**
          * TypicalBuildingRequest
-         * @description The body of a save of the project's typical building: its values and, when given, the library entry they came from (null:
-         *     from none). Left out, the entry the building came from stays.
+         * @description New typical building of a project.
+         *
+         *     Attributes
+         *     ----------
+         *     values : dict
+         *     library_id : str or None
+         *         Entry of the library that the values came from. None for no entry. If it
+         *         is missing, the stored entry stays.
          */
         TypicalBuildingRequest: {
             /** Values */
@@ -3631,7 +4511,18 @@ export interface components {
         };
         /**
          * TypicalBuildingWeightsReply
-         * @description The hourly weights of the typical building, 8,760 each from 1 January 0:00, to 3 decimals.
+         * @description Weights of the typical building for each hour of the year.
+         *
+         *     Each list has 8,760 values, beginning at midnight on 1 January.
+         *
+         *     Attributes
+         *     ----------
+         *     benefit, harm : list of float
+         *         Shares of one more watt-hour of sun. `benefit` is the share that saves
+         *         heating or removes underheating. `harm` is the share that adds cooling
+         *         or overheating. Rounded to 3 decimals.
+         *     sun_up : list of int
+         *         1 if the sun is above the horizon, otherwise 0.
          */
         TypicalBuildingWeightsReply: {
             /** Benefit */
@@ -3643,7 +4534,11 @@ export interface components {
         };
         /**
          * UpdateCriterionRequest
-         * @description The body of a criterion change: what is not sent (or null) stays as it is.
+         * @description Changes of a criterion.
+         *
+         *     A field that is None or missing changes nothing. `values` replaces all its
+         *     settings. A setting that is missing there gets the starting value of the
+         *     mode. If `mode` is missing there, the criterion keeps its mode.
          */
         UpdateCriterionRequest: {
             /** Name */
@@ -3661,7 +4556,9 @@ export interface components {
         };
         /**
          * UpdateLibraryEntryRequest
-         * @description The body of a change of an own entry: a new name (rename), new values (Save to library), or both; an absent one stays.
+         * @description Changes of a building of the user in the library.
+         *
+         *     A field that is None or missing changes nothing.
          */
         UpdateLibraryEntryRequest: {
             /** Name */
@@ -3673,7 +4570,22 @@ export interface components {
         };
         /**
          * UpdateStudyRequest
-         * @description The body of a study change: what is not sent stays as it is; target (or target_max) null means none.
+         * @description Changes of a study.
+         *
+         *     A change of the metric or of a setting that affects the result removes the
+         *     stored `target` and `target_max`. Apart from that, a field that is missing
+         *     changes nothing. None for `target` or `target_max` removes the stored value.
+         *     None in another field changes nothing.
+         *
+         *     Attributes
+         *     ----------
+         *     name, metric : str or None
+         *     values : dict or None
+         *         Settings among `STUDY_SETTING_KEYS`. Settings that are not given stay.
+         *         A new metric keeps only those that the old one has too. None for
+         *         `sample_spacing` removes it.
+         *     target, target_max : float or None
+         *         As in `StudyEntry`.
          */
         UpdateStudyRequest: {
             /** Name */
@@ -3704,7 +4616,33 @@ export interface components {
         };
         /**
          * ViewCellsSummary
-         * @description What preprocessing reports for a view criterion: how its regions were cut into cells.
+         * @description Result of preprocessing for a Views criterion with distant features.
+         *
+         *     The view regions are divided into cells of equal angles.
+         *
+         *     Attributes
+         *     ----------
+         *     regions : list of str
+         *         Names of the features.
+         *     cells : int
+         *     cell_deg : float
+         *         Width of a cell in degrees. Its height is half of that.
+         *     cell_deg_wanted : float or None
+         *         Width before the cells were enlarged to limit their number. None if they
+         *         were not.
+         *     protect_hidden_views : bool
+         *         Whether views that the context already blocks count too.
+         *     viewpoint : {'surface', 'standing'} or None
+         *         Whether the sight lines start at the test points or at the eyes of a
+         *         person who stands there. None for a run of an older version.
+         *     person_height_m : float or None
+         *         Height of the eyes above the test points. Only for a standing person.
+         *     points_top_m : float or None
+         *         Height of the highest test point above the lowest, in metres. Test
+         *         points with weight 0 cannot be the highest, such as those on surfaces
+         *         too steep for a standing person.
+         *     points_lowest_z : float or None
+         *         Z of the lowest test point. None for a run of an older version.
          */
         ViewCellsSummary: {
             /** Regions */
@@ -3728,7 +4666,20 @@ export interface components {
         };
         /**
          * ViewCountedPoints
-         * @description Under view_from_height: the test points at or above the height, counted, and the view they keep.
+         * @description Test points that the rule `view_from_height` counts.
+         *
+         *     The rule carves the voxels that block a sight line of a test point at or
+         *     above a height that the user gives.
+         *
+         *     Attributes
+         *     ----------
+         *     from_m : float
+         *         This height in metres above the lowest test point.
+         *     points : int
+         *         Number of test points at or above `from_m` that have a view on an empty
+         *         site.
+         *     view_kept : float or None
+         *         View that these points keep. None if there are no such points.
          */
         ViewCountedPoints: {
             /** From M */
@@ -3740,7 +4691,19 @@ export interface components {
         };
         /**
          * ViewCurve
-         * @description The view and the volume kept at each candidate cutoff of a view threshold rule, and the cutoff chosen.
+         * @description View and volume that are left at a series of cutoffs.
+         *
+         *     Attributes
+         *     ----------
+         *     against : {'height_m', 'view_kept'}
+         *         Quantity on the horizontal axis. "height_m" is the height of the rule
+         *         `view_from_height`. "view_kept" belongs to the rule `view_kept`.
+         *     points : list of ViewCurvePoint
+         *     chosen : float
+         *         Value that the user asked for, on the same axis.
+         *     before_slope_limit : bool
+         *         Whether a slope limit was applied afterwards. It can leave less volume
+         *         and more view than the curve shows.
          */
         ViewCurve: {
             /**
@@ -3755,7 +4718,18 @@ export interface components {
             /** Before Slope Limit */
             before_slope_limit: boolean;
         };
-        /** ViewCurvePoint */
+        /**
+         * ViewCurvePoint
+         * @description View and volume that are left at one cutoff.
+         *
+         *     Attributes
+         *     ----------
+         *     value : float
+         *         Height in metres or view kept, as `ViewCurve.against` says.
+         *     view_kept : float
+         *     volume_kept : float
+         *         Share of the voxels that the criterion received.
+         */
         ViewCurvePoint: {
             /** Value */
             value: number;
@@ -3766,10 +4740,23 @@ export interface components {
         };
         /**
          * ViewFeatureJson
-         * @description A view feature of the project: a name, a colour and a set of 2 degree squares of bearing and altitude (column 0 to 179 from
-         *     true north, row 0 to 37 from -30 degrees). A feature is taken as far away: it has no "starts at" and no level. Like every model of
-         *     this API it ignores keys it does not have, so a project.json written when features held ``starts_at_m`` and ``level_m`` opens, the
-         *     two values reach no region, and the next save of the features writes them no more.
+         * @description Distant feature, such as the sea or a mountain, painted on the horizon.
+         *
+         *     It is a set of squares of 2 degrees by 2 degrees on a grid of bearing and
+         *     altitude. It is so far away that its direction is the same from every test
+         *     point. In a run of a Views criterion it becomes a view region.
+         *
+         *     Attributes
+         *     ----------
+         *     id : int
+         *     name : str
+         *     colour : str
+         *     squares : list of (int, int)
+         *         Column and row of each square, counted from 0. The 180 columns go
+         *         clockwise from true north. The 38 rows go up from an altitude of -30
+         *         degrees.
+         *     blocks_sun_and_sky : bool
+         *         Whether the feature also blocks sun and sky at every test point.
          */
         ViewFeatureJson: {
             /** Id */
@@ -3791,7 +4778,7 @@ export interface components {
         };
         /**
          * ViewFeaturePicksRequest
-         * @description The view features a Views criterion keeps in view: their ids, in order.
+         * @description Ids of the distant features that a Views criterion looks at, in order.
          */
         ViewFeaturePicksRequest: {
             /** Ids */
@@ -3799,7 +4786,15 @@ export interface components {
         };
         /**
          * ViewFeaturesBody
-         * @description The whole list of a project's view features as it is to be stored, and the eye height of the window that paints them.
+         * @description All distant features of a project, to replace the stored ones.
+         *
+         *     Attributes
+         *     ----------
+         *     features : list of ViewFeatureJson
+         *     eye_height_m : float or None
+         *         Height from which the features are painted, in metres above the base of
+         *         the maximum volume. If None, the app chooses a height, normally the
+         *         middle of the test surfaces.
          */
         ViewFeaturesBody: {
             /** Features */
@@ -3809,7 +4804,15 @@ export interface components {
         };
         /**
          * ViewFeaturesReply
-         * @description The project's view features, the eye height, and the id the next new feature takes (one above the highest ever stored).
+         * @description All distant features of a project.
+         *
+         *     Attributes
+         *     ----------
+         *     features : list of ViewFeatureJson
+         *     eye_height_m : float or None
+         *         As in `ViewFeaturesBody`.
+         *     next_id : int
+         *         Id for the next new feature. Ids of deleted features are not used again.
          */
         ViewFeaturesReply: {
             /** Features */
@@ -3819,7 +4822,12 @@ export interface components {
             /** Next Id */
             next_id: number;
         };
-        /** ViewHeightBandKept */
+        /**
+         * ViewHeightBandKept
+         * @description View kept of the test points between two heights.
+         *
+         *     `from_m` and `to_m` are heights in metres above the lowest test point.
+         */
         ViewHeightBandKept: {
             /** View Kept */
             view_kept: number | null;
@@ -3836,8 +4844,19 @@ export interface components {
         };
         /**
          * ViewKeptSummary
-         * @description What thresholding reports for a view criterion: the view kept overall, per region and per height band. For a criterion
-         *     looking at targets each region is a target, and the view kept is the share of the target surface still seen.
+         * @description Result of thresholding for a Views criterion.
+         *
+         *     Attributes
+         *     ----------
+         *     looks_at : {'features', 'targets'}
+         *     regions : list of ViewRegionKept
+         *         One item for each view region or target.
+         *     by_height : list of ViewHeightBandKept
+         *     counted : ViewCountedPoints or None
+         *         Only for the rule `view_from_height`.
+         *     curve : ViewCurve or None
+         *         None if the user gave a cutoff, if no test point has a view on an empty
+         *         site, or if there is nothing to carve.
          */
         ViewKeptSummary: {
             /** View Kept */
@@ -3861,7 +4880,10 @@ export interface components {
             counted?: components["schemas"]["ViewCountedPoints"] | null;
             curve?: components["schemas"]["ViewCurve"] | null;
         };
-        /** ViewRegionKept */
+        /**
+         * ViewRegionKept
+         * @description View kept of one view region or view target.
+         */
         ViewRegionKept: {
             /** View Kept */
             view_kept: number | null;
@@ -3876,8 +4898,20 @@ export interface components {
         };
         /**
          * ViewSquaresOfFeature
-         * @description One region of a Views criterion's run: the feature it was written from, the squares that hold its cells and the share of each
-         *     that the test points still see after carving.
+         * @description View kept of each square of a distant feature.
+         *
+         *     Attributes
+         *     ----------
+         *     feature_id : int or None
+         *         None if the record of the run does not name the feature.
+         *     name : str
+         *         Present name of the feature. If the feature was deleted or `feature_id`
+         *         is None, its name in the run.
+         *     squares : list of (int, int)
+         *         As in `ViewFeatureJson`.
+         *     still_seen : list of (float or None)
+         *         View kept of each square. An item is None if no test point sees its
+         *         square on an empty site.
          */
         ViewSquaresOfFeature: {
             /** Feature Id */
@@ -3894,7 +4928,7 @@ export interface components {
         };
         /**
          * ViewSquaresResult
-         * @description What a Views criterion's carving still sees of each painted square, in the order of the run's regions.
+         * @description View kept of each distant feature that a Views criterion looks at.
          */
         ViewSquaresResult: {
             /** Features */
@@ -3902,8 +4936,21 @@ export interface components {
         };
         /**
          * ViewTargetPatches
-         * @description One target of a Views criterion's run: the surface set it was written from, its samples' patches and the share of each that
-         *     the test points still see after carving.
+         * @description View kept of each sample on a view target.
+         *
+         *     Attributes
+         *     ----------
+         *     file : str or None
+         *         File name of the surface set. None if the record of the run does not
+         *         name it.
+         *     name : str
+         *         Present name of the set. If the set was deleted or `file` is None, its
+         *         name in the run.
+         *     quads : list
+         *         Four corners of a square around each sample, for the drawing.
+         *     still_seen : list of (float or None)
+         *         View kept of each sample. An item is None if no test point sees its
+         *         sample on an empty site.
          */
         ViewTargetPatches: {
             /** File */
@@ -3917,8 +4964,14 @@ export interface components {
         };
         /**
          * ViewTargetPicksRequest
-         * @description What a Views criterion looks at, and the surface sets it looks at as targets: their file names, in order (kept when it looks
-         *     at distant features).
+         * @description What a Views criterion looks at.
+         *
+         *     Attributes
+         *     ----------
+         *     look_at : {'features', 'targets'}
+         *     files : list of str
+         *         File names of the surface sets that are its targets, in order. They are
+         *         stored also if `look_at` is "features".
          */
         ViewTargetPicksRequest: {
             /**
@@ -3931,7 +4984,7 @@ export interface components {
         };
         /**
          * ViewTargetsResult
-         * @description What a Views criterion's carving still sees of each target, in the order of the run's targets.
+         * @description View kept of each target that a Views criterion looks at.
          */
         ViewTargetsResult: {
             /** Targets */
@@ -3939,7 +4992,23 @@ export interface components {
         };
         /**
          * ViewTargetsSummary
-         * @description What preprocessing reports for a view criterion looking at targets: the targets and how they were sampled.
+         * @description Result of preprocessing for a Views criterion that looks at targets.
+         *
+         *     Attributes
+         *     ----------
+         *     targets : list of str
+         *         Names of the targets.
+         *     samples : int
+         *         Number of points on the targets to which the sight lines go.
+         *     spacing : float
+         *         Distance between the samples in metres.
+         *     spacing_wanted : float or None
+         *         Distance before it was enlarged to limit the number of samples. None if
+         *         it was not.
+         *     protect_hidden_views, viewpoint, person_height_m
+         *         As in `ViewCellsSummary`.
+         *     points_top_m, points_lowest_z
+         *         As in `ViewCellsSummary`.
          */
         ViewTargetsSummary: {
             /** Targets */
@@ -3963,7 +5032,23 @@ export interface components {
         };
         /**
          * WarmUpState
-         * @description How far the background preparation of the compute device has come.
+         * @description Progress of compiling the code that traces the rays.
+         *
+         *     It is compiled for the compute device. This is the CPU or a graphics card of
+         *     NVIDIA (CUDA device).
+         *
+         *     Attributes
+         *     ----------
+         *     state : {'not_started', 'running', 'ready', 'cpu', 'failed'}
+         *         "ready": the code is compiled for a CUDA device. "cpu": it is compiled
+         *         for the CPU.
+         *     device_name : str or None
+         *         Name of the CUDA device. Only in the state "ready".
+         *     problem : str or None
+         *         Reason of a failure.
+         *     cuda_available : bool or None
+         *         Whether the computer has a usable CUDA device. True in the state "cpu"
+         *         means that the user chose the CPU at the start. None if it is not known.
          */
         WarmUpState: {
             /**

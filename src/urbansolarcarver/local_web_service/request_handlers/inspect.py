@@ -39,9 +39,11 @@ def build_router(folder_in_use: ProjectsFolderInUse) -> APIRouter:
                 responses={404: {"model": ErrorDetailReply, "description": "There is no such project or file."}, 422: ERROR_RESPONSES[422],
                            503: {"model": ErrorDetailReply, "description": "The check could not run on the GPU just now."}})
     def inspect_facing_into_mass(name: str, file_name: str) -> FacingIntoMassReply:
-        """The surfaces of a test surface file that face into the context (facing_into_mass.py), worked out
-        only when Inspect asks, on the user's press; allowed while a run is active. A context replaced in the
-        project folder is built into the joined context first."""
+        """Find the test surfaces of a file with their front inside a building.
+
+        Changed files of the context are read again first. During a run of the
+        project, the check uses the context that the run started with.
+        """
         folder_in_use.store.open(name)      # 404 for an unknown project, before the refresh
         folder_in_use.refresh_changed_inputs(name)
         return facing_into_mass.check_test_surface_file(folder_in_use.store, name, file_name)
