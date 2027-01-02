@@ -28,12 +28,16 @@ from typing import Union
 
 import json
 
+from ..run_context import report_issue
 from ..settings.check_settings import CHECK_METRICS
 from ..settings.mode_registry import MODE_LABELS, MODES_NEEDING_EPW, labelled, rule_label
 from ..settings.stage_settings import stage_folder
+from ._performance_readout import _READING_TOLERANCE
 from ._util import asked_percent, percent_below
 
 log = logging.getLogger(__name__)
+
+REPORT_FILE = "run_report.md"
 
 # Stages that can have a section of their own after thresholding.
 _REPORTED_LEAF_STAGES = ("exporting", "massing")
@@ -64,44 +68,63 @@ def write_run_report(stage: str, stage_out_path: Path, pre_dir: Path, thr_dir: P
     Returns
     -------
     Path or None
-        Path of the report. None if it could not be written. This is logged and
-        does not stop the run. An old report is deleted first, because its
-        numbers may be out of date.
-
-    Raises
-    ------
-    OSError
-        If the old report cannot be deleted, for example because another program
-        has it open. The stage then fails.
+        Path of the report. None if it could not be written, for example because
+        another program has the old one open. An issue reports this, and the run
+        goes on. An old report is deleted first, because its numbers may be out
+        of date.
     """
     report_folder = stage_out_path.parent if stage_out_path.name == stage else stage_out_path
-    (report_folder / "run_report.md").unlink(missing_ok=True)
-    leaf_stage_dirs = {name: _leaf_stage_dir(stage_folder(report_folder, name), thresholding_run_id)
-                       for name in _REPORTED_LEAF_STAGES if name != stage}
-    leaf_stage_dirs[stage] = stage_out_path
+    report_file, old_report_stays = report_folder / REPORT_FILE, True
     try:
+        report_file.unlink(missing_ok=True)
+        old_report_stays = False
+        leaf_stage_dirs = {name: _leaf_stage_dir(stage_folder(report_folder, name), thresholding_run_id)
+                           for name in _REPORTED_LEAF_STAGES if name != stage}
+        leaf_stage_dirs[stage] = stage_out_path
         return generate_run_report(report_folder, pre_dir, thr_dir,
                                    exporting_dir=leaf_stage_dirs["exporting"],
                                    massing_dir=leaf_stage_dirs["massing"])
     except Exception as exc:
-        log.warning("Could not generate run report: %s", exc)
+        if not old_report_stays:
+            remove_run_report(report_folder)  # A part of the new one can be there, for example if the disk is full.
+        report_issue(
+            "run_report_not_written",
+            f"{stage}: the run report {report_file} could not be written ({exc}). The results of the run are "
+            f"complete." + (" The file there describes an earlier run." if old_report_stays else "")
+            + f" Close the report if another program has it open, and run {stage} again.",
+            old_report_stays=old_report_stays)
         return None
 
 
-def _context_lines(context: dict) -> list:
-    """Return the part "Context and terrain", from the block `context`."""
+def remove_run_report(run_folder: Path) -> None:
+    """Delete the run report of an earlier run.
+
+    If another program has it open, it stays and this is logged.
+    """
+    try:
+        (Path(run_folder) / REPORT_FILE).unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning("Could not delete the old run report: %s", exc)
+
+
+def _context_lines(context: dict, of_last: str) -> list:
+    """Return the part "Context and terrain", from the block `context`.
+
+    `of_last` is added to the heading. It says that the part belongs to the last
+    criterion of a chain.
+    """
     used = [name for name, key in (("context", "context_used"), ("terrain", "terrain_used"),
                                    ("the nearby ground in front of a view region", "ground_rule_used")) if context.get(key)]
     named = ", ".join(used[:-1]) + " and " + used[-1] if len(used) > 1 else (used[0] if used else "none")
-    lines = ["### Context and terrain\n", f"- **Used:** {named}"]
+    lines = [f"### Context and terrain{of_last}\n", f"- **Used:** {named}"]
     if context.get("context_closed") is False:
         lines.append("- **Context mesh not closed:** the volume removed inside it may be wrong")
     lines.append(f"- **Voxels removed by context columns:** {context.get('voxels_removed_by_context', 0):,}")
     lines.append(f"- **Voxels removed below the ground:** {context.get('voxels_removed_below_ground', 0):,}")
     lines.append(f"- **Volume removed:** {context.get('volume_removed_m3', 0.0):,.1f} m³ "
-                 f"({100 * context.get('share_of_max_volume_removed', 0.0):.1f}% of the maximum volume)")
+                 f"({100 * context.get('share_of_max_volume_removed', 0.0):.1f}% of the maximum volume before this removal)")
     if context.get("context_blocks_rays") is False:
-        lines.append("- **Account for context blocking:** off (no ray was tested against the context or the terrain"
+        lines.append("- **Account for context blocking:** off (the scores do not count what the context and the terrain block"
                      + ("; rays that hit the nearby ground in front of a view region are still dropped)"
                         if context.get("ground_rule_used") else ")"))
     total = context.get("rays_total", 0)
@@ -137,13 +160,21 @@ def _share(value) -> str:
     return _DASH if value is None else f"{100 * value:.1f}%"
 
 
+def _falls_short(block: dict) -> bool:
+    """Return whether the performance is below the required one.
+
+    Thresholding can still call it reached (see `_READING_TOLERANCE`).
+    """
+    return block.get("asked") is not None and block["performance"] < block["asked"] - 1e-6
+
+
 def _reached_percent(block: dict) -> str:
     """Return the performance of a block in percent, without the percent sign.
 
-    It has one decimal. If the required performance was not reached, it has as
-    many as needed to read below it (see `percent_below`).
+    It has one decimal. If it is below the required performance, it has as many
+    as needed to read below it (see `percent_below`).
     """
-    if block.get("outcome") == "not_reached":
+    if block.get("outcome") == "not_reached" or _falls_short(block):
         return percent_below(block["performance"], float(asked_percent(block["asked"])))
     return f"{100 * block['performance']:.1f}"
 
@@ -198,6 +229,9 @@ def _performance_required_line(block: dict) -> str | None:
         return f"{required}; the least carving gives that much, so no score is cut"
     if outcome == "not_reached":
         return f"{required}; no cut gives that much: {_reached_percent(block)}% is the most"
+    if outcome == "reached" and _falls_short(block):
+        return (f"{required}; {_reached_percent(block)}% is reached, and up to {asked_percent(_READING_TOLERANCE)} percentage "
+                f"points less counts as reached")
     return required
 
 
@@ -224,7 +258,7 @@ def _performance_lines(diag: dict) -> list:
     volume = f"- **Volume:** {_share(block['volume'])} of the maximum volume"
     slope_limit_share = _share(block.get("slope_limit_volume") or 0.0)
     if slope_limit_share != _share(0.0):
-        volume += f"; the slope limit took {slope_limit_share} of it"
+        volume += f"; the slope limit took {slope_limit_share} of the maximum volume"
     if after_another:
         volume += f"; {_share(block['volume_of_received'])} of what the earlier criteria left"
     return ["", *_performance_table(block, after_another), "", *([] if required is None else [required]), volume]
@@ -293,22 +327,32 @@ def _rule_lines(view: dict, method: str) -> list:
     """
     counted = view.get("counted")
     if method == "view_from_height" and counted:
+        kept = counted.get("view_kept")
+        kept_text = f"{percent_below(kept, 100)}%" if kept is not None and kept < 1.0 - 1e-6 else _share(kept)
         return [f"- **Test points counted, from {counted['from_m']:g} m up:** {counted.get('points', 0):,} that "
-                f"have a view on an empty site; they keep {_share(counted.get('view_kept'))} of it"]
+                f"have a view on an empty site; they keep {kept_text} of it"]
     curve = view.get("curve")
     if method == "view_kept" and curve and curve.get("chosen") is not None:
-        return [f"- **View required:** {100 * curve['chosen']:g}%, reached {_share(view.get('view_kept'))}"]
+        asked, kept = curve["chosen"], view.get("view_kept")
+        falls_short = kept is not None and kept < asked - 1e-6
+        reached = f"{percent_below(kept, float(asked_percent(asked)))}%" if falls_short else _share(kept)
+        return [f"- **View required:** {asked_percent(asked)}%, reached {reached}"]
     return []
 
 
 def _threshold_text(diag: dict, unit=None) -> str:
-    """Return the cutoff of a thresholding run with four significant digits.
+    """Return the cutoff of a thresholding run.
+
+    It has four significant digits, or all digits before the decimal point.
 
     `unit` is the unit of the scores. Without it, only the number is returned.
     Under `view_from_height` the value is a height, and its unit is always m.
     """
     unit = "m" if diag.get("threshold_method") == "view_from_height" else unit
-    return f"{diag.get('threshold_value', 0):.4g}" + (f" {unit}" if unit else "")
+    value = diag.get("threshold_value", 0)
+    # From 10,000 up, four digits would be written with an exponent.
+    text = f"{value:,.0f}" if abs(value) >= 9999.5 else f"{value:.4g}"
+    return text + (f" {unit}" if unit else "")
 
 
 def _chain_view_lines(rows: list) -> list:
@@ -339,11 +383,21 @@ def _chain_view_lines(rows: list) -> list:
     return lines
 
 
-# Lines for `protect_hidden_views`, for view regions and for view targets.
-_HIDDEN_VIEWS_LINE = ("- **Protect hidden views:** on. Existing buildings do not block sight lines; the terrain and the nearby "
-                      "ground in front of a region still do")
-_HIDDEN_VIEWS_LINE_OF_TARGETS = ("- **Protect hidden views:** on. Existing buildings do not block sight lines; the "
-                                 "terrain and the targets themselves still do")
+def _hidden_views_line(view: dict) -> str:
+    """Return the line for `protect_hidden_views`, which says what still blocks.
+
+    The terrain blocks nothing if `context_blocks_rays` is off. Files of older
+    versions do not say what the run had. The terrain and, for view regions, the
+    nearby ground are then named.
+    """
+    blocking = ["the terrain"] if view.get("context_blocks_rays", True) and view.get("terrain_used", True) else []
+    if "targets" in view:
+        blocking.append("the targets themselves")
+    elif view.get("ground_rule_used", True):
+        blocking.append("the nearby ground in front of a region")
+    verb = "does" if blocking in (["the terrain"], ["the nearby ground in front of a region"]) else "do"
+    still = f"; {' and '.join(blocking)} still {verb}" if blocking else ""
+    return f"- **Protect hidden views:** on. Existing buildings do not block sight lines{still}"
 
 
 def _view_setup_lines(view: dict) -> list:
@@ -354,12 +408,7 @@ def _view_setup_lines(view: dict) -> list:
     view : dict
         The block `view` of preprocessing.
     """
-    if "targets" in view:
-        lines = _view_targets_lines(view)
-        hidden = _HIDDEN_VIEWS_LINE_OF_TARGETS
-    else:
-        lines = [_view_cells_line(view)]
-        hidden = _HIDDEN_VIEWS_LINE
+    lines = _view_targets_lines(view) if "targets" in view else [_view_cells_line(view)]
     if view.get("viewpoint") == "standing":
         left_out = view.get("points_left_out") or 0
         lines.append(f"- **Viewpoint:** a standing person, {view['person_height_m']:g} m above the test surfaces, in every direction"
@@ -367,7 +416,7 @@ def _view_setup_lines(view: dict) -> list:
     elif view.get("viewpoint") == "surface":
         lines.append("- **Viewpoint:** the test surface (a facade or window), in front of it")
     if view.get("protect_hidden_views"):
-        lines.append(hidden)
+        lines.append(_hidden_views_line(view))
     return lines
 
 
@@ -413,17 +462,14 @@ def _leaf_stage_dir(stage_dir: Path, thresholding_run_id: str):
     manifest_path = stage_dir / "manifest.json"
     if not manifest_path.is_file():
         return None
-    try:
-        upstream_run_id = json.loads(manifest_path.read_text(encoding="utf-8")).get("upstream_run_id")
-    except (OSError, ValueError):
-        return None
+    upstream_run_id = _read_json(manifest_path).get("upstream_run_id")
     return stage_dir if upstream_run_id == thresholding_run_id else None
 
 
 _DASH = "-"
+# The period and the time bases are also written by the app. The cases in
+# tests/data/analysis_period_cases.json hold both to the same text.
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-# Names of the time bases, as in `timeBasisChoices` of app/src/messages.ts. No
-# test compares them.
 _TIME_BASES = {"standard": "Standard time", "daylight_saving": "Daylight saving time", "solar": "Solar time"}
 
 
@@ -435,8 +481,7 @@ def _period_text(run_cfg: dict) -> str:
     """Return the analysis period in words, such as "21 Dec, 10 to 14 h".
 
     A single date with hours that run over midnight covers every day of the year
-    (see `sample_period`). `periodSummary` in app/src/messages.ts writes the
-    same text for the app. No test compares the two.
+    (see `sample_period`).
     """
     start = (run_cfg["start_month"], run_cfg["start_day"])
     end = (run_cfg["end_month"], run_cfg["end_day"])
@@ -454,23 +499,24 @@ def _period_text(run_cfg: dict) -> str:
 def _read_json(path: Path) -> dict:
     """Return the content of a JSON file.
 
-    The dictionary is empty if the file is missing or cannot be read.
+    The dictionary is empty if the file is missing, cannot be read or holds
+    something else than a dictionary.
     """
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        content = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return content if isinstance(content, dict) else {}
 
 
-def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
+def _chain_rows(thr_dir: Path) -> list:
     """Return the figures of each criterion of a chain.
 
     Parameters
     ----------
-    report_folder : Path
-        Folder of the run.
     thr_dir : Path
-        Folder of the thresholding run that the report describes.
+        Folder of the thresholding run that the report describes. In a chain it
+        is `criteria/<id>/thresholding`, and `chain.json` is in `criteria`.
 
     Returns
     -------
@@ -484,18 +530,18 @@ def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
         - `voxel_size`: in metres, or None.
         - `pre_view`: the block `view` of preprocessing, or None.
 
-        The list is empty if `criteria/chain.json` or the manifest in `thr_dir`
+        The list is empty if `chain.json` or the manifest in `thr_dir`
         is missing or cannot be read. It is also empty if the last criterion in
         `chain.json` has another `run_id` than that manifest. The file then
         describes another run.
     """
-    criteria_folder = Path(report_folder) / "criteria"
+    criteria_folder = Path(thr_dir).resolve().parent.parent
     try:
-        listed = json.loads((criteria_folder / "chain.json").read_text(encoding="utf-8"))["criteria"]
-        last_run_id = json.loads((Path(thr_dir) / "manifest.json").read_text(encoding="utf-8")).get("run_id")
+        listed = _read_json(criteria_folder / "chain.json")["criteria"]
+        last_run_id = _read_json(Path(thr_dir) / "manifest.json").get("run_id")
         if not listed or listed[-1]["thresholding_run_id"] != last_run_id:
             return []
-    except (OSError, ValueError, KeyError, TypeError):
+    except (KeyError, TypeError):
         return []
     rows = []
     for row in listed:
@@ -509,9 +555,14 @@ def _chain_rows(report_folder: Path, thr_dir: Path) -> list:
     return rows
 
 
+def _table_cell(text: str) -> str:
+    """Return a text in which a bar does not end the cell of a table."""
+    return text.replace("|", "\\|")
+
+
 def _criteria_lines(rows: list) -> list:
     """Return the section "Criteria", a table with a row for each criterion."""
-    note = ["Each criterion carves what the one before it kept. The Settings, Analysis and Carving sections are those of "
+    note = ["Each criterion can carve only what the one before it kept. The Settings, Analysis and Carving sections are those of "
             "the last criterion.\n"] if len(rows) > 1 else []
     lines = ["## Criteria\n", *note,
              "| # | Name | Mode | Rule | Cutoff | Voxels at start | Voxels kept |",
@@ -522,7 +573,7 @@ def _criteria_lines(rows: list) -> list:
         cutoff = _DASH if not diag else _threshold_text(diag, diag.get("score_unit"))
         started = diag.get("voxels_at_start", diag.get("voxels_occupied"))
         kept = diag.get("voxels_kept")
-        cells = [str(position), row["name"], labelled(row["mode"], MODE_LABELS), rule, cutoff,
+        cells = [str(position), _table_cell(row["name"]), labelled(row["mode"], MODE_LABELS), rule, cutoff,
                  _DASH if started is None else f"{started:,}", _DASH if kept is None else f"{kept:,}"]
         lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
@@ -565,7 +616,7 @@ def _chain_lines(rows: list) -> list:
     for position, row in enumerate(rows, start=1):
         volume = row["diag"]["voxels_kept"] * row["voxel_size"] ** 3
         share = f"{100 * volume / max_volume:.1f}" if max_volume else _DASH
-        line = f"| {position} | {row['name']} | {volume:,.1f} | {share} |"
+        line = f"| {position} | {_table_cell(row['name'])} | {volume:,.1f} | {share} |"
         if with_performance:
             block = row["diag"].get("performance") or {}
             required = _DASH if block.get("asked") is None else asked_percent(block["asked"])
@@ -588,30 +639,21 @@ def generate_run_report(
     Parameters
     ----------
     out_dir : str or Path
-        Existing folder for `run_report.md`. The criteria of a chain are read
-        from the folder `criteria` in it. Without that folder, the report is
-        that of a single run with `pre_dir` and `thr_dir`.
+        Existing folder for `run_report.md`.
     pre_dir, thr_dir : str or Path
         Folders of preprocessing and thresholding. In a chain, those of the last
-        criterion.
+        criterion. The other criteria are found from there (see `_chain_rows`).
     exporting_dir, massing_dir : str or Path, optional
         Folders of these stages. Without one, its section is left out.
 
     Returns
     -------
     Path
-        Path of the report. If the `diagnostic.json` of a stage is missing, the
-        section of this stage has only its heading. If `config_snapshot.json` is
-        missing, "Settings" says that nothing was recorded. The sections
-        "Criteria" and "Chain" are left out if their data are missing (see
-        `_chain_rows` and `_chain_lines`).
-
-    Raises
-    ------
-    ValueError
-        If one of these files is not valid JSON: `diagnostic.json` in one of the
-        given folders, or `config_snapshot.json` or `manifest.json` of
-        preprocessing. Other damaged files are treated as missing.
+        Path of the report. If the `diagnostic.json` of a stage is missing or
+        damaged, the section of this stage has only its heading. Without
+        `config_snapshot.json`, "Settings" says that nothing was recorded. The
+        sections "Criteria" and "Chain" are left out if their data are missing
+        (see `_chain_rows` and `_chain_lines`).
 
     Notes
     -----
@@ -627,37 +669,29 @@ def generate_run_report(
     now = datetime.now()
     lines.append(f"\n*Generated {now.day} {_MONTHS[now.month - 1]} {now.year}, {now:%H:%M}*\n")
 
-    def _load(stage_dir, subpath):
-        p = Path(stage_dir) / subpath
-        if p.is_file():
-            with p.open("r", encoding="utf-8") as f:
-                return json.load(f)
-        return {}
-
     def _load_diag(stage_dir):
         """Return the `diagnostic.json` of a stage, and its timings."""
-        diag = _load(stage_dir, "diagnostics/diagnostic.json")
+        diag = _read_json(Path(stage_dir) / "diagnostics" / "diagnostic.json")
         return diag, diag.get("timings", {})
 
-    chain_rows = _chain_rows(Path(out_dir), Path(thr_dir))
+    chain_rows = _chain_rows(Path(thr_dir))
     # In a chain, the sections Settings, Analysis and Carving describe the last
     # criterion.
     of_last = " of the last criterion" if len(chain_rows) > 1 else ""
     lines.append(f"## Settings{of_last}\n")
-    run_cfg = _load(pre_dir, "diagnostics/config_snapshot.json")
+    run_cfg = _read_json(Path(pre_dir) / "diagnostics" / "config_snapshot.json")
     if run_cfg:
         lines.append("| Setting | Value |")
         lines.append("|-----------|-------|")
         mode = run_cfg.get("mode")
         # The config has no value if the user left `grid_step` empty. The
         # manifest has the one that was used.
-        grid_step = _load(pre_dir, "manifest.json").get("grid_step")
+        grid_step = _read_json(Path(pre_dir) / "manifest.json").get("grid_step")
         cfg_items = [
             ("Mode", labelled(mode, MODE_LABELS)),
             ("Voxel size", f"{run_cfg.get('voxel_size')} m"),
             ("Test point spacing", f"{grid_step} m"),
             ("Ray length", f"{run_cfg.get('ray_length')} m"),
-            ("Ignore sun below", f"{run_cfg.get('min_altitude')}\u00b0"),
             ("Device", run_cfg.get("device")),
         ]
         if mode in MODES_NEEDING_EPW:
@@ -669,6 +703,7 @@ def generate_run_report(
             if run_cfg.get("start_month") is not None:
                 cfg_items.append(("Analysis period", _period_text(run_cfg)))
         if mode == "time-based":
+            cfg_items.append(("Ignore sun below", f"{run_cfg.get('min_altitude')}\u00b0"))
             # Files of older versions have no `time_basis`. Their times are in
             # standard time.
             cfg_items.append(("Time basis", _time_basis_text(run_cfg.get("time_basis", "standard"))))
@@ -724,7 +759,7 @@ def generate_run_report(
     lines.append("")
     context = pre_summary.get("context") if pre_summary else None
     if context:
-        lines.extend(_context_lines(context))
+        lines.extend(_context_lines(context, of_last))
         # Removes the blank line at the end, so that the line about far
         # obstacles can continue the list.
         lines.pop()
@@ -749,7 +784,7 @@ def generate_run_report(
         unit = thr_summary.get("score_unit")
         if unit:
             lines.append(f"- **Score unit:** {unit}")
-        if thr_summary.get("weight_unit"):
+        if thr_summary.get("weight_unit") and not thr_summary.get("view"):
             lines.append(f"- **Sky patch weight unit:** {thr_summary['weight_unit']}")
         if thr_summary.get("view"):
             lines.extend(_view_lines(thr_summary["view"], method))
@@ -798,7 +833,7 @@ def generate_run_report(
             lines.append(f"- **Volume outside the envelope (tolerance):** "
                          f"{m_summary.get('volume_outside_envelope_m3', 0.0):,.0f} m³")
             if m_summary.get("footprint_source") == "voxels":
-                lines.append("- **Footprint:** from the voxels (the mesh outline could not be read)")
+                lines.append("- **Footprint:** from the voxels (the mesh outline could not be used)")
         if m_timing:
             lines.append(f"- **Time:** {m_timing.get('wall_seconds', 0):.1f}s")
         lines.append("")
@@ -815,6 +850,6 @@ def generate_run_report(
         lines.append(f"- Analysis and carving of {len(chain_rows)} criteria"
                      + (f", {' and '.join(built)}" if built else ""))
 
-    report_path = Path(out_dir) / "run_report.md"
+    report_path = Path(out_dir) / REPORT_FILE
     report_path.write_text("\n".join(lines), encoding="utf-8")
     return report_path

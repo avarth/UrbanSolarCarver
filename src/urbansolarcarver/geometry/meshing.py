@@ -29,7 +29,7 @@ Proceedings of SIGGRAPH 95, 351-358. doi:10.1145/218380.218473
 """
 
 import math
-from typing import Tuple
+from typing import Callable, Optional, Tuple
 
 import numpy as np
 import torch
@@ -43,7 +43,8 @@ from ..run_context import report_issue
 from ..settings.stage_settings import ExportingSettings
 
 
-def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_size: float):
+def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_size: float,
+                  protected: Optional[np.ndarray] = None):
     """Clean the carved grid and turn it into a mesh.
 
     Parameters
@@ -58,6 +59,9 @@ def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_s
         Chooses the cubic or the smoothed way, and gives their limits.
     voxel_size : float
         In metres.
+    protected : (D, D, D) bool array, optional
+        Voxels that must stay. A part that holds one of them is not removed,
+        however small it is.
 
     Returns
     -------
@@ -71,10 +75,28 @@ def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_s
         been applied.
     """
     use_smooth = bool(settings.apply_smoothing)
+    prune = prune_voxels if use_smooth else prune_voxels_morph
+    cleaned_voxels = prune(carved_grid, settings.min_voxels, protected)
+    stays = None
+    if protected is not None:
+        # All voxels of the parts that hold a protected voxel. The protected
+        # voxel alone is not enough: inside a part, it has no face in the mesh.
+        occupied = cleaned_voxels.detach().cpu().numpy().astype(bool)
+        near = _without_small_parts(occupied, occupied.size + 1, protected)
+        # A cubic face lies on the side of its voxel, so a step inwards from its
+        # middle reaches the voxel. A smoothed face can lie up to about one voxel
+        # away, so the voxels around the part are searched too.
+        step = 0.0 if use_smooth else 0.25 * voxel_size
+        if use_smooth:
+            near = ndi.binary_dilation(near, structure=np.ones((3, 3, 3), dtype=bool))
+
+        def stays(part: trimesh.Trimesh) -> bool:
+            inside = part.triangles_center - step * part.face_normals - grid_origin
+            cells = np.floor(inside / voxel_size).astype(int)
+            return bool(near[tuple(np.clip(cells, 0, np.array(near.shape) - 1).T)].any())
 
     if use_smooth:
-        cleaned_voxels = prune_voxels(carved_grid, settings.min_voxels)
-        raw_mesh = mesh_from_voxels_smoothed(cleaned_voxels, grid_origin, voxel_size)
+        raw_mesh = mesh_from_voxels_smoothed(cleaned_voxels, grid_origin, voxel_size, protected)
         initial_mesh = raw_mesh.copy()
         # Marching cubes makes some faces of zero area. cleanup_mesh removes
         # them, which leaves gaps unless the vertices have been merged before.
@@ -82,21 +104,35 @@ def finalize_mesh(carved_grid, grid_origin, settings: ExportingSettings, voxel_s
         # If every edge has exactly two faces, the mesh is closed and needs only
         # the light cleaning (see `cleanup_mesh`).
         light = bool(raw_mesh.is_watertight)
-        filtered_mesh = cleanup_mesh(raw_mesh, settings.min_face_count, light=light)
+        filtered_mesh = cleanup_mesh(
+            raw_mesh, settings.min_face_count, light=light, stays=stays, smallest_reported_m3=voxel_size ** 3)
         iters = int(settings.smooth_iters)
         final_mesh = polish_mesh_taubin(filtered_mesh, iters=iters)
     else:
-        cleaned_voxels = prune_voxels_morph(carved_grid, settings.min_voxels)
         raw_mesh = mesh_from_voxels(cleaned_voxels, grid_origin, voxel_size)
         initial_mesh = raw_mesh.copy()
-        final_mesh = cleanup_mesh(raw_mesh, settings.min_face_count, light=True)
+        final_mesh = cleanup_mesh(
+            raw_mesh, settings.min_face_count, light=True, stays=stays, smallest_reported_m3=voxel_size ** 3)
 
     return cleaned_voxels, initial_mesh, final_mesh
 
 
+def _without_small_parts(occupied: np.ndarray, min_voxels: int, protected: Optional[np.ndarray]) -> np.ndarray:
+    """Return the grid without the parts that `prune_voxels` removes."""
+    struct26 = np.ones((3, 3, 3), dtype=bool)
+    labeled, _ = ndi.label(occupied, structure=struct26)
+    stays = np.bincount(labeled.ravel()) >= int(min_voxels)
+    if protected is not None:
+        stays[labeled[protected]] = True
+    # Label 0 is the empty space.
+    stays[0] = False
+    return stays[labeled]
+
+
 def prune_voxels(
     voxels: torch.Tensor,
-    min_voxels: int
+    min_voxels: int,
+    protected: Optional[np.ndarray] = None,
 ) -> torch.Tensor:
     """Remove the parts of a grid that have fewer than `min_voxels` voxels.
 
@@ -106,25 +142,21 @@ def prune_voxels(
     ----------
     voxels : (D, D, D) torch.Tensor
     min_voxels : int
+    protected : (D, D, D) bool array, optional
+        A part that holds one of these voxels stays.
 
     Returns
     -------
     (D, D, D) uint8 torch.Tensor
         A new grid on the same device (processor or graphics card).
     """
-    arr = voxels.detach().cpu().numpy().astype(bool)
-    struct26 = np.ones((3, 3, 3), dtype=bool)
-    labeled, num = ndi.label(arr, structure=struct26)
-    counts = np.bincount(labeled.ravel())
-    # Label 0 is the empty space.
-    small = np.where((counts < int(min_voxels)) & (np.arange(counts.size) != 0))[0]
-    if small.size:
-        arr[np.isin(labeled, small)] = False
+    arr = _without_small_parts(voxels.detach().cpu().numpy().astype(bool), min_voxels, protected)
     return torch.from_numpy(arr.astype(np.uint8)).to(voxels.device)
 
 def prune_voxels_morph(
     voxels: torch.Tensor,
     min_voxels: int,
+    protected: Optional[np.ndarray] = None,
 ) -> torch.Tensor:
     """Remove small parts and stray voxels from a grid, for the cubic mesh.
 
@@ -139,27 +171,25 @@ def prune_voxels_morph(
         Parts with fewer voxels are removed. This is done before the stray
         voxels are removed, so a part that remains can end with fewer than
         `min_voxels`.
+    protected : (D, D, D) bool array, optional
+        Voxels that stay if they are occupied. A part that holds one of them is
+        not removed as a small part.
 
     Returns
     -------
     (D, D, D) uint8 torch.Tensor
         A new grid on the same device (processor or graphics card).
     """
-    arr = voxels.detach().cpu().numpy().astype(bool)
-    struct26 = np.ones((3, 3, 3), dtype=bool)
-    labeled, _ = ndi.label(arr, structure=struct26)
-    counts = np.bincount(labeled.ravel())
-    # Label 0 is the empty space.
-    small = np.where((counts < int(min_voxels)) & (np.arange(counts.size) != 0))[0]
-    if small.size:
-        arr[np.isin(labeled, small)] = False
+    arr = _without_small_parts(voxels.detach().cpu().numpy().astype(bool), min_voxels, protected)
 
     k = np.ones((3, 3, 3), dtype=np.int16)
     # cnt includes the voxel itself, so 3 means two occupied neighbours.
     cnt = ndi.convolve(arr.astype(np.int16), k, mode="constant", cval=0)
-    arr = arr & (cnt >= 3)
+    stays = cnt >= 3
+    if protected is not None:
+        stays |= protected
 
-    return torch.from_numpy(arr.astype(np.uint8)).to(voxels.device)
+    return torch.from_numpy((arr & stays).astype(np.uint8)).to(voxels.device)
 
 @njit(cache=True, parallel=True)
 def _pm_stencil_step(src, dst, k2, tau):
@@ -523,7 +553,8 @@ def _cubic_mesh_from_occupancy(
 def mesh_from_voxels_smoothed(
     voxels: torch.Tensor,
     min_corner: np.ndarray,
-    voxel_size: float
+    voxel_size: float,
+    protected: Optional[np.ndarray] = None,
 ) -> trimesh.Trimesh:
     """Return a smooth mesh of a voxel grid.
 
@@ -539,6 +570,8 @@ def mesh_from_voxels_smoothed(
         The lowest corner of voxel (0, 0, 0).
     voxel_size : float
         In metres.
+    protected : (D, D, D) bool array, optional
+        Voxels whose centres must lie inside the surface if they are occupied.
 
     Returns
     -------
@@ -557,6 +590,12 @@ def mesh_from_voxels_smoothed(
     # Smoothing makes thin parts thinner. At level 0, a plate 2 voxels thick
     # would disappear.
     iso = _volume_matched_threshold(field, int(occ.sum()))
+    if protected is not None:
+        # The level suits the whole grid, and thin parts can lie below it or only
+        # just above it. Half a voxel above it puts the surface well outside the
+        # centre of the voxel.
+        thin = protected & occ & (field < iso + 0.5)
+        field[thin] = iso + 0.5
 
     s = float(voxel_size)
     # A layer outside the volume closes the surface at the border of the grid.
@@ -588,6 +627,8 @@ def cleanup_mesh(
     mesh: trimesh.Trimesh,
     min_face_count: int = 100,
     light: bool = False,
+    stays: Optional[Callable[[trimesh.Trimesh], bool]] = None,
+    smallest_reported_m3: float = 0.0,
 ) -> trimesh.Trimesh:
     """Clean a mesh and remove its small parts.
 
@@ -597,11 +638,17 @@ def cleanup_mesh(
         Is changed too. Use the returned mesh.
     min_face_count : int
         A connected part with fewer faces is removed. If every part has fewer,
-        the largest one is kept and this is reported.
+        the largest one stays, and the removal of the others is reported.
     light : bool
         True skips two repairs: the direction of the faces (which side is
         outside) and duplicate vertices. This is faster, and is for meshes
         that are already correct in both. Small holes are filled in both cases.
+    stays : callable, optional
+        Returns True for a part that must not be removed, however few faces it
+        has.
+    smallest_reported_m3 : float
+        The removed parts are reported if their volume together is at least
+        this. The smoothed way can leave tiny parts that stand for no voxel.
 
     Returns
     -------
@@ -621,13 +668,30 @@ def cleanup_mesh(
         mesh.merge_vertices()
         mesh.remove_unreferenced_vertices()
     parts = mesh.split(only_watertight=False)
-    large = [p for p in parts if len(p.faces) >= min_face_count]
-    if not large and parts:
-        largest = max(parts, key=lambda p: len(p.faces))
+    if not parts:
+        return mesh
+    largest = max(parts, key=lambda p: len(p.faces))
+    too_small_all = len(largest.faces) < min_face_count
+    kept, removed = [], []
+    for part in parts:
+        enough = part is largest if too_small_all else len(part.faces) >= min_face_count
+        (kept if enough or (stays is not None and stays(part)) else removed).append(part)
+    # The surface of a cavity is a part too, with a volume below 0. Without it, the
+    # cavity is filled.
+    lost = [part for part in removed if part.volume > 0.0]
+    if too_small_all and lost:
         report_issue(
             "mesh_cleanup_kept_largest_part",
             f"cleanup_mesh: no mesh part has min_face_count={min_face_count} faces; "
-            f"keeping only the largest ({len(largest.faces)} faces) of {len(parts)}.",
+            f"{len(kept)} of {len(parts)} parts stay, the largest with {len(largest.faces)} faces.",
         )
-        return largest
-    return trimesh.util.concatenate(large) if large else mesh
+    elif lost:
+        volume = sum(float(part.volume) for part in lost)
+        if volume >= 0.999 * smallest_reported_m3:
+            report_issue(
+                "mesh_parts_removed",
+                f"cleanup_mesh: {len(lost)} parts of the mesh with fewer than min_face_count={min_face_count} faces were "
+                f"removed, together {volume:.1f} m³.",
+                parts=len(lost), volume_m3=f"{volume:.1f}", min_face_count=min_face_count,
+            )
+    return trimesh.util.concatenate(kept)

@@ -33,8 +33,7 @@ def parse_override_value(raw: str) -> Any:
 
     The first of these that fits is used: true or false, null or none (upper or
     lower case), a JSON list or object, a whole number, a decimal number. All
-    other text stays a str. This includes "inf" and "nan", which the schema
-    still accepts for some settings with a decimal number.
+    other text stays a str.
 
     Examples
     --------
@@ -228,9 +227,8 @@ def read_yaml_mapping(path: str) -> Dict[str, Any]:
     FileNotFoundError
         If there is no such file.
     ConfigError
-        If the file is not valid YAML or does not hold settings by name.
-    UnicodeDecodeError
-        If the file is not in UTF-8.
+        If the file is not in UTF-8, is not valid YAML or does not hold settings
+        by name.
     """
     if not os.path.isfile(path):
         raise FileNotFoundError(
@@ -240,6 +238,9 @@ def read_yaml_mapping(path: str) -> Dict[str, Any]:
     try:
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f)
+    except UnicodeDecodeError as exc:
+        message = f"{path!r} is not a text file in UTF-8 ({exc.reason}). Save it with the encoding UTF-8."
+        raise ConfigError(message, [ConfigFieldError(None, message)]) from exc
     except yaml.YAMLError as exc:
         message = f"Malformed YAML in {path!r}: {exc}"
         raise ConfigError(message, [ConfigFieldError(None, message)]) from exc

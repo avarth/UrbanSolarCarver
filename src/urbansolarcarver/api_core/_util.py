@@ -10,8 +10,7 @@ from typing import TYPE_CHECKING, Union
 
 import json
 
-from ..errors import StageChainError
-from ..settings.load_config import load_config, user_config
+from ..settings.load_config import _resolve_path_fields, load_config, user_config
 from ._stage_io import LoadedManifest, load_upstream
 
 if TYPE_CHECKING:
@@ -111,23 +110,9 @@ def load_occupancy(pre):
     Raises
     ------
     StageChainError
-        If the file is missing or its shape is not that in the manifest.
+        If the file is missing, damaged or of another size than the grid.
     """
-    import numpy as np
-    vg_path = pre.resolve(pre.manifest.voxel_grid_path)
-    if not vg_path.is_file():
-        raise StageChainError(
-            f"Occupancy grid not found: {vg_path} (named by the preprocessing "
-            f"manifest). Re-run preprocessing."
-        )
-    occ = np.load(vg_path, allow_pickle=False).astype(bool)
-    if tuple(occ.shape) != tuple(pre.manifest.shape):
-        raise StageChainError(
-            f"Voxel grid shape {tuple(occ.shape)} does not match the grid shape "
-            f"{tuple(pre.manifest.shape)} recorded in the preprocessing manifest; "
-            f"the occupancy grid is from a different run. Re-run preprocessing."
-        )
-    return occ
+    return pre.grid_array(pre.manifest.voxel_grid_path, pre.manifest.shape, "preprocessing").astype(bool)
 
 
 def dump_config_snapshot(conf, diag_dir) -> Path:
@@ -138,8 +123,8 @@ def dump_config_snapshot(conf, diag_dir) -> Path:
 
     A setting that the user left empty is written as empty, and not with the
     value that the run uses for it. The file can then be loaded as a config with
-    the same meaning, if its paths are absolute. `load_config` would look for a
-    relative path in the folder of the file.
+    the same meaning. Relative paths are written as absolute ones, because
+    `load_config` would look for them in the folder of the file.
 
     The manifests have some of the values that were used, such as the distance
     between the test points and the radius of the score smoothing.
@@ -150,6 +135,7 @@ def dump_config_snapshot(conf, diag_dir) -> Path:
     diag_dir : Path
     """
     snapshot = conf.model_dump()
+    _resolve_path_fields(snapshot, Path.cwd())
     return write_json(diag_dir, "config_snapshot.json", snapshot)
 
 
@@ -163,6 +149,8 @@ class ThresholdedGrid:
         Manifests of the thresholding run and of its preprocessing run.
     mask : (res, res, res) bool array
         True for the voxels that are kept.
+    protected : (res, res, res) bool array or None
+        True for the voxels inside the kept volume. None without one.
     occupancy : (res, res, res) bool array
         The voxels of the maximum volume (see `load_occupancy`).
     origin : (3,) float64 array
@@ -173,6 +161,7 @@ class ThresholdedGrid:
     thr: LoadedManifest
     pre: LoadedManifest
     mask: "np.ndarray"
+    protected: "np.ndarray | None"
     occupancy: "np.ndarray"
     origin: "np.ndarray"
     voxel_size: float
@@ -194,32 +183,17 @@ def load_thresholded_grid(threshold_manifest) -> ThresholdedGrid:
     ------
     StageChainError
         If a manifest or file is missing, or if an earlier stage has been run
-        again since (see `load_upstream`). Also if the mask or the grid has
-        another shape than the manifest of preprocessing says.
-    ValueError
-        If the mask is a flat array of another length than the grid.
+        again since (see `load_upstream`). Also if an array is damaged or of
+        another size than the grid.
     """
     import numpy as np
     thr = load_upstream(threshold_manifest, "thresholding")
     pre = load_upstream(thr.resolve(thr.manifest.upstream_manifest), "preprocessing")
-    grid_shape = tuple(pre.manifest.shape)
-    mask_path = thr.resolve(thr.manifest.mask_path)
-    if not mask_path.is_file():
-        raise StageChainError(
-            f"Mask file not found: {mask_path} (referenced by {thr.manifest_path}). "
-            f"Re-run thresholding."
-        )
-    mask = np.load(mask_path, allow_pickle=False)
-    if mask.ndim == 1:
-        mask = mask.reshape(grid_shape)
-    elif tuple(mask.shape) != grid_shape:
-        raise StageChainError(
-            f"Mask shape {tuple(mask.shape)} does not match the grid shape "
-            f"{grid_shape} recorded in {pre.manifest_path}; the mask and manifest "
-            f"are from different runs. Re-run thresholding."
-        )
+    mask = thr.grid_array(thr.manifest.mask_path, pre.manifest.shape, "thresholding")
+    stored = thr.manifest.kept_volume_voxels_path
+    protected = None if stored is None else thr.grid_array(stored, pre.manifest.shape, "thresholding").astype(bool)
     return ThresholdedGrid(
-        thr=thr, pre=pre, mask=mask, occupancy=load_occupancy(pre),
+        thr=thr, pre=pre, mask=mask, protected=protected, occupancy=load_occupancy(pre),
         origin=np.asarray(pre.manifest.origin, dtype=np.float64),
         voxel_size=float(pre.manifest.voxel_size),
     )

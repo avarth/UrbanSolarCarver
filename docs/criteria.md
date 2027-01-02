@@ -391,7 +391,7 @@ The four like a criterion are above what it asks, since the buildings fill only 
 | Daylight of the new buildings | all | 48.4 % | 41.6 % | 14.1 % |
 | | facades only | 37.2 % | 31.7 % | 14.8 % |
 
-An unobstructed wall has an overcast sky component of 39.6 %. **By orientation** in the study's result splits the figures by facade and roof; the east facades have the least daylight, 30 %.
+An unobstructed wall has an overcast sky component of about 40 %. **By orientation** in the study's result splits the figures by facade and roof; the east facades have the least daylight, 30 %.
 
 **The last study is of the sun on the ground** around the sites on 21 December, the shortest day, with test points every meter. The massing takes the mean from 6.0 to 5.7 hours, where the maximum volume would leave 5.1.
 

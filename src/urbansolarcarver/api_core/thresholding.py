@@ -6,9 +6,9 @@ this stage can run again without preprocessing.
 
 Contents
 --------
-- `thresholding` checks the input, clears the folder and calls
-  `_run_thresholding`, which does the work. `ThresholdingResult` says where the
-  files are.
+- `thresholding` checks the input and calls `_run_thresholding`, which reads the
+  scores and the voxels, clears the folder and does the work.
+  `ThresholdingResult` says where the files are.
 - `_threshold_shared.py` holds the steps that all modes need.
 - `_threshold_performance.py` carves for daylight, irradiance, benefit and
   radiative cooling.
@@ -57,6 +57,8 @@ Files
   include its effect (see `carve_above_scores`).
 - `view_cells_open.npz`: how much of the view is open, for each view cell or
   each sample on a target (see `_save_view_cells`). View mode only.
+- `kept_volume_voxels.npy`: boolean array in the shape of the grid, True for
+  the voxels inside the kept volume. Only if there is one.
 - `diagnostics/`: numbers and timings of the run, and a histogram if
   `diagnostic_plots` is on.
 - `manifest.json`: the settings that were applied and the paths of the files. It
@@ -74,10 +76,11 @@ from ..errors import StageChainError
 from ..settings.pydantic_schemas import ThresholdingManifest, ThresholdSpec
 from ..run_context import Issue, RunContext, stage_context
 from ..settings.stage_settings import RunOptions, ThresholdingSettings
-from ._performance_readout import EarlierCurve, earlier_curve
+from ._performance_readout import earlier_curve
+from ._reporting import remove_run_report
 from ._util import _resolve_cfg, ensure_diag
 from ._stage_io import (
-    LoadedManifest, _manifest_path_of, begin_stage, commit_manifest, load_upstream, new_run_id, stored_path,
+    LoadedManifest, _manifest_path_of, begin_stage, check_scores_fit, commit_manifest, load_upstream, new_run_id, stored_path,
 )
 from ._diagnostics import ThresholdingPlotInputs, write_thresholding_diagnostics
 from ._threshold_performance import carve_weighted
@@ -89,7 +92,7 @@ if TYPE_CHECKING:
 
 # Files the stage writes, besides manifest.json.
 _THRESHOLDING_OUTPUTS = (
-    "mask.npy", "scores_compared_with_cutoff.npy", "view_cells_open.npz",
+    "mask.npy", "scores_compared_with_cutoff.npy", "view_cells_open.npz", "kept_volume_voxels.npy",
     "diagnostics/diagnostic.json", "diagnostics/threshold_histogram.png",
 )
 
@@ -177,7 +180,7 @@ def thresholding(
         must be that of the preprocessing run.
     out_dir : str or Path
         Folder for the files, created if needed. The files of an earlier run in
-        it are deleted first.
+        it are deleted once the earlier stages have been checked.
     after : ThresholdingResult, str, Path or None
         The thresholding of the previous criterion, if the run is part of a
         chain. Only voxels that it kept can be kept here.
@@ -190,10 +193,10 @@ def thresholding(
     ------
     StageChainError
         If a file of an earlier stage is missing, or if that stage has been run
-        again since. Also if `cfg` has another mode than the preprocessing run,
-        if `out_dir` is the folder of the previous criterion, if that criterion
-        used another grid, or if `performance_kept` is used without a
-        performance measure from preprocessing.
+        again since. Also if `cfg` has another mode or voxel size than the
+        preprocessing run, if `out_dir` is the folder of the previous criterion,
+        if that criterion used another grid, or if `performance_kept` is used
+        without a performance measure from preprocessing.
     InputError
         If the file of the kept volume is missing or cannot be read.
     FileNotFoundError
@@ -231,28 +234,17 @@ def thresholding(
                 raise StageChainError(
                     f"The output folder {Path(out_dir)} is the previous criterion's thresholding folder; "
                     f"give this criterion its own output folder (--out). The previous output is untouched.")
-        # Read before `begin_stage` deletes the file that holds the curve.
-        earlier = None if out_dir is None else earlier_curve(Path(out_dir))
-        out_path = begin_stage(out_dir, _THRESHOLDING_OUTPUTS)
         pre = load_upstream(volume, "preprocessing")
         previous = None if after is None else load_upstream(after, "thresholding")
-        # The unit of the cutoff depends on the mode. Without this check, a
-        # cutoff for one mode could be applied to the scores of another.
-        if pre.manifest.mode != conf.mode:
-            raise StageChainError(
-                f"The scores in {pre.resolve(pre.manifest.scores_path)} come from a "
-                f"'{pre.manifest.mode}' run, but the config's mode is '{conf.mode}'. "
-                f"Re-run preprocessing or use a config with mode '{pre.manifest.mode}'."
-            )
+        check_scores_fit(pre, conf)
         return _run_thresholding(
             ThresholdingSettings.from_config(conf), RunOptions.from_config(conf),
-            pre, out_path, context, previous, earlier)
+            pre, out_dir, context, previous)
 
 
 def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstream: LoadedManifest,
-                      out_path: Path, context: RunContext,
-                      previous: LoadedManifest | None = None,
-                      earlier: EarlierCurve | None = None) -> ThresholdingResult:
+                      out_dir: Union[str, Path, None], context: RunContext,
+                      previous: LoadedManifest | None = None) -> ThresholdingResult:
     """Run the stage with settings that are already checked.
 
     Parameters
@@ -263,16 +255,13 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         Device and diagnostics options.
     upstream : LoadedManifest
         Manifest of the preprocessing run.
-    out_path : Path
-        Folder for the files. `begin_stage` must have cleared it.
+    out_dir : str, Path or None
+        Folder for the files (see `begin_stage`). The files of an earlier run in
+        it are deleted once the scores and the voxels have been read.
     context : RunContext
         Collects the issues that are reported during the run.
     previous : LoadedManifest, optional
         Manifest of the thresholding of the previous criterion.
-    earlier : EarlierCurve, optional
-        Performance at a series of cutoffs, from the last run in this folder. It
-        is used again if only the threshold has changed. It must be read before
-        the folder is cleared.
 
     Returns
     -------
@@ -303,6 +292,16 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
     # `view_from_height` compares heights and not scores, so the scores are not
     # smoothed.
     heights = load_view_heights(upstream, tuple(pre.shape)) if threshold.method == "view_from_height" else None
+
+    # Performance at a series of cutoffs, from the last run in this folder. It is
+    # used again if only the threshold has changed. `begin_stage` deletes the
+    # file that holds it.
+    earlier = None if out_dir is None else earlier_curve(Path(out_dir))
+    out_path = begin_stage(out_dir, _THRESHOLDING_OUTPUTS)
+    # In the usual layout, the report is in the folder above this one.
+    if out_path.name == "thresholding":
+        remove_run_report(out_path.parent)
+
     scores, smoothing = apply_score_smoothing(
         raw, pre.scores_kind, pre.voxel_size, settings.score_smoothing if heights is None else 0.0, voxels.received)
     scores = scores.astype(np.float32, copy=False)
@@ -321,6 +320,10 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
 
     mask_path = out_path / "mask.npy"
     np.save(mask_path, carving.masks.final, allow_pickle=False)
+    protected_path = None
+    if voxels.has_kept_volume:
+        protected_path = out_path / "kept_volume_voxels.npy"
+        np.save(protected_path, voxels.protected, allow_pickle=False)
     summary = run_summary(criterion, scores, smoothing, carving)
     summary["timings"] = {
         "wall_seconds": float(time.perf_counter() - t0_wall),
@@ -349,6 +352,7 @@ def _run_thresholding(settings: ThresholdingSettings, options: RunOptions, upstr
         after_manifest=None if previous is None else stored_path(previous.manifest_path, out_path),
         after_run_id=None if previous is None else previous.manifest.run_id,
         kept_volume_path=settings.kept_volume_path if voxels.has_kept_volume else None,
+        kept_volume_voxels_path=None if protected_path is None else stored_path(protected_path, out_path),
         view_cells_open_path=(None if carving.view_cells_open_path is None
                               else stored_path(carving.view_cells_open_path, out_path)),
     ))

@@ -503,7 +503,7 @@ def test_the_performance_table_stands_between_the_voxels_and_the_share_required(
             + _performance_table("18.4% | 73.4%", "24.1% | 80.2%") +
             "\n"
             "- **Performance required:** 80% of the empty site\n"
-            "- **Volume:** 61.3% of the maximum volume; the slope limit took 2.1% of it\n") in report
+            "- **Volume:** 61.3% of the maximum volume; the slope limit took 2.1% of the maximum volume\n") in report
     assert "Obstruction score removed" not in report and "of the obstruction score" not in report
 
 
@@ -541,12 +541,12 @@ def test_the_report_leaves_out_a_part_of_the_slope_limit_that_rounds_to_nothing(
     report = _report(tmp_path, performance={**BLOCK, "slope_limit_volume": 0.0004})
     assert "- **Volume:** 22.6% of the maximum volume\n" in report
     report = _report(tmp_path, performance={**BLOCK, "slope_limit_volume": 0.0006})
-    assert "- **Volume:** 22.6% of the maximum volume; the slope limit took 0.1% of it\n" in report
+    assert "- **Volume:** 22.6% of the maximum volume; the slope limit took 0.1% of the maximum volume\n" in report
 
 
 @pytest.mark.parametrize("asked, text", [(0.8, "80%"), (0.825, "82.5%"), (0.57, "57%"), (1.0, "100%")])
 def test_the_share_required_is_written_without_a_trailing_zero(tmp_path, asked, text):
-    report = _report(tmp_path, performance={**BLOCK, **REACHED, "asked": asked})
+    report = _report(tmp_path, performance={**BLOCK, **REACHED, "asked": asked, "performance": asked})
     assert f"- **Performance required:** {text} of the empty site\n" in report
 
 
@@ -555,7 +555,7 @@ def test_the_run_report_of_a_later_criterion_names_the_volume_it_started_with_an
     assert _performance_table("18.4% | 54.2%", "24.1% | 70.8%", started_with="the volume from the previous criterion") in report
     assert "- **Volume:** 22.6% of the maximum volume; 61.8% of what the earlier criteria left\n" in report
     report = _report(tmp_path, performance={**BLOCK, "slope_limit_volume": 0.021}, after_run_id="earlier")
-    assert ("- **Volume:** 22.6% of the maximum volume; the slope limit took 2.1% of it; 61.8% of what the earlier criteria left\n"
+    assert ("- **Volume:** 22.6% of the maximum volume; the slope limit took 2.1% of the maximum volume; 61.8% of what the earlier criteria left\n"
             in report)
 
 

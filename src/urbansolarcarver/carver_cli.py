@@ -322,11 +322,11 @@ def cmd_preprocessing(
         # The maximum volume read as preprocessing reads it (a DXF's faces in metres, a GLB turned to Z-up); the normals do
         # not change its bounding box, so they are not fixed.
         bounds = load_mesh(cfg.max_volume_path, fix_normals=False).bounds
-        est = estimate_grid_memory(cfg.voxel_size, bounds, cfg.margin_frac)
+        est = estimate_grid_memory(cfg.voxel_size, bounds, cfg.margin_frac, cfg.apply_smoothing)
         typer.secho(f"\n  Dry-run estimate ({cfg.mode})", fg="cyan", bold=True)
         typer.echo(f"    Grid: {est['grid_dims'][0]} x {est['grid_dims'][1]} x {est['grid_dims'][2]}")
         typer.echo(f"    Voxels: {est['total_voxels']:,}")
-        typer.echo(f"    Est. memory: {est['memory_mb']:,.0f} MB")
+        typer.echo(f"    Est. memory at the peak of a run: {est['memory_mb']:,.0f} MB")
         if est['warning']:
             typer.secho(f"    Warning: {est['warning']}", fg="yellow")
         else:

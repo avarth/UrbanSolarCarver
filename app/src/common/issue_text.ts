@@ -160,6 +160,19 @@ function sentenceOf(code: string, values: ValueReader, labelOf: (settingName: st
       return { text: words.rayBatchClamped(values.text("lowered_to")), setting: "ray_batch_size" };
     case "mesh_cleanup_kept_largest_part":
       return { text: words.keptLargestPart, setting: null };
+    case "mesh_parts_removed":
+      return { text: words.meshPartsRemoved(values.count("parts"), values.text("volume_m3")), setting: null };
+    case "cleanup_removed_everything":
+      return values.isTrue("parts_too_small") ? { text: words.cleanupRemovedEverything, setting: "min_voxels" }
+        : { text: words.cleanupRemovedThinParts, setting: "voxel_size" };
+    case "kept_volume_not_recorded":
+      return { text: words.keptVolumeNotRecorded, setting: null };
+    case "run_report_not_written":
+      return { text: words.runReportNotWritten(values.isTrue("old_report_stays")), setting: null };
+    case "site_rules_without_a_site":
+      return { text: words.siteRulesWithoutASite([...values.names("names")]), setting: null };
+    case "sites_with_one_name":
+      return { text: words.sitesWithOneName([...values.names("names")]), setting: null };
     case "view_no_open_rays":
       return values.text("looking_at") === "targets" ? { text: words.viewNoOpenRaysToTargets, setting: null }
         : { text: words.viewNoOpenRays, setting: VIEW_FEATURES_SETTING };

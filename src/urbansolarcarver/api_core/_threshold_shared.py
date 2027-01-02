@@ -123,12 +123,9 @@ def load_voxels(pre: LoadedManifest, previous: LoadedManifest | None, settings: 
     if previous is not None:
         previous_pre = load_upstream(previous.resolve(previous.manifest.upstream_manifest), "preprocessing")
         _check_same_grid(pre, previous_pre, maximum)
-        previous_mask_path = previous.resolve(previous.manifest.mask_path)
-        if not previous_mask_path.is_file():
-            raise StageChainError(
-                f"Mask not found: {previous_mask_path} (named by the previous criterion's "
-                f"manifest). Re-run thresholding of the previous criterion.")
-        received = maximum & np.load(previous_mask_path, allow_pickle=False).astype(bool)
+        previous_mask = previous.grid_array(
+            previous.manifest.mask_path, maximum.shape, "thresholding of the previous criterion")
+        received = maximum & previous_mask.astype(bool)
         if not received.any():
             report_issue(
                 "nothing_left_to_carve",
@@ -272,26 +269,9 @@ def load_scores(pre: LoadedManifest) -> np.ndarray:
     Raises
     ------
     StageChainError
-        If the file is missing, or if it holds a 3D array in another shape than
-        the grid.
-    ValueError
-        If it holds a flat array of another length than the grid.
+        If the file is missing, damaged or of another size than the grid.
     """
-    path, grid_shape = pre.resolve(pre.manifest.scores_path), tuple(pre.manifest.shape)
-    if not path.is_file():
-        raise StageChainError(
-            f"Scores file not found: {path} (referenced by manifest "
-            f"{pre.manifest_path}). Re-run preprocessing."
-        )
-    raw = np.load(path, allow_pickle=False)
-    if raw.ndim == 1:
-        raw = raw.reshape(grid_shape)
-    elif tuple(raw.shape) != grid_shape:
-        raise StageChainError(
-            f"Scores array shape {tuple(raw.shape)} does not match the grid shape "
-            f"{grid_shape} recorded in {pre.manifest_path}; the scores file and "
-            f"manifest are from different runs. Re-run preprocessing."
-        )
+    raw = pre.grid_array(pre.manifest.scores_path, pre.manifest.shape, "preprocessing")
     # A comparison with NaN is always False, so a voxel with the score NaN is
     # carved at every cutoff on the scores, unless it is in the kept volume. The
     # user must be told. Preprocessing reports it too, but possibly in an

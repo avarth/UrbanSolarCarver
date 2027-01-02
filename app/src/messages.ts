@@ -327,7 +327,7 @@ export const messages = {
       sun_hours: "Hours of direct sun on the surface during the period.",
       solar_energy: "Direct and diffuse solar energy received by the surface during the period, without ground reflection.",
       useful_solar_energy: "Solar energy received by the surface during the hours that need heating.",
-      sky_component: "Light from an overcast sky (CIE) on the surface, as a percentage of the light on an unobstructed horizontal surface. The maximum for a vertical surface is 39.6\u00a0%.",
+      sky_component: "Light from an overcast sky (CIE) on the surface, as a percentage of the light on an unobstructed horizontal surface. The maximum for a vertical surface is about 40\u00a0%.",
       cooling_sky: "Potential for radiative cooling toward the clear night sky, as a percentage of that of an unobstructed horizontal surface.",
       sky_view: "Percentage of the surface's view taken by the sky, cosine-weighted: 100\u00a0% for an unobstructed horizontal surface, 50\u00a0% for an unobstructed wall.",
       sky_exposure: "Percentage of the sky dome visible from the surface: 100\u00a0% for an unobstructed horizontal surface, 50\u00a0% for an unobstructed wall.",
@@ -1184,7 +1184,16 @@ export const messages = {
       `The night dew point, ${celsius} °C, is outside the range of the sky emissivity formula (${lowest.replace("-", "−")} to ${highest} °C). The cooling weights may be inaccurate.`,
     balancePointUnused: "The balance temperature is not used, because the hours are weighted by the typical building.",
     rayBatchClamped: (size: string) => `Rays per batch was too large and was lowered to ${size}.`,
-    keptLargestPart: "Every piece of the envelope is smaller than the limit in Drop pieces smaller than, so only the largest was kept.",
+    keptLargestPart: "Every piece of the envelope is very small. Only the largest was exported, with any pieces of the base volume.",
+    meshPartsRemoved: (parts: string, volume: string) =>
+      `${parts} small ${parts === "1" ? "piece" : "pieces"} of the envelope, ${volume} m³ in total, ${parts === "1" ? "was" : "were"} left out of the exported mesh.`,
+    cleanupRemovedEverything: "The exported envelope is empty, because every piece of it is smaller than the limit in Drop pieces smaller than. Lower the limit.",
+    cleanupRemovedThinParts: "The exported envelope is empty, because only single voxels or pairs of voxels were left. Use a smaller voxel size.",
+    runReportNotWritten: (oldReportStays: boolean) =>
+      `The run report could not be written. The results are complete.${oldReportStays ? " The report shown is from an earlier run." : ""} Close the report if another program has it open, then run again.`,
+    keptVolumeNotRecorded: "These results come from an older version of the program. The export may have lost small parts of the base volume. Run the carving again.",
+    siteRulesWithoutASite: (names: string[]) => `There are rules for ${names.join(", ")}, but no site has this name. These rules have no effect.`,
+    sitesWithOneName: (names: string[]) => `More than one site is named ${names.join(", ")}, so they all take the same rules. Give each site a name of its own.`,
     experimentalMode: "This mode is experimental and may change.",
     viewKeptDisagrees: "The settings give the required view two different values. The one written with the rule is used.",
     // What a view criterion looks at, inside the two sentences below

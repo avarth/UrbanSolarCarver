@@ -177,7 +177,7 @@ def test_cleanup_keeps_largest_part_when_none_pass():
     a = trimesh.creation.box((1, 1, 1))
     b = trimesh.creation.icosphere(subdivisions=2)
     b.apply_translation((5, 0, 0))
-    with pytest.warns(UserWarning, match="keeping only the largest"):
+    with pytest.warns(UserWarning, match="1 of 2 parts stay"):
         out = cleanup_mesh(trimesh.util.concatenate([a, b]), min_face_count=10**6, light=True)
     assert len(out.faces) == len(b.faces)
 

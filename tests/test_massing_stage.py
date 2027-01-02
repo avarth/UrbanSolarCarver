@@ -1004,3 +1004,22 @@ def test_the_build_reports_its_progress_through_the_steps_compared_and_its_secon
     # the form, then each of the four other steps of height or spread; the files are the last part
     assert [(done, total) for stage, done, total in seen if stage == "massing"] == [(1, 6), (2, 6), (3, 6), (4, 6), (5, 6)]
     assert _plates(res)["development"]["build_seconds"] > 0.0
+
+
+def test_rules_that_fit_no_site_and_names_that_two_sites_share_are_reported(tmp_path):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    twins = [{**site, "name": "West"} for site in TWO_SITES]
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, rules_per_site=True, development_sites=twins,
+                        site_rules={"West": {"floor_area_ratio": 3.0}, "zzz": {"floor_area_ratio": 1.0}})
+    found = {issue.code: issue.values for issue in res.issues}
+    assert found["site_rules_without_a_site"] == {"names": ["zzz"]}
+    assert found["sites_with_one_name"] == {"names": ["West"]}
+
+
+@pytest.mark.parametrize("settings", [{"rules_per_site": False}, {"rules_per_site": True}])
+def test_rules_that_fit_their_sites_or_are_not_used_give_no_report(tmp_path, settings):
+    cfg, thr = _run_upstream(tmp_path, _box([30, 12, 20]))
+    names = ["West"] if settings["rules_per_site"] else ["zzz"]
+    res = _massing_with(cfg, thr, tmp_path / "m", min_plate_dimension=6.0, development_sites=TWO_SITES,
+                        site_rules={name: {"floor_area_ratio": 3.0} for name in names}, **settings)
+    assert not {"site_rules_without_a_site", "sites_with_one_name"} & {issue.code for issue in res.issues}

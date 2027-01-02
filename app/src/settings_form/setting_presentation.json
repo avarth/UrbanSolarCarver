@@ -101,7 +101,7 @@
     },
     "min_sky_elevation_deg": {
       "label": "Protect sky above", "unit": "°",
-      "help": "Excludes the sky lower than this angle above the horizon. 0 includes the whole sky.",
+      "help": "Gives no weight to the sky lower than this angle when choosing which voxels to remove first. The performance to keep still counts the whole sky. 0 turns it off.",
       "step": "settings", "group": "Mode specific", "essential": false, "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 85, "step": 1 }
     },
     "viewpoint": {
@@ -111,7 +111,7 @@
     },
     "protect_hidden_views": {
       "label": "Protect hidden views", "unit": "on/off",
-      "help": "On: includes views that existing buildings already hide. Views hidden by the terrain are never included. Off: excludes both.",
+      "help": "On: includes views that existing buildings already hide. Views hidden by the terrain are included only if Account for context blocking is off. Off: excludes both.",
       "step": "settings", "group": "Mode specific", "essential": ["view"], "modes": ["view"]
     },
     "person_height_m": {
@@ -131,7 +131,7 @@
     },
     "edge_taper": {
       "label": "Lower weight near edges", "unit": "m",
-      "help": "Gives less weight to test points closer than this to the edge of a test surface. This limits carving directly beside a street or courtyard. 0 turns it off.",
+      "help": "Gives less weight to test points closer than this to the edge of a test surface when choosing which voxels to remove first. The performance to keep still counts these points in full. 0 turns it off.",
       "step": "settings", "group": "Mode specific", "essential": false,
       "modes": ["radiative_cooling"], "slider": { "low": 0, "high": 5, "step": 0.1 }
     },
@@ -152,7 +152,7 @@
     },
     "context_blocks_rays": {
       "label": "Account for context blocking", "unit": "on/off",
-      "help": "On: the context and the terrain block sun and sky, so voxels are not removed for sun or sky that is already blocked. Off: this blocking is ignored. Voxels inside the context or the terrain are removed in both cases.",
+      "help": "On: the context and the terrain block sun and sky, so voxels are not removed for sun or sky that is already blocked. Off: this blocking is ignored when choosing which voxels to remove, but Performance to keep is still measured with it. In Views, the view kept is measured without it too. Voxels inside the context or the terrain are removed in both cases.",
       "step": "settings", "group": "Context", "essential": "all",
       "modes": ["time-based", "irradiance", "benefit", "daylight", "radiative_cooling", "view"], "shown_with_inputs": ["context", "terrain"]
     },
@@ -235,7 +235,7 @@
     },
     "min_plate_dimension": {
       "label": "Grid module", "unit": "m",
-      "help": "Size of the square floor units from which the storeys are built. It is also the minimum width of a floor.",
+      "help": "Size of the square floor units from which the storeys are built. It is also about the smallest width of a floor.",
       "step": "develop", "group": "Floors", "essential": "all", "slider": { "low": 1, "high": 15, "step": 0.1 }
     },
     "plate_tolerance": {

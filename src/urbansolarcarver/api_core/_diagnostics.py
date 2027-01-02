@@ -79,7 +79,7 @@ def save_histogram(
     if zero_count > 0:
         pct = 100.0 * zero_count / flat.size
         ax.annotate(
-            f"{zero_count} zero-score voxels ({pct:.0f}%)",
+            f"{zero_count} voxels at 0 ({pct:.0f}%)",
             xy=(0.02, 0.95), xycoords="axes fraction",
             fontsize=7, color="gray", va="top",
         )
@@ -178,6 +178,7 @@ def _plot_tregenza_hemisphere(
     cmap: str = "viridis",
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
+    north_deg: float = 0.0,
 ) -> Path:
     """Draw one value per sky patch on a plan of the sky.
 
@@ -196,6 +197,8 @@ def _plot_tregenza_hemisphere(
         Name of a colour map of matplotlib.
     vmin, vmax : float, optional
         Ends of the colour scale. Without them, the range of `w`.
+    north_deg : float
+        Direction of north in degrees clockwise from +Y.
 
     Returns
     -------
@@ -204,12 +207,8 @@ def _plot_tregenza_hemisphere(
 
     Notes
     -----
-    N on the plot is the direction +Y of the model. It is true north only if the
-    setting `north_deg` is 0.
-
-    The first patch of each row is centred on +Y, but it is drawn from +Y to one
-    patch width clockwise. The rows therefore appear turned by half a patch: 6
-    degrees at the horizon and 30 degrees in the row below the zenith.
+    The direction +Y of the model is at the top. The letters N, E, S and W show
+    the compass directions, so N is at the top only if `north_deg` is 0.
     """
     import matplotlib as _mpl
 
@@ -224,7 +223,7 @@ def _plot_tregenza_hemisphere(
     ax = fig.add_subplot(111, projection="polar")
     ax.set_theta_zero_location("N")
     ax.set_theta_direction(-1)
-    ax.set_thetagrids([0, 90, 180, 270], labels=["N", "E", "S", "W"])
+    ax.set_thetagrids([(north_deg + turn) % 360 for turn in (0, 90, 180, 270)], labels=["N", "E", "S", "W"])
     ax.set_rlim(0.0, 1.0)
     alt_deg = np.array([0, 30, 60, 90], dtype=float)
     r_ticks = 1.0 - alt_deg / 90.0
@@ -242,12 +241,12 @@ def _plot_tregenza_hemisphere(
     idx = 0
     for r_i, m in enumerate(ring_counts):
         r1, r2 = r_edges[r_i], r_edges[r_i + 1]
-        thetas = np.linspace(0, 2 * np.pi, m + 1)
+        width = 2 * np.pi / m
         for j in range(m):
             ax.bar(
-                x=(thetas[j] + thetas[j + 1]) / 2,
+                x=j * width,  # The first patch of each row is centred on +Y.
                 height=r1 - r2,
-                width=thetas[j + 1] - thetas[j],
+                width=width,
                 bottom=r2, align="center", edgecolor="none",
                 color=_cmap(_norm(w[idx])),
             )
@@ -276,6 +275,7 @@ def save_sky_patch_weights(
     out_dir: Union[str, Path],
     fname: str = "sky_patch_weights.png",
     weight_unit: str = "W/m²",
+    north_deg: float = 0.0,
 ) -> Optional[List[Path]]:
     """Save two plots of the weights of the sky patches.
 
@@ -293,6 +293,8 @@ def save_sky_patch_weights(
         Name of the first plot. The second has `_intensity` before the ending.
     weight_unit : str
         Unit of the weights, for the colour scale.
+    north_deg : float
+        Direction of north in degrees clockwise from +Y.
 
     Returns
     -------
@@ -310,8 +312,8 @@ def save_sky_patch_weights(
     paths: List[Path] = []
     weight_path = d / fname
     _plot_tregenza_hemisphere(
-        w, title="Patch weight (radiance \u00d7 solid angle)",
-        cbar_label=f"Weight [{weight_unit}]", path=weight_path,
+        w, title="Weight of each sky patch",
+        cbar_label=f"Weight [{weight_unit}]", path=weight_path, north_deg=north_deg,
     )
     paths.append(weight_path)
     omega = _get_tregenza_solid_angles()
@@ -319,9 +321,9 @@ def save_sky_patch_weights(
     base, ext = fname.rsplit(".", 1)
     intensity_path = d / f"{base}_intensity.{ext}"
     _plot_tregenza_hemisphere(
-        intensity, title="Patch intensity (per steradian)",
-        cbar_label=f"Intensity [{weight_unit}/sr]",
-        path=intensity_path,
+        intensity, title="Weight of each sky patch per steradian",
+        cbar_label=f"Weight per steradian [{weight_unit}/sr]",
+        path=intensity_path, north_deg=north_deg,
     )
     paths.append(intensity_path)
     return paths
@@ -333,6 +335,7 @@ def save_sky_patch_comparison(
     out_dir: Union[str, Path],
     labels: tuple = ("A", "B"),
     fname: str = "sky_patch_comparison.png",
+    north_deg: float = 0.0,
 ) -> Optional[tuple]:
     """Save a plot of the difference between two sets of sky patch weights.
 
@@ -348,6 +351,8 @@ def save_sky_patch_comparison(
     labels : tuple of str
         Names of the two sets, for the title.
     fname : str
+    north_deg : float
+        Direction of north in degrees clockwise from +Y.
 
     Returns
     -------
@@ -405,7 +410,7 @@ def save_sky_patch_comparison(
               f"(red = {labels[1]} weights this direction more)",
         cbar_label="Δ normalized patch weight",
         path=d / fname,
-        cmap="RdBu_r", vmin=-lim, vmax=lim,
+        cmap="RdBu_r", vmin=-lim, vmax=lim, north_deg=north_deg,
     )
     return path, stats
 
@@ -417,8 +422,7 @@ class PreprocessingPlotInputs:
     Attributes
     ----------
     raw_scores : np.ndarray
-        Scores before smoothing, of all cells of the grid. Cells outside the
-        maximum volume have scores too, because rays cross them.
+        Scores before smoothing, of the voxels of the maximum volume.
     patch_weights : np.ndarray or None
         Weights of the sky patches, or of the view cells or samples in the view
         mode. None for sun hours and the angle rule.
@@ -466,9 +470,8 @@ def write_preprocessing_diagnostics(summary: dict, folder: Path, settings: Prepr
     Parameters
     ----------
     summary : dict
-        Content of `diagnostic.json`. The paths of the plots are added to a
-        copy. If matplotlib is missing, no plot is drawn, but all paths are
-        added except that of the third plot.
+        Content of `diagnostic.json`. The paths of the plots that are drawn are
+        added to a copy. Without matplotlib, no plot is drawn.
     folder : Path
         Created if needed.
     settings : PreprocessingSettings
@@ -482,16 +485,16 @@ def write_preprocessing_diagnostics(summary: dict, folder: Path, settings: Prepr
         patch_weights = plot_inputs.patch_weights
         # In the view mode, the weights are not those of the 145 sky patches.
         if patch_weights is not None and patch_weights.size > 0 and settings.mode != "view":
-            summary["sky_patch_images"] = [
-                str(folder / "sky_patch_weights.png"),
-                str(folder / "sky_patch_weights_intensity.png"),
-            ]
-            save_sky_patch_weights(patch_weights, folder, weight_unit=plot_inputs.weight_unit)
+            images = save_sky_patch_weights(
+                patch_weights, folder, weight_unit=plot_inputs.weight_unit, north_deg=settings.north_deg)
+            if images is not None:
+                summary["sky_patch_images"] = [str(path) for path in images]
             if settings.mode == "benefit" and settings.simulated_weights_path:
                 _write_simulated_weights_comparison(summary, folder, settings, patch_weights)
-        summary["score_histogram"] = str(folder / "score_histogram.png")
-        save_histogram(plot_inputs.raw_scores, folder, "score_histogram.png",
-                       title=f"Raw Scores ({settings.mode})", xlabel=f"Score [{plot_inputs.score_unit}]")
+        histogram = save_histogram(plot_inputs.raw_scores, folder, "score_histogram.png",
+                                   title=f"Raw Scores ({settings.mode})", xlabel=f"Score [{plot_inputs.score_unit}]")
+        if histogram is not None:
+            summary["score_histogram"] = str(histogram)
     write_json(folder, "diagnostic.json", summary)
 
 
@@ -505,12 +508,9 @@ def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: P
     second way with the same settings and compares the two. The path of the
     plot and the numbers of the comparison are added to `summary`.
 
-    Raises
-    ------
-    ValueError
-        If one of the two sets of weights is all 0. An example is an analysis
-        period without an hour colder than `balance_temperature` -
-        `balance_offset`. Preprocessing then fails.
+    There is no plot if one of the two sets of weights is all 0, because shares
+    of 0 do not exist. An example is an analysis period without an hour colder
+    than `balance_temperature` - `balance_offset`.
     """
     import torch
     from ..sun_and_sky.sun import sample_period
@@ -526,9 +526,12 @@ def _write_simulated_weights_comparison(summary: dict, folder: Path, settings: P
         include_harm=settings.include_harm,
         site=site_of(settings),
     ).cpu().numpy()
+    simulated = np.asarray(patch_weights, dtype=float)
+    if simple.sum() <= 0 or simulated.sum() <= 0:
+        return
     comparison = save_sky_patch_comparison(
-        simple, np.asarray(patch_weights, dtype=float), folder,
-        labels=("simple (balance point)", "simulated"),
+        simple, simulated, folder,
+        labels=("simple (balance point)", "simulated"), north_deg=settings.north_deg,
     )
     if comparison is not None:
         comparison_path, comparison_stats = comparison
@@ -543,8 +546,8 @@ def write_thresholding_diagnostics(summary: dict, folder: Path, plot_inputs: Thr
     Parameters
     ----------
     summary : dict
-        Content of `diagnostic.json`. The path of the plot is added to a copy,
-        also if matplotlib is missing and no plot is drawn.
+        Content of `diagnostic.json`. If the plot is drawn, its path is added to
+        a copy.
     folder : Path
         Created if needed.
     plot_inputs : ThresholdingPlotInputs
@@ -555,11 +558,16 @@ def write_thresholding_diagnostics(summary: dict, folder: Path, plot_inputs: Thr
     folder.mkdir(parents=True, exist_ok=True)
     summary = dict(summary)
     if diagnostic_plots:
-        summary["threshold_histogram"] = str(folder / "threshold_histogram.png")
-        save_histogram(
+        if plot_inputs.method == "view_from_height":
+            title = "Height of the highest view through each voxel"
+            xlabel = "Height above the lowest test point [m]"
+        else:
+            title = f"Voxel scores, threshold={plot_inputs.threshold_value:.4g} ({plot_inputs.method})"
+            xlabel = f"Score [{plot_inputs.score_unit}]"
+        histogram = save_histogram(
             plot_inputs.occupied_scores, folder, "threshold_histogram.png",
-            threshold_line=plot_inputs.threshold_value,
-            title=f"Voxel scores, threshold={plot_inputs.threshold_value:.4g} ({plot_inputs.method})",
-            xlabel=f"Score [{plot_inputs.score_unit}]",
+            threshold_line=plot_inputs.threshold_value, title=title, xlabel=xlabel,
         )
+        if histogram is not None:
+            summary["threshold_histogram"] = str(histogram)
     write_json(folder, "diagnostic.json", summary)

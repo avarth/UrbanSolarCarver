@@ -103,6 +103,7 @@ def run_pipeline(
             # Loaded inside the context, so the config validators' issues are
             # part of this call's issues.
             config = load_config(str(config))
+        context.raise_if_cancelled()
         for stage in path[path.index(start_from):]:
             with stage_context(stage):
                 report_progress(0, 1)

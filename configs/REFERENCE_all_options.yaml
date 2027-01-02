@@ -45,8 +45,8 @@ time_basis: standard
 # Radiative cooling settings
 dew_point_celsius: 14.0    # Night-time dew-point in °C for radiative_cooling.
 bliss_k:          1.8      # Angular attenuation constant (Bliss 1961) for radiative_cooling; physical constant, leave at 1.8.
-min_sky_elevation_deg: 0.0 # radiative_cooling only: design-constraint protection cone; exclude sky patches
-                           # below this elevation from the cooling weights (renormalized). 0 = full hemisphere.
+min_sky_elevation_deg: 0.0 # radiative_cooling only: sky patches whose centre is below this angle get no weight
+                           # in the scores. performance_kept still counts the whole sky. 0 = all patches.
 
 # Sky model parameters
 north_deg: 0.0             # North direction in degrees clockwise from Y-axis (0 = Y-up is north)
@@ -55,10 +55,10 @@ north_deg: 0.0             # North direction in degrees clockwise from Y-axis (0
 voxel_size:     1.0    # voxel edge length (m), 0.01-100
 grid_step:      null   # spacing between test-surface sample points (m); null (default) = half the
                        # voxel size. An explicit value must be <= voxel_size.
-edge_taper:     0.0    # design constraint (m): test-surface sample points within this distance of
-                       # their component's edge count proportionally less (0 at the edge → 1 at
-                       # edge_taper), so perimeter/corner points don't force carving of directly
-                       # adjacent volume. 0 = off. Weighted sky-patch modes only; requires planar
+edge_taper:     0.0    # m: test points closer than this to the edge of their surface count
+                       # proportionally less in the scores (0 at the edge → 1 at edge_taper).
+                       # performance_kept still counts them in full, so the setting only changes
+                       # which voxels are carved first. 0 = off. Weighted modes only; requires planar
                        # test surfaces (already enforced by sampling).
 ray_length:     3000.0 # max ray cast distance (m); rays stop at the grid's edge, so a longer
                        # length costs nothing
@@ -84,7 +84,7 @@ smooth_iters:   2     # Taubin polish passes, 0-6 (only with apply_smoothing)
 carve_above: true                 # Column carve-above post-processing (default on)
 carve_above_min_consecutive: 1    # Min consecutive carved voxels to trigger (2-3 ignore stray single voxels; they stay carved)
 # Slope limit after carve_above: columns may rise at most this steeply above
-# their neighbours (degrees), so cliffs and spires become ramps. null = 75 for
+# the median heights around them (degrees), so cliffs and spires become ramps. null = 75 for
 # the weighted modes except view, off for view, time-based and tilted_plane; 90 = off.
 max_slope_deg: null
 
@@ -93,7 +93,7 @@ max_slope_deg: null
 # in depth behind them.
 ground_floor_height: 5.0          # m
 floor_height: 3.0                 # m, every floor above the ground floor
-min_plate_dimension: 3.0          # m, side of the square module and minimum plate width
+min_plate_dimension: 3.0          # m, side of the square module and about the smallest plate width
 plate_tolerance: 0.2              # share of a module's volume allowed outside the carved envelope
 plate_stacking: supported         # supported | free
 
@@ -113,7 +113,7 @@ score_smoothing: null
 # Shorthands are accepted and normalized:
 #   threshold: performance_kept # value taken from the performance_kept key below; needs performance_readout
 #   threshold: 0.35             # bare number = score cutoff in the mode's score unit (kWh, m², m²·h)
-#                               # (for time-based: tolerated shading in m²·h, area x duration)
+#                               # (for time-based: shading in m²·h that each voxel may cause, area x duration)
 #   threshold: view_from_height # view mode only: every test point from the view_from_height_m height up keeps its whole view
 #   threshold: view_kept        # view mode only: the least carving that keeps the view_kept share of the view
 # Unset = mode default (view_from_height for the view mode, performance_kept for the other weighted modes, 0 for count modes).
@@ -128,7 +128,7 @@ balance_temperature: 15.0      # °C, free-running balance point; gains credited
                                # Ladybug default 15 (typ. ~12 commercial to ~18 residential; older, poorly
                                # insulated stock can sit higher). Derive per project via the Honeybee/E+
                                # balance-point workflow.
-balance_offset:      2.0       # °C, dead-band below the balance point (>= 0)
+balance_offset:      2.0       # °C, half the width of the dead band around the balance point (>= 0)
 include_harm:        false     # EXPERIMENTAL (benefit only). true = Ladybug's composite concept: hot-hour
                                # (T > balance + offset) radiation subtracted per patch, clipped at zero.
                                # Results then depend on how much warm season the period includes.
@@ -158,7 +158,8 @@ tilted_plane_angle_deg: 45.0 # or something like [30, 27, 24, 24, 27, 30, 30, 27
 # Regions of the view, used only when mode: view. Each has a name and an outline of [bearing, altitude]
 # corners in degrees (bearing clockwise from north, altitude -90 to 90; at least three corners, none
 # crossing). A corner is taken within 180 degrees of the one before it.
-# starts_at_m: things nearer than this do not count as the view (above 0); level_m and colour are optional.
+# starts_at_m (above 0): a sight line that goes below the horizon and reaches the height level_m nearer than this does not count.
+# level_m and colour are optional.
 view_regions:
   - name: Sea
     outline: [[190, -6], [260, -6], [260, 0], [190, 0]]

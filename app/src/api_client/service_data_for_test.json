@@ -297,12 +297,12 @@
     "description": "All settings of a run.\n\nEach field has a description for users. The checks that need several\nsettings are in the methods whose names begin with `_check_`, and in\n`_warn_ignored_fields`.",
     "properties": {
       "max_volume_path": {
-        "description": "Path to the maximum volume mesh (PLY)",
+        "description": "Path to the mesh of the maximum volume (PLY, OBJ, STL or GLB)",
         "title": "Max Volume Path",
         "type": "string"
       },
       "test_surface_path": {
-        "description": "Path to the insolation sampling surface mesh (PLY)",
+        "description": "Path to the mesh of the test surfaces, whose sun, sky or view is protected (PLY, OBJ, STL or GLB)",
         "title": "Test Surface Path",
         "type": "string"
       },
@@ -347,7 +347,7 @@
       },
       "context_blocks_rays": {
         "default": true,
-        "description": "Whether rays from the test surfaces that hit the context or the terrain are dropped before scoring (ray-based modes). Off: the context and terrain still remove their voxels and count as solid, but block no ray, to compare with the carving that ignores them",
+        "description": "Whether rays from the test surfaces that hit the context or the terrain are dropped before scoring (ray-based modes, so not tilted_plane). Off: the context and terrain still remove their voxels and count as solid, but block no ray of the scores. The share of performance_kept is still measured with them in place",
         "title": "Context Blocks Rays",
         "type": "boolean"
       },
@@ -361,7 +361,7 @@
           }
         ],
         "default": null,
-        "description": "Path to EPW weather file (required for time-based, irradiance and benefit)",
+        "description": "Path to EPW weather file (required for irradiance and benefit; time-based needs it or latitude, longitude and time_zone)",
         "title": "Epw Path"
       },
       "out_dir": {
@@ -492,7 +492,7 @@
       },
       "min_sky_elevation_deg": {
         "default": 0.0,
-        "description": "radiative_cooling only: lower edge (degrees above the horizon) of the protected sky. Sky patches below this elevation are excluded from the cooling weights (the rest are renormalized), so only the dome above the cutoff is protected, similar to obstruction-angle rules in daylight codes. It shapes how steeply the envelope may rise around protected surfaces. 0 (default) = full hemisphere (pure physical model).",
+        "description": "radiative_cooling only: sky patches whose centre is below this angle (degrees above the horizon) get no weight in the scores. With a numeric threshold, only the sky above it is then protected. With performance_kept it only changes which voxels are carved first: the share to keep still counts the whole sky. 0 (default): all patches.",
         "maximum": 85.0,
         "minimum": 0.0,
         "title": "Min Sky Elevation Deg",
@@ -576,14 +576,14 @@
       },
       "edge_taper": {
         "default": 0.0,
-        "description": "Design-constraint taper (meters) on test-surface sample weights: a point closer than this to its component's boundary counts proportionally less (linear ramp from 0 at the edge to full weight at edge_taper). Declares the perimeter strip as outside the protected program, so edge/corner samples don't force carving of the directly adjacent volume. 0 (default) = off. Weighted sky-patch modes only; ignored with a warning by time-based and tilted_plane. Requires planar test surfaces (already enforced by sampling).",
+        "description": "Design-constraint taper (meters) on test-surface sample weights: a point closer than this to its component's boundary counts proportionally less in the scores (linear ramp from 0 at the edge to full weight at edge_taper). With performance_kept the share to keep still counts these points in full, so the setting only changes which voxels are carved first. 0 (default) = off. Weighted modes only, the view mode included; ignored with a warning by time-based and tilted_plane. Requires planar test surfaces (already enforced by sampling).",
         "minimum": 0.0,
         "title": "Edge Taper",
         "type": "number"
       },
       "sun_steps_per_hour": {
         "default": 12,
-        "description": "time-based only: sun positions sampled per hour of the analysis period (Ladybug timestep: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60). The sun moves ~15° of azimuth per hour, so sparse sampling leaves gaps between ray sheets where mass survives while still shading the protected surface between samples. 12 (5 min) closes the gaps for 1 m voxels at ~40 m; ray count grows linearly with this value. Scores are divided by this value, so the m²·h scale (and a numeric threshold) does not depend on it.",
+        "description": "time-based only: sun positions sampled per hour of the analysis period (Ladybug timestep: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60). The sun moves up to 15° along its path per hour, so sparse sampling leaves gaps between ray sheets where mass survives while still shading the protected surface between samples. 12 (5 min) closes the gaps for 1 m voxels at ~40 m; ray count grows linearly with this value. Scores are divided by this value, so the m²·h scale (and a numeric threshold) does not depend on it.",
         "enum": [
           1,
           2,
@@ -603,7 +603,7 @@
       },
       "time_basis": {
         "default": "standard",
-        "description": "time-based only: the clock the analysis period's hours are read in. 'standard' (default): the EPW's local standard time. 'daylight_saving': standard time plus one hour on every date of the period (summer clock time; a period that crosses the switch date is one hour off outside summer time). 'solar': true solar time, in which the sun crosses the meridian (due south at northern mid-latitudes) at 12:00 every day, as solar-fence rules and the Japanese shadow regulation define their hours. 'daylight_saving' and 'solar' are refused in irradiance and benefit, whose hourly EPW records are in standard time.",
+        "description": "time-based only: the clock the analysis period's hours are read in. 'standard' (default): the local standard time of the EPW, or of time_zone with a typed location. 'daylight_saving': standard time plus one hour on every date of the period (summer clock time; a period that crosses the switch date is one hour off outside summer time). 'solar': true solar time, in which the sun crosses the meridian (due south at northern mid-latitudes) at 12:00 every day, as solar-fence rules and the Japanese shadow regulation define their hours. 'daylight_saving' and 'solar' are refused in irradiance and benefit, whose hourly EPW records are in standard time.",
         "enum": [
           "standard",
           "daylight_saving",
@@ -614,14 +614,14 @@
       },
       "ray_length": {
         "default": 3000.0,
-        "description": "Max ray cast distance (m). A ray stops where it leaves the voxel grid, so a length beyond the grid costs nothing; the default reaches across any grid the voxel budget allows at 1 m voxels.",
+        "description": "Max ray cast distance (m). A ray stops where it leaves the voxel grid, so a length beyond the grid costs nothing; the default reaches across any grid the voxel budget allows at 1 m voxels. It is also the distance up to which the context and the terrain block.",
         "exclusiveMinimum": 0,
         "title": "Ray Length",
         "type": "number"
       },
       "rays_per_patch": {
         "default": 4,
-        "description": "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced per Tregenza sky patch from each test point. 1 = one ray to the patch centre. 4 (default), 9 or 16 = that many rays spread over the patch, one at a random place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of the patch weight; the places are drawn from the test point and the patch, so a run repeats exactly. Patch centres are 12° apart, so far from the test surfaces one ray per patch leaves voxels between the rays unscored, which shows as bands; more rays close the gaps. Tracing time grows about in proportion. View mode: the rays traced per view cell, at least 4 (1 traces 4); the cell is one voxel at the far side of the site times the rays per side, so more rays make fewer, larger cells.",
+        "description": "Sky-patch modes (irradiance, benefit, daylight, radiative_cooling): rays traced per Tregenza sky patch from each test point. 1 = one ray to the patch centre. 4 (default), 9 or 16 = that many rays spread over the patch, one at a random place in each of its 2 × 2, 3 × 3 or 4 × 4 cells, each carrying that share of the patch weight; the places are drawn from the test point and the patch, so a run repeats exactly. Patch centres are 11 to 14° apart, so far from the test surfaces one ray per patch leaves voxels between the rays unscored, which shows as bands; more rays close the gaps. Tracing time grows about in proportion. View mode with view_regions: the rays traced per view cell, at least 4 (1 traces 4); the cell is about one voxel at the far side of the site times the rays per side, within 0.1 to 1 degree (wider, with a warning, if the regions need too many rays), so more rays make fewer, larger cells. No effect with view_targets.",
         "enum": [
           1,
           4,
@@ -732,27 +732,27 @@
         ],
         "automatic_value": 75.0,
         "default": null,
-        "description": "Steepest rise (degrees above horizontal) allowed between neighbouring columns of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, radiative_cooling), off for view, time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
+        "description": "Steepest rise (degrees above horizontal) of the kept volume, applied after carve_above. Taller columns are cut down until they rise at most this steeply above a median-filtered height map, which turns one-voxel spires and tall cliffs into ramps. Two neighbouring columns can still differ by more. It only ever removes voxels. None (default): 75 for the weighted modes (irradiance, benefit, daylight, radiative_cooling), off for view, time-based and tilted_plane. 90: off. Lower values give gentler ramps and remove more volume.",
         "off_value": 90.0,
         "title": "Max Slope Deg"
       },
       "ground_floor_height": {
         "default": 5.0,
-        "description": "Massing: height of the ground floor (m)",
+        "description": "Massing: height of the ground floor (m), at least voxel_size",
         "exclusiveMinimum": 0.0,
         "title": "Ground Floor Height",
         "type": "number"
       },
       "floor_height": {
         "default": 3.0,
-        "description": "Massing: height of every floor above the ground floor (m)",
+        "description": "Massing: height of every floor above the ground floor (m), at least voxel_size",
         "exclusiveMinimum": 0.0,
         "title": "Floor Height",
         "type": "number"
       },
       "min_plate_dimension": {
         "default": 3.0,
-        "description": "Massing: side of the square module floors are built from, and the minimum width of any floor plate (m)",
+        "description": "Massing: side of the square module floors are built from, and about the smallest width of a floor plate (m); at least voxel_size",
         "exclusiveMinimum": 0.0,
         "title": "Min Plate Dimension",
         "type": "number"
@@ -820,7 +820,7 @@
       },
       "allocation": {
         "default": 0.5,
-        "description": "Massing: from 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed)",
+        "description": "Massing: how the area of floor_area_ratio is placed, from 0 (vertical: a small footprint of tall stacks) to 1 (spread: the widest footprint allowed); no effect without a floor area ratio (floor_area_ratio, or that of a site in site_rules)",
         "maximum": 1.0,
         "minimum": 0.0,
         "title": "Allocation",
@@ -838,7 +838,7 @@
       },
       "rules_per_site": {
         "default": false,
-        "description": "Massing: with drawn sites, each site is trimmed to its own rules (site_rules) on its own area; false: the sites are one plot",
+        "description": "Massing: with drawn sites (development_sites), each site is trimmed to its own rules (site_rules) on its own area; false: the sites are one plot",
         "title": "Rules Per Site",
         "type": "boolean"
       },
@@ -891,7 +891,7 @@
           }
         ],
         "default": null,
-        "description": "Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against; empty: the maximum volume's footprint",
+        "description": "Massing: the plot's area (m2) that floor_area_ratio and site_coverage are read against; empty: the maximum volume's footprint without the part under the context. Not used with rules_per_site and drawn sites, where each site counts with its own area",
         "title": "Plot Area"
       },
       "threshold": {
@@ -904,7 +904,7 @@
           }
         ],
         "default": null,
-        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'performance_kept' (recommended): the least carving that keeps a share of what reaches the test surfaces on an empty site (value from the performance_kept parameter unless given; for the weighted modes but the view mode; needs performance_readout). A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the tolerated shading in m²·h (shaded test-surface area x duration), for irradiance and benefit the kWh a voxel may block, for daylight, view and radiative_cooling the m² of fully hidden sky or view. Unset: mode default (performance_kept for the sky-patch weighted modes, view_from_height for the view mode, 0 for violation-count modes). 'view_from_height' (view mode only): every test point at or above a height keeps every sight line to the view regions, value from the view_from_height_m parameter unless given. 'view_kept' (view mode only): the least carving that keeps a share of the view, value from the view_kept parameter unless given. The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
+        "description": "How to decide which voxels to carve. Canonical form is a mapping {method: ..., value: ...}; shorthands are accepted and normalized: 'performance_kept' (recommended): the least carving that keeps a share of what reaches the test surfaces on an empty site (value from the performance_kept parameter unless given; for the weighted modes but the view mode; needs performance_readout). A bare number (≥ 0): score cutoff; carve voxels scoring above it (inspect the score histogram first). It is in the mode's score unit: for time-based the shading in m²·h that one voxel may cause (shaded test-surface area x duration; the kept voxels together can shade far more), for irradiance and benefit the kWh a voxel may block, for daylight, view and radiative_cooling the m² of fully hidden sky or view. tilted_plane takes only 0. Unset: mode default (performance_kept for the sky-patch weighted modes, view_from_height for the view mode, 0 for violation-count modes). 'view_from_height' (view mode only): every test point at or above a height keeps every sight line to the view regions, value from the view_from_height_m parameter unless given. 'view_kept' (view mode only): the least carving that keeps a share of the view, value from the view_kept parameter unless given. The field keeps what was written (None or a ThresholdSpec); UserConfig.resolved_threshold() gives the strategy applied, which thresholding records in its manifest."
       },
       "performance_kept": {
         "default": 0.7,
@@ -963,7 +963,7 @@
       },
       "performance_readout": {
         "default": true,
-        "description": "Write what thresholding needs to carve by the performance to keep and to report the performance and the volume of a carving (weighted modes)",
+        "description": "Write what thresholding needs to carve by the performance to keep and to report the performance and the volume of a carving (irradiance, benefit, daylight and radiative_cooling)",
         "title": "Performance Readout",
         "type": "boolean"
       },
@@ -1001,7 +1001,7 @@
           }
         ],
         "default": null,
-        "description": "tilted_plane mode: tilt of the limiting plane above the horizontal, in degrees. Either a single number applied to all test surfaces, or a list of 8 numbers [N, NE, E, SE, S, SW, W, NW] chosen by the compass direction each test surface faces (taking north_deg into account).",
+        "description": "tilted_plane mode: tilt of the limiting plane above the horizontal, in degrees. Either a single number applied to all test surfaces, or a list of 8 numbers [N, NE, E, SE, S, SW, W, NW] chosen by the compass direction each test surface faces (taking north_deg into account). From 0 to 90; lower angles remove more volume.",
         "title": "Tilted Plane Angle Deg"
       },
       "view_regions": {
@@ -1017,7 +1017,7 @@
           }
         ],
         "default": null,
-        "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m (things nearer than this do not count as the view), level_m and colour.",
+        "description": "view mode: the regions of the view to keep, each with a name and an outline of [bearing, altitude] corners in degrees (bearing clockwise from north, altitude -90 to 90). Optional starts_at_m: a sight line that goes below the horizon and reaches the height level_m nearer than this does not count; no effect on sight lines at or above the horizon. level_m is read only with starts_at_m. Optional colour.",
         "title": "View Regions"
       },
       "view_targets": {
@@ -1080,7 +1080,7 @@
       },
       "protect_hidden_views": {
         "default": false,
-        "description": "view mode: also protect the views that existing buildings already hide. On: the context hides no sight line of this criterion, while the terrain and each region's starts_at_m still do. The context still removes its voxels and counts as solid. Off: a view the context already hides does not count",
+        "description": "view mode: also protect the views that existing buildings already hide. On: the context hides no sight line of this criterion, while the terrain (unless context_blocks_rays is off) and each region's starts_at_m still do. The context still removes its voxels and counts as solid. Off: a view the context already hides does not count",
         "title": "Protect Hidden Views",
         "type": "boolean"
       }
@@ -1096,7 +1096,7 @@
   "modes": [
     {
       "name": "time-based",
-      "description": "Classical solar envelope: traces actual sun-position rays for the selected hours of year and carves any voxel that shades a test point during those hours. Requires EPW + analysis period.",
+      "description": "Classical solar envelope: traces actual sun-position rays for the selected hours of year and carves any voxel that shades a test point during those hours. Requires an analysis period and a location (a weather file, or latitude, longitude and time_zone).",
       "needs_epw": true,
       "needs_period": true,
       "sun_position_only": true,
@@ -1166,7 +1166,7 @@
     },
     {
       "name": "benefit",
-      "description": "Net heating benefit. Solar gain weighted by outdoor temperature relative to a balance point (simple weights), or by an ISO 13790 5R1C building simulation (simulated weights); a voxel's score is the heating-useful solar energy it blocks (kWh). Requires EPW + analysis period.",
+      "description": "Solar gains that help heating: the sun of the hours colder than the balance point minus the dead band, or hourly weights from an ISO 13790 5R1C building simulation (simulated weights). With include_harm, the sun of warm hours is subtracted. A voxel's score is the heating-useful solar energy it blocks (kWh). Requires EPW + analysis period.",
       "needs_epw": true,
       "needs_period": true,
       "sun_position_only": false,
@@ -1234,7 +1234,7 @@
     },
     {
       "name": "radiative_cooling",
-      "description": "Long-wave radiative cooling potential. Patches weighted by sky temperature depression from a dew point (no EPW needed); a voxel's score is the cooling sky it hides, in m² of fully hidden sky. [Experimental]",
+      "description": "Long-wave radiative cooling potential. Patches weighted by how little long-wave radiation the clear sky sends back, from a dew point (no EPW needed); a voxel's score is the cooling sky it hides, in m² of fully hidden sky. [Experimental]",
       "needs_epw": false,
       "needs_period": false,
       "sun_position_only": false,
@@ -1407,6 +1407,14 @@
       "values": {}
     },
     {
+      "code": "cleanup_removed_everything",
+      "values": {
+        "voxels": null,
+        "min_voxels": null,
+        "parts_too_small": null
+      }
+    },
+    {
       "code": "context_not_closed",
       "values": {}
     },
@@ -1495,8 +1503,20 @@
       "values": {}
     },
     {
+      "code": "kept_volume_not_recorded",
+      "values": {}
+    },
+    {
       "code": "mesh_cleanup_kept_largest_part",
       "values": {}
+    },
+    {
+      "code": "mesh_parts_removed",
+      "values": {
+        "parts": null,
+        "volume_m3": null,
+        "min_face_count": null
+      }
     },
     {
       "code": "no_plates_fit",
@@ -1573,6 +1593,12 @@
       }
     },
     {
+      "code": "run_report_not_written",
+      "values": {
+        "old_report_stays": null
+      }
+    },
+    {
       "code": "score_smoothing_unused",
       "values": {}
     },
@@ -1580,6 +1606,18 @@
       "code": "settings_unused_by_mode",
       "values": {
         "settings": null
+      }
+    },
+    {
+      "code": "site_rules_without_a_site",
+      "values": {
+        "names": null
+      }
+    },
+    {
+      "code": "sites_with_one_name",
+      "values": {
+        "names": null
       }
     },
     {

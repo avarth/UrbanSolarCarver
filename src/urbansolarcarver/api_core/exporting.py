@@ -36,9 +36,9 @@ from ._reporting import write_run_report
 from ..settings.pydantic_schemas import ExportingManifest
 from ..geometry.io import save_mesh
 from ..compute_device import resolve_compute_device
-from ..run_context import Issue, RunContext, stage_context
+from ..run_context import Issue, RunContext, report_issue, stage_context
 from ..settings.stage_settings import ExportingSettings, RunOptions
-from ..geometry.meshing import finalize_mesh
+from ..geometry.meshing import finalize_mesh, prune_voxels
 
 if TYPE_CHECKING:
     from .thresholding import ThresholdingResult
@@ -105,9 +105,9 @@ def exporting(
         The settings, or the path of a YAML or JSON file with them. The voxel
         size is not read from here but from the preprocessing run.
     out_dir : str or Path
-        Folder for the files, created if needed. Once the settings are read, the
-        files of an earlier run in it are deleted, also if the run then fails.
-        Only an old `run_report.md` stays in that case.
+        Folder for the files, created if needed. Once the results of the earlier
+        stages are read, the files of an earlier run in it are deleted, also if
+        the run then fails. Only an old `run_report.md` stays in that case.
 
     Returns
     -------
@@ -133,13 +133,14 @@ def exporting(
     largest one stays.
 
     The kept volume is the space that the user protects from carving (see
-    thresholding.py). This cleaning can remove its voxels too, and no issue
-    reports it.
+    thresholding.py). This cleaning does not remove a part that holds one of its
+    voxels. An issue reports removed parts of the mesh if they are together at
+    least as large as a voxel, and a mesh that is empty because of the cleaning.
     """
     with stage_context("exporting") as context:
         conf = _resolve_cfg(cfg)
-        out_path = begin_stage(out_dir, _EXPORTING_OUTPUTS)
         chain = load_thresholded_grid(threshold_manifest)
+        out_path = begin_stage(out_dir, _EXPORTING_OUTPUTS)
         return _run_exporting(
             ExportingSettings.from_config(conf), RunOptions.from_config(conf),
             chain, out_path, context)
@@ -180,11 +181,17 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
     carve_grid = (voxel_grid.bool() & mask_tensor)
     origin = np.array(pre_manifest.origin, dtype=np.float64)
 
+    if thr.manifest.kept_volume_path is not None and chain.protected is None:
+        report_issue(
+            "kept_volume_not_recorded",
+            "exporting: the thresholding comes from an older version, which did not record the voxels of the kept volume. The "
+            "clean-up of the mesh can remove small parts of it. Run thresholding again to prevent this.")
+
     # The mesh is made near the origin and then moved. Its vertices can be
     # float32, which rounds large map coordinates to about 0.5 m (see
     # `finalize_mesh`).
     cleaned_voxels, _, final_mesh = finalize_mesh(
-        carve_grid, np.zeros(3), settings, chain.voxel_size)
+        carve_grid, np.zeros(3), settings, chain.voxel_size, protected=chain.protected)
     final_mesh.apply_translation(origin)
 
     ext = settings.final_mesh_format
@@ -216,6 +223,17 @@ def _run_exporting(settings: ExportingSettings, options: RunOptions, upstream: T
     kept_by_mask = int(carve_grid.sum().item())
     retained_voxels = int(cleaned_voxels.sum().item())
     original_voxels = int(voxel_grid.sum().item())
+    if kept_by_mask and not retained_voxels:
+        parts_too_small = not prune_voxels(carve_grid, settings.min_voxels).any()
+        reason = (f"they lie in parts of fewer than min_voxels={settings.min_voxels} voxels. Lower min_voxels to keep small parts"
+                  if parts_too_small else
+                  "only single voxels or pairs of voxels were left, and these are removed as stray ones. A smaller voxel size "
+                  "divides them into more voxels")
+        report_issue(
+            "cleanup_removed_everything",
+            f"exporting: the clean-up removed all {kept_by_mask} kept voxels, so the mesh is empty: {reason}.",
+            voxels=kept_by_mask, min_voxels=settings.min_voxels, parts_too_small=parts_too_small,
+        )
     retention_pct = round(100.0 * retained_voxels / max(original_voxels, 1), 2)
 
     diag_dir = ensure_diag(out_path)

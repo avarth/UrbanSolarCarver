@@ -338,10 +338,10 @@ def massing(threshold_manifest, cfg: Union[user_config, str, Path],
     """
     with stage_context("massing") as context:
         conf = _resolve_cfg(cfg)
+        chain = load_thresholded_grid(threshold_manifest)
         # Read first, because `begin_stage` deletes plates.json.
         earlier = _earlier_comparison(Path(out_dir))
         out_path = begin_stage(out_dir, _MASSING_OUTPUTS)
-        chain = load_thresholded_grid(threshold_manifest)
         return _run_massing(
             MassingSettings.from_config(conf), RunOptions.from_config(conf),
             chain, out_path, context, earlier)
@@ -496,6 +496,26 @@ def plan_of(settings: MassingSettings, chain: ThresholdedGrid, device: str = "au
         footprint=footprint, z0=z0, all_levels=all_levels), footprint_source
 
 
+def _report_rules_without_their_site(settings: MassingSettings) -> None:
+    """Report rules for a site that is not drawn, and rules that two sites share.
+
+    The setting `site_rules` finds a site by its name.
+    """
+    names = [site.name for site in settings.development_sites]
+    missing = sorted(set(settings.site_rules or {}) - set(names))
+    if missing:
+        report_issue(
+            "site_rules_without_a_site",
+            f"massing: site_rules has rules for {', '.join(missing)}, but no drawn site has this name. They are not used.",
+            names=missing)
+    shared = sorted({name for name in names if names.count(name) > 1} & set(settings.site_rules or {}))
+    if shared:
+        report_issue(
+            "sites_with_one_name",
+            f"massing: more than one site is named {', '.join(shared)}. They all take the same rules from site_rules.",
+            names=shared)
+
+
 def _run_massing(settings: MassingSettings, options: RunOptions, upstream: ThresholdedGrid,
                  out_path: Path, context: RunContext, earlier=None) -> MassingResult:
     """Calculate the massing and write its files.
@@ -526,6 +546,9 @@ def _run_massing(settings: MassingSettings, options: RunOptions, upstream: Thres
     plan, footprint_source = plan_of(settings, chain, options.device)
     sites, base, site_base = plan.sites, plan.base, plan.site_base
     vs, origin, z0 = plan.voxel_size, plan.grid_origin, plan.z0
+
+    if sites:
+        _report_rules_without_their_site(settings)
 
     floors, development, room, cut, site_runs = plan.planned(settings)
 

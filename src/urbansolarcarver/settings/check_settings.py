@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from ..errors import ConfigError
 from .mode_registry import MODES
 from .pydantic_schemas import (DEFAULT_PERSON_HEIGHT_M, DEFAULT_STANDING_SLOPE_DEG, MAX_PERSON_HEIGHT_M, SkyObstacle, ViewRegion,
-                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, SUN_STEPS_PER_HOUR, config_field_errors, resolve_grid_step)
+                               DEFAULT_MAX_STUDY_POINTS, LARGEST_MAX_STUDY_POINTS, SUN_STEPS_PER_HOUR, check_calendar_dates, config_field_errors, resolve_grid_step)
 from .site_location import check_location_settings, check_sky_matrix_time_zone, site_of
 
 
@@ -81,6 +81,8 @@ def _view_metric(name: str, label: str, description: str, ladybug_name: Optional
                        reads_sky_obstacles=False)
 
 
+_BEHIND_THE_SURFACE = ("From the viewpoint of a surface, the directions behind it count as blocked, so an open wall gives 50 %.")
+
 CHECK_METRICS: Dict[str, CheckMetric] = {
     "sun_hours": CheckMetric(
         "sun_hours", "Sun hours", "h", True, True, "time-based",
@@ -103,7 +105,7 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
     "sky_component": CheckMetric(
         "sky_component", "Overcast sky component", "%", False, False, None,
         "Light from a CIE overcast sky on the surface, as a share of what an unobstructed horizontal "
-        "surface receives; on a vertical surface this is the vertical sky component (39.6 % at most).",
+        "surface receives; on a vertical surface this is the vertical sky component (about 40 % at most).",
     ),
     "cooling_sky": CheckMetric(
         "cooling_sky", "Cooling sky", "%", False, False, None,
@@ -123,17 +125,17 @@ CHECK_METRICS: Dict[str, CheckMetric] = {
     ),
     "view_band": _view_metric(
         "view_band", "Open view, 30° band",
-        "Share of the view around a point, from 30° below to 30° above the horizon, that nothing blocks.",
+        "Share of the view around a point, from 30° below to 30° above the horizon, that nothing blocks. " + _BEHIND_THE_SURFACE,
         "Horizontal 30-Degree Offset",
     ),
     "view_horizontal": _view_metric(
         "view_horizontal", "Open view, horizontal",
-        "Share of the horizontal directions around a point that nothing blocks.",
+        "Share of the horizontal directions around a point that nothing blocks. " + _BEHIND_THE_SURFACE,
         "Horizontal Radial",
     ),
     "view_sphere": _view_metric(
         "view_sphere", "Open view, all directions",
-        "Share of all the directions around a point that nothing blocks.",
+        "Share of all the directions around a point that nothing blocks. " + _BEHIND_THE_SURFACE,
         "Spherical",
     ),
     "view_features": _view_metric(
@@ -170,7 +172,7 @@ class CheckSettings(BaseModel):
     `for_config` takes the values from the config of a run.
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
     metric: Literal["sun_hours", "solar_energy", "useful_solar_energy", "sky_component", "cooling_sky", "sky_view",
                     "view_band", "view_horizontal", "view_sphere", "sky_exposure", "view_features"]
@@ -196,11 +198,12 @@ class CheckSettings(BaseModel):
     bliss_k: float = Field(1.8, gt=0)
     sky_density: Literal["tregenza"] = Field("tregenza", description="Sky subdivision: Tregenza's 145 patches")
     rays_per_patch: Literal[1, 4, 9, 16] = Field(
-        4, description="Rays traced to each sky patch (1 = the patch centre), as the config's rays_per_patch")
-    sample_spacing: float = Field(0.5, gt=0.0, description="Test points every this many meters on the test surfaces")
+        4, description="Rays traced to each sky patch (1 = the patch centre), as the config's rays_per_patch; "
+                       "view_features: to each cell of the view, at least 4")
+    sample_spacing: float = Field(0.5, gt=0.0, description="Test points every this many meters, on the test surfaces and on the other surfaces sampled")
     max_study_points: int = Field(DEFAULT_MAX_STUDY_POINTS, ge=1, le=LARGEST_MAX_STUDY_POINTS, description=(
         "Simulate: a study that would sample more test points is refused, as the config's max_study_points"))
-    origin_offset: float = Field(0.01, ge=0.0, description="Ray origins move this far along the test normal (m)")
+    origin_offset: float = Field(0.01, ge=0.0, description="Ray origins move this far along the test normal (m); not those of a standing person")
     ray_length: float = Field(3000.0, gt=0.0)
     # Surfaces that get test points, besides those in the file of test surfaces.
     # The list is sorted and has no repeats.
@@ -211,7 +214,7 @@ class CheckSettings(BaseModel):
         "max_volume", description="What stands on the plot and blocks: nothing, the maximum volume, the base volume (the part kept "
                                   "below the base heights), the envelope or the massing")
     sample_geometry: bool = Field(False, description="Also sample the faces of the geometry that stands (not for none)")
-    quick: bool = Field(False, description="sun_hours: sample the sun on every n-th day, at most about 240 positions "
+    quick: bool = Field(False, description="sun_hours: sample the sun on every n-th day, about 240 positions or fewer but at least one whole day "
                                            "(solar_check.QUICK_SUN_POSITIONS), each day counting for the days it stands for")
     sky_obstacles: Optional[List[SkyObstacle]] = Field(
         None, description="Directions that block sun and sky for every test point (the config key of the same name)")
@@ -245,6 +248,7 @@ class CheckSettings(BaseModel):
         """Check that the other settings fit the metric."""
         spec = CHECK_METRICS[self.metric]
         check_location_settings(self.latitude, self.longitude, self.time_zone)
+        check_calendar_dates(self)
         if self.metric in ("solar_energy", "useful_solar_energy"):
             check_sky_matrix_time_zone(self.time_zone, f"the check metric '{self.metric}'")
         if spec.needs_epw and not self.epw_path:
@@ -305,8 +309,7 @@ class CheckSettings(BaseModel):
         metric : str, optional
             By default the metric in `DEFAULT_CHECK_METRIC` for the mode.
         **changes
-            Settings that replace the others. A name that does not exist is
-            ignored.
+            Settings that replace the others.
 
         Returns
         -------
@@ -315,7 +318,8 @@ class CheckSettings(BaseModel):
         Raises
         ------
         ConfigError
-            If the settings are not valid.
+            If the settings are not valid, or if a name in `changes` does not
+            exist.
 
         Notes
         -----
@@ -337,7 +341,7 @@ class CheckSettings(BaseModel):
         if metric != "sun_hours":
             values["time_basis"] = "standard"
         values.update(changes)
-        return build_check_settings({name: value for name, value in values.items() if name in cls.model_fields})
+        return build_check_settings(values)
 
 
 def settings_digest(settings: CheckSettings) -> str:

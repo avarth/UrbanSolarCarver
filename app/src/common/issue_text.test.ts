@@ -22,7 +22,7 @@ const WITHOUT_A_SENTENCE = [
   "performance_kept_unused", "view_target_in_max_volume", "view_target_unseen", "view_targets_coarsened",
 ];
 /** A value the engine works out at run time: a text that reads as a number, except where the app needs another kind. */
-const sampleOf = (name: string) => (name === "settings" ? ["voxel_size"] : "12");
+const sampleOf = (name: string) => (name === "settings" || name === "names" ? ["voxel_size"] : "12");
 const reported = SERVICE_ISSUES.map(({ code, values }) => ({
   code, values: Object.fromEntries(Object.entries(values).map(([name, written]) => [name, written ?? sampleOf(name)])),
 }));
@@ -240,4 +240,17 @@ test("a run stopped because a feature holds no direction cell is said in plain w
   });
   expect(viewFeatureFailureOf({ error_type: "ConfigError", values: {} })).toBeNull();
   expect(viewFeatureFailureOf({ error_type: "ViewRegionTooSmallError" })).toBeNull();      // no name to say it with: the engine's message is shown
+});
+
+test("the warnings of the mesh, the run report and the rules per site", () => {
+  expect(said("mesh_parts_removed", { parts: 3, volume_m3: "41.5", min_face_count: 100 }))
+    .toEqual({ text: "3 small pieces of the envelope, 41.5 m³ in total, were left out of the exported mesh.", setting: null });
+  expect(said("mesh_parts_removed", { parts: 1, volume_m3: "8.0", min_face_count: 100 }).text)
+    .toBe("1 small piece of the envelope, 8.0 m³ in total, was left out of the exported mesh.");
+  expect(said("cleanup_removed_everything", { voxels: 20, min_voxels: 300, parts_too_small: true }).setting).toBe("min_voxels");
+  expect(said("cleanup_removed_everything", { voxels: 2, min_voxels: 1, parts_too_small: false }).setting).toBe("voxel_size");
+  expect(said("run_report_not_written", { old_report_stays: true }).text).toMatch(/from an earlier run/);
+  expect(said("run_report_not_written", { old_report_stays: false }).text).not.toMatch(/earlier run/);
+  expect(said("site_rules_without_a_site", { names: ["West", "zzz"] }).text).toMatch(/^There are rules for West, zzz, but no site/);
+  expect(said("sites_with_one_name", { names: ["West"] }).text).toMatch(/^More than one site is named West/);
 });
