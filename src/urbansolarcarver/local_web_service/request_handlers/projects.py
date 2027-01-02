@@ -1,7 +1,7 @@
 """Requests about whole projects, the projects folder and the start screen.
 
-The choices that the page keeps in a project are here too. No result depends
-on them, so they are stored during a run as well.
+The choices that the app stores in a project are here too. They do not change a
+result, so they can be stored during a run. Only `mode_chosen` is refused then.
 """
 from __future__ import annotations
 
@@ -38,9 +38,12 @@ _RUN_ACTIVE_OR_OTHER_CONFLICT = {
 
 
 def example_input_files(example: ExampleProject) -> list[tuple[str, str, bytes]]:
-    """The packaged files of an example as (role, file name, content), all read before any project is made from them."""
+    """Return the input role, file name and content of each file of an example.
+
+    All files are read before the project is made.
+    """
     example_folder = EXAMPLE_PROJECTS_FOLDER / example.name
-    # A test surface file that several criteria name is read once
+    # Several criteria can use the same file.
     test_surface_files = list(dict.fromkeys([*example.test_surfaces, *(file_name for criterion in example.more_criteria
                                                                        for file_name in criterion.test_surfaces)]))
     files = [(role, file_name, (example_folder / file_name).read_bytes())
@@ -53,9 +56,12 @@ def example_input_files(example: ExampleProject) -> list[tuple[str, str, bytes]]
 
 
 def _example_info(example: ExampleProject, project: str | None) -> ExampleInfo:
-    """An example as the start screen lists it; *project* was made from it."""
+    """Return the entry of an example on the start screen.
+
+    `project` is the name of the project that was made from it.
+    """
     modes = list(dict.fromkeys([example.mode, *(criterion.mode for criterion in example.more_criteria if not criterion.bypassed)]))
-    # A mode that reads only the sun's position works from the example's typed location
+    # A mode that reads only the location uses the typed one of the example.
     reads_weather = any(MODES[mode].needs_epw and not MODES[mode].sun_position_only for mode in modes)
     return ExampleInfo(name=example.name, title=example.title, description=example.description, modes=modes,
                        needs_weather_file=reads_weather and not example.weather, picture=project_pictures.example_picture_fingerprint(example.name),
@@ -68,7 +74,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     router = APIRouter()
 
     def project_detail(store: ProjectStore, name: str) -> ProjectDetail:
-        """The project as the browser opens it, with the settings of its first criterion."""
+        """Return the content of a project for the app.
+
+        Its settings are the shared ones and those of its first criterion.
+        """
         with store.project_lock(name):
             summary = store.summary(name)
             status = stage_status_reply(store, name)
@@ -93,7 +102,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.post("/projects-folder/choose", responses={409: _RUN_ACTIVE_OR_OTHER_CONFLICT, 422: ERROR_RESPONSES[422]})
     def choose_projects_folder() -> ProjectsFolderChoiceReply:
-        """Show the folder picker on this computer and switch to the folder chosen; the browser sends no path."""
+        """Show the folder picker on this computer and use the chosen folder.
+
+        The reply comes when the user has closed the picker.
+        """
         folder_in_use.refuse_unless_changeable()
         if not folder_in_use.picker_lock.acquire(blocking=False):
             raise ProjectError("The folder picker is already open on this computer.", status_code=409)
@@ -111,7 +123,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.post("/projects-folder/move-projects", responses={409: _RUN_ACTIVE_OR_OTHER_CONFLICT})
     def move_projects() -> MoveProjectsReply:
-        """Move the projects of the folder used before the last change to the folder in use; one whose name is taken there stays."""
+        """Move the projects of the folder that was used before to the new one.
+
+        A project stays if the new folder has one of the same name.
+        """
         return folder_in_use.move_projects_here()
 
     @router.get("/projects")
@@ -132,7 +147,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.get("/examples/{example}/picture", responses={404: {"model": ErrorDetailReply, "description": "There is no such example, or it has no picture."}})
     def example_picture(example: str) -> FileResponse:
-        """The picture of a packaged example on the start screen."""
+        """Return the picture of a packaged example."""
         if example not in {candidate.name for candidate in read_examples()} or not project_pictures.example_picture_path(example).is_file():
             raise ProjectError(f"There is no picture of an example '{example}'.", status_code=404)
         return FileResponse(project_pictures.example_picture_path(example), headers=NO_CACHE)
@@ -140,7 +155,7 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.post("/projects/{name}/examples/{example}", responses={
         404: {"model": ErrorDetailReply, "description": "There is no such example."}, 409: _NAME_IN_USE, 422: ERROR_RESPONSES[422]})
     def create_example_project(name: str, example: str) -> ProjectDetail:
-        """A new project named *name* with the mode and the input files of a packaged example."""
+        """Create a project from a packaged example."""
         store = folder_in_use.store
         chosen = next((candidate for candidate in read_examples() if candidate.name == example), None)
         if chosen is None:
@@ -152,9 +167,13 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.post("/projects/{name}/rename", responses={
         404: {"model": ErrorDetailReply, "description": "There is no such project."}, 409: _RUN_ACTIVE_OR_OTHER_CONFLICT, 422: ERROR_RESPONSES[422]})
     def rename_project(name: str, request: RenameProjectRequest) -> ProjectDetail:
-        """Rename the project and its folder; 409 when the new name exists in any letter case or a run of the project is active."""
+        """Rename a project and its folder.
+
+        The new name is refused if a project already has it, in upper or lower
+        case. A change of only upper and lower case is refused too.
+        """
         store = folder_in_use.store
-        with store.project_locks(name, request.new_name):   # both names in one order: two renames in opposite directions must not deadlock
+        with store.project_locks(name, request.new_name):
             folder_in_use.refuse_while_running(name)
             new_folder = store.rename_project(name, request.new_name)
         return project_detail(store, new_folder.name)
@@ -162,7 +181,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.delete("/projects/{name}", status_code=204, response_class=Response,
                    responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, **ERROR_RESPONSES})
     def delete_project(name: str, confirm_name: str) -> Response:
-        """Move the project folder to the recycle bin; *confirm_name* must be the project's name as stored (else 422)."""
+        """Move the folder of a project to the recycle bin.
+
+        `confirm_name` must be the name of the project.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             folder_in_use.refuse_while_running(name)
@@ -175,7 +197,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.post("/projects/{name}/reset-to-example",
                  responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, **ERROR_RESPONSES})
     def reset_project_to_example(name: str) -> ProjectDetail:
-        """Replace a project made from an example by a fresh copy of it; the old folder goes to the recycle bin."""
+        """Replace a project by a new copy of the example that it was made from.
+
+        The old folder goes to the recycle bin.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             folder_in_use.refuse_while_running(name)
@@ -189,7 +214,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
     @router.post("/projects/{name}/open-folder", status_code=204, response_class=Response,
                  responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}, 422: ERROR_RESPONSES[422]})
     def open_project_folder(name: str) -> Response:
-        """Open the project's folder in the file manager of this computer; also while a run of the project is active (it changes nothing)."""
+        """Open the folder of a project in the file manager of this computer.
+
+        This is also possible during a run.
+        """
         project_folder = folder_in_use.store.open(name)
         try:
             open_folder_function(project_folder)
@@ -199,30 +227,44 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.get("/projects/{name}", responses={404: CRITERION_RESPONSES[404]})
     def open_project(name: str) -> ProjectDetail:
-        """The project with the shared settings and those of its first criterion; 404 for an unknown project."""
+        """Return a project.
+
+        Its settings are the shared ones and those of its first criterion.
+        """
         store = folder_in_use.store
-        store.open(name)    # 404 for an unknown project, before the refresh
+        store.open(name)  # Status 404 if there is no such project
         folder_in_use.refresh_changed_inputs(name)
         return project_detail(store, name)
 
     @router.get("/projects/{name}/stage-status")
     def project_stage_status(name: str) -> StageStatusReply:
-        """The state of each stage, with the stored input files changed in the project folder (built into the joined files first) or missing from it."""
-        folder_in_use.store.open(name)      # 404 for an unknown project
+        """Return the state of each stage.
+
+        The reply also names input files that were changed in the project folder
+        or are missing there. Changed files are read again first, but not during
+        a run of the project.
+        """
+        folder_in_use.store.open(name)  # Status 404 if there is no such project
         folder_in_use.refresh_changed_inputs(name)
         return stage_status_reply(folder_in_use.store, name)
 
     @router.delete("/projects/{name}/input-changes", status_code=204, response_class=Response,
                    responses={404: {"model": ErrorDetailReply, "description": "There is no such project."}})
     def dismiss_input_changes(name: str) -> Response:
-        """Forget the notices of stored input files changed in the project folder; a missing file stays listed until it is back or removed."""
+        """Remove the messages about input files changed in the project folder.
+
+        The message about a missing file stays until the file is back or its
+        input is removed.
+        """
         stored_files.dismiss_changes(folder_in_use.store, name)
         return Response(status_code=204)
 
     @router.put("/projects/{name}/carving-updates", status_code=204, response_class=Response, responses=ERROR_RESPONSES)
     def set_carving_updates(name: str, request: CarvingUpdatesRequest) -> Response:
-        """Whether the app reruns the carving as its settings change (Settings > Carving). A choice of the page's, not of a result: it is
-        stored during a run too."""
+        """Store whether the app carves again when a carving rule changes.
+
+        The choice can also be stored during a run.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             project_json = store.read_project_json(name)
@@ -232,8 +274,11 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.put("/projects/{name}/report-view", status_code=204, response_class=Response, responses=ERROR_RESPONSES)
     def set_report_view(name: str, request: ReportViewRequest) -> Response:
-        """The view of the project report's 3D pictures (Outputs > Report); null: the standard one. A choice of the page's, not of a
-        result: it is stored during a run too."""
+        """Store the view for the 3D pictures of the report.
+
+        null stands for the standard view. The view can also be stored during a
+        run.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             project_json = store.read_project_json(name)
@@ -243,8 +288,11 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.post("/projects/{name}/inspect-prompt-answered", status_code=204, response_class=Response, responses=ERROR_RESPONSES)
     def inspect_prompt_answered(name: str) -> Response:
-        """The user answered the prompt to check face directions in Inspect: it is not shown again in this project. A choice of the
-        page's, not of a result: it is stored during a run too."""
+        """Record that the user answered the question about surface directions.
+
+        The app asks it once per project. The answer can also be stored during a
+        run.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             project_json = store.read_project_json(name)
@@ -254,14 +302,20 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.post("/projects/{name}/mode-chosen", status_code=204, response_class=Response, responses=ERROR_RESPONSES)
     def mode_chosen(name: str) -> Response:
-        """The user chose the mode of a new project; the mode itself is saved with the criterion's settings."""
+        """Record that the user has chosen the mode of a new project.
+
+        The mode itself is saved with the settings of the criterion.
+        """
         with folder_in_use.writable_project(name) as store:
             store.mode_chosen(name)
         return Response(status_code=204)
 
     @router.get("/projects/{name}/picture", responses=ERROR_RESPONSES)
     def project_picture(name: str) -> FileResponse:
-        """The project's picture on the start screen; 404 before it has one."""
+        """Return the picture of a project on the start screen.
+
+        Status 404 if it has none yet.
+        """
         store = folder_in_use.store
         with store.project_lock(name):
             path = project_pictures.picture_path(store, name)
@@ -269,8 +323,12 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.put("/projects/{name}/picture/{fingerprint}", status_code=204, response_class=Response, responses=ERROR_RESPONSES)
     def save_project_picture(name: str, fingerprint: str, file: UploadFile = File(...)) -> Response:
-        """Store the picture the app drew of the project (a JPEG), with the fingerprint of what it shows. It is no input and no setting:
-        nothing goes out of date and the project does not count as changed."""
+        """Store the picture that the app has drawn of a project, as a JPEG.
+
+        `fingerprint` is a code made from what the picture shows, with 8 to 64
+        digits from 0-9 and a-f. The picture has at most 2 MB and 2048 pixels a
+        side. It changes neither a result nor the date of the last change.
+        """
         store = folder_in_use.store
         data = file.file.read(project_pictures.MAX_FILE_BYTES + 1)
         with store.project_lock(name):
@@ -279,7 +337,10 @@ def build_router(folder_in_use: ProjectsFolderInUse, choose_folder_function: Cal
 
     @router.get("/projects/{name}/config.yaml", response_class=FileResponse, responses={200: {"content": {"application/yaml": {}}}})
     def download_config(name: str) -> FileResponse:
-        """The project's config.yaml as stored, for the Export step's settings download; 404 when the project has none."""
+        """Return the config.yaml of a project.
+
+        Status 404 if the file is missing.
+        """
         config_path = folder_in_use.store.open(name) / CONFIG_FILE_NAME
         if not config_path.is_file():
             raise ProjectError(f"Project '{name}' has no {CONFIG_FILE_NAME}.", status_code=404)

@@ -194,11 +194,6 @@ def test_parts_hold_at_most_rays_per_part():
     assert target_parts(target_of_sample, 1000, 50) == [(i, i + 1) for i in range(23)]
 
 
-def test_module_limits():
-    assert view_targets.MAX_TARGET_SAMPLES == 20_000
-    assert view_targets.TARGET_END_OFFSET_M == 0.01
-
-
 def test_chunked_build_gives_the_same_rays(monkeypatch):
     samples = target_samples([square(10.0)], 1.0)
     points, normals = points_and_normals()

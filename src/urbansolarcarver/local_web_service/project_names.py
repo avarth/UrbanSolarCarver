@@ -1,6 +1,7 @@
-"""The project-name rule and the error type of the project requests of the local web service.
+"""Rules for the names of projects, and the error for refused requests.
 
-Kept apart from ``projects.py`` so that ``project_removal.py`` and ``projects.py`` can both use them; ``projects.py`` re-exports them.
+These are not in projects.py, because project_removal.py needs them too and
+projects.py imports project_removal.py.
 """
 from __future__ import annotations
 
@@ -9,12 +10,19 @@ import unicodedata
 
 PROJECT_NAME_MAXIMUM_LENGTH = 64
 PROJECT_JSON_FILE_NAME = "project.json"
-# Windows reserves these names for devices: a file or folder named so, with or without an extension, cannot be made there.
+# Windows reserves these names for devices, also when an extension follows. Some
+# versions of Windows cannot make a file or folder with such a name.
 WINDOWS_DEVICE_NAME_PATTERN = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", re.IGNORECASE)
 
 
 class ProjectError(Exception):
-    """A project request that cannot be served; ``status_code`` is the HTTP status."""
+    """Error for a refused request, with a message for the user.
+
+    Attributes
+    ----------
+    status_code : int
+        HTTP status of the reply.
+    """
 
     def __init__(self, message: str, status_code: int):
         super().__init__(message)
@@ -22,9 +30,15 @@ class ProjectError(Exception):
 
 
 def check_not_a_windows_device_name(name: str) -> None:
-    """Raise ProjectError(422) when the part of the name before its first '.' is a Windows device name (CON, NUL, COM1, ...).
+    """Refuse a name that Windows reserves for a device, such as CON or COM1.
 
-    Windows ignores spaces at the end of that part.
+    Only the part before the first dot counts. Windows ignores spaces at its
+    end.
+
+    Raises
+    ------
+    ProjectError
+        If the name is reserved (status 422).
     """
     if WINDOWS_DEVICE_NAME_PATTERN.fullmatch(name.split(".")[0].rstrip(" ")) is not None:
         raise ProjectError(f"'{name}' is a Windows device name, which Windows does not allow for a file or folder: "
@@ -32,23 +46,34 @@ def check_not_a_windows_device_name(name: str) -> None:
 
 
 def is_letter_or_digit(character: str) -> bool:
-    """Whether *character* is a letter of any language or a decimal digit."""
+    """Return whether a character is a digit or a letter of any language."""
     category = unicodedata.category(character)
     return category.startswith("L") or category == "Nd"
 
 
 def is_name_character(character: str) -> bool:
-    """Whether a project or input file name may hold *character*: a letter, a mark of a letter, a digit, '-', '_', '(' or ')'.
+    """Return whether a character is allowed in a project or input file name.
 
-    Some languages write vowels as marks after the letter, and an accent may be stored as one.
+    Allowed are letters, digits, "-", "_", "(" and ")". Marks that belong to a
+    letter are allowed too. Some languages write vowels in this way, and an
+    accent can be stored as a separate mark.
+
+    A space and a dot give False. The functions that check a whole name allow
+    them separately: a space in every name, a dot only in a file name.
     """
     return is_letter_or_digit(character) or unicodedata.category(character).startswith("M") or character in "-_()"
 
 
 def validate_project_name(name: str) -> str:
-    """Return the name without surrounding spaces, or raise ProjectError(422).
+    """Return the name without spaces at its ends, if it is allowed.
 
-    The app has the same rule (ProjectDialogs.tsx); tests/data/project_name_cases.json holds both to it.
+    The app has the same rule in ProjectDialogs.tsx. Both are tested with
+    tests/data/project_name_cases.json.
+
+    Raises
+    ------
+    ProjectError
+        If the name is not allowed (status 422).
     """
     stripped_name = name.strip(" ")
     if not (0 < len(stripped_name) <= PROJECT_NAME_MAXIMUM_LENGTH and is_letter_or_digit(stripped_name[0])
@@ -63,7 +88,7 @@ def validate_project_name(name: str) -> str:
 
 
 def is_project_name(name: str) -> bool:
-    """Whether a project may have exactly this name, with no space at either end."""
+    """Return whether a project may have exactly this name."""
     try:
         return validate_project_name(name) == name
     except ProjectError:
@@ -71,15 +96,30 @@ def is_project_name(name: str) -> bool:
 
 
 def with_joined_accents(name: str) -> str:
-    """The name with each accented letter as one character. A computer may store it as two, the letter and its accent."""
+    """Return the name with each accented letter as one character.
+
+    Some computers store the letter and its accent as two characters.
+    """
     return unicodedata.normalize("NFC", name)
 
 
 def new_project_name(name: str) -> str:
-    """The name for a new project folder: a valid name, with joined accents."""
+    """Return an allowed name in the form for a new project folder.
+
+    Each accented letter is one character. Spaces at the ends are removed.
+
+    Raises
+    ------
+    ProjectError
+        If the name is not allowed (status 422).
+    """
     return validate_project_name(with_joined_accents(name))
 
 
 def project_key(name: str) -> str:
-    """The same text for every name that may address one folder: Windows ignores letter case, macOS how accents are stored."""
+    """Return the same text for all names that lead to the same folder.
+
+    Windows ignores upper and lower case in the name of a folder. macOS ignores
+    how accents are stored.
+    """
     return with_joined_accents(validate_project_name(name)).lower()

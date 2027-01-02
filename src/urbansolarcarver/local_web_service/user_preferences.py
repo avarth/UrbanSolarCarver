@@ -1,8 +1,8 @@
-"""The small settings file of the browser app's user: ``~/.urbansolarcarver/ui.json``.
+"""Preferences of the user that hold for all projects.
 
-It holds the projects folder the user chose with Change folder, so the next launch of ``usc ui`` opens it.
-Reading never raises: a missing or damaged file means no preference. The file is rewritten as a whole, through a
-temporary file in the same folder, so a crash while writing cannot leave half a file.
+They are in the file ~/.urbansolarcarver/ui.json. At present it holds only the
+projects folder that the user has chosen with Change folder. `usc ui` opens this
+folder at the next start, unless `--projects-folder` names another one.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def preferences_file() -> Path:
 
 
 def _read_preferences() -> dict:
-    """The stored preferences; empty when the file is missing, unreadable, or not a JSON object."""
+    """Return the preferences. Empty if the file is missing or damaged."""
     try:
         stored = json.loads(preferences_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -28,7 +28,7 @@ def _read_preferences() -> dict:
 
 
 def read_projects_folder_preference() -> Path | None:
-    """The projects folder the user chose, None when there is none or the file cannot be read."""
+    """Return the projects folder that the user has chosen, or None."""
     stored_folder = _read_preferences().get(PROJECTS_FOLDER_KEY)
     if not isinstance(stored_folder, str) or not stored_folder.strip():
         return None
@@ -36,9 +36,15 @@ def read_projects_folder_preference() -> Path | None:
 
 
 def write_projects_folder_preference(folder: Path) -> None:
-    """Remember *folder* as the projects folder, keeping any other stored preference; creates *folder* as well.
+    """Store the projects folder that the user has chosen.
 
-    Raises OSError when the folder or the file cannot be written.
+    The folder is made if it does not exist. Other preferences stay. The file is
+    replaced in one step, so that an interrupted write does not damage it.
+
+    Raises
+    ------
+    OSError
+        If the folder or the file cannot be written.
     """
     Path(folder).mkdir(parents=True, exist_ok=True)
     file_path = preferences_file()

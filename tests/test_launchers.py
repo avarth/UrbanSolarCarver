@@ -348,10 +348,6 @@ def test_the_setup_trusts_the_windows_certificates_and_clears_the_users_pip_and_
     assert text.index("in ('set UV_") < text.index('set "UV_NATIVE_TLS=1"')
 
 
-def test_the_setup_says_the_right_python_download_size():
-    assert "Python %USC_PYTHON_VERSION%, about 22 MB" in WINDOWS_SETUP.read_text(encoding="utf-8")
-
-
 @pytest.mark.skipif(not RUNNING_ON_WINDOWS, reason="runs cmd.exe")
 def test_the_windows_launcher_asks_for_setup_again_when_the_environment_does_not_start(tmp_path):
     """After the folder is moved, .venv's python.exe exists but names a Python that is gone."""

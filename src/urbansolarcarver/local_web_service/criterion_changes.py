@@ -1,6 +1,7 @@
 """Add, change, copy, order and delete the criteria of a project.
 
-criteria.py holds the rules about criteria that need no stored project.
+criteria.py has the functions that need no stored project. If a function here
+raises a `ProjectError` or a `ConfigError`, nothing has changed.
 """
 from __future__ import annotations
 
@@ -17,10 +18,17 @@ from .projects import RUN_FOLDER, ProjectError, ProjectStore
 
 
 def add_criterion(store: ProjectStore, name: str, mode: str, criterion_name: str | None = None) -> CriterionEntry:
-    """Add a criterion of *mode* at the end of the chain: the mode's starting values, no test surfaces.
+    """Add a criterion at the end of the list.
 
-    It is named after its mode unless *criterion_name* is given (see default_criterion_name), and gets a palette colour no
-    other criterion has (free_colour). ConfigError, and nothing changes, when the mode is not one the engine knows or the chain becomes invalid.
+    It has the starting values of its mode and no test surfaces. Without
+    `criterion_name`, it is named after its mode.
+
+    Raises
+    ------
+    ConfigError
+        If the mode is unknown, or if the engine refuses the new config.yaml.
+    ProjectError
+        If `criterion_name` is empty (status 422).
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -33,15 +41,35 @@ def add_criterion(store: ProjectStore, name: str, mode: str, criterion_name: str
 
 def update_criterion(store: ProjectStore, project: str, criterion_id: str, /, *, name: str | None = None, colour: str | None = None,
                      bypassed: bool | None = None, values: dict | None = None, energy_weighted: bool | None = None) -> CriterionEntry:
-    """Change a criterion of the project *project*; what is not given stays.
+    """Change a criterion. What is not given stays.
 
-    *name* names it (it then keeps the name when its mode changes), *colour* is "#RRGGBB", *bypassed* leaves it out of the
-    chain, *energy_weighted* makes a Solar heating criterion count its hours by the typical building (criteria.engine_settings;
-    other modes keep the flag and ignore it), *values* are its settings from the browser, validated as write_config_from_values
-    does: they replace its settings, on top of the starting values of their mode (the current mode when they name none). Shared settings in
-    *values* are ignored. A criterion that is not named by the user is named after its new mode when the mode changes.
-    ProjectError 404 for an unknown criterion and 422 for a bad name or colour; CriterionConfigError (a ConfigError that names
-    the criterion) for settings that do not validate, or that make a chain that does not load. Nothing changes then.
+    Parameters
+    ----------
+    project : str
+        Name of the project.
+    name : str, optional
+        New name of the criterion. It then no longer changes with the mode or
+        the surface sets.
+    colour : str, optional
+        In the form "#RRGGBB".
+    bypassed : bool, optional
+        Whether runs leave the criterion out.
+    values : dict, optional
+        New settings. They replace all its settings. Those that are missing get
+        the starting value of the mode. If `mode` is missing, the mode stays.
+        Shared settings and unknown names are ignored.
+    energy_weighted : bool, optional
+        Whether the typical building gives the weight of each hour. It is stored
+        for every mode, but only Solar heating uses it.
+
+    Raises
+    ------
+    CriterionConfigError
+        If the settings are not valid, alone or together with the other
+        criteria.
+    ProjectError
+        If there is no such criterion (status 404), or if the name or the colour
+        is not valid (422).
     """
     with store.project_lock(project):
         project_folder = store.open(project)
@@ -66,12 +94,16 @@ def update_criterion(store: ProjectStore, project: str, criterion_id: str, /, *,
 
 
 def delete_criterion(store: ProjectStore, name: str, criterion_id: str) -> None:
-    """Remove a criterion, its run folder (run/criteria/<id>/) and its joined test surface file; 404 for an unknown one, and
-    ProjectError(422) for the only one (a project holds at least one criterion). Nothing changes then.
+    """Delete a criterion with its results and its joined test surfaces.
 
-    Its test surface files stay in the project as surface sets, used or not. Its id is not
-    used again.
-    The criteria left keep their switches: one left that is bypassed stays so (a run then refuses to start until it is on).
+    Its surface sets stay in the project. Its id is not used again. If all
+    remaining criteria are bypassed, they stay so, and no run can start.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such criterion (status 404), or if it is the only one
+        (422).
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -80,7 +112,7 @@ def delete_criterion(store: ProjectStore, name: str, criterion_id: str) -> None:
         if len(project_json.criteria) == 1:
             raise ProjectError("A project needs at least one criterion.", status_code=422)
         removed_run_folder = criterion_run_folder(project_folder / RUN_FOLDER, removed.id).resolve()
-        if removed_run_folder.parent != (project_folder / RUN_FOLDER / CRITERIA_FOLDER).resolve():     # an id that is a path
+        if removed_run_folder.parent != (project_folder / RUN_FOLDER / CRITERIA_FOLDER).resolve():  # The folder is a link
             raise ProjectError(f"The results folder of the criterion '{removed.name}' is not in {RUN_FOLDER}/{CRITERIA_FOLDER}, so "
                                "nothing was removed.", status_code=422)
         project_json.criteria = [criterion for criterion in project_json.criteria if criterion.id != removed.id]
@@ -91,8 +123,12 @@ def delete_criterion(store: ProjectStore, name: str, criterion_id: str) -> None:
 
 
 def duplicate_criterion(store: ProjectStore, name: str, criterion_id: str) -> CriterionEntry:
-    """Add a copy of a criterion at the end of the chain: its settings, test surfaces, view feature and target picks and what it looks
-    at, named by copy_name."""
+    """Add a copy of a criterion at the end of the list.
+
+    Its name comes from `copy_name` and does not change with the mode or the
+    surface sets. Its colour comes from `free_colour`. The copy is not bypassed
+    and has no results. All other fields except the id are as in the original.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)
@@ -111,7 +147,13 @@ def duplicate_criterion(store: ProjectStore, name: str, criterion_id: str) -> Cr
 
 
 def reorder_criteria(store: ProjectStore, name: str, ids: list[str]) -> None:
-    """Put the criteria in the order of *ids*, which names each criterion once; ProjectError 422 otherwise."""
+    """Put the criteria in the order of `ids`.
+
+    Raises
+    ------
+    ProjectError
+        If `ids` does not name each criterion once (status 422).
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         project_json = store.read_project_json(name)

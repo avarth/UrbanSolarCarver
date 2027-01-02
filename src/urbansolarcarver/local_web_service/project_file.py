@@ -1,6 +1,7 @@
-"""Reading the text of a project.json: the format check, then the model.
+"""Read the text of a project.json and check its format.
 
-Kept apart from ``projects.py`` so that ``project_removal.py`` and ``projects.py`` can both use it.
+This is not in projects.py, because project_removal.py needs it too and
+projects.py imports project_removal.py.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from .project_names import ProjectError
 
 
 class ProjectFromNewerVersion(ProjectError):
-    """The project was saved by a version of Urban Solar Carver with a later project format than this one reads."""
+    """Error for a project that a newer version of the program has saved."""
 
     def __init__(self, project_name: str):
         super().__init__(
@@ -20,15 +21,23 @@ class ProjectFromNewerVersion(ProjectError):
 
 
 def parse_project_json(text: str, project_name: str) -> ProjectJson:
-    """The project the *text* of a project.json describes; pydantic's ValidationError when it is not one.
+    """Return the content of a project.json.
 
-    The format number is read before the model is checked: a later format may also hold values this version does not accept, and
-    the reason the user needs is the version, not those values.
+    The format number is checked first. A file of a newer version can also hold
+    values that this version refuses. The user must then learn about the
+    version, not about these values.
+
+    Raises
+    ------
+    ProjectFromNewerVersion
+        If the format number is higher than `PROJECT_FORMAT`.
+    pydantic.ValidationError
+        If the text is not a valid project.json.
     """
     try:
         stored = json.loads(text)
     except ValueError:
-        stored = None               # not JSON: the model says so below
+        stored = None  # The check below reports it
     written_as = stored.get("format_version") if isinstance(stored, dict) else None
     if isinstance(written_as, int) and written_as > PROJECT_FORMAT:
         raise ProjectFromNewerVersion(project_name)

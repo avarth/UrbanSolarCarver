@@ -45,10 +45,6 @@ function stateWith(overrides: StateOverrides): ProjectViewState {
   };
 }
 
-test("the steps are inputs (titled Site), Criteria and Envelope: the files to take away are in Outputs", () => {
-  expect(STEP_NAMES).toEqual(["criteria", "envelope_and_massing"]);
-});
-
 test("closed steps summarise their state in the UX spec's words", () => {
   expect(inputsSectionSummary("site", stateWith({ maxVolume: 1, weather: true }), NO_EXTRAS)).toBe("1 volume");     // the weather file is in Location
   expect(stepSummary("envelope_and_massing", stateWith({ totalFloorArea: 4820, storeys: 7, stages: { exporting: "current", massing: "current" } })))

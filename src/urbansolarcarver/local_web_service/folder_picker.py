@@ -1,10 +1,13 @@
-"""The operating system's folder picker and file manager, shown on the computer the service runs on.
+"""Folder picker and file manager of the computer that runs the service.
 
-The browser never sends a path, so choosing a folder is done on this computer with Python's tkinter. The dialog runs in a
-short-lived child process (``folder_picker_child.py``): a Tk root must live and die on one thread, the main thread on
-macOS, which a request thread of the service cannot promise, and a Tk root freed on the wrong thread aborts the whole
-Python process. A Python without tkinter, or a computer without a display, raises FolderPickerUnavailable and the rest of the
-service is unaffected.
+A browser does not tell a web page the path of a folder. The service therefore
+shows the folder picker itself, with tkinter.
+
+The picker runs in a process of its own (folder_picker_child.py). tkinter must
+be started, ended and freed from memory in the same thread, on macOS in the main
+thread. Otherwise it can stop the whole Python process. The service cannot meet
+this condition. It answers requests outside the main thread, and Python can free
+an object in any thread.
 """
 from __future__ import annotations
 
@@ -21,11 +24,15 @@ CHILD_SCRIPT = Path(__file__).with_name("folder_picker_child.py")
 
 
 class FolderPickerUnavailable(Exception):
-    """The folder picker cannot open here (tkinter is missing, there is no display, or the dialog program failed)."""
+    """Error for a folder picker that cannot open on this computer.
+
+    For example, tkinter is not installed or there is no display. The rest of
+    the service still works.
+    """
 
 
 def _windows_profile_folder() -> Path | None:
-    """The profile folder of the user this process runs as, asked of Windows itself; None when it does not say."""
+    """Return the user folder that Windows reports, or None."""
     from ctypes import wintypes
     kernel32, advapi32, userenv = (ctypes.WinDLL(name) for name in ("kernel32", "advapi32", "userenv"))
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
@@ -44,17 +51,23 @@ def _windows_profile_folder() -> Path | None:
 
 
 def user_folder() -> Path:
-    """The user's own folder, where the folder picker starts: C:\\Users\\<name>, /Users/<name> or /home/<name>.
+    """Return the user folder, where the folder picker starts.
 
-    On Windows it is asked of the system, not read from USERPROFILE, which may name a folder that is not there.
+    For example /home/<name> on Linux. On Windows, `Path.home()` reads the
+    environment variable USERPROFILE. This can name a folder that does not
+    exist, so the function asks the system first.
     """
     profile = _windows_profile_folder() if sys.platform == "win32" else None
     return profile if profile is not None and profile.is_dir() else Path.home()
 
 
 def _dialog_environment() -> dict[str, str]:
-    """The environment of the dialog program. The Windows dialog looks for the Desktop under USERPROFILE as it opens, and shows an error
-    when that is not there, so it gets the user's real folder."""
+    """Return the environment variables for the process of the folder picker.
+
+    The Windows dialog looks for the desktop in the folder USERPROFILE. It shows
+    an error if this folder does not exist, so the variable gets the real user
+    folder.
+    """
     environment = dict(os.environ)
     if sys.platform == "win32":
         environment["USERPROFILE"] = str(user_folder())
@@ -62,11 +75,20 @@ def _dialog_environment() -> dict[str, str]:
 
 
 def choose_folder(initial_folder: Path) -> Path | None:
-    """Show the folder picker above the other windows, starting in *initial_folder*; None when the user cancels.
+    """Show the folder picker and wait until the user closes it.
 
-    Waits as long as the dialog stays open. Raises FolderPickerUnavailable, with the child's own message when it gave one.
+    Returns
+    -------
+    Path or None
+        None if the user cancels.
+
+    Raises
+    ------
+    FolderPickerUnavailable
+        If the picker cannot open or fails.
     """
-    # -I ignores every PYTHON* variable, so the child's UTF-8 streams are asked for with -X utf8 instead.
+    # -I makes Python ignore its environment variables. UTF-8 must therefore be
+    # set with -X utf8.
     try:
         completed = subprocess.run([sys.executable, "-I", "-X", "utf8", str(CHILD_SCRIPT), str(initial_folder)],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace", env=_dialog_environment())
@@ -83,7 +105,7 @@ def choose_folder(initial_folder: Path) -> Path | None:
 
 
 def open_in_file_manager(folder: Path) -> None:
-    """Open *folder* in Explorer (Windows), Finder (macOS) or the file manager of the desktop (Linux)."""
+    """Open a folder in the file manager of the operating system."""
     if sys.platform == "win32":
         os.startfile(folder)
     elif sys.platform == "darwin":
