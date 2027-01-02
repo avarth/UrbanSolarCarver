@@ -1,20 +1,28 @@
-"""The input mesh files seen by the Inspect workspace: a summary of each file and the geometry of the test surfaces.
+"""Check the input meshes for the Inspect workspace and turn test surfaces.
 
-A surface (a body, for the other roles) is the triangles joined by shared edges in the mesh ``load_mesh`` returns: with
-``fix_normals`` for the maximum volume and the test surfaces, as stored for context and terrain (as ProjectStore reads them).
-A test surface file whose mesh is closed as a whole cannot be flipped: ``load_mesh`` turns every closed body outward again.
-Saving flips writes the file again in its own format, checks that ``load_mesh`` reads the written file as the turned mesh, and only
-then puts it in place of the stored file; the file as it was is kept first, so Restore original can put it back.
+A body is a group of connected triangles. Two triangles are connected if they
+share an edge that no third triangle uses. In a file of test surfaces, each body
+is a test surface.
 
-Reading a file takes seconds for a large mesh, so a file is inspected once and the result is kept until its size or modification
-time changes. Only a test surface file keeps its triangles (the vertices, faces and surface of each face, without trimesh's derived
-arrays), since only its geometry is asked for; another role keeps its summary alone. The kept triangles are bounded in total
-(KEPT_TRIANGLE_COUNT) as well as the files (KEPT_FILE_COUNT). Kept arrays are shared by every reader and are read only.
+A run can find fewer bodies than this check, because it reads the joined files.
+In the joined file of a criterion, two panels are one surface if they lie in one
+plane, face the same side and share a whole edge. This check can count them as
+two, for example if they are in separate files or in a GLB file. For context,
+terrain and maximum volume, a run also merges vertices at the same place that
+the file keeps apart.
 
-A save or a restore names the version of the file (the sha256 of its bytes) Inspect read. It first builds the files changed in the
-project folder into the project (stored_files.refresh_changed_inputs, which drops the kept original of a test surface file replaced
-by hand), then refuses (409, StoredFileChanged) when the stored file is not that version, so a turn is never applied to a file it was
-not staged on and Restore original never puts an older original over a file replaced by hand.
+Turning a test surface makes it face the other way. The file is written again in
+its own format and read back. It replaces the stored file only if the result is
+as expected. A copy of the file from before the first change is kept for
+"Restore original". The surfaces of a file that is closed as a whole cannot be
+turned, because `load_mesh` always turns them outwards.
+
+A request to turn or to restore names the version of the file that the user saw.
+It is refused if the file has changed since. The version is the SHA-256 of the
+file, a checksum that changes with the content.
+
+Reading a large mesh takes seconds. The results are therefore kept in memory
+until the file changes. Their arrays are shared and read-only.
 """
 from __future__ import annotations
 
@@ -44,17 +52,30 @@ from .project_names import ProjectError
 from .projects import MESH_ROLES, OPTIONAL_MESH_ROLES, ProjectStore
 
 ORIGINALS_FOLDER = test_surfaces.ORIGINALS_FOLDER
-HEADER_ALIGNMENT_BYTES = 4      # the geometry header is padded so the arrays after it start aligned
-FRAME_STEP_M = 1.0              # the frame of the geometry is the minimum corner of the bounds rounded down to this
-KEPT_FILE_COUNT = 32            # inspected files kept, the least recently used leaving first
-KEPT_TRIANGLE_COUNT = 5_000_000 # triangles of the test surface files kept in all (about 100 MB per million); the newest file stays
-NORMAL_TOLERANCE = 1e-6         # how far a face normal of a saved file may be from the one expected
-POSITION_TOLERANCE_M = 1e-6     # how far a corner of a saved file may be from the one written (more for a float32 format: see _corner_tolerance)
-OBJ_DECIMALS = 10              # the decimals of a written OBJ: georeferenced coordinates keep their millimetres and more
+# The arrays of numbers after the header must start at a multiple of 4 bytes.
+HEADER_ALIGNMENT_BYTES = 4
+# The origin of the geometry for the app is the lowest corner of the bounds,
+# rounded down to a multiple of this.
+FRAME_STEP_M = 1.0
+# Limits for the results in memory. Those that were not used for the longest
+# time are removed first. A million triangles take about 100 MB.
+KEPT_FILE_COUNT = 32
+KEPT_TRIANGLE_COUNT = 5_000_000
+# Largest differences between a written file and the same file read back.
+# For formats with float32 numbers, `_corner_tolerance` allows more for the
+# positions. The limit for the normals is the same for all formats.
+NORMAL_TOLERANCE = 1e-6
+POSITION_TOLERANCE_M = 1e-6
+# Decimals of the coordinates in an OBJ file.
+OBJ_DECIMALS = 10
 
 
 class StoredFileChanged(ProjectError):
-    """A turn or a restore that names a version of the stored file other than the one stored now (409); nothing was written."""
+    """Error for a request that names an earlier version of a file (status 409).
+
+    The request was not carried out. Files that the user changed in the project
+    folder are already built in by then.
+    """
 
     def __init__(self, message: str):
         super().__init__(message, status_code=409)
@@ -66,36 +87,72 @@ CHANGED_SINCE_READ = "The file changed in the project folder since the check of 
 
 @dataclass(frozen=True)
 class FileInspection:
-    """What was worked out from a stored file. A test surface file keeps its triangles as ``load_mesh`` gave them (vertices and
-    faces, without trimesh's derived arrays) and the surface of each face; the other roles keep their summary alone. The arrays
-    are shared and read only: mesh() gives a mesh of them whose derived arrays go with it."""
-    summary: InspectedFile          # original_kept is not known here: project_inspection sets it from the project folder
+    """Results of the check of one input mesh.
+
+    Attributes
+    ----------
+    summary : InspectedFile
+        Its `original_kept` and `made_in_app` depend on the project and are not
+        set here.
+    vertices, faces : array or None
+        Only for a file of test surfaces.
+    surface_of_face : int32 array or None
+        Number of the test surface that each triangle belongs to.
+    left_out : tuple of str or None
+        One entry for each test surface: the reason why a run leaves it out (see
+        `skip_reasons`), or None if the run uses it. Empty for other roles.
+    """
+    summary: InspectedFile
     vertices: np.ndarray | None = None
     faces: np.ndarray | None = None
-    surface_of_face: np.ndarray | None = None       # int32 per face: its surface
-    left_out: tuple[str | None, ...] = ()           # per surface: why a run leaves it out before sampling (skip_reason), or None
+    surface_of_face: np.ndarray | None = None
+    left_out: tuple[str | None, ...] = ()
 
     @property
     def kept_triangle_count(self) -> int:
         return 0 if self.faces is None else len(self.faces)
 
     def mesh(self) -> trimesh.Trimesh:
-        """A mesh of the kept triangles, made for the caller (its derived arrays are freed with it); a test surface file only."""
+        """Return the triangles as a new mesh.
+
+        trimesh keeps what it calculates, such as normals, in the mesh. With a
+        new mesh for each call, this memory is freed after use.
+
+        Raises
+        ------
+        ValueError
+            If the file does not hold test surfaces.
+        """
         if self.vertices is None or self.faces is None:
             raise ValueError(f"'{self.summary.file_name}' has no triangles to show.")
         return trimesh.Trimesh(vertices=self.vertices, faces=self.faces, process=False)
 
 
 _kept: OrderedDict[tuple[str, int, int], FileInspection] = OrderedDict()
-_kept_triangles = 0             # of the entries of _kept
+# Number of triangles in `_kept`.
+_kept_triangles = 0
 _kept_lock = threading.Lock()
 
 
 def inspect_file(path: Path, role: str, digest: str | None = None) -> FileInspection:
-    """The inspection of the stored mesh file *path* of *role*, kept until the file changes; InputError when it cannot be read.
+    """Return the results of the check of an input mesh.
 
-    *digest*: the sha256 of the file's bytes when the caller has just worked it out; a kept inspection of other bytes (a file
-    replaced with its size and modification time) is then read again."""
+    Parameters
+    ----------
+    path : Path
+    role : str
+    digest : str or None
+        SHA-256 of the file if the caller knows it. Results in memory are then
+        used only if they belong to this digest. Without it, only the size and
+        the time of the last change are compared.
+
+    Raises
+    ------
+    InputError
+        If the file cannot be read as a mesh.
+    OSError
+        If the file is missing or cannot be opened.
+    """
     status = Path(path).stat()
     key = (str(path), status.st_size, status.st_mtime_ns)
     with _kept_lock:
@@ -111,8 +168,10 @@ def inspect_file(path: Path, role: str, digest: str | None = None) -> FileInspec
 
 
 def _keep(key: tuple[str, int, int], inspected: FileInspection) -> None:
-    """Keep *inspected* as the most recent; the least recently used leave while there are more than KEPT_FILE_COUNT files or
-    KEPT_TRIANGLE_COUNT triangles (the newest stays, however large)."""
+    """Keep results in memory and remove older ones above the limits.
+
+    The newest results stay, even if they alone are above the limit.
+    """
     global _kept_triangles
     with _kept_lock:
         replaced = _kept.pop(key, None)
@@ -126,10 +185,18 @@ def _keep(key: tuple[str, int, int], inspected: FileInspection) -> None:
 
 
 def project_inspection(store: ProjectStore, name: str) -> InspectReply:
-    """The summary of each mesh file of project *name*, by role (max volume, test surfaces, context, terrain) then file name.
+    """Return the results of the check for all mesh files of a project.
 
-    A recorded file that is not in the folder any more is left out (the stage status reports it as missing). A file that cannot be
-    read is listed with its ``problem`` and zero counts, the others as usual. ProjectError 404 for an unknown project."""
+    They are in the order of the roles and then of the file names. A file that
+    is missing from the folder is left out. A file that cannot be read has its
+    `problem` set.
+
+    Raises
+    ------
+    ProjectError
+        If there is no such project (status 404) or project.json cannot be read
+        (422).
+    """
     project_folder = store.open(name)
     with store.project_lock(name):
         project_json = store.read_project_json(name)
@@ -152,22 +219,42 @@ def project_inspection(store: ProjectStore, name: str) -> InspectReply:
 
 
 def save_turned_surfaces(store: ProjectStore, name: str, file_name: str, surfaces: list[int], *, version: str) -> InspectedFile:
-    """Turn the surfaces numbered *surfaces* of the stored test surface file *file_name* the other way and save the file.
+    """Turn surfaces of a test surface file to face the other way.
 
-    *version* is the file's version (InspectedFile.version) the surfaces were turned on. The files changed in the project folder
-    are built into the project first (refresh_changed_inputs; its error is raised), and a stored file of another version is
-    refused with StoredFileChanged (409, CHANGED_SINCE_TURNED) before anything is written.
-    The file is written again in its own format with those surfaces turned (a surface is turned as a whole), read back with
-    ``load_mesh``, and replaces the stored file only when it reads as the same triangles with the turned surfaces' normals
-    negated and the others' unchanged, and at the same places (to 1e-6 m). Before the first save the stored file is copied to
-    ``inputs/originals/test_surfaces/`` and stays there until Restore original, an upload that replaces the file, or the file's
-    removal. The save has the effects of an upload (stored_files.build_in_test_surface_file): the joined files of the criteria and
-    studies that list the file are built again and the criteria and studies go out of date by them; there is no changed-file
-    notice and inputs_revision does not change. Returns the file's summary.
+    The new file replaces the stored one only if `load_mesh` reads it with the
+    same triangles, the same corners and the expected normals. The joined files
+    of all criteria and studies that use the file are built again, and their
+    results go out of date. The caller must make sure that no run of the project
+    is active.
 
-    ProjectError: 404 for a file that is not stored, 409 for another version, 422 for a file that cannot be read, that is closed
-    as a whole, or for no surface or one that does not exist, 500 when the written file does not read as turned (nothing is saved
-    then). The caller refuses it during a run.
+    A copy of the stored file is kept before the first change. The copy is
+    deleted when the user restores, removes or replaces the file. The file can
+    be replaced by an upload or in the project folder.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name, file_name : str
+    surfaces : list of int
+        Numbers of the surfaces, from 0.
+    version : str
+        `InspectedFile.version` of the file in which the user chose the
+        surfaces.
+
+    Returns
+    -------
+    InspectedFile
+
+    Raises
+    ------
+    StoredFileChanged
+        If the file has changed since (status 409).
+    ProjectError
+        With status 404 if there is no such file. With 422 if it cannot be read,
+        is closed as a whole or was made in the app, or if a number is not
+        valid. Also with 422 if another file of the same criterion or study
+        cannot be read. With 500 if the new file is not as expected, or if it or
+        a joined file could not be written. Nothing is saved in these cases.
     """
     with store.project_lock(name):
         project_folder = store.open(name)
@@ -185,7 +272,7 @@ def save_turned_surfaces(store: ProjectStore, name: str, file_name: str, surface
             raise ProjectError(f"Name at least one surface of the file, numbered from 0 to {surface_count - 1}; got {surfaces}.", status_code=422)
         mesh = inspected.mesh()
         is_turned = np.isin(inspected.surface_of_face, turned_surfaces)
-        faces = mesh.faces.copy()       # the arrays are shared: the turned mesh has its own
+        faces = mesh.faces.copy()
         faces[is_turned] = faces[is_turned][:, ::-1]
         turned_mesh = trimesh.Trimesh(vertices=mesh.vertices.copy(), faces=faces, process=False)
         expected_normals = np.where(is_turned[:, None], -mesh.face_normals, mesh.face_normals)
@@ -199,24 +286,44 @@ def save_turned_surfaces(store: ProjectStore, name: str, file_name: str, surface
             try:
                 _put_in_place(store, name, project_folder, file_name, temporary_path)
             except BaseException:
-                # The new original is the only copy of the file as it was when the stored file did not come back: then it stays.
+                # If the stored file could not be put back, its earlier content
+                # is only in this copy and in a temporary file. The copy must
+                # stay then.
                 if original_is_new and _same_content(path, original_path):
                     original_path.unlink(missing_ok=True)
                 raise
         finally:
             temporary_path.unlink(missing_ok=True)
         status = path.stat()
-        _keep((str(path), status.st_size, status.st_mtime_ns), written)      # the file just checked is what is stored now
+        _keep((str(path), status.st_size, status.st_mtime_ns), written)
         return _summary_of_stored_file(store, name, project_folder, file_name)
 
 
 def restore_original(store: ProjectStore, name: str, file_name: str, *, version: str) -> InspectedFile:
-    """Put the original kept before the first saved flip of the test surface file *file_name* back in place of the stored file.
+    """Put back the copy from before the first surfaces of a file were turned.
 
-    It has the effects of a save (save_turned_surfaces), and the kept original is removed. *version* is the version of the stored
-    file Inspect read: as for a save, the files changed in the project folder are built in first, and another version is refused
-    with StoredFileChanged (409, CHANGED_SINCE_READ). ProjectError 404 for a file that is not stored or has no kept original. The
-    caller refuses it during a run."""
+    The joined files are built again, as in `save_turned_surfaces`. The copy is
+    deleted. The caller must make sure that no run of the project is active.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    name, file_name : str
+    version : str
+        `InspectedFile.version` of the file that the user saw.
+
+    Returns
+    -------
+    InspectedFile
+
+    Raises
+    ------
+    StoredFileChanged
+        If the file has changed since (status 409).
+    ProjectError
+        With status 404 if there is no such file or no copy, with 422 if a file
+        cannot be read, with 500 if a joined file cannot be written.
+    """
     with store.project_lock(name):
         project_folder = store.open(name)
         path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
@@ -235,17 +342,40 @@ def restore_original(store: ProjectStore, name: str, file_name: str, *, version:
 
 
 def inspection_geometry(store: ProjectStore, name: str, file_name: str) -> bytes:
-    """The triangles of the test surface file *file_name* with the surface of each, all numbers little-endian:
+    """Return the triangles of a test surface file in a binary format.
 
-    * ``uint32`` length n of the header in bytes;
-    * the header as UTF-8 JSON, padded with spaces to a multiple of 4: ``frame`` (world coordinates the corners and centres are
-      relative to), ``triangle_count``, ``surface_count`` and ``surfaces`` (per surface its ``centre``, unit ``normal``, ``area`` and
-      ``left_out``, why a run leaves it out before sampling: "non-planar", "degenerate", "overlapping"
-      or null);
-    * ``float32`` the three corners of each triangle, x y z each, relative to ``frame``;
-    * ``uint32`` the surface number of each triangle.
+    Returns
+    -------
+    bytes
+        All numbers are little-endian. In this order:
 
-    ProjectError 404 for a file that is not a recorded test surface file or not in the folder, 422 when it cannot be read.
+        1. uint32: length of the header in bytes.
+        2. The header as JSON in UTF-8, filled up with spaces to a multiple of 4
+           bytes.
+        3. float32: x, y and z of the three corners of each triangle.
+        4. uint32: number of the surface of each triangle.
+
+    Raises
+    ------
+    ProjectError
+        With status 404 if there is no such file, with 422 if it cannot be read.
+
+    Notes
+    -----
+    The header has these entries:
+
+    - `frame`: origin of all other coordinates, in the coordinates of the file.
+    - `triangle_count` and `surface_count`.
+    - `surfaces`: for each surface its `centre`, its unit `normal`, its `area`
+      in square metres and `left_out`, the reason why a run leaves it out (see
+      `skip_reasons`).
+
+    The centre and the normal are averages over the triangles, weighted by area.
+    If the normals cancel or there is no area, the normal is (0, 0, 1). Without
+    area, the centre is the origin of the coordinates of the file.
+
+    The coordinates are relative to `frame`, because float32 numbers are not
+    exact enough for large map coordinates.
     """
     path = input_file_changes.input_file_path(store, name, test_surfaces.ROLE, file_name)
     if not path.is_file():
@@ -274,10 +404,23 @@ def inspection_geometry(store: ProjectStore, name: str, file_name: str) -> bytes
 
 
 def _refresh_and_check_version(store: ProjectStore, name: str, path: Path, version: str, changed_message: str) -> str:
-    """Build the files changed in the project folder into the project, then check that the stored file *path* is *version*;
-    the version. StoredFileChanged (409) with *changed_message* when it is another; 404 when the file is not in the folder.
-    Another stored file that cannot be read (a broken context file, one being copied) does not stop it: only this file's own
-    trouble does."""
+    """Raise an error if a file of test surfaces has changed since a version.
+
+    Files that were changed in the project folder are built into the project
+    first. An error in another file is ignored.
+
+    Returns
+    -------
+    str
+        `version`.
+
+    Raises
+    ------
+    StoredFileChanged
+        With `changed_message`, if the file has another version (status 409).
+    ProjectError
+        With status 404 if the file is missing, with 422 if it cannot be read.
+    """
     try:
         stored_files.refresh_changed_inputs(store, name)
     except stored_files.StoredFilesNotRead as error:
@@ -295,8 +438,10 @@ def _refresh_and_check_version(store: ProjectStore, name: str, path: Path, versi
 
 
 def _inspect_version_or_refuse(store: ProjectStore, name: str, path: Path, version: str, changed_message: str) -> FileInspection:
-    """The inspection of the stored test surface file *path* when it is *version* (_refresh_and_check_version), read again if the
-    one kept is of other bytes; StoredFileChanged when the file changed while it was read."""
+    """Return the results of the check for one version of a test surface file.
+
+    The errors are those of `_refresh_and_check_version`.
+    """
     stored_version = _refresh_and_check_version(store, name, path, version, changed_message)
     inspected = _inspect_or_refuse(path, test_surfaces.ROLE, stored_version)
     if inspected.summary.version != version:
@@ -312,7 +457,7 @@ NOT_FLIPPED_MADE_IN_APP = {
 
 
 def _made_in_app(project_json: ProjectJson, file_name: str) -> str | None:
-    """"picked" or "drawn" for a set made in the app (its file is built again from its picks or outline), else None."""
+    """Return "picked" or "drawn" for a set made in the app, otherwise None."""
     surface_set = project_json.surface_sets.get(file_name)
     if surface_set is not None and surface_set.picks is not None:
         return "picked"
@@ -322,8 +467,11 @@ def _made_in_app(project_json: ProjectJson, file_name: str) -> str | None:
 
 
 def _as_in_project(summary: InspectedFile, project_folder: Path, project_json: ProjectJson) -> InspectedFile:
-    """A test surface file's summary with what the project adds: whether an original is kept, and whether the app made the set
-    (not flippable then)."""
+    """Return the summary of a test surface file completed for its project.
+
+    A set that was made in the app cannot be turned, because its file is built
+    again from the picks or the outline.
+    """
     made_in_app = _made_in_app(project_json, summary.file_name)
     return summary.model_copy(update={"original_kept": test_surfaces.original_path(project_folder, summary.file_name).is_file(),
                                       "made_in_app": made_in_app, "flippable": summary.flippable and made_in_app is None})
@@ -335,14 +483,21 @@ def _summary_of_stored_file(store: ProjectStore, name: str, project_folder: Path
 
 
 def _temporary_path_beside(path: Path) -> Path:
-    """A new empty file next to *path* with its extension (the format of a file follows it), for the caller to write and remove."""
+    """Create an empty temporary file in the folder of another file.
+
+    It has the same extension, because the extension decides the format of a
+    mesh. The caller must delete it.
+    """
     descriptor, temporary_name = tempfile.mkstemp(dir=path.parent, prefix=f"{path.stem}-", suffix=f".tmp{path.suffix}")
     os.close(descriptor)
     return Path(temporary_name)
 
 
 def _copy_atomically(source: Path, target: Path) -> None:
-    """Copy *source* to *target* (in a folder made if needed) so that *target* is there whole or not at all."""
+    """Copy a file in one step, so that an unfinished copy never has the name.
+
+    The folder is created if needed.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(dir=target.parent, prefix=f"{target.stem}-", suffix=".tmp")
     os.close(descriptor)
@@ -355,14 +510,20 @@ def _copy_atomically(source: Path, target: Path) -> None:
 
 
 def _write_mesh_in_its_format(mesh: trimesh.Trimesh, path: Path) -> None:
-    """Write *mesh* to *path* in the format its extension names, with the precision of the coordinates kept.
+    """Write a mesh in the format that the extension of the path stands for.
 
-    The vertices are as ``load_mesh`` returned them. Vertices at one position that the loader kept apart (panels that meet along
-    an edge, told apart by their normals) have to stay apart, and vertices it merged have to stay merged: the loader merges on
-    position and, when the file has them, vertex normals, so an OBJ or PLY is written with the vertex normals of the mesh, which are
-    equal on a merged vertex and differ between panels that meet at an angle. PLY is float64 (test_surfaces.write_joined_ply), OBJ
-    has OBJ_DECIMALS decimals, GLB keeps georeferenced coordinates through io.save_mesh, and STL is float32 as it always is.
-    A DXF is written in metres, whatever the units of the drawing it replaces.
+    `load_mesh` must find the same surfaces in the new file. It merges vertices
+    at the same place only if their normals are equal. OBJ and PLY files
+    therefore get the normals of the mesh. Texture coordinates are not written.
+    Panels of one plane that only these kept apart become one surface.
+
+    Notes
+    -----
+    Coordinates are exact to float64 in PLY and DXF files and to `OBJ_DECIMALS`
+    in OBJ files. STL files hold float32 numbers. GLB files do too, but count
+    from an offset near the model (see `save_glb`). Their rounding depends on
+    the size of the model and not on its distance from the origin. A DXF file
+    is always written in metres, also if the original was in another unit.
     """
     extension = path.suffix.lower()
     if extension == ".ply":
@@ -379,13 +540,33 @@ def _write_mesh_in_its_format(mesh: trimesh.Trimesh, path: Path) -> None:
 
 def _write_turned_file(turned_mesh: trimesh.Trimesh, temporary_path: Path, file_name: str, before: FileInspection,
                        expected_normals: np.ndarray) -> FileInspection:
-    """Write *turned_mesh* to *temporary_path* and check that ``load_mesh`` reads it as the triangles of *before*, with the
-    expected face normals and the same corners; the inspection of what was read, named *file_name*.
+    """Write a turned mesh, read it back and compare it.
 
-    ProjectError 500 when the file cannot be written, or reads as other triangles, normals or corners."""
+    Parameters
+    ----------
+    turned_mesh : trimesh.Trimesh
+    temporary_path : Path
+    file_name : str
+        Name of the stored file, for the results.
+    before : FileInspection
+        Results for the stored file.
+    expected_normals : (T, 3) array
+        Normals that the triangles must have after the change.
+
+    Returns
+    -------
+    FileInspection
+        Results for the new file.
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be written, or if its triangles, normals or corners
+        are not as expected (status 500).
+    """
     try:
         _write_mesh_in_its_format(turned_mesh, temporary_path)
-    except Exception as error:      # the exporters fail with many kinds of error
+    except Exception as error:
         raise ProjectError(f"The turned file could not be written: {error}", status_code=500) from error
     refusal = ProjectError("The turned file did not load as turned, so nothing was saved.", status_code=500)
     try:
@@ -398,8 +579,9 @@ def _write_turned_file(turned_mesh: trimesh.Trimesh, temporary_path: Path, file_
         raise refusal
     if np.abs(reloaded.vertices[reloaded.faces] - turned_mesh.vertices[turned_mesh.faces]).max() > _corner_tolerance(temporary_path, turned_mesh):
         raise refusal
-    # The surfaces may differ from the ones before: two panels that were told apart only by facing opposite ways join into one
-    # surface once one is turned, and that is a turn that holds.
+    # The surfaces are not compared. Two panels in one plane that faced opposite
+    # ways can become one surface after one of them is turned. This is a correct
+    # result.
     try:
         version = test_surfaces.content_digest(temporary_path)
     except OSError as error:
@@ -408,11 +590,12 @@ def _write_turned_file(turned_mesh: trimesh.Trimesh, temporary_path: Path, file_
 
 
 def _corner_tolerance(path: Path, mesh: trimesh.Trimesh) -> float:
-    """How far a corner read back from the file just written may be from the one written, in metres.
+    """Return how far a written corner may move when it is read, in metres.
 
-    OBJ, PLY and DXF are written at full precision: POSITION_TOLERANCE_M. GLB and STL hold float32, which cannot hold every coordinate
-    of a file made by another tool: the larger of that and twice the float32 spacing at the largest coordinate the writer stores,
-    which is relative to the whole-metre offset io.save_glb uses for GLB and absolute for STL."""
+    For GLB and STL files, this is twice the distance between float32 numbers at
+    the largest coordinate, and at least `POSITION_TOLERANCE_M`. GLB coordinates
+    count from the offset that `save_glb` stores.
+    """
     extension = path.suffix.lower()
     if extension == ".glb":
         coordinates = mesh.vertices - np.floor(mesh.vertices.min(axis=0))
@@ -424,9 +607,12 @@ def _corner_tolerance(path: Path, mesh: trimesh.Trimesh) -> float:
 
 
 def _put_in_place(store: ProjectStore, name: str, project_folder: Path, file_name: str, new_path: Path) -> None:
-    """Replace the stored test surface file *file_name* by the file *new_path* (moved), build it into the joined files and write
-    project.json. If any of that fails the stored file is the one it was, the joined files are built from it again as far as that
-    can be done, and the error is raised."""
+    """Replace a test surface file and build it into the joined files.
+
+    project.json is written too. If a step fails, the earlier file is put back
+    and the joined files are built from it again where possible. The error is
+    then raised again.
+    """
     stored_path = test_surfaces.stored_path(project_folder, file_name)
     backup_path = _temporary_path_beside(stored_path)
     replaced = False
@@ -441,10 +627,12 @@ def _put_in_place(store: ProjectStore, name: str, project_folder: Path, file_nam
             store.write_project_json(name, project_json)
         except BaseException:
             if replaced:
-                backup_is_needed = True         # until the stored file is known to be back
+                # The backup must not be deleted before the earlier file
+                # is back.
+                backup_is_needed = True
                 os.replace(backup_path, stored_path)
                 backup_is_needed = False
-                with contextlib.suppress(Exception):        # the joined files follow the stored file again, if they can
+                with contextlib.suppress(Exception):
                     stored_files.build_in_test_surface_file(project_folder, store.read_project_json(name), file_name)
             raise
     finally:
@@ -467,7 +655,11 @@ def _inspect_or_refuse(path: Path, role: str, digest: str | None = None) -> File
 
 
 def _unreadable_summary(role: str, path: Path, error: Exception) -> InspectedFile:
-    """The entry of a file that cannot be read: its problem and nothing counted (its version when its bytes can be read)."""
+    """Return the summary of a file that cannot be read, with the reason.
+
+    All numbers are 0 or None. The version is empty if the file cannot even be
+    opened.
+    """
     try:
         version = test_surfaces.content_digest(path)
     except OSError:
@@ -477,12 +669,20 @@ def _unreadable_summary(role: str, path: Path, error: Exception) -> InspectedFil
 
 
 def _inspect_mesh(mesh: trimesh.Trimesh, file_name: str, role: str, version: str) -> FileInspection:
-    """The summary of *mesh* (the stored file *file_name* of *role*, whose bytes have the sha256 *version*); for a test surface
-    file also its vertices, faces and the surface of each face, without the derived arrays *mesh* holds."""
+    """Return the results of the check for a mesh.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+    file_name, role : str
+    version : str
+        SHA-256 of the file.
+    """
     face_count = len(mesh.faces)
     labels = trimesh.graph.connected_component_labels(mesh.face_adjacency, node_count=face_count)
     _, first_face, numbers = np.unique(labels, return_index=True, return_inverse=True)
-    numbers = np.argsort(np.argsort(first_face))[numbers].astype(np.int32)     # numbered in the order of their first triangle
+    # The bodies are numbered in the order of their first triangle.
+    numbers = np.argsort(np.argsort(first_face))[numbers].astype(np.int32)
     body_count = int(numbers.max()) + 1
     closed_body_count = body_count - len(_open_bodies(mesh, numbers))
     is_test_surface = role == test_surfaces.ROLE
@@ -503,9 +703,20 @@ def _inspect_mesh(mesh: trimesh.Trimesh, file_name: str, role: str, version: str
 
 
 def _open_bodies(mesh: trimesh.Trimesh, body_of_face: np.ndarray) -> np.ndarray:
-    """The numbers of the bodies that have an edge which is not shared by exactly two of the body's own faces running opposite
-    ways (as ``Trimesh.is_watertight`` takes it for the body alone). Two closed bodies that touch along an edge are both closed."""
-    edges = mesh.edges                                  # directed, three per face
+    """Return the numbers of the bodies that are not closed.
+
+    A body is closed if exactly two of its triangles share each edge and use it
+    in opposite directions. Other bodies do not count, so two closed bodies that
+    touch along an edge are both closed.
+
+    Parameters
+    ----------
+    mesh : trimesh.Trimesh
+    body_of_face : int array
+        Number of the body for each triangle.
+    """
+    # Three edges per triangle, each with a start and an end.
+    edges = mesh.edges
     unique_of_edge = mesh.edges_unique_inverse
     edge_count = int(unique_of_edge.max()) + 1
     body_of_edge = body_of_face[np.arange(len(edges)) // 3].astype(np.int64)

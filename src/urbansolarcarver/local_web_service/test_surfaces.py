@@ -1,10 +1,12 @@
-"""Test surface files of a project: stored once, protected per criterion, one joined file per criterion.
+"""Store the test surface files of a project and join them for each criterion.
 
-The files are kept in ``inputs/test_surfaces/`` named as uploaded; project.json's ``input_files["test_surfaces"]`` records each
-with its triangle count, and every criterion lists the file names it protects (``CriterionEntry.test_surface_files``). The engine
-reads one joined file per criterion, ``inputs/joined/test_surfaces_<id>.ply``, built from that list. Its fingerprint tells a
-stage that a criterion's test surfaces changed. This module holds the file work; ProjectStore does the project.json changes
-under the project lock.
+Each file is stored once in inputs/test_surfaces/. Several criteria and studies
+can use it. The engine reads one file for each criterion or study. This joined
+file in inputs/joined/ holds all its test surfaces. Results are out of date if
+its content has changed since they were calculated (see `fingerprint`).
+
+The functions do not write project.json. The caller must do this and must hold
+the lock of the project.
 """
 from __future__ import annotations
 
@@ -27,12 +29,13 @@ from .studies import joined_study_surfaces_path
 ROLE = "test_surfaces"
 STORED_FOLDER = "inputs/test_surfaces"
 JOINED_FOLDER = "inputs/joined"
-# Where the original of a file is kept from its first flip in Inspect until it is restored (the file name is kept as stored).
+# Folder for the copies of test surface files from before their surfaces were
+# turned in the Inspect workspace.
 ORIGINALS_FOLDER = f"inputs/originals/{ROLE}"
 
 
 def content_digest(path: Path) -> str:
-    """The sha256 of the bytes of a file, as hex."""
+    """Return the SHA-256 of the content of a file, in hexadecimal digits."""
     digest = hashlib.sha256()
     with open(path, "rb") as file:
         for block in iter(lambda: file.read(1 << 20), b""):
@@ -40,13 +43,18 @@ def content_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-# The content digest of each file as last read, with the size and time it was read at: a status look reads a file again only when it
-# changed (a context can be a city model of a million faces). Path -> (size, modified_ns, digest).
+# Size, time of the last change and digest of each file, by path. The app asks
+# for the state of the results often, and the context can be a city model with a
+# million triangles.
 _digests_read: dict[str, tuple[int, int, str]] = {}
 
 
 def cached_content_digest(path: Path | str | None) -> str | None:
-    """content_digest of the file at *path*, read again only when its size or time changed; None without a path or a file."""
+    """Return the digest of a file, or None if there is no file.
+
+    The file is read only if its size or the time of its last change is not the
+    same as at the last call.
+    """
     if path is None:
         return None
     try:
@@ -61,55 +69,78 @@ def cached_content_digest(path: Path | str | None) -> str | None:
     return digest
 
 
-STUDY_KEY_PREFIX = "study:"     # a key of build_joined_files that names a study; any other key is a criterion id
+# Start of the keys that stand for a study in `build_joined_files`. Any other
+# key is the id of a criterion.
+STUDY_KEY_PREFIX = "study:"
 
 
 def study_key(study_id: str) -> str:
-    """The key of a study in build_joined_files and install_joined_files."""
+    """Return the key of a study for `build_joined_files`."""
     return f"{STUDY_KEY_PREFIX}{study_id}"
 
 
 def joined_path(project_folder: Path, criterion_id: str) -> Path:
-    """The joined test surface file of a criterion (it may not exist: a criterion without test surfaces has none)."""
+    """Return the path of the joined test surface file of a criterion.
+
+    There is no such file if the criterion has no test surfaces.
+    """
     return Path(project_folder) / joined_test_surfaces_path(criterion_id)
 
 
 def joined_path_of_key(project_folder: Path, key: str) -> Path:
-    """The joined file a key of build_joined_files stands for: a criterion id, or ``study:<id>`` (study_key) for a study."""
+    """Return the path of the joined file for a key of `build_joined_files`."""
     if key.startswith(STUDY_KEY_PREFIX):
         return Path(project_folder) / joined_study_surfaces_path(key[len(STUDY_KEY_PREFIX):])
     return joined_path(project_folder, key)
 
 
 def fingerprint(project_folder: Path, criterion_id: str) -> str | None:
-    """The content digest of a criterion's joined test surface file, None when it has none."""
+    """Return the digest of the joined test surface file of a criterion.
+
+    None if there is no such file.
+    """
     path = joined_path(project_folder, criterion_id)
     return content_digest(path) if path.is_file() else None
 
 
 def stored_path(project_folder: Path, file_name: str) -> Path:
-    """Where a stored test surface file is."""
+    """Return the path of a test surface file."""
     return Path(project_folder) / STORED_FOLDER / file_name
 
 
 def original_path(project_folder: Path, file_name: str) -> Path:
-    """Where the original of a stored test surface file is kept after a flip was saved (it may not exist)."""
+    """Return the path of the copy from before a surface was turned.
+
+    The copy exists only if surfaces were turned and not restored.
+    """
     return Path(project_folder) / ORIGINALS_FOLDER / file_name
 
 
 def criteria_using(criteria: list[CriterionEntry], file_name: str) -> list[CriterionEntry]:
-    """The criteria that list this stored file."""
+    """Return the criteria that have a file as test surfaces."""
     return [criterion for criterion in criteria if file_name in criterion.test_surface_files]
 
 
 def users_of(project_json: ProjectJson, file_name: str) -> list[str]:
-    """Every entry that lists this stored file: ``criterion:<id>`` for each criterion, then ``study:<id>`` for each study."""
+    """Return the criteria and studies that have a file as test surfaces.
+
+    The entries have the form "criterion:<id>" and "study:<id>".
+    """
     return [*(f"criterion:{criterion.id}" for criterion in project_json.criteria if file_name in criterion.test_surface_files),
             *(f"study:{study.id}" for study in project_json.studies if file_name in study.test_surface_files)]
 
 
 def follow_default_name(entry: CriterionEntry) -> bool:
-    """Name a criterion the user did not name after its mode and its test surface files (default_criterion_name); whether the name changed."""
+    """Update the automatic name of a criterion.
+
+    It is made from the mode and the test surfaces. A name from the user is
+    kept.
+
+    Returns
+    -------
+    bool
+        Whether the name has changed.
+    """
     if entry.named_by_user:
         return False
     default_name = default_criterion_name(entry.settings.get("mode"), entry.test_surface_files)
@@ -119,20 +150,23 @@ def follow_default_name(entry: CriterionEntry) -> bool:
 
 
 def write_joined_ply(meshes: list[trimesh.Trimesh], path: Path) -> None:
-    """Write the meshes to *path* as joined_ply_bytes gives them."""
+    """Write meshes to one PLY file (see `joined_ply_bytes`)."""
     path.write_bytes(joined_ply_bytes(meshes))
 
 
 def joined_ply_bytes(meshes: list[trimesh.Trimesh]) -> bytes:
-    """The meshes, concatenated, as one binary PLY with float64 positions and the vertex normals of each mesh.
+    """Return several meshes as one binary PLY with vertex normals.
 
-    The engine reads test surfaces with load_mesh, which merges coincident vertices only when their normals are
-    equal too (trimesh merges on position and, when the file has them, vertex normals). Test surface files keep
-    panels that share corners apart that way, and each panel is one connected component for the sampling. The
-    normals of a mesh as load_mesh returned it are those of its faces, so a vertex of one flat panel carries the
-    panel's normal, and panels that met at a corner in the uploaded file stay apart in the joined file. Without
-    normals they would merge into one component, which the sampling skips as non-planar. Positions
-    are float64, as save_mesh writes georeferenced coordinates.
+    Positions are float64, so that large map coordinates stay exact.
+
+    Notes
+    -----
+    The normals keep test surfaces separate. A run takes each group of connected
+    triangles as one surface. `load_mesh` merges vertices at the same place only
+    if their normals are equal. Without normals, two walls that meet at a corner
+    would become one surface. The run would leave it out, because it is not
+    flat. Walls that share vertices in their own mesh are one surface already
+    and stay so.
     """
     vertex_offsets = np.cumsum([0] + [len(mesh.vertices) for mesh in meshes[:-1]])
     vertex_rows = np.empty(sum(len(mesh.vertices) for mesh in meshes), dtype=[("position", "<f8", (3,)), ("normal", "<f4", (3,))])
@@ -151,7 +185,13 @@ def joined_ply_bytes(meshes: list[trimesh.Trimesh]) -> bytes:
 
 
 def load_stored_meshes(project_folder: Path, file_names: list[str]) -> dict[str, trimesh.Trimesh]:
-    """The meshes of stored files by file name, in name order, or ProjectError(422) when one cannot be read."""
+    """Return the meshes of test surface files by file name, in order.
+
+    Raises
+    ------
+    ProjectError
+        If a file is missing or cannot be read (status 422).
+    """
     meshes = {}
     for file_name in sorted(file_names):
         try:
@@ -164,12 +204,32 @@ def load_stored_meshes(project_folder: Path, file_names: list[str]) -> dict[str,
 
 def build_joined_files(project_folder: Path, file_names_by_criterion: dict[str, list[str]],
                        new_meshes: dict[str, trimesh.Trimesh] | None = None) -> dict[str, Path | None]:
-    """Write the joined file of each criterion or study (key -> its file names) into a new temporary file; the paths by key.
+    """Write the joined files of criteria and studies to temporary files.
 
-    A key is a criterion id or ``study:<id>`` (study_key). The meshes are joined in file name order; a name in *new_meshes* is
-    taken from there (a file not stored yet, or about to be replaced), any other is read from the stored file once however many
-    criteria and studies use it. An entry without files gets None: its joined file is to be removed. Nothing in the project
-    changes; on an error the temporary files are removed.
+    `install_joined_files` then puts them in place. Until then, nothing in the
+    project changes.
+
+    Parameters
+    ----------
+    project_folder : Path
+    file_names_by_criterion : dict
+        Test surface files of each criterion or study. The key is the id of the
+        criterion, or `study_key` for a study.
+    new_meshes : dict or None
+        Meshes by file name for files that are not stored yet or will be
+        replaced. All others are read from the project.
+
+    Returns
+    -------
+    dict
+        Path of the temporary file for each key. None for a criterion or study
+        without test surfaces.
+
+    Raises
+    ------
+    ProjectError
+        If a file cannot be read (status 422) or written (500). No temporary
+        file is left then.
     """
     meshes_by_name = dict(new_meshes or {})
     stored_names = {name for names in file_names_by_criterion.values() for name in names if name not in meshes_by_name}
@@ -186,7 +246,10 @@ def build_joined_files(project_folder: Path, file_names_by_criterion: dict[str, 
 
 
 def _write_temporary_joined_file(project_folder: Path, key: str, meshes: list[trimesh.Trimesh]) -> Path | None:
-    """The joined meshes of a criterion or study in a temporary file with a unique name (concurrent builds never share one); None for none."""
+    """Write meshes to a new temporary file for a criterion or a study.
+
+    Returns None if there are no meshes.
+    """
     if not meshes:
         return None
     joined_folder = Path(project_folder) / JOINED_FOLDER
@@ -203,7 +266,10 @@ def _write_temporary_joined_file(project_folder: Path, key: str, meshes: list[tr
 
 
 def install_joined_files(project_folder: Path, temporary_paths: dict[str, Path | None]) -> None:
-    """Move each built joined file into place, or remove the joined file of a criterion or study that has no file left (None)."""
+    """Move the files from `build_joined_files` into place.
+
+    The joined file is deleted for a criterion or study without test surfaces.
+    """
     for key, temporary_path in temporary_paths.items():
         if temporary_path is None:
             joined_path_of_key(project_folder, key).unlink(missing_ok=True)
@@ -212,7 +278,7 @@ def install_joined_files(project_folder: Path, temporary_paths: dict[str, Path |
 
 
 def remove_temporary_files(temporary_paths: dict[str, Path | None]) -> None:
-    """Remove the temporary joined files that are still there (those moved into place are not)."""
+    """Delete the files from `build_joined_files` that are not in place yet."""
     for temporary_path in temporary_paths.values():
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
@@ -220,13 +286,38 @@ def remove_temporary_files(temporary_paths: dict[str, Path | None]) -> None:
 
 def accept_upload(project_folder: Path, recorded_names: dict[str, int], clean_name: str,
                   data: bytes) -> tuple[str, Path | None, trimesh.Trimesh | None]:
-    """Check an uploaded test surface file and say which stored file it is: (stored name, checked upload, its mesh).
+    """Check an uploaded test surface file and decide which stored file it is.
 
-    An upload that has the name of a stored file (letter case ignored) is that file: the same content changes nothing, other
-    content replaces it. Otherwise an upload with the content of another stored file is that file, stored under its name.
-    Anything else is new. For a file already stored with this content the upload and mesh are None; otherwise the upload is a
-    temporary file in the store's folder, for the caller to move into place or remove (see uploads.checked_upload), and the mesh
-    is what the engine's loader makes of it. ProjectError(422), and no temporary file, when the loader refuses it.
+    - If a stored file has the same name, the upload replaces it. Nothing
+      changes if the content is the same too. Upper and lower case of names
+      count as the same.
+    - Otherwise, if a stored file with another name has the same content, that
+      file is used.
+    - Otherwise the upload is a new file.
+
+    Parameters
+    ----------
+    project_folder : Path
+    recorded_names : dict
+        Number of triangles of each test surface file, by file name.
+    clean_name : str
+        As `sanitize_file_name` returns it.
+    data : bytes
+
+    Returns
+    -------
+    str
+        Name of the stored file.
+    Path or None
+        Temporary file with the upload. The caller must move or delete it. None
+        if the content is stored already.
+    trimesh.Trimesh or None
+        Mesh of the upload. None if the content is stored already.
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be read as a mesh (status 422).
     """
     same_name = uploads.matching_stored_name(recorded_names, clean_name)
     digest = hashlib.sha256(data).hexdigest()

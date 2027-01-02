@@ -1,8 +1,12 @@
-"""The joined mesh files of a project, and the records of the files behind them.
+"""Build the joined mesh files of a project and record its input files.
 
-The engine reads the joined files in inputs/joined/. The files that a user adds
-are in inputs/<role>/. project.json keeps a record of each one, so a change
-made outside the app can be found (stored_files.py).
+A joined file holds several input meshes as one mesh. The engine reads the
+joined files in inputs/joined/. The files that a user adds are in
+inputs/<role>/. project.json keeps a record of each one, so that a change made
+outside the app can be found (stored_files.py).
+
+Maximum volume, context and terrain have one joined file each. Each criterion
+and study has its own joined file of test surfaces (test_surfaces.py).
 """
 from __future__ import annotations
 
@@ -20,18 +24,29 @@ from .projects import INPUTS_FOLDER, JOINED_FOLDER, OPTIONAL_MESH_ROLES, WEATHER
 
 
 def role_meshes(project_json: ProjectJson, role: str, file_meshes: list[trimesh.Trimesh]) -> list[trimesh.Trimesh]:
-    """What the joined file of a mesh role is built from: its files' meshes and, for the context, the drawn blocks' volumes
-    (context_blocks.py). Every path that builds a joined file goes through here, so none can leave the blocks out."""
+    """Return all meshes that belong in the joined file of a role.
+
+    For the context, these are the meshes of its files and the volumes of the
+    drawn blocks. All functions that build the file must use this one. Otherwise
+    the blocks would be missing.
+    """
     if role != "context" or not project_json.context_blocks:
         return file_meshes
     return [*file_meshes, *context_blocks.block_meshes(project_json.context_blocks)]
 
 
 def load_stored_meshes(project_folder: Path, role: str, file_names: list[str]) -> dict[str, trimesh.Trimesh]:
-    """The meshes of recorded files by file name, in name order, or ProjectError when one cannot be read.
+    """Return the meshes of input files by file name, in the order of the names.
 
-    Context and terrain keep their faces as stored. `load_optional_mesh` turns their closed bodies outwards when a run
-    or a study reads the joined file."""
+    The triangles of context and terrain face as they do in the file. When a run
+    or a study reads the joined file, `load_optional_mesh` turns closed bodies
+    outwards.
+
+    Raises
+    ------
+    ProjectError
+        If a file is missing or cannot be read (status 422).
+    """
     meshes = {}
     for file_name in sorted(file_names):
         try:
@@ -44,11 +59,23 @@ def load_stored_meshes(project_folder: Path, role: str, file_names: list[str]) -
 
 
 def write_joined_temporary_file(project_folder: Path, role: str, meshes: list[trimesh.Trimesh]) -> Path | None:
-    """Join the meshes of a role into a new temporary file.
+    """Join the meshes of a role in a new temporary file.
 
-    Max volume, context and terrain meshes are concatenated and their coincident vertices merged (the joined test surface
-    files of the criteria are built in test_surfaces.py). Returns None for no meshes (the joined file is then removed).
-    The temporary name is unique, so concurrent builds never share a file.
+    Vertices at the same place are merged, even if their normals differ. Only
+    different texture coordinates keep them apart. This function is not for test
+    surfaces. `build_joined_files` joins them and keeps vertices with different
+    normals apart.
+
+    Returns
+    -------
+    Path or None
+        None if there are no meshes. `replace_joined_file` then removes the
+        joined file.
+
+    Raises
+    ------
+    ProjectError
+        If the file cannot be written (status 500).
     """
     if not meshes:
         return None
@@ -66,7 +93,10 @@ def write_joined_temporary_file(project_folder: Path, role: str, meshes: list[tr
 
 
 def replace_joined_file(project_folder: Path, role: str, joined_temporary_path: Path | None) -> None:
-    """Move the new joined file into place, or remove the joined file when the role has no mesh left."""
+    """Move a new joined file into place.
+
+    If `joined_temporary_path` is None, the joined file of the role is deleted.
+    """
     joined_path = project_folder / JOINED_FOLDER / f"{role}.ply"
     if joined_temporary_path is None:
         joined_path.unlink(missing_ok=True)
@@ -75,14 +105,18 @@ def replace_joined_file(project_folder: Path, role: str, joined_temporary_path: 
 
 
 def joined_bounds(store: ProjectStore, name: str) -> list[list[float]] | None:
-    """[[xmin, ymin, zmin], [xmax, ymax, zmax]] of the joined max volume, None before any is uploaded.
+    """Return the bounds of the maximum volume, or None if there is none.
 
-    Read with trimesh's own loader, which keeps the vertices load_mesh keeps: load_mesh then only reorders
-    faces (fix_normals), which takes about 80 times longer than the read and does not move the bounds.
+    Returns
+    -------
+    list of list of float or None
+        [[x, y, z], [x, y, z]] with the lowest and the highest coordinates.
     """
     joined_path = store.open(name) / JOINED_FOLDER / "max_volume.ply"
     if not joined_path.is_file():
         return None
+    # `load_mesh` would also make the triangles face the same way. This takes
+    # much longer and does not change the bounds.
     return trimesh.load(str(joined_path), force="mesh").bounds.tolist()
 
 
@@ -93,8 +127,16 @@ def stored_file_path(project_folder: Path, role: str, file_name: str) -> Path:
 
 
 def join_test_surfaces(project_folder: Path, file_names_by_key: dict[str, list[str]]) -> None:
-    """Build the joined files of the criteria and studies in *file_names_by_key* (test_surfaces.build_joined_files says how it is
-    keyed) and move them into place; none changes unless every one could be built."""
+    """Build the joined test surface files of criteria and studies.
+
+    No file is replaced before all of them could be built.
+
+    Parameters
+    ----------
+    project_folder : Path
+    file_names_by_key : dict
+        As `file_names_by_criterion` in `build_joined_files`.
+    """
     joined_files = test_surfaces.build_joined_files(project_folder, file_names_by_key)
     try:
         test_surfaces.install_joined_files(project_folder, joined_files)
@@ -103,26 +145,54 @@ def join_test_surfaces(project_folder: Path, file_names_by_key: dict[str, list[s
 
 
 def file_record(path: Path) -> StoredFileRecord:
-    """The size, modification time and content digest of a stored file."""
+    """Return the record of an input file as it is at the moment."""
     status = path.stat()
     return StoredFileRecord(size=status.st_size, modified_ns=status.st_mtime_ns, digest=test_surfaces.content_digest(path))
 
 
 def record_stored_file(project_json: ProjectJson, role: str, file_name: str, path: Path) -> None:
-    """Keep the record of a file the service has just stored, so refresh_changed_inputs takes it as it is."""
+    """Record an input file that the service has just written.
+
+    Otherwise `refresh_changed_inputs` would take it for a file that was changed
+    outside the app. The caller must write project.json.
+    """
     project_json.stored_files.setdefault(role, {})[file_name] = file_record(path)
 
 
 def users_of_files(project_json: ProjectJson, file_names: list[str]) -> dict[str, list[str]]:
-    """The criteria and studies (keys of test_surfaces.build_joined_files) that list any of *file_names*, with all the files each lists."""
+    """Return the criteria and studies that use at least one of the files.
+
+    Returns
+    -------
+    dict
+        All test surface files of each of these criteria and studies. The keys
+        are those of `build_joined_files`.
+    """
     users = {criterion.id: criterion.test_surface_files for criterion in project_json.criteria}
     users.update({test_surfaces.study_key(study.id): study.test_surface_files for study in project_json.studies})
     return {key: names for key, names in users.items() if set(names) & set(file_names)}
 
 
 def join_test_surfaces_again(project_folder: Path, project_json: ProjectJson, file_names: list[str]) -> list[str]:
-    """Build again the joined files of the criteria and studies that list any of *file_names*; the names of those files listed by a
-    joined file that came out different (only those joined files are replaced), and of those a Views criterion has as targets."""
+    """Build the joined files again for test surface files that have changed.
+
+    Only joined files with a different content are replaced. The caller must
+    write project.json.
+
+    Returns
+    -------
+    list of str
+        Names of those files that can change a result, in order. They are in a
+        joined file that was replaced, or a criterion has them as a view target.
+        A criterion that is switched off or looks at distant features counts
+        too.
+
+    Raises
+    ------
+    ProjectError
+        If a test surface file cannot be read (status 422) or a joined file
+        cannot be written (500). No joined file is replaced then.
+    """
     meshes = test_surfaces.load_stored_meshes(project_folder, file_names)
     for file_name, mesh in meshes.items():
         project_json.input_files[test_surfaces.ROLE][file_name] = len(mesh.faces)
@@ -134,15 +204,18 @@ def join_test_surfaces_again(project_folder: Path, project_json: ProjectJson, fi
         test_surfaces.install_joined_files(project_folder, different)
     finally:
         test_surfaces.remove_temporary_files(joined_files)
-    # A set that is a Views criterion's target is in no joined file, but a run reads the file itself: its change is noticed too
-    # (the criterion goes out of date by the fingerprint of its targets).
+    # A run reads view targets from the files themselves. No joined file shows
+    # that they have changed.
     targets = {file_name for criterion in project_json.criteria for file_name in criterion.view_target_files}
     in_joined_files = {file_name for key in different for file_name in file_names_by_key[key] if file_name in file_names}
     return sorted(in_joined_files | (targets & set(file_names)))
 
 
 def same_joined_content(new_path: Path | None, old_path: Path) -> bool:
-    """Whether a joined file built now holds what the one in place holds: the same bytes. None is a joined file to be removed."""
+    """Return whether a new joined file equals the one in place.
+
+    None as `new_path` means that there will be no joined file.
+    """
     if new_path is None:
         return not old_path.is_file()
     if not old_path.is_file():
