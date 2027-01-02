@@ -1,7 +1,17 @@
-"""Public API: the pipeline stages, the ``run_pipeline`` and ``run_chain`` sequencers, and config helpers.
+"""Run the calculation: all its stages with one call, or each stage by itself.
 
-Importing this module imports torch, and Warp if it is installed, through
-``api_core``.
+`run_pipeline` runs the stages for one criterion and `run_chain` for several. A
+criterion is one requirement, such as daylight for the houses across the street.
+The stages are also available as functions:
+
+- `preprocessing` divides the maximum volume into voxels. The score of each says
+  how much sun, sky or view it takes from the test surfaces.
+- `thresholding` decides from the scores which voxels are removed. For a view,
+  the method `view_from_height` uses the heights of the test points instead.
+- `exporting` makes a mesh of the envelope from the voxels that are kept.
+- `massing` fills the envelope with floor plates.
+
+Importing this module loads torch and, if it is installed, Warp.
 """
 from __future__ import annotations
 from pathlib import Path
@@ -18,7 +28,7 @@ from .api_core.pipeline_result import PipelineResult
 from .run_context import RunContext, report_progress, run_context, stage_context
 from .settings.stage_settings import PIPELINE_STAGES, stage_folder, stages_needed_for, stages_to_rerun
 
-# The stage whose output each stage reads.
+# For each stage, the stage whose result it is given.
 _UPSTREAM_STAGE = {
     "thresholding": "preprocessing",
     "exporting": "thresholding",
@@ -34,49 +44,49 @@ def run_pipeline(
     context: Optional[RunContext] = None,
     after: Union[ThresholdingResult, str, Path, None] = None,
 ) -> PipelineResult:
-    """Run the stages needed to produce *produce*, one after the other.
-
-    Each stage writes into ``out_dir/<stage>``.  The sequencer runs
-    ``start_from`` and every later stage on the path to a produced stage:
-    preprocessing and thresholding come before exporting and massing, and
-    producing both exporting and massing thresholds once.  A stage before
-    ``start_from`` is not run; the stage after it reads the existing output
-    in ``out_dir/<stage>``.
+    """Run the stages that some results need, for one criterion.
 
     Parameters
     ----------
-    config : user_config | str | Path
-        A validated config, or the path of a YAML config file.
-    out_dir : str | Path
-        The run folder that holds one subfolder per stage.
+    config : user_config, str or Path
+        The settings, or the path of a YAML file with them.
+    out_dir : str or Path
+        Folder of the run. Each stage writes to the subfolder with its name. The
+        `out_dir` in the settings is not used.
     produce : iterable of str
-        Stages wanted: any of ``"preprocessing"``, ``"thresholding"``,
-        ``"exporting"``, ``"massing"``.
+        Stages whose results are wanted: `preprocessing`, `thresholding`,
+        `exporting` or `massing`. The stages that they need run too, each once.
     start_from : str
-        The first stage to run; it must be on the path to a produced stage.
-    context : RunContext | None
-        Progress callback and cancel flag for the run.  Without one, a context
-        that also forwards issues to ``warnings`` is created.
-    after : ThresholdingResult | str | Path | None
-        The previous criterion's thresholding result, folder or manifest,
-        given to the thresholding stage as its ``after`` (see
-        :func:`thresholding`).
+        First stage to run. The stages before it do not run, even if `produce`
+        names them. Their results are read from the folder of the run.
+    context : RunContext, optional
+        Receives the progress and the issues, and can cancel the run. Without
+        it, issues become Python warnings.
+    after : ThresholdingResult, str or Path, optional
+        Result of thresholding for the previous criterion, or the path of its
+        folder or manifest. Only if the run is one step of a chain.
 
     Returns
     -------
     PipelineResult
-        The Result of each stage that ran (None for the others) and the issues
-        of the call.
 
     Raises
     ------
     ValueError
-        If *produce* is empty or names an unknown stage, or *start_from* is
-        not on the path to a produced stage.
+        If `produce` is empty or names an unknown stage, or if `start_from` is
+        not needed for `produce`.
     StageChainError
-        If the stage before ``start_from`` has no usable output in ``out_dir``.
+        If results of an earlier stage are missing, damaged or out of date.
+        Thresholding also refuses scores that were made with another mode or
+        voxel size. Other changed settings are not noticed, and exporting and
+        massing compare no settings.
     RunCancelled
-        If the context is cancelled; stages that finished keep their output.
+        If the run is cancelled. Stages that have finished keep their files. The
+        earlier results of the stage that was running can be lost.
+
+    Notes
+    -----
+    The errors of the stages and of reading the settings are passed on.
     """
     wanted = [produce] if isinstance(produce, str) else list(produce)
     if not wanted or not set(wanted) <= set(PIPELINE_STAGES):
@@ -100,8 +110,8 @@ def run_pipeline(
     issues_before = len(context.issues)
     with run_context(context):
         if not isinstance(config, user_config):
-            # Loaded inside the context, so the config validators' issues are
-            # part of this call's issues.
+            # Reading the settings can report issues. They belong to this call,
+            # so the settings are read inside the context.
             config = load_config(str(config))
         context.raise_if_cancelled()
         for stage in path[path.index(start_from):]:
