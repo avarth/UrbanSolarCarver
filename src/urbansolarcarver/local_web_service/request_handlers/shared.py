@@ -1,7 +1,7 @@
 """What the files that answer requests have in common.
 
 `ProjectsFolderInUse` holds the store and the run worker, and refuses changes
-during a run.
+during a run. In this file, a simulation counts as a run.
 """
 from __future__ import annotations
 
@@ -19,7 +19,8 @@ from ..projects import ProjectError, ProjectStore
 from ..run_worker import RunConflict, RunWorker
 
 _log = logging.getLogger(__name__)
-NO_CACHE = {"Cache-Control": "no-cache"}    # a result file is rewritten by the next run, so the browser asks each time
+# The browser must ask for a file each time, because the next run replaces it.
+NO_CACHE = {"Cache-Control": "no-cache"}
 
 ERROR_RESPONSES = {
     409: {"model": RunActiveReply, "description": "A run of this project is active."},
@@ -43,19 +44,31 @@ class _FolderState:
 
 
 class ProjectsFolderInUse:
-    """The store and the run worker of the projects folder in use, and the switch to another folder.
+    """Store and run worker of the projects folder that is in use.
 
-    Routes read ``store`` and ``worker`` from here on every request, so they follow a switch. ``folder_lock`` makes
-    starting a run and switching the folder exclusive: a run starts while holding it, and a switch checks for an active
-    run and swaps while holding it.
+    The user can change the folder while the service runs. Each request must
+    therefore read `store` and `worker` from here.
+
+    Attributes
+    ----------
+    folder_lock : threading.Lock
+        Held while a run or a simulation starts, while the folder changes and
+        while projects are moved, so that no two of these happen together.
+    picker_lock : threading.Lock
+        Held while the window for choosing a folder is open, so that there is
+        only one.
     """
 
     def __init__(self, store: ProjectStore, worker: RunWorker, source: ProjectsFolderSource, device: str):
-        self._current = _FolderState(store, worker, source)     # replaced whole, so a reader never sees a store of one folder with a worker of another
+        # One object for the three values, so that they change in one step. A
+        # request that reads `store` and then `worker` can still get those of
+        # two folders if the folder changes in between.
+        self._current = _FolderState(store, worker, source)
         self._device = device
-        self._store_before: ProjectStore | None = None          # of the folder used before the last switch, whose projects can be moved here
+        # Store of the folder before the last change. Its projects can be moved.
+        self._store_before: ProjectStore | None = None
         self.folder_lock = threading.Lock()
-        self.picker_lock = threading.Lock()     # one folder picker at a time
+        self.picker_lock = threading.Lock()
 
     @property
     def store(self) -> ProjectStore:
@@ -70,18 +83,25 @@ class ProjectsFolderInUse:
         return self._current.source
 
     def can_change(self) -> bool:
+        """Return whether the projects folder can change now."""
         return self._current.worker.active_project() is None
 
     def refuse_unless_changeable(self) -> None:
-        """Raise RunConflict when a run is active."""
+        """Raise `RunConflict` if a run is active."""
         active_project = self._current.worker.active_project()
         if active_project is not None:
             raise RunConflict(active_project, before="changing the projects folder")
 
     def switch_to(self, folder: Path) -> None:
-        """Remember *folder*, then use it: a new store, and a worker that keeps the engine handler and the compute session.
+        """Use another projects folder, also at the next start of the app.
 
-        Raises ProjectError: 409 when a run is active, 422 when the folder cannot be made or remembered. Nothing changes then.
+        Raises
+        ------
+        RunConflict
+            If a run is active (status 409).
+        ProjectError
+            If the folder cannot be created or the choice cannot be stored
+            (status 422). The folder in use then stays the same.
         """
         with self.folder_lock:
             self.refuse_unless_changeable()
@@ -95,9 +115,14 @@ class ProjectsFolderInUse:
                 self._store_before = earlier
 
     def move_projects_here(self) -> MoveProjectsReply:
-        """Move the projects of the folder used before to the one in use. No run starts and no switch happens meanwhile.
+        """Move the projects of the folder used before to the one in use.
 
-        ProjectError (409) when a run is active, or the folder was not changed since the start.
+        Raises
+        ------
+        RunConflict
+            If a run is active (status 409).
+        ProjectError
+            If the folder has not been changed since the start (status 409).
         """
         with self.folder_lock:
             self.refuse_unless_changeable()
@@ -106,22 +131,40 @@ class ProjectsFolderInUse:
             return project_move.move_projects(self._store_before, self.store)
 
     def refuse_while_running(self, name: str) -> None:
-        """Call with the project lock held: the worker records the settings and inputs it starts with, so they stay fixed during its run."""
+        """Raise `RunConflict` if a run of a project is active.
+
+        The settings and inputs of the project must not change during its run,
+        because they are recorded with the results. The caller must hold the
+        lock of the project.
+        """
         active_project = self.worker.active_project()
         if active_project is not None and _same_project(active_project, name):
             raise RunConflict(active_project)
 
     @contextlib.contextmanager
     def writable_project(self, name: str):
-        """Hold the project's lock and refuse (409) while a run of it is active; yields the store the change goes through."""
+        """Hold the lock of a project and give the store for a change.
+
+        Raises
+        ------
+        RunConflict
+            If a run of the project is active (status 409).
+        """
         store = self.store
         with store.project_lock(name):
             self.refuse_while_running(name)
             yield store
 
     def refresh_changed_inputs(self, name: str) -> None:
-        """Build the stored files changed in the project folder into the joined files (stored_files.py), unless a run of the project
-        is active (the run reads them; its end asks again). A file that cannot be read is left for a run to report."""
+        """Update a project whose input files were changed in its folder.
+
+        The service joins the input files of one kind into one mesh. This mesh
+        is built again (see `refresh_changed_inputs` in stored_files.py).
+
+        Nothing happens during a run of the project, because the run reads these
+        files. If a file cannot be read, this is only logged. The next run
+        reports it.
+        """
         store = self.store
         with store.project_lock(name):
             active_project = self.worker.active_project()
@@ -134,13 +177,18 @@ class ProjectsFolderInUse:
 
 
 def _same_project(first_name: str, second_name: str) -> bool:
-    """Whether two request names address one project folder."""
+    """Return whether two names stand for the same project folder."""
     return project_key(first_name) == project_key(second_name)
 
 
 def leaves_the_folder(path: str) -> bool:
-    """Whether *path*, sent by a client for a file under a folder, names a place outside it: a network path, a drive or a '..'.
+    """Return whether a path that a client has sent can lead out of a folder.
 
-    Told from the text alone, before anything looks the path up: Windows contacts the computer a network path names, and offers it
-    the user's login, as soon as a program asks where the path leads."""
+    This is so for an absolute path, a path with a colon (as after the letter of
+    a drive) and one with ".." as a folder.
+
+    Only the text is checked. If the path named another computer in the network,
+    Windows would send it the login of the user as soon as the path is looked
+    up.
+    """
     return path.startswith(("/", "\\")) or ":" in path or ".." in path.replace("\\", "/").split("/")

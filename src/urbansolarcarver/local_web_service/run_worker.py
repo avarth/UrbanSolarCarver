@@ -1,12 +1,19 @@
-"""The run worker: one job at a time, a pipeline run or a simulation, on a background thread, with an event log the browser reads.
+"""Execute carving runs and simulations, one at a time.
 
-``RunWorker.start`` chooses the stages (see ``stage_records``), removes their records, and starts a thread that
-calls the engine, after it calculates the typical building's weights when a criterion it preprocesses needs them and they are
-missing or out of date (``typical_building.py``). ``RunWorker.start_simulation`` starts a thread that runs the studies that can
-run (simulation.py); it never reads or writes a stage record. Either thread appends events to the job's ``RunState``; the
-WebSocket handler reads them with ``RunState.wait_for_events``, which also serves a reader that connects after the run began or
-finished.
-Importing this module does not import torch: the engine and the compute session are imported when the first run starts.
+A carving run executes the stages that `choose_stages` finds. A study is a
+calculation of one quantity at the test points, such as the solar energy. A
+simulation executes all studies that have no up-to-date result. A job is either
+a carving run or a simulation. Each job runs on a thread of its own, so that the
+service can answer requests meanwhile.
+
+A job reports its progress, its issues and its end as events. An issue is
+something that the user should know about a job that continues. `RunState` keeps
+all events of a job. The app can therefore connect at any time, also after the
+end, and still receives every event. The events are lost when the projects
+folder changes or the service stops.
+
+Importing this module does not import torch, which takes long. The first job
+imports it, unless `GpuWarmUp` has done so already.
 """
 from __future__ import annotations
 
@@ -33,16 +40,22 @@ from .stage_records import (
 _log = logging.getLogger(__name__)
 
 STAGE_CHAIN_MESSAGE = "Results are out of date; run again from the start."
-EXPORTED_MESH_PATTERN = "export.*"      # the exporting stage writes one mesh, named for its format
-MASSING_RESULT_PATTERN = "plates.*"     # plates.json, plates.obj, and the plates in the chosen format when it is not OBJ
+EXPORTED_MESH_PATTERN = "export.*"
+# plates.json, plates.obj and the storeys in the chosen format.
+MASSING_RESULT_PATTERN = "plates.*"
 RESULT_FILES = ("run_report.md",)
 
 
 class RunConflict(ProjectError):
-    """A request refused because a run is active.
+    """Error for a request that is refused because a job is active (status 409).
 
-    *before* ends the message with what the user wants to do, such as
-    "changing the projects folder".
+    Parameters
+    ----------
+    project : str
+        Project of the active carving run or simulation.
+    before : str or None
+        What the user wants to do, such as "changing the projects folder". It
+        ends the message.
     """
 
     def __init__(self, project: str, before: str | None = None):
@@ -51,14 +64,24 @@ class RunConflict(ProjectError):
 
 
 class NoStudyCanRun(ProjectError):
-    """A simulation has no study that can run; the message names each study and why it cannot."""
+    """Error for a simulation that has nothing to run (status 422).
+
+    The message says why: there is no study, all are up to date, or the reason
+    for each study that cannot run.
+    """
 
     def __init__(self, message: str):
         super().__init__(message, status_code=422)
 
 
 class MissingInputs(ProjectError):
-    """The project lacks what a run needs; ``roles`` names it (see missing_inputs) and the message says what to do about each."""
+    """Error for a run of a project that lacks an input (status 422).
+
+    Attributes
+    ----------
+    roles : list of str
+        What is missing, from `missing_inputs`.
+    """
 
     def __init__(self, roles: list[str], criterion_names: dict[str, str] | None = None):
         super().__init__(_missing_inputs_message(roles, criterion_names or {}), status_code=422)
@@ -66,8 +89,7 @@ class MissingInputs(ProjectError):
 
 
 def _missing_inputs_message(roles: list[str], criterion_names: dict[str, str]) -> str:
-    """A sentence for the input files to upload, one when no criterion is on, one for each criterion without test surfaces, and one
-    when the typical building is not chosen."""
+    """Return the message of `MissingInputs`, which says what to do."""
     test_surfaces_prefix = f"{test_surfaces.ROLE}:"
     files = [role for role in roles
              if role not in ("criteria", typical_building.MISSING_ROLE) and not role.startswith(test_surfaces_prefix)]
@@ -84,7 +106,20 @@ def _missing_inputs_message(roles: list[str], criterion_names: dict[str, str]) -
 
 
 class RunState:
-    """The events of one run, readable while it runs and after it finished."""
+    """Events of a job, during the job and after its end.
+
+    One thread adds the events and others read them.
+
+    Attributes
+    ----------
+    run_id, project : str
+    stages : list of str
+    events : list of dict
+        The app receives them as they are. "type" is "stage_progress", "issue"
+        or one of the three that end a job: "run_finished", "run_cancelled" and
+        "run_failed".
+    finished : bool
+    """
 
     def __init__(self, run_id: str, project: str, stages: list[str]):
         self.run_id = run_id
@@ -100,17 +135,33 @@ class RunState:
             self._changed.notify_all()
 
     def finish(self, final_event: dict) -> None:
-        """Append the last event and mark the run finished, in one step readers see together."""
+        """Add the last event and set `finished`.
+
+        Both happen in one step, so that no reader sees the one without the
+        other.
+        """
         with self._changed:
             self.events.append(final_event)
             self.finished = True
             self._changed.notify_all()
 
     def wait_for_events(self, after: int, timeout: float) -> list[dict]:
-        """The events from index *after* on (the number of events the reader has seen).
+        """Return the events that a reader has not seen yet.
 
-        Blocks until there is at least one, the run is finished, or *timeout* seconds pass; returns an
-        empty list when nothing new came.
+        If there are none, wait until one comes, the job ends or the time is
+        over.
+
+        Parameters
+        ----------
+        after : int
+            Number of events that the reader has seen.
+        timeout : float
+            Longest wait in seconds.
+
+        Returns
+        -------
+        list of dict
+            Empty if no new event has come.
         """
         with self._changed:
             self._changed.wait_for(lambda: len(self.events) > after or self.finished, timeout)
@@ -125,8 +176,26 @@ class _ActiveRun:
 
 
 class RunWorker:
-    """Runs one job at a time, a pipeline run or a simulation, of any project; the compute session is created at the first job and
-    kept. ``_start_lock`` makes the check of ``_active`` and its setting one step; the job's thread clears ``_active`` when it ends."""
+    """Executor of the jobs, one at a time for all projects.
+
+    The first job creates the `CarverSession`. It keeps calculated values, such
+    as the voxels of a mesh, so that later jobs need not calculate them again.
+
+    Parameters
+    ----------
+    store : ProjectStore
+    device : str
+        As in `resolve_compute_device`.
+    handle_request : callable or None
+        Takes the place of `handle_engine_request` in tests.
+    session_factory : callable or None
+        Takes the place of `CarverSession` in tests.
+
+    Notes
+    -----
+    `_start_lock` prevents two requests from starting a job at the same moment.
+    The thread of a job sets `_active` to None at its end.
+    """
 
     def __init__(self, store: ProjectStore, device: str, handle_request: Callable | None = None,
                  session_factory: Callable[[str], object] | None = None):
@@ -141,20 +210,29 @@ class RunWorker:
 
     @property
     def store(self) -> ProjectStore:
-        """The project store the worker reads; the HTTP service shares it so both use the same per-project locks."""
+        """Return the store of the projects.
+
+        The requests must use the same store, because it holds the lock of each
+        project.
+        """
         return self._store
 
     def for_store(self, store: ProjectStore) -> RunWorker:
-        """A worker for another project store with this worker's engine handler and compute session, which are kept.
+        """Return a worker for another projects folder with the same session.
 
-        Call it while no run is active (the session is not shared between two runs).
+        No job may be active, because two workers would then use the session at
+        once.
         """
         worker = RunWorker(store, self._device, self._handle_request, self._session_factory)
         worker._session = self._session
         return worker
 
     def active_project(self) -> str | None:
-        """The project a run is active for, None when idle. Takes no lock, so a caller holding a project lock may ask."""
+        """Return the project of the active job, or None.
+
+        The function takes no lock. It can therefore be called while the lock of
+        a project is held.
+        """
         active = self._active
         return active.state.project if active is not None else None
 
@@ -162,7 +240,13 @@ class RunWorker:
         return self._run_states.get(run_id)
 
     def cancel(self, run_id: str) -> bool:
-        """Ask the active run with this id to stop; False when it is not the active run."""
+        """Ask a job to stop.
+
+        Returns
+        -------
+        bool
+            False if this job is not active.
+        """
         active = self._active
         if active is None or active.state.run_id != run_id:
             return False
@@ -170,22 +254,44 @@ class RunWorker:
         return True
 
     def start(self, name: str, produce: list[str]) -> StartRunReply:
-        """Start a run that brings *produce* up to date, or reply that nothing needs to run.
+        """Start a run that brings some results up to date.
 
-        Raises RunConflict when a run is active, MissingInputs when the project lacks input files, CriterionConfigError (a ConfigError
-        naming the criterion) when the stored settings of a criterion that is on are not valid (a bypassed one takes no part) or a
-        Views criterion looking at targets has one among its test surfaces, ValueError for an unknown stage name in *produce*.
+        Parameters
+        ----------
+        name : str
+        produce : list of str
+            Stages whose results are wanted.
+
+        Returns
+        -------
+        StartRunReply
+
+        Raises
+        ------
+        RunConflict
+            If a job is active, also one of another project.
+        MissingInputs
+            If the project lacks an input, or if all criteria are bypassed.
+        ProjectError
+            With status 404 if there is no such project. With 422 if an input
+            file is missing from the project folder or cannot be read.
+        CriterionConfigError
+            If the settings of a criterion are not valid, or if one of its test
+            surfaces is also its view target. Criteria that are bypassed are not
+            checked.
+        ValueError
+            If a name in `produce` is not a stage.
         """
         with self._store.project_lock(name), self._start_lock:
             if self._active is not None:
                 raise RunConflict(self._active.state.project)
-            stored_files.refresh_changed_inputs(self._store, name)      # a file changed in the folder is run with, and dates what was built on the old one
+            stored_files.refresh_changed_inputs(self._store, name)
             stored_files.refuse_missing_files(self._store, name, "run")
             settings = run_settings(self._store, name)
             project_json = self._store.read_project_json(name)
             entries = {criterion.id: criterion for criterion in project_json.criteria}
             for criterion_id, criterion_settings in settings.criteria.items():
-                with naming_criterion(criterion_id):    # the refusal says whose settings it is
+                with naming_criterion(criterion_id):
                     entry = entries[criterion_id]
                     project_config.config_from_settings(self._store, name, criterion_settings, entry.view_look_at)
                     view_features.refuse_target_among_test_surfaces(project_json, entry)
@@ -195,9 +301,10 @@ class RunWorker:
             choice = choose_stages(self._store, name, produce)
             if not choice.stages:
                 return StartRunReply(status="up_to_date", run_id=None, stages=[], criterion_stages={})
-            # Removed before the engine starts: a run that stops without finishing (a crash, a closed service)
-            # leaves these stages missing, so the next run completes them. A cancel or a failure the worker sees
-            # records the stages that finished (_final_event_of_run).
+            # The records are deleted before the engine starts. If the program
+            # is closed during the run, these stages are "missing" and the next
+            # run repeats them. `_final_event_of_run` handles a run that is
+            # cancelled or fails.
             forget_stages(self._store, name, choice.stages, choice.criterion_stages)
             state = RunState(uuid.uuid4().hex, name, choice.stages)
             context = RunContext()
@@ -210,12 +317,30 @@ class RunWorker:
             return StartRunReply(status="started", run_id=state.run_id, stages=choice.stages, criterion_stages=choice.criterion_stages)
 
     def start_simulation(self, name: str, study_id: str | None = None) -> RunState:
-        """Start a simulation of the project's studies that need a run, one engine request each, in list order: those with no
-        result or a result out of date (simulation.study_state). A study whose result is current is left out, and so is one
-        that cannot run. With *study_id*, only that study is considered.
+        """Start the studies that have no result or one that is out of date.
 
-        Raises RunConflict when any job is active, NoStudyCanRun (422) when no study is left to run (each one is up to date or
-        cannot run), ProjectError 404 for an unknown project or study.
+        Each study is a request to the engine. They run in the order that the
+        studies have in the project.
+
+        Parameters
+        ----------
+        name : str
+        study_id : str or None
+            Only this study is considered.
+
+        Returns
+        -------
+        RunState
+
+        Raises
+        ------
+        RunConflict
+            If a job is active, also one of another project.
+        NoStudyCanRun
+            If there is no study, or if each one is up to date or cannot run.
+        ProjectError
+            With status 404 if there is no such project or study. With 422 if an
+            input file is missing from the project folder or cannot be read.
         """
         with self._store.project_lock(name), self._start_lock:
             if self._active is not None:
@@ -247,14 +372,23 @@ class RunWorker:
             return state
 
     def _run(self, state: RunState, context: RunContext, choice: StageChoice, settings: RunSettings) -> None:
-        """The thread body of a pipeline run: run the engine and record the stages on success (see _run_job)."""
+        """Execute a carving run. This is the function of its thread."""
         self._run_job(state, context, _IssuesForwarder(state, context), lambda: self._final_event_of_run(state, context, choice, settings))
 
     def _run_job(self, state: RunState, context: RunContext, forwarder, final_event_of_job: Callable[[], dict]) -> None:
-        """The thread body of a job: run it, forward its progress and issues as events, and end the event log with one final event.
+        """Execute a job and report its progress, its issues and its end.
 
-        Whatever goes wrong while finishing, the worker is released and the readers get a final event: a job that
-        could not end would block every later start.
+        Whatever goes wrong, `_active` is set to None and one last event is
+        added. Otherwise no other job could start, and the app would wait for
+        the end of this one.
+
+        Parameters
+        ----------
+        state : RunState
+        context : RunContext
+        forwarder : _IssuesForwarder or _StudyEventsForwarder
+        final_event_of_job : callable
+            Does the work and returns the last event.
         """
         context.on_progress = forwarder.forward_progress
         final_event = None
@@ -267,12 +401,18 @@ class RunWorker:
                 final_event = _run_failed_event(type(error).__name__, str(error))
         finally:
             self._release_session_memory()
-            self._active = None     # before the final event: a reader that sees the run end can start the next one
+            # Before the last event, because the app can start the next job as
+            # soon as it receives this event.
+            self._active = None
             state.finish(final_event or _run_failed_event("RunAborted", "The run stopped unexpectedly."))
 
     def _final_event_of_run(self, state: RunState, context: RunContext, choice: StageChoice, settings: RunSettings) -> dict:
-        """Run the engine and give the event that ends the run, whether it finished, was cancelled or failed. A cancelled or failed
-        run keeps the records of the stages it finished, so the next run does not repeat them."""
+        """Execute the stages of a run and return its last event.
+
+        If the run is cancelled or fails, the stages that are complete are
+        recorded. The next run does not repeat them. After a `StageChainError`,
+        the stored results do not fit together. All records are then deleted.
+        """
         run_ids_before = stage_run_ids(self._store, state.project, choice)
         try:
             self._calculate_typical_building(state, context, choice, settings)
@@ -297,17 +437,31 @@ class RunWorker:
             return _event_of_error(error)
 
     def _keep_finished_stages(self, state: RunState, choice: StageChoice, settings: RunSettings, run_ids_before: dict) -> None:
-        """Record what a stopped run finished. A failure here leaves those stages missing and does not change how the run ended."""
+        """Record the stages that a stopped run has completed.
+
+        An error here is only logged, because the user must see why the run
+        stopped. The next run then repeats these stages.
+        """
         try:
             record_finished_stages(self._store, state.project, choice, settings, run_ids_before)
         except Exception:
             _log.exception("The stages a stopped run of project '%s' finished could not be recorded", state.project)
 
     def _final_event_of_simulation(self, context: RunContext, requests: list, forwarder: _StudyEventsForwarder) -> dict:
-        """Run each study's request and give the event that ends the simulation. A study the engine refuses (too many test points,
-        settings it does not accept) becomes an issue of that study and is kept as its refusal (simulation.record_refusal), and the
-        others still run; a study that runs loses an earlier refusal and keeps what its files held when the simulation started
-        (simulation.record_inputs_by_content). A cancel or another error ends the simulation."""
+        """Execute the studies of a simulation and return its last event.
+
+        If the engine refuses a study, for example because it has too many test
+        points, the others still run. The reason is stored with the study. Any
+        other error ends the simulation, and so does a cancellation.
+
+        Parameters
+        ----------
+        context : RunContext
+        requests : list of tuple
+            Id of each study, its request to the engine and its inputs by
+            content, from `simulation.inputs_by_content`.
+        forwarder : _StudyEventsForwarder
+        """
         try:
             if self._session is None:
                 self._session = self._create_session()
@@ -330,10 +484,17 @@ class RunWorker:
             return _event_of_error(error)
 
     def _calculate_typical_building(self, state: RunState, context: RunContext, choice: StageChoice, settings: RunSettings) -> None:
-        """Calculate the typical building's weights, as they were when the run started, when a criterion the run preprocesses uses them
-        and the weights file is missing or was calculated for another key; the progress is the stage typical_building, of no
-        criterion, in percent (done of total 100). The engine reads the file only in preprocessing. An error of the calculation ends
-        the run as any error does."""
+        """Calculate the weights of the typical building if this run needs them.
+
+        The weight of an hour says how much heating its sun saves in the
+        building. Nothing happens unless the run executes the preprocessing of a
+        criterion that uses the building. Stored weights are used again if they
+        were calculated from the same values, weather file and typed location,
+        with the same method (see `weights_key` in typical_building.py).
+
+        The values are those at the start of the run. The progress is reported
+        in percent, as a stage of its own.
+        """
         keys = {settings.weights_keys[criterion_id] for criterion_id, stages in choice.criterion_stages.items()
                 if "preprocessing" in stages and criterion_id in settings.weights_keys}
         if not keys or not typical_building.needs_calculation(self._store, state.project, next(iter(keys))):
@@ -351,7 +512,10 @@ class RunWorker:
         context.raise_if_cancelled()
 
     def _release_session_memory(self) -> None:
-        """Free unused compute memory; a failure (a CUDA fault, say) is logged and does not change how the run ended."""
+        """Release graphics memory that is not in use.
+
+        An error is only logged, so that it does not change how the job ends.
+        """
         if self._session is None:
             return
         try:
@@ -367,9 +531,10 @@ class RunWorker:
         request = RunRequest(
             produce=choice.produce_for_engine, run_folder=str(self._store.open(state.project) / RUN_FOLDER),
             start_from=choice.start_from, config=str(self._store.open(state.project) / "config.yaml"),
-            trace_criteria=choice.trace_criteria or None,       # traced again; the others keep their preprocessing
-            threshold_from_criterion=choice.threshold_from,     # thresholded again although it comes before the first traced one
-            overrides={"device": self._device})     # the device of this service, not the one stored at the last save
+            trace_criteria=choice.trace_criteria or None,
+            threshold_from_criterion=choice.threshold_from,
+            # config.yaml can name the device of an earlier start of the app.
+            overrides={"device": self._device})
         self._handler()(request, self._session, context)
 
     def _create_session(self):
@@ -386,17 +551,21 @@ class RunWorker:
 
 
 class _IssuesForwarder:
-    """Turns progress callbacks and new run issues into events, issues first.
+    """Converter of the progress and the issues of a run into events.
 
-    An event names the criterion the engine was running, and none for exporting and massing, which are built from the whole chain.
-    The engine's count of the criteria done (CRITERIA_PROGRESS) is not forwarded: the app counts the stages.
+    New issues are sent before the progress. An event names the criterion that
+    is running. It names none for exporting and massing. The engine also counts
+    the criteria that are complete. This count is not sent, because the app
+    counts the stages itself.
     """
 
     def __init__(self, state: RunState, context: RunContext):
         self._state = state
         self._context = context
         self._issues_sent = 0
-        self._lock = threading.Lock()   # progress can be reported from the engine's own threads
+        # The lock has no effect as long as the engine reports progress only
+        # from the thread of the job.
+        self._lock = threading.Lock()
 
     def forward_progress(self, stage: str | None, done: int, total: int) -> None:
         with self._lock:
@@ -417,10 +586,10 @@ class _IssuesForwarder:
 
 
 class _StudyEventsForwarder:
-    """Turns the progress and issues of a simulation's engine requests into events that name the study being run.
+    """Converter of the progress and the issues of a simulation into events.
 
-    The engine reports a study's progress and issues under the stage ``check``; the events name the stage ``simulate`` and the
-    study, and no criterion (``criterion`` is None, as in the events of a pipeline stage that belongs to none).
+    The events name the study that is running. Their stage is "simulate",
+    although the engine reports another name.
     """
 
     def __init__(self, state: RunState, context: RunContext):
@@ -428,7 +597,8 @@ class _StudyEventsForwarder:
         self._context = context
         self._issues_sent = 0
         self._study: str | None = None
-        self._lock = threading.Lock()   # progress can be reported from the engine's own threads
+        # As in `_IssuesForwarder`.
+        self._lock = threading.Lock()
 
     def start_study(self, study_id: str) -> None:
         with self._lock:
@@ -462,7 +632,16 @@ class _StudyEventsForwarder:
 
 def _run_failed_event(error_type: str, message: str, field_errors: list[dict] | None = None,
                       values: Mapping[str, IssueValue] | None = None) -> dict:
-    """*values*: the names and numbers the app words the failure with, as an issue's values; empty for most errors."""
+    """Return the last event of a run that has failed.
+
+    Parameters
+    ----------
+    error_type, message : str
+    field_errors : list of dict or None
+        Settings that are not valid, as `FieldErrorReply`.
+    values : dict or None
+        Names and numbers with which the app words the message itself.
+    """
     return {"type": "run_failed", "error_type": error_type, "message": message, "field_errors": field_errors or [], "values": dict(values or {})}
 
 
@@ -471,7 +650,11 @@ def _event_of_error(error: Exception) -> dict:
 
 
 def _result_files(run_folder: Path) -> list[str]:
-    """The result files that exist, as paths relative to the run folder: the exported mesh, the plates and the report."""
+    """Return the result files that the user can download.
+
+    These are the envelope, the storeys and the report. The paths are relative
+    to the folder of the run.
+    """
     candidates = [*sorted((run_folder / "exporting").glob(EXPORTED_MESH_PATTERN)), *sorted((run_folder / "massing").glob(MASSING_RESULT_PATTERN)),
                   *(run_folder / path for path in RESULT_FILES)]
     return [path.relative_to(run_folder).as_posix() for path in candidates if path.is_file()]

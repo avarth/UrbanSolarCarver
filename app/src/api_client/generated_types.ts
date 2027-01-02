@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description Return the program version and the state of the compute device.
+         */
         get: operations["health"];
         put?: never;
         post?: never;
@@ -28,7 +31,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Schema */
+        /**
+         * Schema
+         * @description Return the JSON schema of all settings.
+         */
         get: operations["schema"];
         put?: never;
         post?: never;
@@ -45,7 +51,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Modes */
+        /**
+         * Modes
+         * @description Return the description and the properties of each mode.
+         */
         get: operations["modes"];
         put?: never;
         post?: never;
@@ -64,7 +73,10 @@ export interface paths {
         };
         /**
          * Criterion Keys
-         * @description The names of the settings that belong to a criterion; every other setting is shared by the criteria.
+         * @description Return the names of the settings that each criterion has for itself.
+         *
+         *     All other settings are shared by the criteria. The list also has `id`,
+         *     `name` and settings of older versions that the engine refuses.
          */
         get: operations["criterion_keys"];
         put?: never;
@@ -1969,7 +1981,19 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start Run */
+        /**
+         * Start Run
+         * @description Start a run that brings some results up to date.
+         *
+         *     Status 404 if there is no such project. Status 409 while a run or a
+         *     simulation is active, also one of another project. Status 422 in these
+         *     cases:
+         *
+         *     - `produce` is empty or names an unknown stage.
+         *     - An input is missing or cannot be read.
+         *     - All criteria are bypassed.
+         *     - The settings are not valid.
+         */
         post: operations["start_run"];
         delete?: never;
         options?: never;
@@ -1986,7 +2010,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel Run */
+        /**
+         * Cancel Run
+         * @description Ask a run or a simulation to stop.
+         *
+         *     `cancelled` is false if it has already ended. Status 404 if there is no
+         *     such run.
+         */
         post: operations["cancel_run"];
         delete?: never;
         options?: never;
@@ -2001,7 +2031,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Run Summary */
+        /**
+         * Run Summary
+         * @description Return the figures of all stages.
+         */
         get: operations["run_summary"];
         put?: never;
         post?: never;
@@ -2020,8 +2053,10 @@ export interface paths {
         };
         /**
          * Run Sky Patches
-         * @description The sky patches of a criterion's run (default: the last criterion that is on); null for a run without them (time-based and
-         *     tilted plane runs). 404 for a criterion that has not run.
+         * @description Return the weights of the sky patches in the run of a criterion.
+         *
+         *     null for sun hours, tilted plane and Views, which have none. Status 404
+         *     if the criterion has no result.
          */
         get: operations["run_sky_patches"];
         put?: never;
@@ -2041,9 +2076,10 @@ export interface paths {
         };
         /**
          * Run View Squares
-         * @description Per feature of a Views criterion's run (default: the last criterion that is on), its squares and the share of each the test
-         *     points still see after carving; null for a run without them (another mode, or an older preprocessing folder). 404 for a
-         *     criterion that has not been carved.
+         * @description Return the view kept of each square of the distant features.
+         *
+         *     null if the criterion did not look at distant features, or for a run of
+         *     an older version. Status 404 if the criterion has no result.
          */
         get: operations["run_view_squares"];
         put?: never;
@@ -2063,10 +2099,10 @@ export interface paths {
         };
         /**
          * Run View Targets
-         * @description Per target of a Views criterion's run that looked at targets (default: the last criterion that is on), the patches of its
-         *     samples and the share of each the test points still see after carving (null where no test point sees it on an empty site);
-         *     null for a run without them (another mode, or a run that looked at distant features). 404 for a criterion that has not been
-         *     carved.
+         * @description Return the view kept of each sample on the view targets.
+         *
+         *     null if the criterion did not look at targets. Status 404 if the
+         *     criterion has no result.
          */
         get: operations["run_view_targets"];
         put?: never;
@@ -2086,8 +2122,10 @@ export interface paths {
         };
         /**
          * Run Skipped Surfaces
-         * @description The test surfaces a criterion's run left out (default: the last criterion that is on), with the reason; null when it left
-         *     none out. 404 for a criterion that has not run.
+         * @description Return the test surfaces that the run of a criterion has left out.
+         *
+         *     Each has its reason. null if none was left out. Status 404 if the
+         *     criterion has no result.
          */
         get: operations["run_skipped_surfaces"];
         put?: never;
@@ -2107,7 +2145,10 @@ export interface paths {
         };
         /**
          * Run Score Points
-         * @description The score layer of a criterion's run (default: the last criterion that is on).
+         * @description Return the scores of the voxels in a binary format.
+         *
+         *     `build_score_points` in score_points.py describes the format. Status 404
+         *     if the criterion has no result.
          */
         get: operations["run_score_points"];
         put?: never;
@@ -2127,7 +2168,10 @@ export interface paths {
         };
         /**
          * Run Carved By Criterion
-         * @description Which criterion removed each voxel of the grid (layout in score_points.py); 404 until every criterion that is on has run.
+         * @description Return which criterion removed each voxel, in a binary format.
+         *
+         *     `build_carved_by_criterion` in score_points.py describes the format.
+         *     Status 404 if a criterion has no result.
          */
         get: operations["run_carved_by_criterion"];
         put?: never;
@@ -2145,7 +2189,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Run File */
+        /**
+         * Run File
+         * @description Return a file with a result. Status 404 if it does not exist.
+         *
+         *     `path` is relative to the folder of the run.
+         */
         get: operations["run_file"];
         put?: never;
         post?: never;

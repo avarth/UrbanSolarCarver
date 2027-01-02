@@ -1,9 +1,12 @@
-"""Background preparation of the compute device, started when ``usc ui`` starts.
+"""Prepare the compute device while the user opens a project.
 
-Warp compiles its kernels on first use, which can take half a minute. ``GpuWarmUp`` does that on a daemon thread
-while the person opens a project and adds files, and reports how far it has come. Nothing in the service
-waits for it: a run started before it ends only pays the compile time itself.
-Importing this module does not import torch or Warp; the warm-up thread does.
+The compute device is the graphics card or the processor. Warp, the library that
+traces the rays, compiles its code for the device at the first use. This can
+take half a minute. `GpuWarmUp` does it on a thread of its own when the app
+starts. A run can start before the preparation has ended. The run then takes
+longer.
+
+Importing this module does not import torch or Warp.
 """
 from __future__ import annotations
 
@@ -15,22 +18,45 @@ from .api_models import WarmUpState
 
 _log = logging.getLogger(__name__)
 
-# Takes the device choice ("auto", "cpu", "cuda"); returns the name of the CUDA device it prepared,
-# or None when it prepared the CPU. Raises when the device cannot be prepared.
+# Gets the choice of the device ("auto", "cpu" or "cuda"). Returns the name of
+# the graphics card, or None for the CPU. Raises an error if the device cannot
+# be prepared.
 WarmUpFunction = Callable[[str], str | None]
-# Tells whether torch sees a CUDA device, whatever device was chosen.
+# Returns whether the computer has a graphics card that can be used.
 CudaAvailableFunction = Callable[[], bool]
 
 
 def prepare_compute_device(device: str) -> str | None:
-    """Compile the Warp kernels on the device a run would use; the CUDA device name, or None for the CPU."""
+    """Compile the code for the rays for the device that a run would use.
+
+    Parameters
+    ----------
+    device : str
+        As in `resolve_compute_device`.
+
+    Returns
+    -------
+    str or None
+        Name of the graphics card. None for the CPU.
+
+    Raises
+    ------
+    WarpBackendUnavailableError
+        If Warp cannot run on the device. The message gives the cause and the
+        repair.
+    RuntimeError
+        If the code could not be compiled, or if the graphics card was chosen
+        and cannot be used.
+    ValueError
+        If `device` is not a name that `resolve_compute_device` knows.
+    """
     import torch
 
     from ..compute_device import resolve_compute_device
     from ..rays.warp_kernels import require_dda_backend, warmup_kernels
 
     resolved_device = resolve_compute_device(device)
-    require_dda_backend(resolved_device)    # raises WarpBackendUnavailableError with the reason and the repair
+    require_dda_backend(resolved_device)
     if not warmup_kernels(resolved_device):
         raise RuntimeError(f"The Warp kernels could not be compiled for device '{resolved_device}', so runs will fail. "
                            "Restart the app to try again. The reason is in the window in which the app was started.")
@@ -38,14 +64,23 @@ def prepare_compute_device(device: str) -> str | None:
 
 
 def cuda_is_available() -> bool:
-    """Whether torch sees a CUDA device it has GPU code for, also when the CPU was chosen."""
+    """Return whether the graphics card can be used."""
     from ..compute_device import cuda_is_usable
 
     return cuda_is_usable()
 
 
 class GpuWarmUp:
-    """Runs the device preparation once on a daemon thread and reports its state."""
+    """Preparation of the compute device on a thread of its own.
+
+    Parameters
+    ----------
+    device : str
+        As in `resolve_compute_device`.
+    warm_up_function, cuda_available_function : callable or None
+        Take the place of `prepare_compute_device` and `cuda_is_available` in
+        tests.
+    """
 
     def __init__(self, device: str, warm_up_function: WarmUpFunction | None = None,
                  cuda_available_function: CudaAvailableFunction | None = None):
@@ -56,7 +91,7 @@ class GpuWarmUp:
         self._lock = threading.Lock()
 
     def start(self) -> None:
-        """Start the preparation; a second call does nothing."""
+        """Start the preparation. Further calls have no effect."""
         with self._lock:
             if self._state.state != "not_started":
                 return
@@ -64,7 +99,10 @@ class GpuWarmUp:
         threading.Thread(target=self._run, name="gpu-warm-up", daemon=True).start()
 
     def _cuda_available_after_cpu_warm_up(self) -> bool | None:
-        """Whether a CUDA device exists, for a CPU that is prepared; None when torch cannot tell (the CPU still runs)."""
+        """Return whether a graphics card could be used in place of the CPU.
+
+        None if this cannot be found out. Runs on the CPU work all the same.
+        """
         try:
             return self._cuda_available_function()
         except Exception as error:
@@ -78,7 +116,7 @@ class GpuWarmUp:
     def _run(self) -> None:
         try:
             device_name = self._warm_up_function(self._device)
-        except Exception as error:      # whatever went wrong is shown to the person; runs are not blocked by it
+        except Exception as error:
             _log.warning("The compute device warm-up failed: %s", error)
             finished = WarmUpState(state="failed", problem=str(error))
         else:
